@@ -28,6 +28,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("ActualRepairCostTzs")
+                        .HasColumnType("numeric(15,2)");
+
                     b.Property<string>("AssetCode")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -67,6 +70,10 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<bool>("ClaimBilledToBorrower")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ConditionAtReturn")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("DamageDescription")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
@@ -93,6 +100,29 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<bool>("PinVerified")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ProjectOrGigName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("PurposeType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("QuantityCheckedOut")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("QuantityReturned")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RepairInvoiceRef")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("RepairSettledAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("RequestId")
                         .HasColumnType("uuid");
 
@@ -105,6 +135,13 @@ namespace Magique.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("ReturnedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ShortTag")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("");
 
                     b.Property<string>("StoreKeeperName")
                         .IsRequired()
@@ -124,6 +161,11 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<int>("AvailableQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<Guid>("BusinessUnitId")
                         .HasColumnType("uuid");
@@ -157,6 +199,23 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("CurrentProjectName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("CurrentPurpose")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("DamagePendingAssessment")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("LastRepairCostTzs")
+                        .HasColumnType("numeric(15,2)");
+
+                    b.Property<string>("LastRepairInvoiceRef")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("MasterPhotoSha256")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -175,12 +234,40 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("PendingRepairNotes")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("PendingRepairPhotoUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
                     b.Property<string>("SerialNumber")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("ShortTag")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StorageLocationNote")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<int>("TotalQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("TrackingType")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -194,6 +281,8 @@ namespace Magique.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Code")
                         .IsUnique();
+
+                    b.HasIndex("ShortTag");
 
                     b.ToTable("asset_items", (string)null);
                 });

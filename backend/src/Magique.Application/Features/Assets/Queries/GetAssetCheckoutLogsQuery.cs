@@ -27,27 +27,6 @@ public class GetAssetCheckoutLogsQueryHandler : IRequestHandler<GetAssetCheckout
 
         var logs = await query.OrderByDescending(l => l.CheckedOutAt).ToListAsync(cancellationToken);
 
-        return logs.Select(l => new AssetCheckoutLogDto(
-            l.Id,
-            l.BusinessUnitId,
-            l.BusinessUnitName,
-            l.OfficeLocation,
-            l.AssetId,
-            l.AssetCode,
-            l.AssetName,
-            l.BorrowerUserId,
-            l.BorrowerName,
-            l.StoreKeeperUserId,
-            l.StoreKeeperName,
-            l.CheckedOutAt,
-            l.PinVerified,
-            l.ReturnedAt,
-            l.ReturnStoreKeeperName,
-            l.IsDamagedReturn,
-            l.DamagePhotoUrl,
-            l.DamageDescription,
-            l.EstimatedRepairCostTzs,
-            l.ClaimBilledToBorrower
-        )).ToList();
+        return logs.Select(l => l.ToDto()).ToList();
     }
 }

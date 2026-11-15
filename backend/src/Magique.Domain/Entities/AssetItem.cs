@@ -11,21 +11,41 @@ public class AssetItem
     public string BusinessUnitName { get; set; } = string.Empty;
     public string OfficeLocation { get; set; } = string.Empty; // e.g. "Masaki Studio A", "Dar Warehouse", "Arusha Branch"
 
-    public string Code { get; set; } = string.Empty; // e.g. AST-CAM-0048
+    // Barcode / Tracking identification
+    public string Code { get; set; } = string.Empty; // e.g. AST-CAM-0048 or MQ-0042
+    public string ShortTag { get; set; } = string.Empty; // Compact tag: e.g. MQ-0042, MQ-CBL-01 (fits small cables/lenses)
+    public AssetTrackingType TrackingType { get; set; } = AssetTrackingType.Serialized;
+
     public string Name { get; set; } = string.Empty;
-    public string SerialNumber { get; set; } = string.Empty;
-    public string Category { get; set; } = string.Empty; // Cameras, Computers, Instruments, Vehicles, etc.
+    public string SerialNumber { get; set; } = string.Empty; // Optional manufacturer industrial serial #
+    public string Category { get; set; } = string.Empty; // Cameras, Audio/Sound, Lighting, Computers, Cables, Staging, etc.
     public AssetStatus Status { get; set; } = AssetStatus.Available;
     public decimal ValueTzs { get; set; }
+
+    // Bulk Quantity Support (Cables, Stands, Tape, Power Reels)
+    public int TotalQuantity { get; set; } = 1;
+    public int AvailableQuantity { get; set; } = 1;
 
     // Master Photo baseline for side-by-side inspection
     public string? MasterPhotoUrl { get; set; }
     public string? MasterPhotoSha256 { get; set; }
 
-    // Active Custody Tracking
+    // Physical storage rack / shelf
+    public string? StorageLocationNote { get; set; } // e.g. "Shelf B-2", "Flight Case #4"
+
+    // Active Custody & Purpose Tracking
     public Guid? CurrentAssignedUserId { get; set; }
     public string? CurrentAssignedUserName { get; set; }
+    public CheckoutPurposeType? CurrentPurpose { get; set; }
+    public string? CurrentProjectName { get; set; } // e.g. "Mlimani City Concert", "Vodacom 5G Shoot" (no strict budget codes required)
     public string? ConditionNotes { get; set; }
+
+    // Deferred Workshop Repair Tracking
+    public bool DamagePendingAssessment { get; set; } = false;
+    public string? PendingRepairNotes { get; set; }
+    public string? PendingRepairPhotoUrl { get; set; }
+    public decimal? LastRepairCostTzs { get; set; }
+    public string? LastRepairInvoiceRef { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -34,7 +54,124 @@ public class AssetItem
     {
         CurrentAssignedUserId = user.Id;
         CurrentAssignedUserName = user.FullName;
+        CurrentPurpose = CheckoutPurposeType.PersonalWorkTool;
         Status = AssetStatus.InUse;
+        if (TrackingType == AssetTrackingType.BulkQuantity && AvailableQuantity > 0)
+        {
+            AvailableQuantity -= 1;
+        }
+        else if (TrackingType == AssetTrackingType.Serialized)
+        {
+            AvailableQuantity = 0;
+        }
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void Dispatch(int quantity, CheckoutPurposeType purpose, string? projectName, Guid custodianUserId, string custodianName)
+    {
+        if (TrackingType == AssetTrackingType.Serialized)
+        {
+            if (Status != AssetStatus.Available || AvailableQuantity < 1)
+            {
+                throw new InvalidOperationException($"Asset '{Name}' ({ShortTag}) is not available for checkout.");
+            }
+            AvailableQuantity = 0;
+            Status = purpose == CheckoutPurposeType.PersonalWorkTool ? AssetStatus.PersonalCustody : AssetStatus.OnLocationGig;
+        }
+        else
+        {
+            if (AvailableQuantity < quantity)
+            {
+                throw new InvalidOperationException($"Insufficient bulk quantity for '{Name}'. Requested {quantity}, available: {AvailableQuantity}.");
+            }
+            AvailableQuantity -= quantity;
+            if (AvailableQuantity == 0)
+            {
+                Status = AssetStatus.InUse;
+            }
+        }
+
+        CurrentAssignedUserId = custodianUserId;
+        CurrentAssignedUserName = custodianName;
+        CurrentPurpose = purpose;
+        CurrentProjectName = projectName;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ReturnFromDispatch(int quantityReturned, bool isDamaged, string? damageNotes, string? damagePhotoUrl)
+    {
+        if (TrackingType == AssetTrackingType.Serialized)
+        {
+            AvailableQuantity = isDamaged ? 0 : 1;
+            if (isDamaged)
+            {
+                Status = AssetStatus.AtWorkshopRepair;
+                DamagePendingAssessment = true;
+                PendingRepairNotes = damageNotes;
+                PendingRepairPhotoUrl = damagePhotoUrl;
+            }
+            else
+            {
+                Status = AssetStatus.Available;
+                DamagePendingAssessment = false;
+                PendingRepairNotes = null;
+            }
+            CurrentAssignedUserId = null;
+            CurrentAssignedUserName = null;
+            CurrentPurpose = null;
+            CurrentProjectName = null;
+        }
+        else
+        {
+            AvailableQuantity = Math.Min(TotalQuantity, AvailableQuantity + quantityReturned);
+            if (isDamaged)
+            {
+                DamagePendingAssessment = true;
+                PendingRepairNotes = damageNotes;
+                PendingRepairPhotoUrl = damagePhotoUrl;
+            }
+            if (AvailableQuantity > 0 && !DamagePendingAssessment)
+            {
+                Status = AssetStatus.Available;
+            }
+            if (AvailableQuantity == TotalQuantity)
+            {
+                CurrentAssignedUserId = null;
+                CurrentAssignedUserName = null;
+                CurrentPurpose = null;
+                CurrentProjectName = null;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(damageNotes))
+        {
+            ConditionNotes = damageNotes;
+        }
+
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void SettleRepair(decimal repairCostTzs, string invoiceRef, string? notes)
+    {
+        DamagePendingAssessment = false;
+        LastRepairCostTzs = repairCostTzs;
+        LastRepairInvoiceRef = invoiceRef;
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            ConditionNotes = notes;
+        }
+        PendingRepairNotes = null;
+        PendingRepairPhotoUrl = null;
+
+        if (TrackingType == AssetTrackingType.Serialized)
+        {
+            AvailableQuantity = 1;
+            Status = AssetStatus.Available;
+        }
+        else
+        {
+            Status = AssetStatus.Available;
+        }
         UpdatedAt = DateTime.UtcNow;
     }
 
@@ -42,7 +179,10 @@ public class AssetItem
     {
         CurrentAssignedUserId = null;
         CurrentAssignedUserName = null;
+        CurrentPurpose = null;
+        CurrentProjectName = null;
         Status = isDamaged ? AssetStatus.Damaged : AssetStatus.Available;
+        AvailableQuantity = isDamaged ? 0 : TotalQuantity;
         if (!string.IsNullOrWhiteSpace(notes))
         {
             ConditionNotes = notes;

@@ -63,24 +63,6 @@ public class RegisterAssetCommandHandler : IRequestHandler<RegisterAssetCommand,
         await _dbContext.Assets.AddAsync(asset, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return new AssetItemDto(
-            asset.Id,
-            asset.BusinessUnitId,
-            asset.BusinessUnitName,
-            asset.OfficeLocation,
-            asset.Code,
-            asset.Name,
-            asset.SerialNumber,
-            asset.Category,
-            asset.Status,
-            asset.Status.ToString(),
-            asset.ValueTzs,
-            asset.MasterPhotoUrl,
-            asset.MasterPhotoSha256,
-            asset.CurrentAssignedUserId,
-            asset.CurrentAssignedUserName,
-            asset.ConditionNotes,
-            asset.CreatedAt
-        );
+        return asset.ToDto();
     }
 }

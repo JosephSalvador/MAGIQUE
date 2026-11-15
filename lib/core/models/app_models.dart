@@ -121,19 +121,35 @@ class RolePersona {
   bool get isGroupOwner => scope == UserScope.global || role == UserRole.managingDirector;
 }
 
+enum AssetTrackingType {
+  serialized,
+  bulkQuantity,
+}
+
 class AssetItem {
   final String id;
   final String businessUnitId;
   final String businessUnitName;
   final String officeLocation;
   final String code;
+  final String shortTag; // Compact tag: e.g. MQ-0042, MQ-CBL-01
+  final AssetTrackingType trackingType;
   final String name;
   final String serialNumber;
   final String category;
-  final String status; // Available, In Use, Damaged, Maintenance, Retired
+  final String status; // Available, In Use, On Location (Gig), Personal Custody, Damaged, Workshop Repair, Maintenance, Retired
   final double valueTzs;
+  final int totalQuantity;
+  final int availableQuantity;
+  final String? storageLocationNote;
   final String? assignedTo;
+  final String? currentPurpose; // GigOrProject, PersonalWorkTool, FacilityArea, InterCompanyLending
+  final String? currentProjectName; // e.g. "Mlimani City Concert"
   final String? conditionNotes;
+  final bool damagePendingAssessment;
+  final String? pendingRepairNotes;
+  final double? lastRepairCostTzs;
+  final String? lastRepairInvoiceRef;
 
   const AssetItem({
     required this.id,
@@ -141,19 +157,43 @@ class AssetItem {
     this.businessUnitName = 'Magique Media & Film Studios Ltd',
     this.officeLocation = 'Masaki Creative Hub, Dar es Salaam',
     required this.code,
+    this.shortTag = '',
+    this.trackingType = AssetTrackingType.serialized,
     required this.name,
     required this.serialNumber,
     required this.category,
     required this.status,
     required this.valueTzs,
+    this.totalQuantity = 1,
+    this.availableQuantity = 1,
+    this.storageLocationNote,
     this.assignedTo,
+    this.currentPurpose,
+    this.currentProjectName,
     this.conditionNotes,
+    this.damagePendingAssessment = false,
+    this.pendingRepairNotes,
+    this.lastRepairCostTzs,
+    this.lastRepairInvoiceRef,
   });
+
+  String get displayTag => shortTag.isNotEmpty ? shortTag : code;
 
   AssetItem copyWith({
     String? status,
+    String? shortTag,
+    AssetTrackingType? trackingType,
+    int? totalQuantity,
+    int? availableQuantity,
+    String? storageLocationNote,
     String? assignedTo,
+    String? currentPurpose,
+    String? currentProjectName,
     String? conditionNotes,
+    bool? damagePendingAssessment,
+    String? pendingRepairNotes,
+    double? lastRepairCostTzs,
+    String? lastRepairInvoiceRef,
     String? businessUnitId,
     String? businessUnitName,
     String? officeLocation,
@@ -164,15 +204,60 @@ class AssetItem {
       businessUnitName: businessUnitName ?? this.businessUnitName,
       officeLocation: officeLocation ?? this.officeLocation,
       code: code,
+      shortTag: shortTag ?? this.shortTag,
+      trackingType: trackingType ?? this.trackingType,
       name: name,
       serialNumber: serialNumber,
       category: category,
       status: status ?? this.status,
       valueTzs: valueTzs,
+      totalQuantity: totalQuantity ?? this.totalQuantity,
+      availableQuantity: availableQuantity ?? this.availableQuantity,
+      storageLocationNote: storageLocationNote ?? this.storageLocationNote,
       assignedTo: assignedTo ?? this.assignedTo,
+      currentPurpose: currentPurpose ?? this.currentPurpose,
+      currentProjectName: currentProjectName ?? this.currentProjectName,
       conditionNotes: conditionNotes ?? this.conditionNotes,
+      damagePendingAssessment: damagePendingAssessment ?? this.damagePendingAssessment,
+      pendingRepairNotes: pendingRepairNotes ?? this.pendingRepairNotes,
+      lastRepairCostTzs: lastRepairCostTzs ?? this.lastRepairCostTzs,
+      lastRepairInvoiceRef: lastRepairInvoiceRef ?? this.lastRepairInvoiceRef,
     );
   }
+}
+
+class AssetCheckoutRecord {
+  final String id;
+  final String assetCode;
+  final String shortTag;
+  final String assetName;
+  final int quantity;
+  final String purpose; // 'GigOrProject', 'PersonalWorkTool', 'FacilityArea', 'InterCompanyLending'
+  final String? projectName;
+  final String custodianName;
+  final DateTime dispatchedAt;
+  final DateTime? returnedAt;
+  final bool isDamaged;
+  final String? damageNotes;
+  final double? repairCostTzs;
+  final String? repairInvoiceRef;
+
+  AssetCheckoutRecord({
+    required this.id,
+    required this.assetCode,
+    required this.shortTag,
+    required this.assetName,
+    required this.quantity,
+    required this.purpose,
+    this.projectName,
+    required this.custodianName,
+    required this.dispatchedAt,
+    this.returnedAt,
+    this.isDamaged = false,
+    this.damageNotes,
+    this.repairCostTzs,
+    this.repairInvoiceRef,
+  });
 }
 
 class AssetRequest {

@@ -24,8 +24,23 @@ public class AssetCheckoutLogConfiguration : IEntityTypeConfiguration<AssetCheck
             .IsRequired()
             .HasMaxLength(64);
 
+        builder.Property(l => l.ShortTag)
+            .HasMaxLength(32)
+            .HasDefaultValue(string.Empty);
+
         builder.Property(l => l.AssetName)
             .IsRequired()
+            .HasMaxLength(256);
+
+        builder.Property(l => l.QuantityCheckedOut)
+            .IsRequired()
+            .HasDefaultValue(1);
+
+        builder.Property(l => l.PurposeType)
+            .IsRequired()
+            .HasConversion<string>();
+
+        builder.Property(l => l.ProjectOrGigName)
             .HasMaxLength(256);
 
         builder.Property(l => l.BorrowerName)
@@ -53,5 +68,14 @@ public class AssetCheckoutLogConfiguration : IEntityTypeConfiguration<AssetCheck
 
         builder.Property(l => l.EstimatedRepairCostTzs)
             .HasColumnType("numeric(15,2)");
+
+        builder.Property(l => l.ConditionAtReturn)
+            .HasMaxLength(512);
+
+        builder.Property(l => l.ActualRepairCostTzs)
+            .HasColumnType("numeric(15,2)");
+
+        builder.Property(l => l.RepairInvoiceRef)
+            .HasMaxLength(128);
     }
 }

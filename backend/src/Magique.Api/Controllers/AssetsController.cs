@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -5,7 +6,9 @@ using Magique.Application.Common.Interfaces;
 using Magique.Application.Features.Assets.Commands;
 using Magique.Application.Features.Assets.DTOs;
 using Magique.Application.Features.Assets.Queries;
+using Magique.Domain.Constants;
 using Magique.Domain.Enums;
+using Magique.Infrastructure.Security.Authorization;
 
 namespace Magique.Api.Controllers;
 
@@ -244,5 +247,173 @@ public class AssetsController : ControllerBase
     {
         var logs = await _mediator.Send(new GetAssetCheckoutLogsQuery(assetId));
         return Ok(logs);
+    }
+
+    /// <summary>
+    /// Fast 30-Second Asset Registration:
+    /// Supports Serialized items (cameras, audio gear, MacBooks) or Bulk Quantity items (cables, stands, reels).
+    /// Automatically generates compact short tags (e.g. MQ-0042, MQ-CBL-01) for small labels and merges 1D/2D QR barcodes.
+    /// </summary>
+    [HttpPost("quick-register")]
+    [HasPermission(Permissions.AssetsCreate)]
+    [ProducesResponseType(typeof(AssetItemDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> QuickRegister([FromBody] QuickRegisterAssetRequest request)
+    {
+        try
+        {
+            var userId = GetCurrentUserId();
+            var userName = User.Identity?.Name ?? "StoreKeeper";
+
+            var asset = await _mediator.Send(new QuickRegisterAssetCommand(
+                request.BusinessUnitId,
+                request.Name,
+                request.SerialNumber,
+                request.Category,
+                request.ValueTzs,
+                request.OfficeLocation,
+                request.TrackingType,
+                request.TotalQuantity,
+                request.StorageLocationNote,
+                request.CustomShortTag,
+                request.ConditionNotes,
+                request.MasterPhotoUrl,
+                request.MasterPhotoSha256,
+                userId,
+                userName
+            ));
+
+            return CreatedAtAction(nameof(LookupAsset), new { query = asset.ShortTag }, asset);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Fast Equipment Dispatch:
+    /// Supports Concert & Live Gig packing lists (flexible project name, e.g. "Mlimani City Concert"),
+    /// or Personal Staff Custody ("My In-Hand Gear" e.g. Editor MacBook Pro M3),
+    /// or Venue/Facility mounting. Handles both serialized and bulk quantity gear.
+    /// </summary>
+    [HttpPost("dispatch")]
+    [HasPermission(Permissions.AssetsCheckout)]
+    [ProducesResponseType(typeof(DispatchAssetResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Dispatch([FromBody] DispatchAssetRequest request)
+    {
+        var keeperId = GetCurrentUserId();
+        var keeperName = User.Identity?.Name ?? "Store Dispatch";
+
+        var response = await _mediator.Send(new DispatchAssetCommand(
+            request.AssetTagOrCode,
+            request.CustodianUserId,
+            request.Purpose,
+            request.ProjectName,
+            request.Quantity,
+            request.DispatchNotes,
+            keeperId,
+            keeperName
+        ));
+
+        if (!response.IsSuccess)
+        {
+            return BadRequest(response);
+        }
+
+        return Ok(response);
+    }
+
+    /// <summary>
+    /// Pragmatic Equipment Return & Exception Check-In:
+    /// Restores available quantities (detecting any missing bulk items).
+    /// If equipment is returned damaged, sets status to 'AtWorkshopRepair' with 'DamagePendingAssessment = true',
+    /// deferring repair cost entry until the fundi/workshop provides a physical receipt or invoice.
+    /// </summary>
+    [HttpPost("pragmatic-checkin")]
+    [HasPermission(Permissions.AssetsCheckin)]
+    [ProducesResponseType(typeof(PragmaticCheckInResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> PragmaticCheckIn([FromBody] PragmaticCheckInRequest request)
+    {
+        var keeperId = GetCurrentUserId() ?? request.StoreKeeperUserId;
+        var keeperName = User.Identity?.Name ?? "Store Check-in";
+
+        var response = await _mediator.Send(new PragmaticCheckInCommand(
+            request.AssetTagOrCode,
+            keeperId,
+            keeperName,
+            request.QuantityReturned,
+            request.IsDamaged,
+            request.DamageNotes,
+            request.DamagePhotoUrl,
+            request.EstimatedCostTzs,
+            request.BillToCustodian
+        ));
+
+        if (!response.IsSuccess)
+        {
+            return BadRequest(response);
+        }
+
+        return Ok(response);
+    }
+
+    /// <summary>
+    /// Deferred Workshop Repair Cost Settlement:
+    /// Records the actual repair quote or fundi receipt (TZS) for damaged gear,
+    /// attaches the invoice reference, and restores the asset to 'Available' status.
+    /// </summary>
+    [HttpPost("{tagOrCode}/settle-repair")]
+    [HasPermission(Permissions.AssetsCreate)]
+    [ProducesResponseType(typeof(SettleRepairInvoiceResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SettleRepair(string tagOrCode, [FromBody] SettleRepairInvoiceRequest request)
+    {
+        var userId = GetCurrentUserId();
+        var userName = User.Identity?.Name ?? "Store Manager";
+
+        var response = await _mediator.Send(new SettleRepairInvoiceCommand(
+            tagOrCode,
+            request.ActualRepairCostTzs,
+            request.InvoiceRef,
+            request.Notes,
+            userId,
+            userName
+        ));
+
+        if (!response.IsSuccess)
+        {
+            return BadRequest(response);
+        }
+
+        return Ok(response);
+    }
+
+    /// <summary>
+    /// Universal Asset Scanner Lookup:
+    /// Instant lookup by compact ShortTag (MQ-0042, MQ-CBL-01), full Code (AST-MQ-0042), or serial number.
+    /// Scannable via cheap USB laser barcode guns or mobile camera QR scanner.
+    /// </summary>
+    [HttpGet("lookup/{query}")]
+    [HasPermission(Permissions.AssetsRead)]
+    [ProducesResponseType(typeof(LookupAssetResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> LookupAsset(string query)
+    {
+        var result = await _mediator.Send(new LookupAssetByTagQuery(query));
+        if (result == null)
+        {
+            return NotFound(new { message = $"No asset found matching '{query}' (searched short tag, barcode, and serial number)." });
+        }
+
+        return Ok(result);
+    }
+
+    private Guid? GetCurrentUserId()
+    {
+        var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(claim, out var id) ? id : null;
     }
 }

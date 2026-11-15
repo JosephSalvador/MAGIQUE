@@ -27,6 +27,17 @@ public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
         builder.HasIndex(a => a.Code)
             .IsUnique();
 
+        builder.Property(a => a.ShortTag)
+            .IsRequired()
+            .HasMaxLength(32)
+            .HasDefaultValue(string.Empty);
+
+        builder.HasIndex(a => a.ShortTag);
+
+        builder.Property(a => a.TrackingType)
+            .IsRequired()
+            .HasConversion<string>();
+
         builder.Property(a => a.Name)
             .IsRequired()
             .HasMaxLength(256);
@@ -47,16 +58,45 @@ public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
             .HasColumnType("numeric(15,2)")
             .IsRequired();
 
+        builder.Property(a => a.TotalQuantity)
+            .IsRequired()
+            .HasDefaultValue(1);
+
+        builder.Property(a => a.AvailableQuantity)
+            .IsRequired()
+            .HasDefaultValue(1);
+
         builder.Property(a => a.MasterPhotoUrl)
             .HasMaxLength(1024);
 
         builder.Property(a => a.MasterPhotoSha256)
             .HasMaxLength(64);
 
+        builder.Property(a => a.StorageLocationNote)
+            .HasMaxLength(256);
+
         builder.Property(a => a.CurrentAssignedUserName)
             .HasMaxLength(128);
 
+        builder.Property(a => a.CurrentPurpose)
+            .HasConversion<string>();
+
+        builder.Property(a => a.CurrentProjectName)
+            .HasMaxLength(256);
+
         builder.Property(a => a.ConditionNotes)
             .HasMaxLength(2048);
+
+        builder.Property(a => a.PendingRepairNotes)
+            .HasMaxLength(2048);
+
+        builder.Property(a => a.PendingRepairPhotoUrl)
+            .HasMaxLength(1024);
+
+        builder.Property(a => a.LastRepairCostTzs)
+            .HasColumnType("numeric(15,2)");
+
+        builder.Property(a => a.LastRepairInvoiceRef)
+            .HasMaxLength(128);
     }
 }

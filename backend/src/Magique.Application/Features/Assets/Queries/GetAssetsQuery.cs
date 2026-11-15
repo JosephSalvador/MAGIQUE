@@ -50,24 +50,6 @@ public class GetAssetsQueryHandler : IRequestHandler<GetAssetsQuery, List<AssetI
 
         var assets = await query.OrderBy(a => a.BusinessUnitName).ThenBy(a => a.Code).ToListAsync(cancellationToken);
 
-        return assets.Select(a => new AssetItemDto(
-            a.Id,
-            a.BusinessUnitId,
-            a.BusinessUnitName,
-            a.OfficeLocation,
-            a.Code,
-            a.Name,
-            a.SerialNumber,
-            a.Category,
-            a.Status,
-            a.Status.ToString(),
-            a.ValueTzs,
-            a.MasterPhotoUrl,
-            a.MasterPhotoSha256,
-            a.CurrentAssignedUserId,
-            a.CurrentAssignedUserName,
-            a.ConditionNotes,
-            a.CreatedAt
-        )).ToList();
+        return assets.Select(a => a.ToDto()).ToList();
     }
 }

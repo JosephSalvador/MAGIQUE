@@ -28,24 +28,6 @@ public class GetAssetByCodeQueryHandler : IRequestHandler<GetAssetByCodeQuery, A
             return null;
         }
 
-        return new AssetItemDto(
-            a.Id,
-            a.BusinessUnitId,
-            a.BusinessUnitName,
-            a.OfficeLocation,
-            a.Code,
-            a.Name,
-            a.SerialNumber,
-            a.Category,
-            a.Status,
-            a.Status.ToString(),
-            a.ValueTzs,
-            a.MasterPhotoUrl,
-            a.MasterPhotoSha256,
-            a.CurrentAssignedUserId,
-            a.CurrentAssignedUserName,
-            a.ConditionNotes,
-            a.CreatedAt
-        );
+        return a.ToDto();
     }
 }

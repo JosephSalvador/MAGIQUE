@@ -1,3 +1,4 @@
+using Magique.Domain.Entities;
 using Magique.Domain.Enums;
 
 namespace Magique.Application.Features.Assets.DTOs;
@@ -29,18 +30,110 @@ public record AssetItemDto(
     string BusinessUnitName,
     string OfficeLocation,
     string Code,
+    string ShortTag,
+    AssetTrackingType TrackingType,
+    string TrackingTypeName,
     string Name,
     string SerialNumber,
     string Category,
     AssetStatus Status,
     string StatusName,
     decimal ValueTzs,
+    int TotalQuantity,
+    int AvailableQuantity,
     string? MasterPhotoUrl,
     string? MasterPhotoSha256,
+    string? StorageLocationNote,
     Guid? CurrentAssignedUserId,
     string? CurrentAssignedUserName,
+    CheckoutPurposeType? CurrentPurpose,
+    string? CurrentProjectName,
     string? ConditionNotes,
+    bool DamagePendingAssessment,
+    string? PendingRepairNotes,
+    string? PendingRepairPhotoUrl,
+    decimal? LastRepairCostTzs,
+    string? LastRepairInvoiceRef,
     DateTime CreatedAt
+);
+
+public record QuickRegisterAssetRequest(
+    Guid BusinessUnitId,
+    string Name,
+    string? SerialNumber,
+    string Category,
+    decimal ValueTzs,
+    string OfficeLocation,
+    AssetTrackingType TrackingType = AssetTrackingType.Serialized,
+    int TotalQuantity = 1,
+    string? StorageLocationNote = null,
+    string? CustomShortTag = null,
+    string? ConditionNotes = null,
+    string? MasterPhotoUrl = null,
+    string? MasterPhotoSha256 = null
+);
+
+public record DispatchAssetRequest(
+    string AssetTagOrCode,
+    Guid CustodianUserId,
+    CheckoutPurposeType Purpose,
+    string? ProjectName = null,
+    int Quantity = 1,
+    string? DispatchNotes = null
+);
+
+public record DispatchAssetResponse(
+    bool IsSuccess,
+    string Message,
+    Guid? CheckoutLogId,
+    string ShortTag,
+    string AssetName,
+    int QuantityDispatched,
+    int RemainingAvailable,
+    string CustodianName,
+    string? ProjectName
+);
+
+public record PragmaticCheckInRequest(
+    string AssetTagOrCode,
+    Guid StoreKeeperUserId,
+    int QuantityReturned = 1,
+    bool IsDamaged = false,
+    string? DamageNotes = null,
+    string? DamagePhotoUrl = null,
+    decimal? EstimatedCostTzs = null,
+    bool BillToCustodian = false
+);
+
+public record PragmaticCheckInResponse(
+    bool IsSuccess,
+    string Message,
+    string ShortTag,
+    string AssetName,
+    int AvailableQuantity,
+    AssetStatus FinalStatus,
+    bool DamagePendingAssessment
+);
+
+public record SettleRepairInvoiceRequest(
+    decimal ActualRepairCostTzs,
+    string InvoiceRef,
+    string? Notes = null
+);
+
+public record SettleRepairInvoiceResponse(
+    bool IsSuccess,
+    string Message,
+    string ShortTag,
+    string AssetName,
+    decimal RepairCostTzs,
+    string InvoiceRef,
+    AssetStatus FinalStatus
+);
+
+public record LookupAssetResultDto(
+    AssetItemDto Asset,
+    List<AssetCheckoutLogDto> RecentHistory
 );
 
 public record RegisterAssetRequest(
@@ -136,7 +229,12 @@ public record AssetCheckoutLogDto(
     string OfficeLocation,
     Guid AssetId,
     string AssetCode,
+    string ShortTag,
     string AssetName,
+    int QuantityCheckedOut,
+    int? QuantityReturned,
+    CheckoutPurposeType PurposeType,
+    string? ProjectOrGigName,
     Guid BorrowerUserId,
     string BorrowerName,
     Guid StoreKeeperUserId,
@@ -149,7 +247,10 @@ public record AssetCheckoutLogDto(
     string? DamagePhotoUrl,
     string? DamageDescription,
     decimal? EstimatedRepairCostTzs,
-    bool ClaimBilledToBorrower
+    bool ClaimBilledToBorrower,
+    decimal? ActualRepairCostTzs,
+    string? RepairInvoiceRef,
+    DateTime? RepairSettledAt
 );
 
 // The Consolidated Owner Overview
@@ -159,3 +260,70 @@ public record OwnerConsolidatedAssetsSummaryDto(
     decimal TotalGroupAssetValueTzs,
     List<BusinessUnitDto> BusinessBreakdown
 );
+
+public static class AssetMappingExtensions
+{
+    public static AssetItemDto ToDto(this AssetItem a) => new(
+        a.Id,
+        a.BusinessUnitId,
+        a.BusinessUnitName,
+        a.OfficeLocation,
+        a.Code,
+        string.IsNullOrEmpty(a.ShortTag) ? a.Code : a.ShortTag,
+        a.TrackingType,
+        a.TrackingType.ToString(),
+        a.Name,
+        a.SerialNumber,
+        a.Category,
+        a.Status,
+        a.Status.ToString(),
+        a.ValueTzs,
+        a.TotalQuantity,
+        a.AvailableQuantity,
+        a.MasterPhotoUrl,
+        a.MasterPhotoSha256,
+        a.StorageLocationNote,
+        a.CurrentAssignedUserId,
+        a.CurrentAssignedUserName,
+        a.CurrentPurpose,
+        a.CurrentProjectName,
+        a.ConditionNotes,
+        a.DamagePendingAssessment,
+        a.PendingRepairNotes,
+        a.PendingRepairPhotoUrl,
+        a.LastRepairCostTzs,
+        a.LastRepairInvoiceRef,
+        a.CreatedAt
+    );
+
+    public static AssetCheckoutLogDto ToDto(this AssetCheckoutLog l) => new(
+        l.Id,
+        l.BusinessUnitId,
+        l.BusinessUnitName,
+        l.OfficeLocation,
+        l.AssetId,
+        l.AssetCode,
+        string.IsNullOrEmpty(l.ShortTag) ? l.AssetCode : l.ShortTag,
+        l.AssetName,
+        l.QuantityCheckedOut,
+        l.QuantityReturned,
+        l.PurposeType,
+        l.ProjectOrGigName,
+        l.BorrowerUserId,
+        l.BorrowerName,
+        l.StoreKeeperUserId,
+        l.StoreKeeperName,
+        l.CheckedOutAt,
+        l.PinVerified,
+        l.ReturnedAt,
+        l.ReturnStoreKeeperName,
+        l.IsDamagedReturn,
+        l.DamagePhotoUrl,
+        l.DamageDescription,
+        l.EstimatedRepairCostTzs,
+        l.ClaimBilledToBorrower,
+        l.ActualRepairCostTzs,
+        l.RepairInvoiceRef,
+        l.RepairSettledAt
+    );
+}
