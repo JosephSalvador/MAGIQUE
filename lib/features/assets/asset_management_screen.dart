@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/api_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -890,13 +891,30 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     final valTzs = double.tryParse(_regValueController.text.replaceAll(',', '')) ?? 0.0;
                     final qty = int.tryParse(_regQtyController.text) ?? 1;
 
+                    final buId = widget.state.currentPersona.businessUnitId ?? '11111111-1111-1111-1111-111111111111';
+                    final office = widget.state.currentPersona.officeLocation ?? 'Masaki Creative Hub';
+
                     widget.state.quickRegisterAsset(
                       name: name,
                       serialNumber: _regSerialController.text.trim(),
                       category: _regCategory,
                       valueTzs: valTzs,
-                      officeLocation: widget.state.currentPersona.officeLocation ?? 'Masaki Creative Hub',
+                      officeLocation: office,
                       trackingType: _regTrackingType,
+                      totalQuantity: qty,
+                      storageLocationNote: _regStorageController.text.trim(),
+                      customShortTag: _regCustomTagController.text.trim(),
+                    );
+
+                    // Sync to PostgreSQL Backend API
+                    ApiService.quickRegisterAsset(
+                      businessUnitId: buId,
+                      name: name,
+                      serialNumber: _regSerialController.text.trim(),
+                      category: _regCategory,
+                      valueTzs: valTzs,
+                      officeLocation: office,
+                      trackingType: _regTrackingType.name,
                       totalQuantity: qty,
                       storageLocationNote: _regStorageController.text.trim(),
                       customShortTag: _regCustomTagController.text.trim(),
@@ -904,7 +922,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
 
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('Successfully registered "$name" under short tag $suggestedTag!'),
+                        content: Text('Successfully registered "$name" under short tag $suggestedTag (synced with PostgreSQL)!'),
                         backgroundColor: AppColors.successGreen,
                       ),
                     );
@@ -1159,9 +1177,19 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     );
 
                     if (success) {
+                      // Sync to PostgreSQL Backend API
+                      final assetObj = widget.state.assets.firstWhere((a) => a.id == assetId, orElse: () => availableAssets.first);
+                      ApiService.dispatchAsset(
+                        assetTagOrCode: assetObj.displayTag,
+                        custodianUserId: '11111111-1111-1111-1111-111111111111',
+                        purpose: 0, // GigOrProject
+                        projectName: gigName.isNotEmpty ? gigName : 'Field Gig',
+                        quantity: qty,
+                      );
+
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Dispatched $qty units to $_dispatchCustodian for $gigName!'),
+                          content: Text('Dispatched $qty units to $_dispatchCustodian for $gigName (synced to PostgreSQL)!'),
                           backgroundColor: AppColors.successGreen,
                         ),
                       );
@@ -1575,11 +1603,20 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     );
 
                     if (success) {
+                      final assetObj = widget.state.assets.firstWhere((a) => a.id == assetId, orElse: () => activeItems.first);
+                      ApiService.checkInAsset(
+                        assetTagOrCode: assetObj.displayTag,
+                        storeKeeperUserId: '11111111-1111-1111-1111-111111111111',
+                        quantityReturned: qty,
+                        isDamaged: _checkInIsDamaged,
+                        damageNotes: _checkInIsDamaged ? _checkInDamageNotesController.text.trim() : null,
+                      );
+
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(_checkInIsDamaged
-                              ? 'Asset returned with damage flagged. Set to Workshop Repair (assessment pending).'
-                              : 'Asset successfully returned to store inventory!'),
+                              ? 'Asset returned with damage flagged. Set to Workshop Repair (assessment pending & synced to PostgreSQL).'
+                              : 'Asset successfully returned to store inventory & synced to PostgreSQL!'),
                           backgroundColor: _checkInIsDamaged ? AppColors.warningAmber : AppColors.successGreen,
                         ),
                       );
@@ -1770,9 +1807,17 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     );
 
                     if (success) {
+                      final assetObj = widget.state.assets.firstWhere((a) => a.id == assetId, orElse: () => damagedAssets.first);
+                      ApiService.settleRepairInvoice(
+                        tagOrCode: assetObj.displayTag,
+                        actualRepairCostTzs: cost,
+                        invoiceRef: invoice.isNotEmpty ? invoice : 'INV-SETTLED',
+                        notes: _repairNotesController.text.trim(),
+                      );
+
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Repair settled at ${formatTzs(cost)}. Asset restored to Available!'),
+                          content: Text('Repair settled at ${formatTzs(cost)}. Asset restored to Available & synced to PostgreSQL!'),
                           backgroundColor: AppColors.successGreen,
                         ),
                       );

@@ -194,9 +194,9 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               if (authorizedModules.contains(AppModule.barInventory))
                 _buildWorkspaceCard(
-                  title: 'Bar Stock Control',
-                  description: 'POS, transfers, blind counts, GRNs, and reconciliation. No ticket no pour.',
-                  metaText: '97.6% reconciled',
+                  title: 'Bar Stock Control (Coming Soon)',
+                  description: 'POS, transfers, blind counts, GRNs, and reconciliation. Dual-store station stock tracking.',
+                  metaText: 'Phase 2 Workstream',
                   icon: Icons.local_bar_outlined,
                   iconColor: AppColors.tealAccent,
                   iconBg: AppColors.tealTint,
@@ -204,9 +204,9 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               if (authorizedModules.contains(AppModule.invoiceManagement))
                 _buildWorkspaceCard(
-                  title: 'Invoice Management',
-                  description: 'Clients, invoices, payments, PDFs, and receivables. Locked sequence numbering.',
-                  metaText: 'TZS 31.2M due',
+                  title: 'Invoice Management (Coming Soon)',
+                  description: 'Clients, invoices, payments, electronic receipts, and receivables. TRA/EFD compliance.',
+                  metaText: 'Phase 2 Workstream',
                   icon: Icons.receipt_long_outlined,
                   iconColor: AppColors.warningAmber,
                   iconBg: AppColors.warningBg,

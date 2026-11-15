@@ -23,7 +23,7 @@ void main() {
     expect(find.text('Main System Hub'), findsOneWidget);
     expect(find.text('GOOD MORNING, AMARA'), findsOneWidget);
     expect(find.text('Asset Management'), findsWidgets);
-    expect(find.text('Bar Stock Control'), findsWidgets);
+    expect(find.textContaining('Bar Stock'), findsWidgets);
   });
 
   testWidgets('Magique Business OS loads on mobile without overflow', (WidgetTester tester) async {

@@ -217,13 +217,13 @@ class AppSidebar extends StatelessWidget {
                 _buildNavItem(
                   module: AppModule.barInventory,
                   icon: Icons.local_bar_outlined,
-                  label: 'Bar Inventory',
+                  label: 'Bar Stock (Soon)',
                 ),
                 _buildNavItem(
                   module: AppModule.invoiceManagement,
                   icon: Icons.receipt_long_outlined,
-                  label: 'Invoice Management',
-                  badgeText: '2',
+                  label: 'Invoices (Soon)',
+                  badgeText: 'Soon',
                 ),
                 _buildNavItem(
                   module: AppModule.usersAccess,

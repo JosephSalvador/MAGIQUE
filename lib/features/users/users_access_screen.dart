@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/api_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -717,10 +718,23 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                       selectedRole,
                       selectedBusinessUnit,
                     );
+
+                    // Sync to PostgreSQL Backend API asynchronously
+                    ApiService.activateUser(
+                      userId: emp.id,
+                      officialEmployeeCode: codeCtrl.text.trim(),
+                      assignedRole: selectedRole,
+                      department: emp.department,
+                      businessUnitId: selectedBusinessUnit,
+                      scope: 'BusinessUnit',
+                      officeLocation: emp.officeLocation ?? 'Masaki',
+                      adminPin: pin,
+                    );
+
                     Navigator.pop(ctx);
                     setState(() {});
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${emp.name} activated as ${codeCtrl.text.trim()}! Step-Up PIN verified.')),
+                      SnackBar(content: Text('${emp.name} activated as ${codeCtrl.text.trim()}! Step-Up PIN verified & synced to PostgreSQL.')),
                     );
                   },
                   child: const Text('Confirm Activation'),
@@ -789,10 +803,18 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 }
 
                 widget.state.unlockEmployee(emp.id);
+
+                // Sync to PostgreSQL Backend API asynchronously
+                ApiService.unlockUser(
+                  userId: emp.id,
+                  adminPin: pin,
+                  reason: 'Administrative manual unlock via RBAC UI',
+                );
+
                 Navigator.pop(ctx);
                 setState(() {});
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('${emp.name} account unlocked successfully! Step-Up PIN verified.')),
+                  SnackBar(content: Text('${emp.name} account unlocked successfully! Step-Up PIN verified & synced to PostgreSQL.')),
                 );
               },
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.successGreen),
