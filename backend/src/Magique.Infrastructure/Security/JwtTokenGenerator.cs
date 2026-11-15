@@ -37,16 +37,34 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             new("initials", user.Initials),
             new("department", user.Department),
             new("account_status", user.AccountStatus.ToString()),
+            new("scope", user.Scope.ToString()),
             new("security_stamp", user.SecurityStamp.ToString()),
             new(ClaimTypes.Role, user.Role.ToString())
         };
 
-        // Zero-Trust: only add module claims if AccountStatus == Active
+        if (user.BusinessUnitId.HasValue)
+        {
+            claims.Add(new Claim("business_unit_id", user.BusinessUnitId.Value.ToString()));
+            claims.Add(new Claim("business_unit_name", user.BusinessUnitName ?? string.Empty));
+        }
+
+        if (!string.IsNullOrWhiteSpace(user.OfficeLocation))
+        {
+            claims.Add(new Claim("office_location", user.OfficeLocation));
+        }
+
+        // Zero-Trust: only add module and granular permission claims if AccountStatus == Active
         if (user.AccountStatus == AccountStatus.Active)
         {
             foreach (var module in authorizedModules)
             {
                 claims.Add(new Claim("authorized_module", module.ToString()));
+            }
+
+            var permissions = RolePermissionMatrix.GetPermissions(user.Role, user.AccountStatus);
+            foreach (var perm in permissions)
+            {
+                claims.Add(new Claim("permission", perm));
             }
         }
 

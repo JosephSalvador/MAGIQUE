@@ -15,15 +15,18 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
     private readonly IMagiqueDbContext _dbContext;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
+    private readonly ISecurityAuditService _auditService;
 
     public LoginCommandHandler(
         IMagiqueDbContext dbContext,
         IPasswordHasher passwordHasher,
-        IJwtTokenGenerator jwtTokenGenerator)
+        IJwtTokenGenerator jwtTokenGenerator,
+        ISecurityAuditService auditService)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
         _jwtTokenGenerator = jwtTokenGenerator;
+        _auditService = auditService;
     }
 
     public async Task<LoginResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -34,16 +37,53 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         if (user == null)
         {
+            await _auditService.LogAsync(
+                action: "LOGIN_FAILURE",
+                category: "AUTH",
+                resource: "User",
+                resourceId: null,
+                isSuccess: false,
+                failureReason: $"Attempted login for non-existent email: {normalizedEmail}",
+                cancellationToken: cancellationToken
+            );
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
         if (user.AccountStatus == AccountStatus.Deactivated || user.AccountStatus == AccountStatus.Rejected)
         {
+            await _auditService.LogAsync(
+                action: "LOGIN_BLOCKED",
+                category: "AUTH",
+                resource: "User",
+                resourceId: user.Id.ToString(),
+                actorUserId: user.Id,
+                actorEmployeeCode: user.EmployeeCode,
+                actorName: user.FullName,
+                businessUnitId: user.BusinessUnitId,
+                businessUnitName: user.BusinessUnitName,
+                isSuccess: false,
+                failureReason: $"Attempted login to disabled account with status {user.AccountStatus}",
+                cancellationToken: cancellationToken
+            );
             throw new UnauthorizedAccessException("Account is disabled. Access denied.");
         }
 
         if (user.IsLocked && user.AccountStatus != AccountStatus.PendingActivation)
         {
+            await _auditService.LogAsync(
+                action: "LOGIN_LOCKED_ACCOUNT",
+                category: "AUTH",
+                resource: "User",
+                resourceId: user.Id.ToString(),
+                actorUserId: user.Id,
+                actorEmployeeCode: user.EmployeeCode,
+                actorName: user.FullName,
+                businessUnitId: user.BusinessUnitId,
+                businessUnitName: user.BusinessUnitName,
+                isSuccess: false,
+                failureReason: "Attempted login to locked account (exceeded max PIN attempts)",
+                cancellationToken: cancellationToken
+            );
             throw new UnauthorizedAccessException("Account is locked due to security policy. Please contact your System Administrator.");
         }
 
@@ -57,6 +97,20 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         if (!isPasswordValid)
         {
+            await _auditService.LogAsync(
+                action: "LOGIN_BAD_CREDENTIALS",
+                category: "AUTH",
+                resource: "User",
+                resourceId: user.Id.ToString(),
+                actorUserId: user.Id,
+                actorEmployeeCode: user.EmployeeCode,
+                actorName: user.FullName,
+                businessUnitId: user.BusinessUnitId,
+                businessUnitName: user.BusinessUnitName,
+                isSuccess: false,
+                failureReason: "Invalid password provided",
+                cancellationToken: cancellationToken
+            );
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
 
@@ -66,6 +120,20 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         // Zero-Trust: If user is PendingActivation, authorizedModules is EMPTY (access to NOTHING)
         var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
         var token = _jwtTokenGenerator.GenerateToken(user, authorizedModules);
+
+        await _auditService.LogAsync(
+            action: "LOGIN_SUCCESS",
+            category: "AUTH",
+            resource: "User",
+            resourceId: user.Id.ToString(),
+            actorUserId: user.Id,
+            actorEmployeeCode: user.EmployeeCode,
+            actorName: user.FullName,
+            businessUnitId: user.BusinessUnitId,
+            businessUnitName: user.BusinessUnitName,
+            isSuccess: true,
+            cancellationToken: cancellationToken
+        );
 
         var personaDto = new UserPersonaDto(
             user.Id,

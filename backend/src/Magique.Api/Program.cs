@@ -1,3 +1,4 @@
+using Magique.Api.Middleware;
 using Magique.Application;
 using Magique.Application.Common.Interfaces;
 using Magique.Infrastructure;
@@ -35,7 +36,7 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "Magique Business OS (MBOS) API",
         Version = "v1",
-        Description = "Enterprise Asset, Bar Inventory, Invoicing & IAM Operations API for Magique Group."
+        Description = "Enterprise Multi-Business Asset, Bar Inventory, Invoicing & IAM Operations API for Magique Group."
     });
 
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -80,7 +81,7 @@ using (var scope = app.Services.CreateScope())
         // Ensure database is created and apply migrations
         await context.Database.EnsureCreatedAsync();
 
-        // Seed default 11 employee personas with PIN 1234
+        // Seed default personas and multi-business entities
         await DatabaseSeeder.SeedInitialUsersAsync(context, passwordHasher, pinHasher);
         logger.LogInformation("Database verified and initial employee personas seeded successfully.");
     }
@@ -106,6 +107,10 @@ app.UseCors("AllowFlutterClients");
 app.UseStaticFiles();
 
 app.UseAuthentication();
+
+// 7. Zero-Trust Security Stamp Real-Time Revocation Middleware
+app.UseMiddleware<SecurityStampValidationMiddleware>();
+
 app.UseAuthorization();
 
 app.MapControllers();

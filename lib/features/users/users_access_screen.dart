@@ -18,15 +18,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
   String _departmentFilter = 'All departments';
   String _statusFilter = 'All statuses';
   String _businessFilter = 'All businesses';
-  int _activeTab = 0; // 0: Active Directory, 1: Holding Queue (Pending Activation)
+  int _activeTab = 0; // 0: Active Directory, 1: Holding Queue, 2: Locked Accounts, 3: Security Audit Log
 
   @override
   Widget build(BuildContext context) {
     final pendingCount = widget.state.employees.where((e) => e.status == 'PendingActivation').length;
+    final lockedCount = widget.state.employees.where((e) => e.status == 'Locked').length;
 
     final employees = widget.state.employees.where((emp) {
-      if (_activeTab == 0 && emp.status == 'PendingActivation') return false;
+      if (_activeTab == 0 && (emp.status == 'PendingActivation' || emp.status == 'Locked')) return false;
       if (_activeTab == 1 && emp.status != 'PendingActivation') return false;
+      if (_activeTab == 2 && emp.status != 'Locked') return false;
 
       if (_departmentFilter != 'All departments' && emp.department != _departmentFilter) {
         return false;
@@ -49,8 +51,8 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
           // Header
           ModulePageHeader(
             eyebrow: 'ENTERPRISE RBAC & IAM',
-            title: 'Users, Companies & Identity Governance',
-            subtitle: 'Multi-business scoping, staff self-registration holding queue, and Argon2id PIN lifecycle',
+            title: 'Users, Security Policies & Identity Governance',
+            subtitle: 'Multi-subsidiary scoping, zero-trust activation gates, and tamper-evident audit logs',
             trailing: ElevatedButton.icon(
               onPressed: () {
                 _showAddEmployeeDialog(context);
@@ -89,29 +91,31 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 icon: Icons.pin_outlined,
                 iconColor: AppColors.primaryBlue,
                 iconBg: AppColors.primaryBlueTint,
-                label: 'Argon2id PINs',
+                label: 'Active Identity Tokens',
                 value: '${widget.state.employees.where((e) => e.status == 'Active').length}',
-                subtitle: 'Digital Handshake ready',
+                subtitle: 'Argon2id Digital Handshake',
               ),
               KpiMetricCard(
                 icon: Icons.lock_outline_rounded,
-                iconColor: AppColors.dangerRed,
-                iconBg: AppColors.dangerBg,
+                iconColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
+                iconBg: lockedCount > 0 ? AppColors.dangerBg : AppColors.successBg,
                 label: 'Locked Accounts',
-                value: '${widget.state.employees.where((e) => e.status == 'Locked').length}',
-                subtitle: '3x Failed PIN attempts',
-                subtitleColor: AppColors.dangerRed,
+                value: '$lockedCount',
+                subtitle: lockedCount > 0 ? '3x Failed PIN attempts' : 'Zero lockouts',
+                subtitleColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
               ),
             ],
           ),
 
           const SizedBox(height: 20),
 
-          // Sub-Navigation Tabs: Directory vs Holding Queue
+          // Sub-Navigation Tabs: 4-Tier Security Management
           ModuleScreensBar(
             screens: [
-              'Active Directory (${widget.state.employees.where((e) => e.status != 'PendingActivation').length})',
-              'Pending Activations Queue ($pendingCount)',
+              'Active Directory (${widget.state.employees.where((e) => e.status == 'Active').length})',
+              'Pending Activations ($pendingCount)',
+              'Locked Accounts ($lockedCount)',
+              'Security Audit Logs (${widget.state.securityAuditLogs.length})',
             ],
             selectedIndex: _activeTab,
             onSelected: (idx) => setState(() => _activeTab = idx),
@@ -162,179 +166,371 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             ),
           ],
 
-          // Employees Directory Card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          if (_activeTab == 2) ...[
+            // Brute Force Defense Notice for Locked Accounts
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: AppColors.dangerBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.dangerRed.withOpacity(0.4)),
+              ),
+              child: const Row(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _activeTab == 0 ? 'Staff Identities & Multi-Business Scoping' : 'Holding Queue (Awaiting Activation)',
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                  Icon(Icons.gpp_bad_outlined, color: AppColors.dangerRed, size: 24),
+                  SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Brute-Force & PIN Tamper Defense Active',
+                          style: TextStyle(
+                            color: AppColors.dangerRed,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
                         ),
-                      ),
-                      Wrap(
-                        spacing: 10,
-                        children: [
-                          DropdownButton<String>(
-                            value: _businessFilter,
-                            items: [
-                              'All businesses',
-                              'Holding HQ',
-                              'Magique Media & Film Studios Ltd',
-                              'Magique Luxury Lounge Ltd',
-                              'Magique Events & Sound Ltd',
-                            ].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
-                            onChanged: (val) {
-                              if (val != null) setState(() => _businessFilter = val);
-                            },
+                        SizedBox(height: 3),
+                        Text(
+                          'These employee accounts have been automatically locked due to 3 consecutive invalid Argon2id PIN entries at checkout or login. Unlocking requires verified administrative authorization.',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 12,
+                            height: 1.35,
                           ),
-                          DropdownButton<String>(
-                            value: _departmentFilter,
-                            items: [
-                              'All departments',
-                              'Executive Governance',
-                              'Production & Media',
-                              'Operations',
-                              'Hospitality',
-                              'Bar Dispensing',
-                              'Finance',
-                            ].map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5)))).toList(),
-                            onChanged: (val) {
-                              if (val != null) setState(() => _departmentFilter = val);
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 18),
-
-                  if (employees.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 40),
-                      child: Center(
-                        child: Text(
-                          'No records match the active filter criteria.',
-                          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                        ),
-                      ),
-                    ),
-
-                  // Table of Employees
-                  for (final emp in employees) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 18,
-                            backgroundColor: emp.status == 'PendingActivation'
-                                ? AppColors.warningBg
-                                : AppColors.primaryBlueTint,
-                            child: Text(
-                              emp.name.split(' ').map((e) => e[0]).take(2).join(),
-                              style: TextStyle(
-                                color: emp.status == 'PendingActivation'
-                                    ? AppColors.warningAmber
-                                    : AppColors.primaryBlue,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            flex: 3,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      emp.name,
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _buildBusinessBadge(emp),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${emp.code} · ${emp.department} · ${emp.officeLocation ?? "Group HQ"}',
-                                  style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              emp.roleTitle,
-                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: Text(
-                              emp.lastLogin,
-                              style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                            ),
-                          ),
-                          _buildStatusBadge(emp.status),
-                          const SizedBox(width: 12),
-
-                          if (emp.status == 'PendingActivation') ...[
-                            ElevatedButton.icon(
-                              onPressed: () => _showActivateDialog(context, emp),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primaryBlue,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                              icon: const Icon(Icons.check_circle_outline, size: 16),
-                              label: const Text('Activate Staff'),
-                            ),
-                          ] else ...[
-                            IconButton(
-                              icon: Icon(
-                                emp.status == 'Active' ? Icons.lock_outline : Icons.lock_open,
-                                color: emp.status == 'Active' ? AppColors.warningAmber : AppColors.successGreen,
-                                size: 18,
-                              ),
-                              tooltip: emp.status == 'Active' ? 'Lock Account' : 'Unlock Account',
-                              onPressed: () {
-                                if (emp.status == 'Locked') {
-                                  widget.state.unlockEmployee(emp.id);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('${emp.name} account unlocked successfully.')),
-                                  );
-                                } else {
-                                  widget.state.toggleEmployeeStatus(emp.id);
-                                }
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const Divider(color: AppColors.borderLight, height: 1),
-                  ],
                 ],
               ),
             ),
-          ),
+          ],
+
+          if (_activeTab == 3) ...[
+            _buildAuditLogsView(),
+          ] else ...[
+            // Employees Directory Card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _getTitleForActiveTab(_activeTab),
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 10,
+                          children: [
+                            DropdownButton<String>(
+                              value: _businessFilter,
+                              items: [
+                                'All businesses',
+                                'Holding HQ',
+                                'Magique Media & Film Studios Ltd',
+                                'Magique Luxury Lounge Ltd',
+                                'Magique Events & Sound Ltd',
+                              ].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
+                              onChanged: (val) {
+                                if (val != null) setState(() => _businessFilter = val);
+                              },
+                            ),
+                            DropdownButton<String>(
+                              value: _departmentFilter,
+                              items: [
+                                'All departments',
+                                'Executive Governance',
+                                'Production & Media',
+                                'Operations',
+                                'Hospitality',
+                                'Bar Dispensing',
+                                'Finance',
+                              ].map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5)))).toList(),
+                              onChanged: (val) {
+                                if (val != null) setState(() => _departmentFilter = val);
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+
+                    if (employees.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: Text(
+                            'No records match the active security view.',
+                            style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                          ),
+                        ),
+                      ),
+
+                    // Table of Employees
+                    for (final emp in employees) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 18,
+                              backgroundColor: emp.status == 'PendingActivation'
+                                  ? AppColors.warningBg
+                                  : (emp.status == 'Locked' ? AppColors.dangerBg : AppColors.primaryBlueTint),
+                              child: Text(
+                                emp.name.split(' ').map((e) => e[0]).take(2).join(),
+                                style: TextStyle(
+                                  color: emp.status == 'PendingActivation'
+                                      ? AppColors.warningAmber
+                                      : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              flex: 3,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        emp.name,
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      _buildBusinessBadge(emp),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${emp.code} · ${emp.department} · ${emp.officeLocation ?? "Group HQ"}',
+                                    style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                emp.roleTitle,
+                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                emp.lastLogin,
+                                style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                              ),
+                            ),
+                            _buildStatusBadge(emp.status),
+                            const SizedBox(width: 12),
+
+                            if (emp.status == 'PendingActivation') ...[
+                              ElevatedButton.icon(
+                                onPressed: () => _showActivateDialog(context, emp),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primaryBlue,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                                icon: const Icon(Icons.check_circle_outline, size: 16),
+                                label: const Text('Activate Staff'),
+                              ),
+                            ] else if (emp.status == 'Locked') ...[
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  widget.state.unlockEmployee(emp.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('${emp.name} account unlocked successfully!')),
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.successGreen,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                                icon: const Icon(Icons.lock_open_rounded, size: 16),
+                                label: const Text('Unlock Account'),
+                              ),
+                            ] else ...[
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.lock_outline,
+                                  color: AppColors.warningAmber,
+                                  size: 18,
+                                ),
+                                tooltip: 'Security Lock Account',
+                                onPressed: () => widget.state.toggleEmployeeStatus(emp.id),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const Divider(color: AppColors.borderLight, height: 1),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _buildAuditLogsView() {
+    final logs = widget.state.securityAuditLogs;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tamper-Evident Security & Audit Trail',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Immutable chronicle of authentications, physical checkouts, and security policy events',
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            for (final log in logs) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: log.isSuccess ? AppColors.successBg : AppColors.dangerBg,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        log.isSuccess ? Icons.check_circle_outline : Icons.shield_outlined,
+                        color: log.isSuccess ? AppColors.successGreen : AppColors.dangerRed,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                log.action,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: log.isSuccess ? AppColors.textPrimary : AppColors.dangerRed,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.subtleSurface,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  log.category,
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            log.failureReason ?? 'Target: ${log.resource} (${log.resourceId ?? "N/A"}) · ${log.businessUnitName}',
+                            style: TextStyle(
+                              color: log.isSuccess ? AppColors.textSecondary : AppColors.dangerRed,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            log.actorName,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                          Text(
+                            '${log.actorEmployeeCode} · IP: ${log.ipAddress}',
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${log.timestamp.hour.toString().padLeft(2, "0")}:${log.timestamp.minute.toString().padLeft(2, "0")}',
+                      style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(color: AppColors.borderLight, height: 1),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _getTitleForActiveTab(int tab) {
+    switch (tab) {
+      case 0:
+        return 'Active Employee Directory';
+      case 1:
+        return 'Holding Queue (Awaiting Administrative Activation)';
+      case 2:
+        return 'Locked Accounts (3x Failed PIN Attempts)';
+      default:
+        return 'Identity Management';
+    }
   }
 
   Widget _buildBusinessBadge(EmployeeAccount emp) {
@@ -400,6 +596,23 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
           'Awaiting Activation (0 Modules)',
           style: TextStyle(
             color: Color(0xFFB45309),
+            fontWeight: FontWeight.w700,
+            fontSize: 11,
+          ),
+        ),
+      );
+    }
+    if (status == 'Locked') {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppColors.dangerBg,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Text(
+          'Locked (3x Invalid PINs)',
+          style: TextStyle(
+            color: AppColors.dangerRed,
             fontWeight: FontWeight.w700,
             fontSize: 11,
           ),

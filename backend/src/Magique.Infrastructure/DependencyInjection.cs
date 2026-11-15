@@ -25,10 +25,13 @@ public static class DependencyInjection
 
         services.AddScoped<IMagiqueDbContext>(provider => provider.GetRequiredService<MagiqueDbContext>());
 
+        services.AddHttpContextAccessor();
+
         services.AddSingleton<IPinHasher, Argon2PinHasher>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        services.AddScoped<ISecurityAuditService, SecurityAuditService>();
 
         var jwtSecret = configuration["JwtSettings:Secret"] ?? "MagiqueGroupSuperSecretKey2026EnterpriseLengthMustBeLongerThan32Chars!";
         var jwtIssuer = configuration["JwtSettings:Issuer"] ?? "MagiqueBusinessOS";

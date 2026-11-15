@@ -35,6 +35,36 @@ enum AccountStatus {
   deactivated,
 }
 
+class SecurityAuditEntry {
+  final String id;
+  final DateTime timestamp;
+  final String actorName;
+  final String actorEmployeeCode;
+  final String action;
+  final String category;
+  final String resource;
+  final String? resourceId;
+  final String businessUnitName;
+  final String ipAddress;
+  final bool isSuccess;
+  final String? failureReason;
+
+  const SecurityAuditEntry({
+    required this.id,
+    required this.timestamp,
+    required this.actorName,
+    required this.actorEmployeeCode,
+    required this.action,
+    required this.category,
+    required this.resource,
+    this.resourceId,
+    required this.businessUnitName,
+    required this.ipAddress,
+    this.isSuccess = true,
+    this.failureReason,
+  });
+}
+
 class BusinessUnit {
   final String id;
   final String code; // e.g. "MQ-MEDIA", "MQ-LOUNGE", "MQ-EVENTS"
