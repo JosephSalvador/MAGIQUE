@@ -23,6 +23,8 @@ public class EmployeeUser
     // Web/Desktop Password
     public string PasswordHash { get; set; } = string.Empty;
     public string PasswordSalt { get; set; } = string.Empty;
+    public int FailedLoginAttempts { get; set; } = 0;
+    public DateTime? LockoutEnd { get; set; }
 
     // 4-Digit Digital Handshake PIN (Argon2id)
     public string PinHash { get; set; } = string.Empty;
@@ -87,6 +89,26 @@ public class EmployeeUser
         UpdatedAt = DateTime.UtcNow;
     }
 
+    public void RecordSuccessfulLogin()
+    {
+        FailedLoginAttempts = 0;
+        LockoutEnd = null;
+        LastLoginAt = DateTime.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void RecordFailedLoginAttempt(int maxAttempts = 5)
+    {
+        FailedLoginAttempts++;
+        if (FailedLoginAttempts >= maxAttempts)
+        {
+            IsLocked = true;
+            AccountStatus = AccountStatus.Locked;
+            SecurityStamp = Guid.NewGuid(); // Immediate revocation of any sessions
+        }
+        UpdatedAt = DateTime.UtcNow;
+    }
+
     public void RecordSuccessfulPinVerification()
     {
         FailedPinAttempts = 0;
@@ -100,6 +122,7 @@ public class EmployeeUser
         {
             IsLocked = true;
             AccountStatus = AccountStatus.Locked;
+            SecurityStamp = Guid.NewGuid();
         }
         UpdatedAt = DateTime.UtcNow;
     }
@@ -112,6 +135,8 @@ public class EmployeeUser
             AccountStatus = AccountStatus.Active;
         }
         FailedPinAttempts = 0;
+        FailedLoginAttempts = 0;
+        LockoutEnd = null;
         SecurityStamp = Guid.NewGuid();
         UpdatedAt = DateTime.UtcNow;
     }

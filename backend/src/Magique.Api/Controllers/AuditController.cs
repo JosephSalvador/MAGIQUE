@@ -1,14 +1,16 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Magique.Infrastructure.Security.Authorization;
 using Magique.Application.Features.Audit.DTOs;
 using Magique.Application.Features.Audit.Queries;
+using Magique.Domain.Constants;
 
 namespace Magique.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/audit")]
-[Authorize(Roles = "ManagingDirector,SystemAdministrator,InventoryAuditor")]
+[Authorize]
 public class AuditController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -20,9 +22,10 @@ public class AuditController : ControllerBase
 
     /// <summary>
     /// Retrieves tamper-evident security audit logs with filtering by category, action, and business unit.
-    /// Restricted strictly to Managing Director (Owner), System Administrator, and Inventory Auditor.
+    /// Restricted strictly to personas holding the 'audit:read' permission (e.g. Managing Director, System Administrator, Inventory Auditor).
     /// </summary>
     [HttpGet]
+    [HasPermission(Permissions.AuditRead)]
     [ProducesResponseType(typeof(List<SecurityAuditLogDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAuditLogs(
         [FromQuery] string? category,

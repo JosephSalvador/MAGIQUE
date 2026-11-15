@@ -9,7 +9,7 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Register Clean Architecture Application & Infrastructure Layers
+// 1. Register Clean Architecture Application & Infrastructure Layers (includes PBAC and SecurityStamp revocation)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 

@@ -1,13 +1,27 @@
+using Microsoft.EntityFrameworkCore;
+using Magique.Application.Features.Auth.Commands;
+using Magique.Domain.Constants;
 using Magique.Domain.Entities;
 using Magique.Domain.Enums;
+using Magique.Infrastructure.Persistence;
+using Magique.Infrastructure.Security;
 using Xunit;
 
 namespace Magique.Application.Tests;
 
 public class StaffActivationTests
 {
+    private MagiqueDbContext CreateInMemoryDbContext()
+    {
+        var options = new DbContextOptionsBuilder<MagiqueDbContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options;
+
+        return new MagiqueDbContext(options);
+    }
+
     [Fact]
-    public void Unactivated_Staff_Must_Have_Zero_Authorized_Modules()
+    public void Unactivated_Staff_Must_Have_Zero_Authorized_Modules_And_Zero_Permissions()
     {
         // Arrange
         var role = UserRole.FrontBarBartender;
@@ -15,11 +29,15 @@ public class StaffActivationTests
 
         // Act
         var modules = RolePermissionMatrix.GetAuthorizedModules(role, unactivatedStatus);
+        var permissions = RolePermissionMatrix.GetPermissions(role, unactivatedStatus);
         bool hasAccess = RolePermissionMatrix.HasAccessToModule(role, unactivatedStatus, AppModule.BarInventory);
+        bool hasPerm = RolePermissionMatrix.HasPermission(role, unactivatedStatus, Permissions.BarDispense);
 
         // Assert
         Assert.Empty(modules);
+        Assert.Empty(permissions);
         Assert.False(hasAccess, "Unactivated staff must have zero module access");
+        Assert.False(hasPerm, "Unactivated staff must have zero permissions");
     }
 
     [Fact]
@@ -32,40 +50,80 @@ public class StaffActivationTests
     }
 
     [Fact]
-    public void Active_Staff_Receives_Authorized_Modules()
+    public void Active_Staff_Receives_Authorized_Modules_And_Granular_Permissions()
     {
         // Arrange & Act
         var bartenderModules = RolePermissionMatrix.GetAuthorizedModules(UserRole.FrontBarBartender, AccountStatus.Active);
-        var accountantModules = RolePermissionMatrix.GetAuthorizedModules(UserRole.AccountantBilling, AccountStatus.Active);
+        var bartenderPerms = RolePermissionMatrix.GetPermissions(UserRole.FrontBarBartender, AccountStatus.Active);
+        var accountantPerms = RolePermissionMatrix.GetPermissions(UserRole.AccountantBilling, AccountStatus.Active);
 
         // Assert
         Assert.Contains(AppModule.BarInventory, bartenderModules);
-        Assert.Contains(AppModule.InvoiceManagement, accountantModules);
-        Assert.DoesNotContain(AppModule.InvoiceManagement, bartenderModules);
+        Assert.Contains(Permissions.BarDispense, bartenderPerms);
+        Assert.Contains(Permissions.InvoicesCreate, accountantPerms);
+        Assert.DoesNotContain(Permissions.InvoicesCreate, bartenderPerms);
     }
 
     [Fact]
-    public void Activate_Method_Should_Set_Status_Active_And_Assign_Details()
+    public async Task ActivateStaffCommand_Should_Activate_And_Write_Audit_Log()
     {
         // Arrange
-        var user = new EmployeeUser
+        using var context = CreateInMemoryDbContext();
+        var auditService = new SecurityAuditService(
+            context,
+            new Microsoft.AspNetCore.Http.HttpContextAccessor(),
+            new Microsoft.Extensions.Logging.Abstractions.NullLogger<SecurityAuditService>()
+        );
+
+        var bu = new BusinessUnit { Id = Guid.NewGuid(), Code = "MQ-LOUNGE", Name = "Magique Lounge Ltd", BusinessType = "Hospitality", OfficeLocation = "Oysterbay" };
+        await context.BusinessUnits.AddAsync(bu);
+
+        var admin = new EmployeeUser
         {
+            Id = Guid.NewGuid(),
+            EmployeeCode = "EMP-001",
+            FullName = "Amara Mushi",
+            Role = UserRole.ManagingDirector,
+            AccountStatus = AccountStatus.Active
+        };
+
+        var applicant = new EmployeeUser
+        {
+            Id = Guid.NewGuid(),
             EmployeeCode = "REG-2026-001",
             FullName = "New Bartender",
+            Email = "bartender@magicalnetwork.co.tz",
             Role = UserRole.EmployeeRequester,
             AccountStatus = AccountStatus.PendingActivation
         };
-        var adminId = Guid.NewGuid();
+
+        await context.Users.AddRangeAsync(admin, applicant);
+        await context.SaveChangesAsync();
+
+        var handler = new ActivateStaffCommandHandler(context, auditService);
+        var command = new ActivateStaffCommand(
+            applicant.Id,
+            admin.Id,
+            "EMP-025",
+            UserRole.FrontBarBartender,
+            "Hospitality",
+            bu.Id,
+            UserScope.BusinessUnit
+        );
 
         // Act
-        user.Activate(adminId, "EMP-025", UserRole.FrontBarBartender, "Hospitality");
+        var result = await handler.Handle(command, CancellationToken.None);
 
         // Assert
-        Assert.Equal(AccountStatus.Active, user.AccountStatus);
-        Assert.Equal("EMP-025", user.EmployeeCode);
-        Assert.Equal(UserRole.FrontBarBartender, user.Role);
-        Assert.Equal("Hospitality", user.Department);
-        Assert.Equal(adminId, user.ActivatedByUserId);
-        Assert.NotNull(user.ActivatedAt);
+        Assert.Equal(AccountStatus.Active, result.AccountStatus);
+        Assert.Equal("EMP-025", result.EmployeeCode);
+        Assert.Equal(UserRole.FrontBarBartender, result.Role);
+        Assert.NotEmpty(result.AuthorizedModules);
+
+        var log = await context.SecurityAuditLogs.FirstOrDefaultAsync(l => l.Action == "STAFF_ACTIVATED");
+        Assert.NotNull(log);
+        Assert.True(log.IsSuccess);
+        Assert.Equal(admin.FullName, log.ActorName);
+        Assert.Equal(applicant.Id.ToString(), log.ResourceId);
     }
 }

@@ -6,6 +6,7 @@ public static class Permissions
     public const string UsersRead = "users:read";
     public const string UsersRegister = "users:register";
     public const string UsersActivate = "users:activate";
+    public const string UsersReject = "users:reject";
     public const string UsersDeactivate = "users:deactivate";
     public const string UsersUnlock = "users:unlock";
     public const string UsersManageRoles = "users:manage-roles";

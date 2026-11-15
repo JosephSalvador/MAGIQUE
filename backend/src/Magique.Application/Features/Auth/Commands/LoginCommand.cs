@@ -97,6 +97,30 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         if (!isPasswordValid)
         {
+            user.RecordFailedLoginAttempt(maxAttempts: 5);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            if (user.IsLocked)
+            {
+                await _auditService.LogAsync(
+                    action: "ACCOUNT_LOCKED_PASSWORD_BRUTE_FORCE",
+                    category: "SECURITY_VIOLATION",
+                    resource: "User",
+                    resourceId: user.Id.ToString(),
+                    actorUserId: user.Id,
+                    actorEmployeeCode: user.EmployeeCode,
+                    actorName: user.FullName,
+                    businessUnitId: user.BusinessUnitId,
+                    businessUnitName: user.BusinessUnitName,
+                    isSuccess: false,
+                    failureReason: "Account locked after 5 consecutive failed login attempts (brute-force defense triggered)",
+                    metadataJson: "{\"MaxAttempts\":5,\"IsLocked\":true,\"ActionRequired\":\"AdminUnlock\"}",
+                    cancellationToken: cancellationToken
+                );
+                throw new UnauthorizedAccessException("Account has been locked due to 5 consecutive failed login attempts. Please contact your System Administrator.");
+            }
+
+            int remaining = 5 - user.FailedLoginAttempts;
             await _auditService.LogAsync(
                 action: "LOGIN_BAD_CREDENTIALS",
                 category: "AUTH",
@@ -108,13 +132,14 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 businessUnitId: user.BusinessUnitId,
                 businessUnitName: user.BusinessUnitName,
                 isSuccess: false,
-                failureReason: "Invalid password provided",
+                failureReason: $"Invalid password provided. Attempt {user.FailedLoginAttempts} of 5",
+                metadataJson: $"{{\"FailedAttempts\":{user.FailedLoginAttempts},\"RemainingAttempts\":{remaining}}}",
                 cancellationToken: cancellationToken
             );
-            throw new UnauthorizedAccessException("Invalid email or password.");
+            throw new UnauthorizedAccessException($"Invalid email or password. You have {remaining} attempt(s) remaining before your account is locked.");
         }
 
-        user.LastLoginAt = DateTime.UtcNow;
+        user.RecordSuccessfulLogin();
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         // Zero-Trust: If user is PendingActivation, authorizedModules is EMPTY (access to NOTHING)

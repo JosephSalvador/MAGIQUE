@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'core/models/app_models.dart';
 import 'core/state/app_state.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_screen.dart';
+import 'features/auth/pending_activation_screen.dart';
 import 'features/shell/main_shell.dart';
 
 void main() {
@@ -40,9 +42,11 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
       title: 'Magique Business OS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: _appState.isLoggedIn
-          ? MainShell(state: _appState)
-          : LoginScreen(state: _appState),
+      home: !_appState.isLoggedIn
+          ? LoginScreen(state: _appState)
+          : (_appState.currentPersona.accountStatus == AccountStatus.pendingActivation
+              ? PendingActivationScreen(state: _appState)
+              : MainShell(state: _appState)),
     );
   }
 }

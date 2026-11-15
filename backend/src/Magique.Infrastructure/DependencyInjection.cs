@@ -59,6 +59,8 @@ public static class DependencyInjection
         });
 
         services.AddAuthorization();
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, Magique.Infrastructure.Security.Authorization.PermissionPolicyProvider>();
+        services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Magique.Infrastructure.Security.Authorization.PermissionAuthorizationHandler>();
 
         return services;
     }

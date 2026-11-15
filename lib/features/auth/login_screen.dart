@@ -337,18 +337,193 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
 
-        const SizedBox(height: 16),
+        // Staff Self-Registration Button
+        OutlinedButton.icon(
+          onPressed: () => _showRegisterDialog(context),
+          icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+          label: const Text('Staff Self-Registration'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            foregroundColor: AppColors.primaryBlue,
+            side: const BorderSide(color: AppColors.primaryBlue),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // Zero-Trust Test Trigger
+        TextButton.icon(
+          onPressed: () => widget.state.loginAsPendingApplicant(),
+          icon: const Icon(Icons.shield_outlined, size: 15, color: AppColors.warningAmber),
+          label: const Text(
+            'Test Zero-Trust Gate (Login as Unactivated Applicant)',
+            style: TextStyle(fontSize: 12, color: AppColors.warningAmber, fontWeight: FontWeight.w700),
+          ),
+        ),
+
+        const SizedBox(height: 12),
         const Center(
           child: Text(
-            'Prototype access: use the pre-filled demo credentials.',
+            'Enterprise IAM: Passwords require 8+ chars, upper, lower, number & symbol.',
             style: TextStyle(
               color: AppColors.textMuted,
-              fontSize: 12,
+              fontSize: 11.5,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  void _showRegisterDialog(BuildContext context) {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final deptCtrl = TextEditingController(text: 'Production & Media');
+    final passwordCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    String selectedBuId = widget.state.businessUnits.first.id;
+    String? errorMessage;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: const Row(
+                children: [
+                  Icon(Icons.badge_outlined, color: AppColors.primaryBlue, size: 22),
+                  SizedBox(width: 10),
+                  Text('Staff Self-Registration', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                ],
+              ),
+              content: SizedBox(
+                width: 480,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Registers a staff applicant in the Zero-Trust holding queue. Access remains at 0 modules until verified by an Administrator.',
+                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
+                      ),
+                      const SizedBox(height: 16),
+                      if (errorMessage != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerBg,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.dangerRed.withOpacity(0.3)),
+                          ),
+                          child: Text(
+                            errorMessage!,
+                            style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Full Name *',
+                          hintText: 'e.g. Salva Kelvin',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: emailCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Work Email *',
+                          hintText: 'e.g. salva@magicalnetwork.co.tz',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: selectedBuId,
+                        decoration: const InputDecoration(labelText: 'Target Subsidiary *'),
+                        items: widget.state.businessUnits.map((b) {
+                          return DropdownMenuItem(value: b.id, child: Text(b.name, style: const TextStyle(fontSize: 13)));
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) setDialogState(() => selectedBuId = val);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: deptCtrl,
+                        decoration: const InputDecoration(labelText: 'Desired Department *'),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: passwordCtrl,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Password (8+ chars, upper, lower, number, symbol) *',
+                          hintText: 'e.g. Str0ng#Pass2026',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: pinCtrl,
+                        maxLength: 4,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '4-Digit Handshake PIN (Non-trivial) *',
+                          hintText: 'e.g. 7492 (No 1234 or 0000)',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    final name = nameCtrl.text.trim();
+                    final email = emailCtrl.text.trim();
+                    final pass = passwordCtrl.text;
+                    final pin = pinCtrl.text.trim();
+
+                    if (name.isEmpty || email.isEmpty) {
+                      setDialogState(() => errorMessage = 'Name and email are required.');
+                      return;
+                    }
+                    if (pass.length < 8 || !pass.contains(RegExp(r'[A-Z]')) || !pass.contains(RegExp(r'[a-z]')) || !pass.contains(RegExp(r'[0-9]')) || !pass.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))) {
+                      setDialogState(() => errorMessage = 'Password must be 8+ chars and contain upper, lower, digit, and symbol.');
+                      return;
+                    }
+                    if (pin.length != 4 || !pin.contains(RegExp(r'^[0-9]{4}$')) || pin == '0000' || pin == '1234' || pin == '1111') {
+                      setDialogState(() => errorMessage = 'PIN must be 4 non-trivial digits (e.g. not 1234 or 0000).');
+                      return;
+                    }
+
+                    final bu = widget.state.businessUnits.firstWhere((b) => b.id == selectedBuId);
+                    widget.state.registerStaff(
+                      fullName: name,
+                      email: email,
+                      department: deptCtrl.text.trim(),
+                      businessUnitId: bu.id,
+                      businessUnitName: bu.name,
+                      officeLocation: bu.officeLocation,
+                    );
+
+                    Navigator.of(ctx).pop();
+                  },
+                  child: const Text('Submit Application'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }

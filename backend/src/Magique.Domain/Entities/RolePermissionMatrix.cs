@@ -83,7 +83,7 @@ public static class RolePermissionMatrix
     {
         [UserRole.ManagingDirector] = new()
         {
-            Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
+            Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersReject, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
             Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate, Permissions.AssetsRequest, Permissions.AssetsApprove, Permissions.AssetsCheckout, Permissions.AssetsCheckin, Permissions.AssetsTransfer,
             Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
@@ -92,7 +92,7 @@ public static class RolePermissionMatrix
         },
         [UserRole.SystemAdministrator] = new()
         {
-            Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
+            Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersReject, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
             Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate,
             Permissions.AuditRead

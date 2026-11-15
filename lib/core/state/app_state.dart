@@ -254,15 +254,102 @@ class AppState extends ChangeNotifier {
     ),
   };
 
-  RolePersona get currentPersona => personas[_currentRole]!;
+  RolePersona? _customPersona;
+  RolePersona get currentPersona => _customPersona ?? personas[_currentRole]!;
 
   void login() {
     _isLoggedIn = true;
+    _customPersona = null; // Logs in as current active persona
+    notifyListeners();
+  }
+
+  void loginAsPendingApplicant() {
+    _isLoggedIn = true;
+    _customPersona = const RolePersona(
+      role: UserRole.employeeRequester,
+      title: 'Staff Applicant',
+      name: 'Rashid Ally',
+      initials: 'RA',
+      email: 'rashid.ally@magicalnetwork.co.tz',
+      department: 'Production & Media',
+      scope: UserScope.businessUnit,
+      accountStatus: AccountStatus.pendingActivation,
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      authorizedModules: [], // Zero-Trust: 0 modules
+    );
+    notifyListeners();
+  }
+
+  void registerStaff({
+    required String fullName,
+    required String email,
+    required String department,
+    required String businessUnitId,
+    required String businessUnitName,
+    required String officeLocation,
+  }) {
+    final parts = fullName.trim().split(' ');
+    final initials = parts.map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase();
+    _customPersona = RolePersona(
+      role: UserRole.employeeRequester,
+      title: 'Staff Applicant',
+      name: fullName,
+      initials: initials.isEmpty ? 'ST' : initials,
+      email: email,
+      department: department,
+      scope: UserScope.businessUnit,
+      accountStatus: AccountStatus.pendingActivation,
+      businessUnitId: businessUnitId,
+      businessUnitName: businessUnitName,
+      officeLocation: officeLocation,
+      authorizedModules: const [], // Zero-Trust: 0 modules
+    );
+    _isLoggedIn = true;
+
+    // Add to holding queue list
+    final newCode = 'REG-2026-${(employees.length + 1).toString().padLeft(3, '0')}';
+    employees.add(
+      EmployeeAccount(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        code: newCode,
+        name: fullName,
+        roleTitle: 'Staff Applicant',
+        department: department,
+        lastLogin: 'Never (Provisional Registration)',
+        status: 'PendingActivation',
+        accountStatus: AccountStatus.pendingActivation,
+        scope: UserScope.businessUnit,
+        businessUnitId: businessUnitId,
+        businessUnitName: businessUnitName,
+        officeLocation: officeLocation,
+      ),
+    );
+
+    // Write tamper-evident security audit log
+    securityAuditLogs.insert(
+      0,
+      SecurityAuditEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+        actorName: fullName,
+        actorEmployeeCode: newCode,
+        action: 'STAFF_SELF_REGISTERED',
+        category: 'AUTH',
+        resource: 'User',
+        resourceId: email,
+        businessUnitName: businessUnitName,
+        ipAddress: '192.168.1.104',
+        isSuccess: true,
+      ),
+    );
+
     notifyListeners();
   }
 
   void logout() {
     _isLoggedIn = false;
+    _customPersona = null;
     notifyListeners();
   }
 

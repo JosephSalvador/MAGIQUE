@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Magique.Application.Common.Interfaces;
 using Magique.Application.Features.Auth.DTOs;
+using Magique.Domain.Common;
 using Magique.Domain.Entities;
 using Magique.Domain.Enums;
 
@@ -22,15 +23,18 @@ public class RegisterStaffCommandHandler : IRequestHandler<RegisterStaffCommand,
     private readonly IMagiqueDbContext _dbContext;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IPinHasher _pinHasher;
+    private readonly ISecurityAuditService _auditService;
 
     public RegisterStaffCommandHandler(
         IMagiqueDbContext dbContext,
         IPasswordHasher passwordHasher,
-        IPinHasher pinHasher)
+        IPinHasher pinHasher,
+        ISecurityAuditService auditService)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
         _pinHasher = pinHasher;
+        _auditService = auditService;
     }
 
     public async Task<UserPersonaDto> Handle(RegisterStaffCommand request, CancellationToken cancellationToken)
@@ -42,14 +46,16 @@ public class RegisterStaffCommandHandler : IRequestHandler<RegisterStaffCommand,
             throw new InvalidOperationException($"An employee account with email '{request.Email}' already exists.");
         }
 
-        if (request.Pin.Length != 4 || !request.Pin.All(char.IsDigit))
+        var (isPinValid, pinError) = PasswordValidator.ValidatePin(request.Pin);
+        if (!isPinValid)
         {
-            throw new ArgumentException("PIN must be exactly 4 numeric digits.");
+            throw new ArgumentException(pinError);
         }
 
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
+        var (isPasswordValid, passwordError) = PasswordValidator.ValidatePassword(request.Password);
+        if (!isPasswordValid)
         {
-            throw new ArgumentException("Password must be at least 6 characters.");
+            throw new ArgumentException(passwordError);
         }
 
         string? businessName = null;
@@ -99,6 +105,21 @@ public class RegisterStaffCommandHandler : IRequestHandler<RegisterStaffCommand,
 
         await _dbContext.Users.AddAsync(newUser, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        await _auditService.LogAsync(
+            action: "STAFF_SELF_REGISTERED",
+            category: "AUTH",
+            resource: "User",
+            resourceId: newUser.Id.ToString(),
+            actorUserId: newUser.Id,
+            actorEmployeeCode: newUser.EmployeeCode,
+            actorName: newUser.FullName,
+            businessUnitId: newUser.BusinessUnitId,
+            businessUnitName: newUser.BusinessUnitName,
+            isSuccess: true,
+            metadataJson: $"{{\"ProvisionalCode\":\"{newUser.EmployeeCode}\",\"Department\":\"{newUser.Department}\",\"Status\":\"{newUser.AccountStatus}\"}}",
+            cancellationToken: cancellationToken
+        );
 
         // Access to NOTHING until activated
         var emptyModules = RolePermissionMatrix.GetAuthorizedModules(newUser.Role, newUser.AccountStatus);
