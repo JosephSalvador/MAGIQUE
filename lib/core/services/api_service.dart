@@ -30,7 +30,7 @@ class ApiService {
 
   // --- Auth & IAM Endpoints ---
 
-  static Future<Map<String, dynamic>?> login({
+  static Future<Map<String, dynamic>> login({
     required String email,
     required String password,
   }) async {
@@ -39,21 +39,60 @@ class ApiService {
         Uri.parse('$baseUrl/api/v1/auth/login'),
         headers: _headers(requiresAuth: false),
         body: jsonEncode({
-          'email': email,
+          'email': email.trim(),
           'password': password,
         }),
-      ).timeout(const Duration(seconds: 5));
+      ).timeout(const Duration(seconds: 8));
 
+      final data = jsonDecode(response.body);
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['accessToken'] != null) {
-          setAuthToken(data['accessToken']);
+        final token = data['token'] ?? data['accessToken'];
+        if (token != null) {
+          setAuthToken(token.toString());
         }
-        return data;
+        return {'success': true, 'data': data};
+      } else {
+        final msg = data['message'] ?? 'Authentication failed (${response.statusCode})';
+        return {'success': false, 'error': msg};
       }
-      return null;
-    } catch (_) {
-      return null;
+    } catch (e) {
+      return {'success': false, 'error': 'Could not connect to authentication server. Verify backend is running on $baseUrl.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> register({
+    required String fullName,
+    required String email,
+    String? phoneNumber,
+    required String desiredDepartment,
+    required String desiredBusinessUnitId,
+    required String password,
+    required String pin,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/auth/register'),
+        headers: _headers(requiresAuth: false),
+        body: jsonEncode({
+          'fullName': fullName.trim(),
+          'email': email.trim(),
+          'phoneNumber': phoneNumber?.trim(),
+          'desiredDepartment': desiredDepartment.trim(),
+          'desiredBusinessUnitId': desiredBusinessUnitId,
+          'password': password,
+          'pin': pin.trim(),
+        }),
+      ).timeout(const Duration(seconds: 8));
+
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return {'success': true, 'data': data};
+      } else {
+        final msg = data['message'] ?? 'Registration failed (${response.statusCode})';
+        return {'success': false, 'error': msg};
+      }
+    } catch (e) {
+      return {'success': false, 'error': 'Could not connect to authentication server. Verify backend is running on $baseUrl.'};
     }
   }
 

@@ -257,6 +257,76 @@ class AppState extends ChangeNotifier {
   RolePersona? _customPersona;
   RolePersona get currentPersona => _customPersona ?? personas[_currentRole]!;
 
+  void loginWithUserData(Map<String, dynamic> userData) {
+    _isLoggedIn = true;
+
+    // Map backend UserRole enum (0 = ManagingDirector, 1 = EmployeeRequester, etc.)
+    final rawRole = userData['role'];
+    UserRole mappedRole = UserRole.employeeRequester;
+    if (rawRole is int && rawRole >= 0 && rawRole < UserRole.values.length) {
+      mappedRole = UserRole.values[rawRole];
+    } else if (rawRole is String) {
+      mappedRole = UserRole.values.firstWhere(
+        (r) => r.name.toLowerCase() == rawRole.toLowerCase(),
+        orElse: () => UserRole.employeeRequester,
+      );
+    }
+
+    // Map backend AccountStatus (0 = PendingActivation, 1 = Active, 2 = Locked, 3 = Rejected, 4 = Deactivated)
+    final rawStatus = userData['accountStatus'];
+    AccountStatus mappedStatus = AccountStatus.active;
+    if (rawStatus is int && rawStatus >= 0 && rawStatus < AccountStatus.values.length) {
+      mappedStatus = AccountStatus.values[rawStatus];
+    } else if (rawStatus is String) {
+      mappedStatus = AccountStatus.values.firstWhere(
+        (s) => s.name.toLowerCase() == rawStatus.toLowerCase(),
+        orElse: () => AccountStatus.active,
+      );
+    }
+
+    // Map authorized modules
+    final List<AppModule> authModules = [];
+    if (userData['authorizedModules'] is List) {
+      for (final m in userData['authorizedModules']) {
+        if (m is int && m >= 0 && m < AppModule.values.length) {
+          authModules.add(AppModule.values[m]);
+        } else if (m is String) {
+          final found = AppModule.values.firstWhere(
+            (mod) => mod.name.toLowerCase() == m.toLowerCase(),
+            orElse: () => AppModule.systemHub,
+          );
+          authModules.add(found);
+        }
+      }
+    }
+
+    // Set custom persona for this authenticated session
+    _currentRole = mappedRole;
+    _customPersona = RolePersona(
+      role: mappedRole,
+      title: userData['roleTitle'] ?? 'Enterprise Staff',
+      name: userData['fullName'] ?? 'Enterprise User',
+      initials: userData['initials'] ?? 'EU',
+      email: userData['email'] ?? '',
+      department: userData['department'] ?? 'General',
+      authorizedModules: authModules.isNotEmpty ? authModules : (personas[mappedRole]?.authorizedModules ?? const [AppModule.systemHub]),
+      accountStatus: mappedStatus,
+      scope: (userData['scope'] == 0 || userData['scope'] == 'Global') ? UserScope.global : UserScope.businessUnit,
+      businessUnitId: userData['businessUnitId']?.toString(),
+      businessUnitName: userData['businessUnitName'] ?? 'Magique Group Holding',
+      officeLocation: userData['officeLocation'] ?? 'Masaki Creative Hub',
+    );
+
+    // If active module is not in authorized list, select first available
+    if (!_customPersona!.authorizedModules.contains(_activeModule)) {
+      _activeModule = _customPersona!.authorizedModules.isNotEmpty
+          ? _customPersona!.authorizedModules.first
+          : AppModule.systemHub;
+    }
+
+    notifyListeners();
+  }
+
   void login() {
     _isLoggedIn = true;
     _customPersona = null; // Logs in as current active persona
