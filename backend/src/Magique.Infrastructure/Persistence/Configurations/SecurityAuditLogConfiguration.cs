@@ -12,6 +12,23 @@ public class SecurityAuditLogConfiguration : IEntityTypeConfiguration<SecurityAu
 
         builder.HasKey(a => a.Id);
 
+        builder.Property(a => a.SequenceNumber)
+            .IsRequired();
+
+        builder.HasIndex(a => a.SequenceNumber)
+            .IsUnique();
+
+        builder.Property(a => a.PreviousHash)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.Property(a => a.CurrentHash)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.HasIndex(a => a.CurrentHash)
+            .IsUnique();
+
         builder.Property(a => a.Timestamp)
             .IsRequired();
 

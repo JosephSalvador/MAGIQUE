@@ -184,6 +184,19 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             user.CreatedAt
         );
 
-        return new LoginResponse(token, personaDto);
+        // Issue Cryptographically Secure Refresh Token (7-day validity)
+        string plainRefreshToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(64));
+        string tokenHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(plainRefreshToken))).ToLowerInvariant();
+
+        var refreshTokenEntity = new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = tokenHash,
+            ExpiresAt = DateTime.UtcNow.AddDays(7)
+        };
+        await _dbContext.RefreshTokens.AddAsync(refreshTokenEntity, cancellationToken);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return new LoginResponse(token, personaDto, plainRefreshToken);
     }
 }

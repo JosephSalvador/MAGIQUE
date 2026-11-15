@@ -44,4 +44,17 @@ public class AuditController : ControllerBase
 
         return Ok(logs);
     }
+
+    /// <summary>
+    /// Performs full cryptographic SHA-256 hash-chain verification across all stored audit records.
+    /// Mathematically proves zero tampering, deletion, or backdating.
+    /// </summary>
+    [HttpGet("verify-integrity")]
+    [HasPermission(Permissions.AuditRead)]
+    [ProducesResponseType(typeof(AuditIntegrityResultDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> VerifyIntegrity()
+    {
+        var result = await _mediator.Send(new VerifyAuditLedgerQuery());
+        return Ok(result);
+    }
 }

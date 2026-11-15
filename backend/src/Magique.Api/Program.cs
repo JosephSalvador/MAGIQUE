@@ -28,6 +28,37 @@ builder.Services.AddCors(options =>
     });
 });
 
+// 4. Configure Sliding-Window IP Rate Limiter for Authentication Endpoints (Brute-Force & DoS Defense)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"message\":\"Rate limit exceeded. Too many authentication attempts from your IP address. Please wait 60 seconds before retrying.\",\"retryAfterSeconds\":60}",
+            cancellationToken: token);
+    };
+
+    options.AddPolicy("AuthRateLimit", httpContext =>
+    {
+        var clientIp = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "client_loopback";
+
+        return System.Threading.RateLimiting.RateLimitPartition.GetSlidingWindowLimiter(
+            clientIp,
+            _ => new System.Threading.RateLimiting.SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0
+            });
+    });
+});
+
 // 4. Configure Swagger / OpenAPI with JWT Bearer Authorization support
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -103,6 +134,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowFlutterClients");
+
+app.UseRateLimiter();
 
 app.UseStaticFiles();
 

@@ -20,10 +20,13 @@ public record ActivateStaffRequest(
     string Department,
     Guid BusinessUnitId, // Assigned company/branch
     UserScope Scope = UserScope.BusinessUnit, // Global for Owner/Group Directors, BusinessUnit for branch staff
-    string? OfficeLocation = null
+    string? OfficeLocation = null,
+    string AdminPin = ""
 );
 
-public record RejectStaffRequest(string Reason);
+public record RejectStaffRequest(string Reason, string AdminPin = "");
+
+public record DeactivateStaffRequest(string AdminPin = "");
 
 public record UserPersonaDto(
     Guid Id,
@@ -51,8 +54,15 @@ public record UserPersonaDto(
 
 public record LoginResponse(
     string Token,
-    UserPersonaDto User
+    UserPersonaDto User,
+    string? RefreshToken = null
 );
+
+public record RefreshTokenRequest(string RefreshToken);
+
+public record RefreshTokenResponse(string Token, string RefreshToken);
+
+public record RevokeTokenRequest(string RefreshToken);
 
 public record VerifyPinRequest(Guid UserId, string Pin);
 
@@ -65,4 +75,4 @@ public record VerifyPinResponse(
 
 public record ChangePinRequest(Guid UserId, string OldPin, string NewPin);
 
-public record UnlockUserRequest(Guid UserId);
+public record UnlockUserRequest(string AdminPin = "");

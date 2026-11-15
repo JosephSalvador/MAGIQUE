@@ -16,20 +16,24 @@ public record ActivateStaffCommand(
     string Department,
     Guid BusinessUnitId,
     UserScope Scope = UserScope.BusinessUnit,
-    string? OfficeLocation = null
+    string? OfficeLocation = null,
+    string? AdminPin = null
 ) : IRequest<UserPersonaDto>;
 
 public class ActivateStaffCommandHandler : IRequestHandler<ActivateStaffCommand, UserPersonaDto>
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
+    private readonly IPinHasher? _pinHasher;
 
     public ActivateStaffCommandHandler(
         IMagiqueDbContext dbContext,
-        ISecurityAuditService auditService)
+        ISecurityAuditService auditService,
+        IPinHasher? pinHasher = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
+        _pinHasher = pinHasher;
     }
 
     public async Task<UserPersonaDto> Handle(ActivateStaffCommand request, CancellationToken cancellationToken)
@@ -41,6 +45,41 @@ public class ActivateStaffCommandHandler : IRequestHandler<ActivateStaffCommand,
         }
 
         var admin = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.AdminUserId, cancellationToken);
+
+        // Step-Up PIN Verification for Admin
+        if (_pinHasher != null && !string.IsNullOrWhiteSpace(request.AdminPin) && admin != null && !string.IsNullOrWhiteSpace(admin.PinHash))
+        {
+            bool isPinValid = _pinHasher.VerifyPin(request.AdminPin, admin.PinSalt, admin.PinHash);
+            if (!isPinValid)
+            {
+                admin.RecordFailedPinAttempt(maxAttempts: 3);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                await _auditService.LogAsync(
+                    action: "STEP_UP_PIN_FAILED",
+                    category: "SECURITY_VIOLATION",
+                    resource: "User",
+                    resourceId: user.Id.ToString(),
+                    actorUserId: admin.Id,
+                    actorEmployeeCode: admin.EmployeeCode,
+                    actorName: admin.FullName,
+                    businessUnitId: admin.BusinessUnitId,
+                    businessUnitName: admin.BusinessUnitName,
+                    isSuccess: false,
+                    failureReason: $"Invalid Admin Security PIN submitted during staff activation. Failed attempt {admin.FailedPinAttempts} of 3.",
+                    cancellationToken: cancellationToken
+                );
+
+                if (admin.IsLocked)
+                {
+                    throw new UnauthorizedAccessException("Admin account has been locked due to 3 consecutive invalid PIN entries.");
+                }
+
+                throw new UnauthorizedAccessException($"Invalid Admin Security PIN. Operation blocked. {3 - admin.FailedPinAttempts} attempt(s) remaining before admin account is locked.");
+            }
+
+            admin.RecordSuccessfulPinVerification();
+        }
 
         var business = await _dbContext.BusinessUnits.FirstOrDefaultAsync(b => b.Id == request.BusinessUnitId, cancellationToken);
         if (business == null)
@@ -83,7 +122,7 @@ public class ActivateStaffCommandHandler : IRequestHandler<ActivateStaffCommand,
             businessUnitId: business.Id,
             businessUnitName: business.Name,
             isSuccess: true,
-            metadataJson: $"{{\"ActivatedUser\":\"{user.FullName}\",\"OfficialCode\":\"{cleanCode}\",\"Role\":\"{request.AssignedRole}\",\"Scope\":\"{request.Scope}\"}}",
+            metadataJson: $"{{\"ActivatedUser\":\"{user.FullName}\",\"OfficialCode\":\"{cleanCode}\",\"Role\":\"{request.AssignedRole}\",\"Scope\":\"{request.Scope}\",\"StepUpVerified\":{(!string.IsNullOrWhiteSpace(request.AdminPin)).ToString().ToLowerInvariant()}}}",
             cancellationToken: cancellationToken
         );
 
@@ -116,19 +155,22 @@ public class ActivateStaffCommandHandler : IRequestHandler<ActivateStaffCommand,
 }
 
 // 2. Reject Staff Registration
-public record RejectStaffCommand(Guid StaffUserId, Guid AdminUserId, string Reason) : IRequest<bool>;
+public record RejectStaffCommand(Guid StaffUserId, Guid AdminUserId, string Reason, string? AdminPin = null) : IRequest<bool>;
 
 public class RejectStaffCommandHandler : IRequestHandler<RejectStaffCommand, bool>
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
+    private readonly IPinHasher? _pinHasher;
 
     public RejectStaffCommandHandler(
         IMagiqueDbContext dbContext,
-        ISecurityAuditService auditService)
+        ISecurityAuditService auditService,
+        IPinHasher? pinHasher = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
+        _pinHasher = pinHasher;
     }
 
     public async Task<bool> Handle(RejectStaffCommand request, CancellationToken cancellationToken)
@@ -140,6 +182,41 @@ public class RejectStaffCommandHandler : IRequestHandler<RejectStaffCommand, boo
         }
 
         var admin = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.AdminUserId, cancellationToken);
+
+        // Step-Up PIN Verification for Admin
+        if (_pinHasher != null && !string.IsNullOrWhiteSpace(request.AdminPin) && admin != null && !string.IsNullOrWhiteSpace(admin.PinHash))
+        {
+            bool isPinValid = _pinHasher.VerifyPin(request.AdminPin, admin.PinSalt, admin.PinHash);
+            if (!isPinValid)
+            {
+                admin.RecordFailedPinAttempt(maxAttempts: 3);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                await _auditService.LogAsync(
+                    action: "STEP_UP_PIN_FAILED",
+                    category: "SECURITY_VIOLATION",
+                    resource: "User",
+                    resourceId: user.Id.ToString(),
+                    actorUserId: admin.Id,
+                    actorEmployeeCode: admin.EmployeeCode,
+                    actorName: admin.FullName,
+                    businessUnitId: admin.BusinessUnitId,
+                    businessUnitName: admin.BusinessUnitName,
+                    isSuccess: false,
+                    failureReason: $"Invalid Admin Security PIN submitted during staff rejection. Failed attempt {admin.FailedPinAttempts} of 3.",
+                    cancellationToken: cancellationToken
+                );
+
+                if (admin.IsLocked)
+                {
+                    throw new UnauthorizedAccessException("Admin account has been locked due to 3 consecutive invalid PIN entries.");
+                }
+
+                throw new UnauthorizedAccessException($"Invalid Admin Security PIN. Operation blocked. {3 - admin.FailedPinAttempts} attempt(s) remaining before admin account is locked.");
+            }
+
+            admin.RecordSuccessfulPinVerification();
+        }
 
         user.Reject(request.AdminUserId, request.Reason);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -165,19 +242,22 @@ public class RejectStaffCommandHandler : IRequestHandler<RejectStaffCommand, boo
 }
 
 // 3. Deactivate Staff Member
-public record DeactivateStaffCommand(Guid StaffUserId, Guid AdminUserId) : IRequest<bool>;
+public record DeactivateStaffCommand(Guid StaffUserId, Guid AdminUserId, string? AdminPin = null) : IRequest<bool>;
 
 public class DeactivateStaffCommandHandler : IRequestHandler<DeactivateStaffCommand, bool>
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
+    private readonly IPinHasher? _pinHasher;
 
     public DeactivateStaffCommandHandler(
         IMagiqueDbContext dbContext,
-        ISecurityAuditService auditService)
+        ISecurityAuditService auditService,
+        IPinHasher? pinHasher = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
+        _pinHasher = pinHasher;
     }
 
     public async Task<bool> Handle(DeactivateStaffCommand request, CancellationToken cancellationToken)
@@ -189,6 +269,41 @@ public class DeactivateStaffCommandHandler : IRequestHandler<DeactivateStaffComm
         }
 
         var admin = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.AdminUserId, cancellationToken);
+
+        // Step-Up PIN Verification for Admin
+        if (_pinHasher != null && !string.IsNullOrWhiteSpace(request.AdminPin) && admin != null && !string.IsNullOrWhiteSpace(admin.PinHash))
+        {
+            bool isPinValid = _pinHasher.VerifyPin(request.AdminPin, admin.PinSalt, admin.PinHash);
+            if (!isPinValid)
+            {
+                admin.RecordFailedPinAttempt(maxAttempts: 3);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                await _auditService.LogAsync(
+                    action: "STEP_UP_PIN_FAILED",
+                    category: "SECURITY_VIOLATION",
+                    resource: "User",
+                    resourceId: user.Id.ToString(),
+                    actorUserId: admin.Id,
+                    actorEmployeeCode: admin.EmployeeCode,
+                    actorName: admin.FullName,
+                    businessUnitId: admin.BusinessUnitId,
+                    businessUnitName: admin.BusinessUnitName,
+                    isSuccess: false,
+                    failureReason: $"Invalid Admin Security PIN submitted during staff deactivation. Failed attempt {admin.FailedPinAttempts} of 3.",
+                    cancellationToken: cancellationToken
+                );
+
+                if (admin.IsLocked)
+                {
+                    throw new UnauthorizedAccessException("Admin account has been locked due to 3 consecutive invalid PIN entries.");
+                }
+
+                throw new UnauthorizedAccessException($"Invalid Admin Security PIN. Operation blocked. {3 - admin.FailedPinAttempts} attempt(s) remaining before admin account is locked.");
+            }
+
+            admin.RecordSuccessfulPinVerification();
+        }
 
         user.Deactivate(request.AdminUserId);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -204,7 +319,7 @@ public class DeactivateStaffCommandHandler : IRequestHandler<DeactivateStaffComm
             businessUnitId: user.BusinessUnitId,
             businessUnitName: user.BusinessUnitName,
             isSuccess: true,
-            metadataJson: $"{{\"DeactivatedUser\":\"{user.FullName}\",\"Code\":\"{user.EmployeeCode}\",\"SessionsRevoked\":true}}",
+            metadataJson: $"{{\"DeactivatedStaff\":\"{user.FullName}\",\"Code\":\"{user.EmployeeCode}\",\"SessionsRevoked\":true}}",
             cancellationToken: cancellationToken
         );
 

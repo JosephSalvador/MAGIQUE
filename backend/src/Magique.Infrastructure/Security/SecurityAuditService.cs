@@ -2,6 +2,7 @@ using System.Text.Json;
 using Magique.Application.Common.Interfaces;
 using Magique.Domain.Entities;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Magique.Infrastructure.Security;
@@ -43,9 +44,35 @@ public class SecurityAuditService : ISecurityAuditService
             var ipAddress = httpContext?.Connection?.RemoteIpAddress?.ToString() ?? "Unknown";
             var userAgent = httpContext?.Request?.Headers["User-Agent"].ToString() ?? "Unknown";
 
+            // Cryptographic Hash Chain Computation
+            var lastEntry = await _dbContext.SecurityAuditLogs
+                .OrderByDescending(a => a.SequenceNumber)
+                .Select(a => new { a.SequenceNumber, a.CurrentHash })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            long nextSeq = (lastEntry?.SequenceNumber ?? 0) + 1;
+            string prevHash = lastEntry?.CurrentHash ?? SecurityAuditLog.GenesisHash;
+            var timestamp = DateTime.UtcNow;
+
+            string currentHash = SecurityAuditLog.ComputeHash(
+                nextSeq,
+                prevHash,
+                timestamp,
+                action,
+                category,
+                actorEmployeeCode,
+                resource,
+                resourceId,
+                isSuccess,
+                metadataJson
+            );
+
             var log = new SecurityAuditLog
             {
-                Timestamp = DateTime.UtcNow,
+                SequenceNumber = nextSeq,
+                Timestamp = timestamp,
+                PreviousHash = prevHash,
+                CurrentHash = currentHash,
                 Action = action,
                 Category = category,
                 Resource = resource,

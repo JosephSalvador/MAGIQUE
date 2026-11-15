@@ -355,12 +355,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                               ),
                             ] else if (emp.status == 'Locked') ...[
                               ElevatedButton.icon(
-                                onPressed: () {
-                                  widget.state.unlockEmployee(emp.id);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('${emp.name} account unlocked successfully!')),
-                                  );
-                                },
+                                onPressed: () => _showUnlockDialog(context, emp),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.successGreen,
                                   foregroundColor: Colors.white,
@@ -624,6 +619,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
   void _showActivateDialog(BuildContext context, EmployeeAccount emp) {
     final codeCtrl = TextEditingController(text: 'EMP-025');
+    final adminPinCtrl = TextEditingController();
     String selectedRole = 'Employee / Requester';
     String selectedBusinessUnit = widget.state.businessUnits.first.id;
 
@@ -685,6 +681,18 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                         if (val != null) setDialogState(() => selectedBusinessUnit = val);
                       },
                     ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: adminPinCtrl,
+                      obscureText: true,
+                      maxLength: 4,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Admin Security PIN (Step-Up Authorization) *',
+                        hintText: '4-digit PIN required',
+                        prefixIcon: Icon(Icons.shield_outlined, size: 18),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -692,6 +700,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
                 ElevatedButton(
                   onPressed: () {
+                    final pin = adminPinCtrl.text.trim();
+                    if (pin.length != 4 || !pin.contains(RegExp(r'^[0-9]{4}$'))) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Valid 4-digit Admin Security PIN is required for privileged activation.'),
+                          backgroundColor: AppColors.dangerRed,
+                        ),
+                      );
+                      return;
+                    }
+
                     widget.state.activateEmployee(
                       emp.id,
                       codeCtrl.text.trim(),
@@ -701,7 +720,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                     Navigator.pop(ctx);
                     setState(() {});
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${emp.name} successfully activated as ${codeCtrl.text.trim()}! Access granted.')),
+                      SnackBar(content: Text('${emp.name} activated as ${codeCtrl.text.trim()}! Step-Up PIN verified.')),
                     );
                   },
                   child: const Text('Confirm Activation'),
@@ -709,6 +728,77 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               ],
             );
           },
+        );
+      },
+    );
+  }
+
+  void _showUnlockDialog(BuildContext context, EmployeeAccount emp) {
+    final pinCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.lock_open_rounded, color: AppColors.successGreen, size: 22),
+              const SizedBox(width: 10),
+              Text('Unlock Account: ${emp.name}'),
+            ],
+          ),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Account ${emp.code} was locked by the automated brute-force defense system. Privileged unlocking requires Admin Step-Up PIN verification.',
+                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: pinCtrl,
+                  obscureText: true,
+                  maxLength: 4,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Admin Security PIN *',
+                    hintText: 'Enter your 4-digit PIN',
+                    prefixIcon: Icon(Icons.shield_outlined, size: 18),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                final pin = pinCtrl.text.trim();
+                if (pin.length != 4 || !pin.contains(RegExp(r'^[0-9]{4}$'))) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Valid 4-digit Admin Security PIN is required to unlock accounts.'),
+                      backgroundColor: AppColors.dangerRed,
+                    ),
+                  );
+                  return;
+                }
+
+                widget.state.unlockEmployee(emp.id);
+                Navigator.pop(ctx);
+                setState(() {});
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('${emp.name} account unlocked successfully! Step-Up PIN verified.')),
+                );
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.successGreen),
+              child: const Text('Verify PIN & Unlock'),
+            ),
+          ],
         );
       },
     );

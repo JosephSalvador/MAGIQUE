@@ -62,6 +62,7 @@ public class UsersController : ControllerBase
     [HasPermission(Permissions.UsersActivate)]
     [ProducesResponseType(typeof(UserPersonaDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> ActivateStaff(Guid id, [FromBody] ActivateStaffRequest request)
     {
         try
@@ -75,10 +76,15 @@ public class UsersController : ControllerBase
                 request.Department,
                 request.BusinessUnitId,
                 request.Scope,
-                request.OfficeLocation
+                request.OfficeLocation,
+                request.AdminPin
             ));
 
             return Ok(activatedUser);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
         }
         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
         {
@@ -93,16 +99,24 @@ public class UsersController : ControllerBase
     [HasPermission(Permissions.UsersReject)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> RejectStaff(Guid id, [FromBody] RejectStaffRequest request)
     {
-        var adminId = GetCurrentUserId();
-        var success = await _mediator.Send(new RejectStaffCommand(id, adminId, request.Reason));
-        if (!success)
+        try
         {
-            return BadRequest(new { message = "User not found or cannot be rejected." });
-        }
+            var adminId = GetCurrentUserId();
+            var success = await _mediator.Send(new RejectStaffCommand(id, adminId, request.Reason, request.AdminPin));
+            if (!success)
+            {
+                return BadRequest(new { message = "User not found or cannot be rejected." });
+            }
 
-        return Ok(new { message = "Registration application rejected." });
+            return Ok(new { message = "Registration application rejected." });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
     }
 
     /// <summary>
@@ -112,16 +126,24 @@ public class UsersController : ControllerBase
     [HasPermission(Permissions.UsersDeactivate)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> DeactivateStaff(Guid id)
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> DeactivateStaff(Guid id, [FromBody] DeactivateStaffRequest request)
     {
-        var adminId = GetCurrentUserId();
-        var success = await _mediator.Send(new DeactivateStaffCommand(id, adminId));
-        if (!success)
+        try
         {
-            return BadRequest(new { message = "User not found or already deactivated." });
-        }
+            var adminId = GetCurrentUserId();
+            var success = await _mediator.Send(new DeactivateStaffCommand(id, adminId, request.AdminPin));
+            if (!success)
+            {
+                return BadRequest(new { message = "User not found or already deactivated." });
+            }
 
-        return Ok(new { message = "Staff member successfully deactivated. All sessions revoked." });
+            return Ok(new { message = "Staff member successfully deactivated. All sessions revoked." });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
     }
 
     /// <summary>
@@ -131,15 +153,23 @@ public class UsersController : ControllerBase
     [HasPermission(Permissions.UsersUnlock)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UnlockUser(Guid id)
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UnlockUser(Guid id, [FromBody] UnlockUserRequest request)
     {
-        var adminId = GetCurrentUserId();
-        var success = await _mediator.Send(new UnlockUserCommand(id, adminId));
-        if (!success)
+        try
         {
-            return NotFound(new { message = "User not found or already unlocked." });
-        }
+            var adminId = GetCurrentUserId();
+            var success = await _mediator.Send(new UnlockUserCommand(id, adminId, request.AdminPin));
+            if (!success)
+            {
+                return NotFound(new { message = "User not found or already unlocked." });
+            }
 
-        return Ok(new { message = "User account successfully unlocked." });
+            return Ok(new { message = "User account successfully unlocked." });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
     }
 }

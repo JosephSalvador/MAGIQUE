@@ -11,6 +11,7 @@ public interface IMagiqueDbContext
     DbSet<AssetRequest> AssetRequests { get; }
     DbSet<AssetCheckoutLog> AssetCheckoutLogs { get; }
     DbSet<SecurityAuditLog> SecurityAuditLogs { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

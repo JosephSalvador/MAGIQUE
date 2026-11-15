@@ -173,11 +173,60 @@ public class SecurityAuditLog
 ## 6. Phased Implementation Roadmap
 
 ### Phase 1: Core Domain & Data Layer Hardening
-- [ ] Add `SecurityAuditLog` entity and configuration in `Magique.Domain` & `Magique.Infrastructure`.
-- [ ] Add `Permission` enum / constants in `Magique.Domain/Constants/Permissions.cs`.
-- [ ] Update `RolePermissionMatrix` to return granular permissions (`IReadOnlyList<string>`) alongside module access.
-- [ ] Implement EF Core Global Query Filter for automatic multi-tenant business unit isolation.
-- [ ] Generate EF Core migration: `AddSecurityAuditAndFineGrainedPermissions`.
+- [x] Add `SecurityAuditLog` entity and configuration in `Magique.Domain` & `Magique.Infrastructure`.
+- [x] Add `Permission` enum / constants in `Magique.Domain/Constants/Permissions.cs`.
+- [x] Update `RolePermissionMatrix` to return granular permissions (`IReadOnlyList<string>`) alongside module access.
+- [x] Implement EF Core Global Query Filter for automatic multi-tenant business unit isolation.
+- [x] Generate EF Core migration: `AddSecurityAuditAndFineGrainedPermissions`.
+
+---
+
+## 7. Advanced Enterprise Security Defenses
+
+### 7.1 Cryptographic Tamper-Proof Audit Hash Ledger (Implemented)
+- Every audit log row is cryptographically chained to its predecessor using SHA-256:
+  $$\text{CurrentHash} = \text{SHA256}(\text{Seq} + "|" + \text{PreviousHash} + "|" + \text{Timestamp} + "|" + \text{Action} + "|" + \text{Category} + "|" + \text{Actor} + "|" + \text{Resource} + "|" + \text{ResourceId} + "|" + \text{IsSuccess} + "|" + \text{Metadata})$$
+- Mathematical tamper-verification endpoint (`GET /api/v1/audit/verify-integrity`) recalculates the chain and detects row alterations, deletions, or injected backdoors.
+- **Universal Scope**: Applied across all future modules (Assets, Bar Stock depletion, Invoicing/Billing adjustments).
+
+### 7.2 Single-Use Refresh Token Rotation (RTR) & Reuse Detection Breach Protocol (Implemented)
+- JWT access tokens shortened to **15 minutes**.
+- Cryptographically random 64-byte refresh tokens with 7-day expiration.
+- **Automated Breach Protocol**: If an already-revoked refresh token is re-submitted (signature of token theft/replay attack), the backend revokes **all** active refresh tokens for that user and regenerates their `SecurityStamp`, instantly revoking all active sessions across the network.
+
+### 7.3 Step-Up PIN Authentication for Privileged IAM Operations (Implemented)
+- Administrative actions (`ActivateStaff`, `RejectStaff`, `DeactivateStaff`, `UnlockUser`) mandate entering the administrator's **Argon2id 4-digit PIN**.
+- Protects against unattended terminals and unauthorized desk takeovers.
+- 3 consecutive failed admin PIN entries locks the administrator's account.
+
+### 7.4 Sliding-Window HTTP Rate Limiting & DoS Shield (Implemented)
+- Native sliding-window rate limiter (5 requests / 60 seconds per IP) on `/api/v1/auth/login`, `/api/v1/auth/register`, and `/api/v1/auth/verify-pin`.
+- Blocks brute-force dictionary attacks and automated bot credential stuffing without consuming database query resources.
+
+### 7.5 Maker-Checker (Dual-Control / Four-Eyes Principle) Architecture (Roadmap for Growth)
+For future scaling when company staffing expands, high-risk administrative operations will enforce Maker-Checker dual control:
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin1 as Admin 1 (Maker)
+    participant API as MBOS API Gateway
+    participant DB as PostgreSQL Ledger
+    actor Admin2 as Admin 2 / MD (Checker)
+
+    Admin1->>API: Initiate Role Promotion / Asset Write-Off
+    API->>DB: Record Stage: PENDING_CHECKER_APPROVAL
+    API-->>Admin1: 202 Accepted (Ticket #CHG-2026-0042)
+    API->>Admin2: Real-time Dispatch Alert (Privileged Change Request)
+    Admin2->>API: Review Diff & Sign with Argon2id PIN
+    API->>DB: Apply Mutation & Seal Hash Chain Record (ACTION_COMMITTED)
+    API-->>Admin2: Success (Audit Log Sealed)
+```
+
+- **Target Operations**:
+  1. Role promotion to `ManagingDirector` or `SystemAdministrator`.
+  2. Permanent deactivation of Department Heads.
+  3. Asset write-offs exceeding 5,000,000 TZS.
+  4. Manual override of locked bar inventory variances.
 
 ### Phase 2: Application Handlers & Policy Engine
 - [ ] Implement `IActiveUserSession` / `ICurrentUserService` interface to extract user ID, tenant ID, scope, and permissions from `ClaimsPrincipal`.

@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Magique.Application.Features.Auth.Commands;
 using Magique.Application.Features.Auth.DTOs;
 
@@ -8,6 +9,7 @@ namespace Magique.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/auth")]
+[EnableRateLimiting("AuthRateLimit")]
 public class AuthController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -104,5 +106,38 @@ public class AuthController : ControllerBase
         {
             return BadRequest(new { message = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// Refreshes an expired short-lived JWT using a valid Refresh Token.
+    /// Implements single-use Refresh Token Rotation (RTR) and automated reuse breach detection.
+    /// </summary>
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(RefreshTokenResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request)
+    {
+        try
+        {
+            var response = await _mediator.Send(new RefreshTokenCommand(request.RefreshToken));
+            return Ok(response);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Explicitly revokes a Refresh Token upon client logout.
+    /// </summary>
+    [HttpPost("revoke")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RevokeToken([FromBody] RevokeTokenRequest request)
+    {
+        await _mediator.Send(new RevokeTokenCommand(request.RefreshToken));
+        return Ok(new { message = "Token successfully revoked." });
     }
 }

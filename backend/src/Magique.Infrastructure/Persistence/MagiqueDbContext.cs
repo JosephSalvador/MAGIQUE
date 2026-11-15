@@ -16,6 +16,7 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<AssetRequest> AssetRequests => Set<AssetRequest>();
     public DbSet<AssetCheckoutLog> AssetCheckoutLogs => Set<AssetCheckoutLog>();
     public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
