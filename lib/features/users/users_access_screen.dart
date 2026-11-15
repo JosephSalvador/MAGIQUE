@@ -658,6 +658,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
                       value: selectedRole,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Assigned Security Role'),
                       items: [
                         'Employee / Requester',
@@ -665,7 +666,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                         'Front Bar Bartender',
                         'Waiter / Floor Staff',
                         'Department Head',
-                      ].map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
+                      ].map((r) => DropdownMenuItem(value: r, child: Text(r, overflow: TextOverflow.ellipsis))).toList(),
                       onChanged: (val) {
                         if (val != null) setDialogState(() => selectedRole = val);
                       },
@@ -673,10 +674,11 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
                       value: selectedBusinessUnit,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Assigned Company / Subsidiary'),
                       items: widget.state.businessUnits.map((b) => DropdownMenuItem(
                         value: b.id,
-                        child: Text('${b.code} - ${b.name}', style: const TextStyle(fontSize: 12.5)),
+                        child: Text('${b.code} - ${b.name}', style: const TextStyle(fontSize: 12.5), overflow: TextOverflow.ellipsis),
                       )).toList(),
                       onChanged: (val) {
                         if (val != null) setDialogState(() => selectedBusinessUnit = val);

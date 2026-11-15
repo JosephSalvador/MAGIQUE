@@ -444,9 +444,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         value: selectedBuId,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Target Subsidiary *'),
                         items: widget.state.businessUnits.map((b) {
-                          return DropdownMenuItem(value: b.id, child: Text(b.name, style: const TextStyle(fontSize: 13)));
+                          return DropdownMenuItem(value: b.id, child: Text(b.name, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis));
                         }).toList(),
                         onChanged: (val) {
                           if (val != null) setDialogState(() => selectedBuId = val);

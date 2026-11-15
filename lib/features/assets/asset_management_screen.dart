@@ -791,6 +791,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
                             value: _regCategory,
+                            isExpanded: true,
                             items: [
                               'Cameras',
                               'Audio & Sound',
@@ -800,7 +801,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                               'Vehicles',
                               'Hospitality Equipment',
                               'Instruments',
-                            ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                            ].map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
                             onChanged: (val) {
                               if (val != null) setState(() => _regCategory = val);
                             },
@@ -1093,6 +1094,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _dispatchAssetId ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null),
+                  isExpanded: true,
                   items: availableAssets.map((a) {
                     return DropdownMenuItem(
                       value: a.id,
@@ -1135,6 +1137,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
                             value: _dispatchCustodian,
+                            isExpanded: true,
                             items: [
                               'Peter John (Driver / Transport)',
                               'Asha Daniel (Live Sound Engineer)',
@@ -1142,7 +1145,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                               'Baraka Peter (Editor / DIT)',
                             ].map((name) {
                               final short = name.split(' (')[0];
-                              return DropdownMenuItem(value: short, child: Text(name));
+                              return DropdownMenuItem(value: short, child: Text(name, overflow: TextOverflow.ellipsis));
                             }).toList(),
                             onChanged: (val) {
                               if (val != null) setState(() => _dispatchCustodian = val);
@@ -1352,13 +1355,14 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _dispatchCustodian,
+                  isExpanded: true,
                   items: [
                     'Baraka Peter (Video Editor & Colorist)',
                     'Joel Mrema (Photographer / Content)',
                     'Kelvin Lema (Sound Engineer)',
                   ].map((s) {
                     final short = s.split(' (')[0];
-                    return DropdownMenuItem(value: short, child: Text(s));
+                    return DropdownMenuItem(value: short, child: Text(s, overflow: TextOverflow.ellipsis));
                   }).toList(),
                   onChanged: (val) {
                     if (val != null) setState(() => _dispatchCustodian = val);
@@ -1371,10 +1375,11 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _dispatchAssetId ?? (available.isNotEmpty ? available.first.id : null),
+                  isExpanded: true,
                   items: available.map((a) {
                     return DropdownMenuItem(
                       value: a.id,
-                      child: Text('${a.displayTag} · ${a.name}'),
+                      child: Text('${a.displayTag} · ${a.name}', overflow: TextOverflow.ellipsis),
                     );
                   }).toList(),
                   onChanged: (val) {
@@ -1542,10 +1547,14 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _checkInAssetId ?? (activeItems.isNotEmpty ? activeItems.first.id : null),
+                  isExpanded: true,
                   items: activeItems.map((a) {
                     return DropdownMenuItem(
                       value: a.id,
-                      child: Text('${a.displayTag} · ${a.name} (${a.assignedTo ?? "In Field"})'),
+                      child: Text(
+                        '${a.displayTag} · ${a.name} (${a.assignedTo ?? "In Field"})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: (val) {
@@ -1751,10 +1760,11 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   value: _repairAssetId ?? (damagedAssets.isNotEmpty ? damagedAssets.first.id : null),
+                  isExpanded: true,
                   items: damagedAssets.map((a) {
                     return DropdownMenuItem(
                       value: a.id,
-                      child: Text('${a.displayTag} · ${a.name}'),
+                      child: Text('${a.displayTag} · ${a.name}', overflow: TextOverflow.ellipsis),
                     );
                   }).toList(),
                   onChanged: (val) {
