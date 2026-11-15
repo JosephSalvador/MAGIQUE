@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../models/app_models.dart';
 
 class ApiService {
   // Configurable Backend API Base URL

@@ -17,7 +17,7 @@ class UsersAccessScreen extends StatefulWidget {
 
 class _UsersAccessScreenState extends State<UsersAccessScreen> {
   String _departmentFilter = 'All departments';
-  String _statusFilter = 'All statuses';
+  final String _statusFilter = 'All statuses';
   String _businessFilter = 'All businesses';
   int _activeTab = 0; // 0: Active Directory, 1: Holding Queue, 2: Locked Accounts, 3: Security Audit Log
 

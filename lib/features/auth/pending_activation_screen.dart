@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
-import '../../shared/widgets/common_widgets.dart';
 
 class PendingActivationScreen extends StatelessWidget {
   final AppState state;

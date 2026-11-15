@@ -7,10 +7,8 @@ import '../../shared/widgets/app_sidebar.dart';
 import '../../shared/widgets/coming_soon_module_screen.dart';
 import '../../shared/widgets/top_header_bar.dart';
 import '../assets/asset_management_screen.dart';
-import '../bar/bar_inventory_screen.dart';
 import '../executive/executive_dashboard_screen.dart';
 import '../hub/system_hub_screen.dart';
-import '../invoices/invoice_management_screen.dart';
 import '../settings/settings_screen.dart';
 import '../users/users_access_screen.dart';
 

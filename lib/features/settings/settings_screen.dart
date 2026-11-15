@@ -110,7 +110,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           Switch(
             value: isEnabled,
-            activeColor: AppColors.primaryBlue,
+            activeThumbColor: AppColors.primaryBlue,
             onChanged: (val) {},
           ),
         ],

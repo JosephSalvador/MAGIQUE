@@ -35,7 +35,6 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   // Concert / Gig Dispatch Form State
   String? _dispatchAssetId;
   String _dispatchCustodian = 'Peter John';
-  String _dispatchPurpose = 'GigOrProject'; // 'GigOrProject', 'PersonalWorkTool', 'FacilityArea'
   final TextEditingController _dispatchGigNameController =
       TextEditingController(text: 'Mlimani City Concert');
   final TextEditingController _dispatchQtyController = TextEditingController(text: '1');
@@ -977,7 +976,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                       borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
+                          color: Colors.black.withValues(alpha: 0.08),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -2066,7 +2065,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'CATEGORY: ${asset.category.toUpperCase()} · ${asset.trackingType == AssetTrackingType.bulkQuantity ? "BULK QTY" : "SN: " + asset.serialNumber}',
+                        'CATEGORY: ${asset.category.toUpperCase()} · ${asset.trackingType == AssetTrackingType.bulkQuantity ? "BULK QTY" : "SN: ${asset.serialNumber}"}',
                         style: const TextStyle(color: Colors.black54, fontSize: 9.5, fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -2162,7 +2161,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                               children: [
                                 Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                                 Text(
-                                  'Purpose: ${item.currentPurpose ?? "Personal Work Tool"}${item.currentProjectName != null ? " · " + item.currentProjectName! : ""}',
+                                  'Purpose: ${item.currentPurpose ?? "Personal Work Tool"}${item.currentProjectName != null ? " · ${item.currentProjectName}" : ""}',
                                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
                                 ),
                               ],
