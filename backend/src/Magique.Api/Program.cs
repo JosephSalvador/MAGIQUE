@@ -7,6 +7,8 @@ using Magique.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Register Clean Architecture Application & Infrastructure Layers (includes PBAC and SecurityStamp revocation)
@@ -110,7 +112,7 @@ using (var scope = app.Services.CreateScope())
         var pinHasher = services.GetRequiredService<IPinHasher>();
 
         // Ensure database is created and apply migrations
-        await context.Database.EnsureCreatedAsync();
+        await context.Database.MigrateAsync();
 
         // Seed default personas and multi-business entities
         await DatabaseSeeder.SeedInitialUsersAsync(context, passwordHasher, pinHasher);

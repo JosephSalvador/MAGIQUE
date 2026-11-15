@@ -4,9 +4,9 @@ import '../models/app_models.dart';
 
 class ApiService {
   // Configurable Backend API Base URL
-  // On localhost web/desktop: http://localhost:5041 or http://localhost:5000
-  // On Android Emulator: http://10.0.2.2:5041
-  static String baseUrl = 'http://localhost:5041';
+  // On localhost web/desktop: http://localhost:5206
+  // On Android Emulator: http://10.0.2.2:5206
+  static String baseUrl = 'http://localhost:5206';
 
   static String? _authToken;
 

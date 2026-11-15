@@ -545,80 +545,88 @@ public static class DatabaseSeeder
 
             await context.Assets.AddRangeAsync(assets);
             await context.SaveChangesAsync();
+        }
 
-            // 4. Seed Asset Requests
-            var camera = assets[0];
-            var guitar = assets[9];
-            var macbook = assets[1];
-
-            var requester = await context.Users.FirstAsync(u => u.EmployeeCode == "EMP-017");
-
-            var requests = new List<AssetRequest>
+        // 4. Seed Asset Requests if empty
+        if (!await context.AssetRequests.AnyAsync())
+        {
+            var assets = await context.Assets.OrderBy(a => a.Code).ToListAsync();
+            if (assets.Count > 0)
             {
-                new()
-                {
-                    BusinessUnitId = camera.BusinessUnitId,
-                    BusinessUnitName = camera.BusinessUnitName,
-                    OfficeLocation = camera.OfficeLocation,
-                    RequestCode = "AR-2026-041",
-                    AssetId = camera.Id,
-                    AssetName = camera.Name,
-                    AssetValueTzs = camera.ValueTzs,
-                    RequesterUserId = requester.Id,
-                    RequesterName = "Joel Mrema",
-                    RequesterInitials = "JM",
-                    Department = "Production & Media",
-                    DateRangeText = "20–23 Mar 2026",
-                    StartDate = new DateTime(2026, 3, 20),
-                    EndDate = new DateTime(2026, 3, 23),
-                    BusinessPurpose = "Kibo Financial corporate film shoot",
-                    ValueTier = "High value",
-                    Status = AssetRequestStatus.Pending
-                },
-                new()
-                {
-                    BusinessUnitId = guitar.BusinessUnitId,
-                    BusinessUnitName = guitar.BusinessUnitName,
-                    OfficeLocation = guitar.OfficeLocation,
-                    RequestCode = "AR-2026-044",
-                    AssetId = guitar.Id,
-                    AssetName = guitar.Name,
-                    AssetValueTzs = guitar.ValueTzs,
-                    RequesterUserId = requester.Id,
-                    RequesterName = "Asha Daniel",
-                    RequesterInitials = "AD",
-                    Department = "Production & Media",
-                    DateRangeText = "21 Mar 2026",
-                    StartDate = new DateTime(2026, 3, 21),
-                    EndDate = new DateTime(2026, 3, 21),
-                    BusinessPurpose = "Live studio session recording",
-                    ValueTier = "Medium value",
-                    Status = AssetRequestStatus.Pending
-                },
-                new()
-                {
-                    BusinessUnitId = macbook.BusinessUnitId,
-                    BusinessUnitName = macbook.BusinessUnitName,
-                    OfficeLocation = macbook.OfficeLocation,
-                    RequestCode = "AR-2026-045",
-                    AssetId = macbook.Id,
-                    AssetName = macbook.Name,
-                    AssetValueTzs = macbook.ValueTzs,
-                    RequesterUserId = requester.Id,
-                    RequesterName = "Baraka Peter",
-                    RequesterInitials = "BP",
-                    Department = "Production & Media",
-                    DateRangeText = "22–26 Mar 2026",
-                    StartDate = new DateTime(2026, 3, 22),
-                    EndDate = new DateTime(2026, 3, 26),
-                    BusinessPurpose = "On-location editing & grading",
-                    ValueTier = "High value",
-                    Status = AssetRequestStatus.Pending
-                }
-            };
+                var camera = assets[0];
+                var guitar = assets.FirstOrDefault(a => a.Code == "MQ-0010") ?? assets[0];
+                var macbook = assets.FirstOrDefault(a => a.Code == "MQ-0002") ?? assets[0];
 
-            await context.AssetRequests.AddRangeAsync(requests);
-            await context.SaveChangesAsync();
+                var requester = await context.Users.FirstOrDefaultAsync(u => u.EmployeeCode == "EMP-017")
+                                ?? await context.Users.FirstAsync();
+
+                var requests = new List<AssetRequest>
+                {
+                    new()
+                    {
+                        BusinessUnitId = camera.BusinessUnitId,
+                        BusinessUnitName = camera.BusinessUnitName,
+                        OfficeLocation = camera.OfficeLocation,
+                        RequestCode = "AR-2026-041",
+                        AssetId = camera.Id,
+                        AssetName = camera.Name,
+                        AssetValueTzs = camera.ValueTzs,
+                        RequesterUserId = requester.Id,
+                        RequesterName = "Joel Mrema",
+                        RequesterInitials = "JM",
+                        Department = "Production & Media",
+                        DateRangeText = "20–23 Mar 2026",
+                        StartDate = new DateTime(2026, 3, 20, 0, 0, 0, DateTimeKind.Utc),
+                        EndDate = new DateTime(2026, 3, 23, 0, 0, 0, DateTimeKind.Utc),
+                        BusinessPurpose = "Kibo Financial corporate film shoot",
+                        ValueTier = "High value",
+                        Status = AssetRequestStatus.Pending
+                    },
+                    new()
+                    {
+                        BusinessUnitId = guitar.BusinessUnitId,
+                        BusinessUnitName = guitar.BusinessUnitName,
+                        OfficeLocation = guitar.OfficeLocation,
+                        RequestCode = "AR-2026-044",
+                        AssetId = guitar.Id,
+                        AssetName = guitar.Name,
+                        AssetValueTzs = guitar.ValueTzs,
+                        RequesterUserId = requester.Id,
+                        RequesterName = "Asha Daniel",
+                        RequesterInitials = "AD",
+                        Department = "Production & Media",
+                        DateRangeText = "21 Mar 2026",
+                        StartDate = new DateTime(2026, 3, 21, 0, 0, 0, DateTimeKind.Utc),
+                        EndDate = new DateTime(2026, 3, 21, 0, 0, 0, DateTimeKind.Utc),
+                        BusinessPurpose = "Live studio session recording",
+                        ValueTier = "Medium value",
+                        Status = AssetRequestStatus.Pending
+                    },
+                    new()
+                    {
+                        BusinessUnitId = macbook.BusinessUnitId,
+                        BusinessUnitName = macbook.BusinessUnitName,
+                        OfficeLocation = macbook.OfficeLocation,
+                        RequestCode = "AR-2026-045",
+                        AssetId = macbook.Id,
+                        AssetName = macbook.Name,
+                        AssetValueTzs = macbook.ValueTzs,
+                        RequesterUserId = requester.Id,
+                        RequesterName = "Baraka Peter",
+                        RequesterInitials = "BP",
+                        Department = "Production & Media",
+                        DateRangeText = "22–26 Mar 2026",
+                        StartDate = new DateTime(2026, 3, 22, 0, 0, 0, DateTimeKind.Utc),
+                        EndDate = new DateTime(2026, 3, 26, 0, 0, 0, DateTimeKind.Utc),
+                        BusinessPurpose = "On-location editing & grading",
+                        ValueTier = "High value",
+                        Status = AssetRequestStatus.Pending
+                    }
+                };
+
+                await context.AssetRequests.AddRangeAsync(requests);
+                await context.SaveChangesAsync();
+            }
         }
     }
 }
