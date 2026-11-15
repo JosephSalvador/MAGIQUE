@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Magique.Api/Magique.Api.csproj" />
+    <Project Path="src/Magique.Application/Magique.Application.csproj" />
+    <Project Path="src/Magique.Domain/Magique.Domain.csproj" />
+    <Project Path="src/Magique.Infrastructure/Magique.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Magique.Application.Tests/Magique.Application.Tests.csproj" />
+  </Folder>
+</Solution>

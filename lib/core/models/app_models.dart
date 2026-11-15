@@ -1,0 +1,318 @@
+enum UserRole {
+  managingDirector,
+  employeeRequester,
+  departmentHead,
+  assetStoreKeeper,
+  mainStoreManager,
+  barOperationsManager,
+  waiterFloorStaff,
+  frontBarBartender,
+  accountantBilling,
+  inventoryAuditor,
+  systemAdministrator,
+}
+
+enum AppModule {
+  systemHub,
+  executiveDashboard,
+  assetManagement,
+  barInventory,
+  invoiceManagement,
+  usersAccess,
+  settings,
+}
+
+enum UserScope {
+  global, // Owner / Group MD (Consolidated visibility across all companies)
+  businessUnit, // Scoped to a specific subsidiary office/branch
+}
+
+enum AccountStatus {
+  pendingActivation, // Self-registered staff holding queue (0 module access)
+  active, // Verified by Admin/MD, granted module permissions
+  locked, // Locked due to 3 consecutive invalid PINs or security lock
+  rejected,
+  deactivated,
+}
+
+class BusinessUnit {
+  final String id;
+  final String code; // e.g. "MQ-MEDIA", "MQ-LOUNGE", "MQ-EVENTS"
+  final String name; // e.g. "Magique Media & Film Studios Ltd"
+  final String businessType; // Production, Hospitality, Events
+  final String officeLocation; // Masaki, Oysterbay, Mikocheni
+  final String currency;
+  final bool isActive;
+  final int totalAssetsCount;
+  final double totalAssetValueTzs;
+
+  const BusinessUnit({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.businessType,
+    required this.officeLocation,
+    this.currency = 'TZS',
+    this.isActive = true,
+    this.totalAssetsCount = 0,
+    this.totalAssetValueTzs = 0.0,
+  });
+}
+
+class RolePersona {
+  final UserRole role;
+  final String title;
+  final String name;
+  final String initials;
+  final String email;
+  final String department;
+  final List<AppModule> authorizedModules;
+  final UserScope scope;
+  final AccountStatus accountStatus;
+  final String? businessUnitId;
+  final String? businessUnitName;
+  final String? officeLocation;
+
+  const RolePersona({
+    required this.role,
+    required this.title,
+    required this.name,
+    required this.initials,
+    required this.email,
+    required this.department,
+    required this.authorizedModules,
+    this.scope = UserScope.businessUnit,
+    this.accountStatus = AccountStatus.active,
+    this.businessUnitId,
+    this.businessUnitName,
+    this.officeLocation,
+  });
+
+  bool get isGroupOwner => scope == UserScope.global || role == UserRole.managingDirector;
+}
+
+class AssetItem {
+  final String id;
+  final String businessUnitId;
+  final String businessUnitName;
+  final String officeLocation;
+  final String code;
+  final String name;
+  final String serialNumber;
+  final String category;
+  final String status; // Available, In Use, Damaged, Maintenance, Retired
+  final double valueTzs;
+  final String? assignedTo;
+  final String? conditionNotes;
+
+  const AssetItem({
+    required this.id,
+    this.businessUnitId = '11111111-1111-1111-1111-111111111111',
+    this.businessUnitName = 'Magique Media & Film Studios Ltd',
+    this.officeLocation = 'Masaki Creative Hub, Dar es Salaam',
+    required this.code,
+    required this.name,
+    required this.serialNumber,
+    required this.category,
+    required this.status,
+    required this.valueTzs,
+    this.assignedTo,
+    this.conditionNotes,
+  });
+
+  AssetItem copyWith({
+    String? status,
+    String? assignedTo,
+    String? conditionNotes,
+    String? businessUnitId,
+    String? businessUnitName,
+    String? officeLocation,
+  }) {
+    return AssetItem(
+      id: id,
+      businessUnitId: businessUnitId ?? this.businessUnitId,
+      businessUnitName: businessUnitName ?? this.businessUnitName,
+      officeLocation: officeLocation ?? this.officeLocation,
+      code: code,
+      name: name,
+      serialNumber: serialNumber,
+      category: category,
+      status: status ?? this.status,
+      valueTzs: valueTzs,
+      assignedTo: assignedTo ?? this.assignedTo,
+      conditionNotes: conditionNotes ?? this.conditionNotes,
+    );
+  }
+}
+
+class AssetRequest {
+  final String id;
+  final String requestCode;
+  final String businessUnitId;
+  final String businessUnitName;
+  final String officeLocation;
+  final String requesterName;
+  final String requesterInitials;
+  final String department;
+  final String assetName;
+  final String dates;
+  final String businessPurpose;
+  final double assetValue;
+  final String valueTier; // High value, Medium value
+  String status; // Pending, Approved, Rejected, Checked Out, Returned
+
+  AssetRequest({
+    required this.id,
+    required this.requestCode,
+    this.businessUnitId = '11111111-1111-1111-1111-111111111111',
+    this.businessUnitName = 'Magique Media & Film Studios Ltd',
+    this.officeLocation = 'Masaki Creative Hub, Dar es Salaam',
+    required this.requesterName,
+    required this.requesterInitials,
+    required this.department,
+    required this.assetName,
+    required this.dates,
+    required this.businessPurpose,
+    required this.assetValue,
+    required this.valueTier,
+    this.status = 'Pending',
+  });
+}
+
+class BarProduct {
+  final String id;
+  final String name;
+  final String category;
+  final String unit;
+  final double priceTzs;
+  int mainStoreUnits;
+  int frontBarUnits;
+  final int minReorderPoint;
+
+  BarProduct({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.unit,
+    required this.priceTzs,
+    required this.mainStoreUnits,
+    required this.frontBarUnits,
+    required this.minReorderPoint,
+  });
+}
+
+class BarOrderTicket {
+  final String id;
+  final String orderCode;
+  final String tableNumber;
+  final String waiterName;
+  final String timeAgo;
+  final List<String> items;
+  bool isCompleted;
+
+  BarOrderTicket({
+    required this.id,
+    required this.orderCode,
+    required this.tableNumber,
+    required this.waiterName,
+    required this.timeAgo,
+    required this.items,
+    this.isCompleted = false,
+  });
+}
+
+class GrnRecord {
+  final String id;
+  final String grnCode;
+  final String supplier;
+  final int units;
+  final double totalValueTzs;
+  final String submissionTime;
+  String status; // Pending, Approved, Rejected
+
+  GrnRecord({
+    required this.id,
+    required this.grnCode,
+    required this.supplier,
+    required this.units,
+    required this.totalValueTzs,
+    required this.submissionTime,
+    this.status = 'Pending',
+  });
+}
+
+class InvoiceLineItem {
+  String description;
+  int quantity;
+  double unitPriceTzs;
+  bool applyVat;
+
+  InvoiceLineItem({
+    required this.description,
+    required this.quantity,
+    required this.unitPriceTzs,
+    this.applyVat = true,
+  });
+
+  double get subtotal => quantity * unitPriceTzs;
+  double get vatAmount => applyVat ? subtotal * 0.18 : 0.0;
+  double get total => subtotal + vatAmount;
+}
+
+class InvoiceRecord {
+  final String id;
+  final String invoiceNumber;
+  final String clientName;
+  final String issueDate;
+  final String dueDate;
+  final double subtotal;
+  final double vat;
+  final double totalAmount;
+  final String status; // Paid, Pending, Overdue
+  final List<InvoiceLineItem> items;
+
+  InvoiceRecord({
+    required this.id,
+    required this.invoiceNumber,
+    required this.clientName,
+    required this.issueDate,
+    required this.dueDate,
+    required this.subtotal,
+    required this.vat,
+    required this.totalAmount,
+    required this.status,
+    required this.items,
+  });
+}
+
+class EmployeeAccount {
+  final String id;
+  final String code;
+  final String name;
+  final String roleTitle;
+  final String department;
+  final String lastLogin;
+  String status; // Active, Pending, Locked
+  final bool pinResetDue;
+  final UserScope scope;
+  final AccountStatus accountStatus;
+  final String? businessUnitId;
+  final String? businessUnitName;
+  final String? officeLocation;
+
+  EmployeeAccount({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.roleTitle,
+    required this.department,
+    required this.lastLogin,
+    this.status = 'Active',
+    this.pinResetDue = false,
+    this.scope = UserScope.businessUnit,
+    this.accountStatus = AccountStatus.active,
+    this.businessUnitId,
+    this.businessUnitName,
+    this.officeLocation,
+  });
+}

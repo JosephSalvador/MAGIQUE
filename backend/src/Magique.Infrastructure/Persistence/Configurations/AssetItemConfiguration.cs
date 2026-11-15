@@ -1,0 +1,62 @@
+using Magique.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Magique.Infrastructure.Persistence.Configurations;
+
+public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
+{
+    public void Configure(EntityTypeBuilder<AssetItem> builder)
+    {
+        builder.ToTable("asset_items");
+
+        builder.HasKey(a => a.Id);
+
+        builder.Property(a => a.BusinessUnitName)
+            .IsRequired()
+            .HasMaxLength(128);
+
+        builder.Property(a => a.OfficeLocation)
+            .IsRequired()
+            .HasMaxLength(128);
+
+        builder.Property(a => a.Code)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.HasIndex(a => a.Code)
+            .IsUnique();
+
+        builder.Property(a => a.Name)
+            .IsRequired()
+            .HasMaxLength(256);
+
+        builder.Property(a => a.SerialNumber)
+            .IsRequired()
+            .HasMaxLength(128);
+
+        builder.Property(a => a.Category)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.Property(a => a.Status)
+            .IsRequired()
+            .HasConversion<string>();
+
+        builder.Property(a => a.ValueTzs)
+            .HasColumnType("numeric(15,2)")
+            .IsRequired();
+
+        builder.Property(a => a.MasterPhotoUrl)
+            .HasMaxLength(1024);
+
+        builder.Property(a => a.MasterPhotoSha256)
+            .HasMaxLength(64);
+
+        builder.Property(a => a.CurrentAssignedUserName)
+            .HasMaxLength(128);
+
+        builder.Property(a => a.ConditionNotes)
+            .HasMaxLength(2048);
+    }
+}

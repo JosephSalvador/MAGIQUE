@@ -1,0 +1,884 @@
+import 'package:flutter/foundation.dart';
+import '../models/app_models.dart';
+
+class AppState extends ChangeNotifier {
+  bool _isLoggedIn = true;
+  bool get isLoggedIn => _isLoggedIn;
+
+  UserRole _currentRole = UserRole.managingDirector;
+  UserRole get currentRole => _currentRole;
+
+  AppModule _activeModule = AppModule.systemHub;
+  AppModule get activeModule => _activeModule;
+
+  int _subScreenIndex = 0;
+  int get subScreenIndex => _subScreenIndex;
+
+  // Multi-Business Scoping: Owner can view All Businesses (null) or filter by subsidiary
+  String? _selectedBusinessUnitId;
+  String? get selectedBusinessUnitId => _selectedBusinessUnitId;
+
+  void selectBusinessUnit(String? unitId) {
+    _selectedBusinessUnitId = unitId;
+    notifyListeners();
+  }
+
+  // Registered Companies / Offices
+  final List<BusinessUnit> businessUnits = const [
+    BusinessUnit(
+      id: '11111111-1111-1111-1111-111111111111',
+      code: 'MQ-MEDIA',
+      name: 'Magique Media & Film Studios Ltd',
+      businessType: 'Production & Creative',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      totalAssetsCount: 5,
+      totalAssetValueTzs: 90400000,
+    ),
+    BusinessUnit(
+      id: '22222222-2222-2222-2222-222222222222',
+      code: 'MQ-LOUNGE',
+      name: 'Magique Luxury Lounge Ltd',
+      businessType: 'Hospitality & Beverage',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      totalAssetsCount: 3,
+      totalAssetValueTzs: 56600000,
+    ),
+    BusinessUnit(
+      id: '33333333-3333-3333-3333-333333333333',
+      code: 'MQ-EVENTS',
+      name: 'Magique Events & Sound Ltd',
+      businessType: 'Stage, Sound & Lighting',
+      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
+      totalAssetsCount: 2,
+      totalAssetValueTzs: 45200000,
+    ),
+  ];
+
+  final Map<UserRole, RolePersona> personas = {
+    // 1. Group Owner / Managing Director: Global Consolidated Scope
+    UserRole.managingDirector: const RolePersona(
+      role: UserRole.managingDirector,
+      title: 'Managing Director / Owner',
+      name: 'Amara Mushi',
+      initials: 'AM',
+      email: 'amara@magicalnetwork.co.tz',
+      department: 'Executive Governance',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ, Masaki',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.executiveDashboard,
+        AppModule.assetManagement,
+        AppModule.barInventory,
+        AppModule.invoiceManagement,
+        AppModule.usersAccess,
+        AppModule.settings,
+      ],
+    ),
+    // 2. Magique Media: Employee Requester
+    UserRole.employeeRequester: const RolePersona(
+      role: UserRole.employeeRequester,
+      title: 'Employee / Requester',
+      name: 'Joel Mrema',
+      initials: 'JM',
+      email: 'joel@magicalnetwork.co.tz',
+      department: 'Production & Media',
+      scope: UserScope.businessUnit,
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.assetManagement,
+        AppModule.settings,
+      ],
+    ),
+    // 3. Magique Media: Department Head
+    UserRole.departmentHead: const RolePersona(
+      role: UserRole.departmentHead,
+      title: 'Department Head',
+      name: 'Sarah Mwakyusa',
+      initials: 'SM',
+      email: 'sarah@magicalnetwork.co.tz',
+      department: 'Production & Media',
+      scope: UserScope.businessUnit,
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.assetManagement,
+        AppModule.settings,
+      ],
+    ),
+    // 4. Magique Media: Asset Store Keeper
+    UserRole.assetStoreKeeper: const RolePersona(
+      role: UserRole.assetStoreKeeper,
+      title: 'Asset Store Keeper',
+      name: 'Kelvin Lema',
+      initials: 'KL',
+      email: 'kelvin@magicalnetwork.co.tz',
+      department: 'Operations',
+      scope: UserScope.businessUnit,
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.assetManagement,
+        AppModule.settings,
+      ],
+    ),
+    // 5. Central Logistics Store Manager (Global)
+    UserRole.mainStoreManager: const RolePersona(
+      role: UserRole.mainStoreManager,
+      title: 'Main Store Manager',
+      name: 'David Kweka',
+      initials: 'DK',
+      email: 'david@magicalnetwork.co.tz',
+      department: 'Logistics',
+      scope: UserScope.global,
+      businessUnitName: 'Central Logistics Hub',
+      officeLocation: 'Mikocheni Central Store',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 6. Magique Lounge: Bar Operations Manager
+    UserRole.barOperationsManager: const RolePersona(
+      role: UserRole.barOperationsManager,
+      title: 'Bar Operations Manager',
+      name: 'Rehema Salum',
+      initials: 'RS',
+      email: 'rehema@magicalnetwork.co.tz',
+      department: 'Hospitality',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 7. Magique Lounge: Waiter / Floor Staff
+    UserRole.waiterFloorStaff: const RolePersona(
+      role: UserRole.waiterFloorStaff,
+      title: 'Waiter / Floor Staff',
+      name: 'Amina Bakari',
+      initials: 'AB',
+      email: 'amina@magicalnetwork.co.tz',
+      department: 'Floor Service',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 8. Magique Lounge: Front Bar Bartender
+    UserRole.frontBarBartender: const RolePersona(
+      role: UserRole.frontBarBartender,
+      title: 'Front Bar Bartender',
+      name: 'Joseph Mallya',
+      initials: 'JM',
+      email: 'joseph@magicalnetwork.co.tz',
+      department: 'Bar Dispensing',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 9. Group Finance: Accountant / Billing (Global)
+    UserRole.accountantBilling: const RolePersona(
+      role: UserRole.accountantBilling,
+      title: 'Accountant / Billing',
+      name: 'Neema Joseph',
+      initials: 'NJ',
+      email: 'neema@magicalnetwork.co.tz',
+      department: 'Finance',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ, Masaki',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.invoiceManagement,
+        AppModule.settings,
+      ],
+    ),
+    // 10. Audit & Compliance: Inventory Auditor (Global)
+    UserRole.inventoryAuditor: const RolePersona(
+      role: UserRole.inventoryAuditor,
+      title: 'Inventory Auditor',
+      name: 'Emmanuel Kato',
+      initials: 'EK',
+      email: 'emmanuel@magicalnetwork.co.tz',
+      department: 'Audit & Compliance',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ, Masaki',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 11. System Administrator (Global)
+    UserRole.systemAdministrator: const RolePersona(
+      role: UserRole.systemAdministrator,
+      title: 'System Administrator',
+      name: 'Linda Joseph',
+      initials: 'LJ',
+      email: 'linda@magicalnetwork.co.tz',
+      department: 'IT & Security',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ, Masaki',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.usersAccess,
+        AppModule.settings,
+      ],
+    ),
+  };
+
+  RolePersona get currentPersona => personas[_currentRole]!;
+
+  void login() {
+    _isLoggedIn = true;
+    notifyListeners();
+  }
+
+  void logout() {
+    _isLoggedIn = false;
+    notifyListeners();
+  }
+
+  void switchRole(UserRole role) {
+    _currentRole = role;
+    if (!currentPersona.authorizedModules.contains(_activeModule)) {
+      _activeModule = currentPersona.authorizedModules.contains(AppModule.systemHub)
+          ? AppModule.systemHub
+          : (currentPersona.authorizedModules.isNotEmpty ? currentPersona.authorizedModules.first : AppModule.systemHub);
+    }
+    _subScreenIndex = 0;
+    notifyListeners();
+  }
+
+  void navigateToModule(AppModule module) {
+    if (currentPersona.authorizedModules.contains(module)) {
+      _activeModule = module;
+      _subScreenIndex = 0;
+      notifyListeners();
+    }
+  }
+
+  void setSubScreen(int index) {
+    _subScreenIndex = index;
+    notifyListeners();
+  }
+
+  // --- Seed Data & State for Modules ---
+
+  // Assets across Multiple Businesses
+  final List<AssetItem> assets = [
+    // Magique Media Assets
+    const AssetItem(
+      id: '1',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-CAM-0048',
+      name: 'Sony Alpha A7 IV Camera',
+      serialNumber: 'S01-7483926-KT',
+      category: 'Cameras',
+      status: 'Available',
+      valueTzs: 9800000,
+    ),
+    const AssetItem(
+      id: '2',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-CPU-0019',
+      name: 'MacBook Pro 16-inch M3 Max',
+      serialNumber: 'C02-2291848-MP',
+      category: 'Computers',
+      status: 'In Use',
+      valueTzs: 7400000,
+      assignedTo: 'Baraka Peter',
+    ),
+    const AssetItem(
+      id: '3',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-LNS-0031',
+      name: 'Sony FE 24–70mm f/2.8 GM II',
+      serialNumber: 'SEL-774930-L',
+      category: 'Cameras',
+      status: 'Damaged',
+      valueTzs: 5400000,
+      conditionNotes: 'Front element scratched on location',
+    ),
+    const AssetItem(
+      id: '4',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-GMB-0007',
+      name: 'DJI Ronin RS 3 Pro Gimbal',
+      serialNumber: 'DJI-204845-RS',
+      category: 'Cameras',
+      status: 'Maintenance',
+      valueTzs: 2800000,
+    ),
+    const AssetItem(
+      id: '5',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-VEH-0002',
+      name: 'Toyota Hilux Production Vehicle',
+      serialNumber: 'AHT-88321-CH',
+      category: 'Vehicles',
+      status: 'In Use',
+      valueTzs: 65000000,
+      assignedTo: 'Peter John',
+    ),
+
+    // Magique Lounge Assets
+    const AssetItem(
+      id: '6',
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      code: 'AST-LNG-0001',
+      name: 'La Marzocco Linea PB Espresso Machine',
+      serialNumber: 'LM-99201-IT',
+      category: 'Hospitality Equipment',
+      status: 'Available',
+      valueTzs: 34500000,
+      conditionNotes: 'Calibrated boiler pressure, fully descaled',
+    ),
+    const AssetItem(
+      id: '7',
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      code: 'AST-LNG-0002',
+      name: 'Dual-Screen Touch POS Terminal',
+      serialNumber: 'POS-44021-TZ',
+      category: 'Computers',
+      status: 'In Use',
+      valueTzs: 3200000,
+      assignedTo: 'Front Bar',
+    ),
+    const AssetItem(
+      id: '8',
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      code: 'AST-LNG-0003',
+      name: 'Pioneer DJ DJM-A9 Club Mixer & CDJ Rig',
+      serialNumber: 'PIO-7731-DJ',
+      category: 'Instruments',
+      status: 'Available',
+      valueTzs: 18900000,
+      conditionNotes: 'Touring flight case, firmware v1.12',
+    ),
+
+    // Magique Events Assets
+    const AssetItem(
+      id: '9',
+      businessUnitId: '33333333-3333-3333-3333-333333333333',
+      businessUnitName: 'Magique Events & Sound Ltd',
+      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
+      code: 'AST-EVT-0001',
+      name: 'JBL VTX A8 Dual 8-inch Line Array System',
+      serialNumber: 'JBL-88019-VTX',
+      category: 'Instruments',
+      status: 'Available',
+      valueTzs: 42000000,
+      conditionNotes: 'Crown I-Tech amplification rack included',
+    ),
+    const AssetItem(
+      id: '10',
+      businessUnitId: '33333333-3333-3333-3333-333333333333',
+      businessUnitName: 'Magique Events & Sound Ltd',
+      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
+      code: 'AST-GTR-0012',
+      name: 'Fender Player Stratocaster',
+      serialNumber: 'FMX-881240-A',
+      category: 'Instruments',
+      status: 'Available',
+      valueTzs: 3200000,
+      conditionNotes: 'Hard case included, fresh strings',
+    ),
+  ];
+
+  // Filtered Assets based on Owner selection or employee company
+  List<AssetItem> get visibleAssets {
+    if (currentPersona.isGroupOwner) {
+      if (_selectedBusinessUnitId == null) {
+        return assets;
+      }
+      return assets.where((a) => a.businessUnitId == _selectedBusinessUnitId).toList();
+    }
+    // Staff view: strictly their own business unit
+    return assets.where((a) => a.businessUnitId == currentPersona.businessUnitId).toList();
+  }
+
+  final List<AssetRequest> assetRequests = [
+    AssetRequest(
+      id: '1',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      requestCode: 'AR-2026-041',
+      requesterName: 'Joel Mrema',
+      requesterInitials: 'JM',
+      department: 'Production & Media',
+      assetName: 'Sony Alpha A7 IV Camera',
+      dates: '20–23 Mar 2026',
+      businessPurpose: 'Kibo Financial corporate film shoot',
+      assetValue: 9800000,
+      valueTier: 'High value',
+    ),
+    AssetRequest(
+      id: '2',
+      businessUnitId: '33333333-3333-3333-3333-333333333333',
+      businessUnitName: 'Magique Events & Sound Ltd',
+      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
+      requestCode: 'AR-2026-044',
+      requesterName: 'Asha Daniel',
+      requesterInitials: 'AD',
+      department: 'Production & Media',
+      assetName: 'Fender Player Stratocaster',
+      dates: '21 Mar 2026',
+      businessPurpose: 'Live studio session recording',
+      assetValue: 3200000,
+      valueTier: 'Medium value',
+    ),
+    AssetRequest(
+      id: '3',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      requestCode: 'AR-2026-045',
+      requesterName: 'Baraka Peter',
+      requesterInitials: 'BP',
+      department: 'Production & Media',
+      assetName: 'MacBook Pro 16-inch M3 Max',
+      dates: '22–26 Mar 2026',
+      businessPurpose: 'On-location editing & grading',
+      assetValue: 7400000,
+      valueTier: 'High value',
+    ),
+  ];
+
+  void approveAssetRequest(String id) {
+    final req = assetRequests.firstWhere((r) => r.id == id);
+    req.status = 'Approved';
+    notifyListeners();
+  }
+
+  void rejectAssetRequest(String id) {
+    final req = assetRequests.firstWhere((r) => r.id == id);
+    req.status = 'Rejected';
+    notifyListeners();
+  }
+
+  // Bar Stock & Dispensing
+  final List<BarProduct> barProducts = [
+    BarProduct(
+      id: '1',
+      name: 'Johnnie Walker Black Label 750ml',
+      category: 'Whisky',
+      unit: 'BTL',
+      priceTzs: 12000,
+      mainStoreUnits: 148,
+      frontBarUnits: 24,
+      minReorderPoint: 20,
+    ),
+    BarProduct(
+      id: '2',
+      name: 'Hennessy VS 700ml',
+      category: 'Cognac',
+      unit: 'BTL',
+      priceTzs: 18000,
+      mainStoreUnits: 11,
+      frontBarUnits: 6,
+      minReorderPoint: 12,
+    ),
+    BarProduct(
+      id: '3',
+      name: 'Kilimanjaro Premium Lager 500ml',
+      category: 'Beer',
+      unit: 'BTL',
+      priceTzs: 4000,
+      mainStoreUnits: 580,
+      frontBarUnits: 72,
+      minReorderPoint: 100,
+    ),
+    BarProduct(
+      id: '4',
+      name: 'Serengeti Lite 330ml',
+      category: 'Beer',
+      unit: 'BTL',
+      priceTzs: 4000,
+      mainStoreUnits: 420,
+      frontBarUnits: 48,
+      minReorderPoint: 80,
+    ),
+    BarProduct(
+      id: '5',
+      name: 'Castle Lite 330ml',
+      category: 'Beer',
+      unit: 'BTL',
+      priceTzs: 5000,
+      mainStoreUnits: 310,
+      frontBarUnits: 36,
+      minReorderPoint: 60,
+    ),
+    BarProduct(
+      id: '6',
+      name: 'K-Vant Premium Spirit 750ml',
+      category: 'Spirit',
+      unit: 'BTL',
+      priceTzs: 8000,
+      mainStoreUnits: 95,
+      frontBarUnits: 18,
+      minReorderPoint: 15,
+    ),
+  ];
+
+  final List<BarOrderTicket> orderTickets = [
+    BarOrderTicket(
+      id: '1',
+      orderCode: 'ORD-1884',
+      tableNumber: 'Table 4',
+      waiterName: 'Amina Bakari',
+      timeAgo: '1 min',
+      items: ['2x Kilimanjaro Lager', '1x Hennessy VS (Tot)'],
+    ),
+    BarOrderTicket(
+      id: '2',
+      orderCode: 'ORD-1883',
+      tableNumber: 'Table 9 (VIP)',
+      waiterName: 'Peter John',
+      timeAgo: '6 min',
+      items: ['1x Johnnie Walker Black Bottle', '4x Tonic Water'],
+    ),
+  ];
+
+  void addOrderTicket(String table, List<String> items) {
+    orderTickets.insert(
+      0,
+      BarOrderTicket(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        orderCode: 'ORD-${1885 + orderTickets.length}',
+        tableNumber: table,
+        waiterName: currentPersona.name,
+        timeAgo: 'Just now',
+        items: items,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void completeOrderTicket(String id) {
+    final ticket = orderTickets.firstWhere((t) => t.id == id);
+    ticket.isCompleted = true;
+    notifyListeners();
+  }
+
+  bool isBlindAuditRevealed = false;
+  void revealBlindAudit() {
+    isBlindAuditRevealed = true;
+    notifyListeners();
+  }
+
+  // GRN Approvals
+  final List<GrnRecord> grns = [
+    GrnRecord(
+      id: '1',
+      grnCode: 'GRN-2026-034',
+      supplier: 'Premium Beverages Tanzania',
+      units: 48,
+      totalValueTzs: 4800000,
+      submissionTime: 'Submitted today',
+    ),
+    GrnRecord(
+      id: '2',
+      grnCode: 'GRN-2026-033',
+      supplier: 'TBL Distribution',
+      units: 240,
+      totalValueTzs: 3900000,
+      submissionTime: 'Submitted today',
+    ),
+  ];
+
+  void approveGrn(String id) {
+    grns.firstWhere((g) => g.id == id).status = 'Approved';
+    notifyListeners();
+  }
+
+  void rejectGrn(String id) {
+    grns.firstWhere((g) => g.id == id).status = 'Rejected';
+    notifyListeners();
+  }
+
+  // Invoicing
+  final List<InvoiceRecord> invoices = [
+    InvoiceRecord(
+      id: '1',
+      invoiceNumber: 'INV-2026-088',
+      clientName: 'Kibo Financial Services Ltd.',
+      issueDate: '18 March 2026',
+      dueDate: '31 March 2026',
+      subtotal: 13250000,
+      vat: 2034000,
+      totalAmount: 15284000,
+      status: 'Draft',
+      items: [
+        InvoiceLineItem(
+          description: 'Corporate brand film production',
+          quantity: 1,
+          unitPriceTzs: 8500000,
+          applyVat: true,
+        ),
+        InvoiceLineItem(
+          description: 'Post-production & color grading',
+          quantity: 1,
+          unitPriceTzs: 2800000,
+          applyVat: true,
+        ),
+        InvoiceLineItem(
+          description: 'Studio equipment rental — 3 days',
+          quantity: 3,
+          unitPriceTzs: 650000,
+          applyVat: false,
+        ),
+      ],
+    ),
+    InvoiceRecord(
+      id: '2',
+      invoiceNumber: 'INV-2026-087',
+      clientName: 'Mlimani Holdings',
+      issueDate: '12 Mar 2026',
+      dueDate: '12 Apr 2026',
+      subtotal: 9000000,
+      vat: 1620000,
+      totalAmount: 10620000,
+      status: 'Partially Paid',
+      items: [],
+    ),
+    InvoiceRecord(
+      id: '3',
+      invoiceNumber: 'INV-2026-086',
+      clientName: 'Serengeti Creative',
+      issueDate: '08 Mar 2026',
+      dueDate: '23 Mar 2026',
+      subtotal: 4915000,
+      vat: 884700,
+      totalAmount: 5800000,
+      status: 'Sent',
+      items: [],
+    ),
+    InvoiceRecord(
+      id: '4',
+      invoiceNumber: 'INV-2026-085',
+      clientName: 'Bahari Logistics Ltd.',
+      issueDate: '04 Feb 2026',
+      dueDate: '04 Mar 2026',
+      subtotal: 5423000,
+      vat: 976000,
+      totalAmount: 6400000,
+      status: 'Overdue',
+      items: [],
+    ),
+    InvoiceRecord(
+      id: '5',
+      invoiceNumber: 'INV-2026-084',
+      clientName: 'Kibo Financial Services Ltd.',
+      issueDate: '01 Mar 2026',
+      dueDate: '15 Mar 2026',
+      subtotal: 7118000,
+      vat: 1281000,
+      totalAmount: 8400000,
+      status: 'Overdue',
+      items: [],
+    ),
+  ];
+
+  // Users & Access with Multi-Business & Holding Queue
+  final List<EmployeeAccount> employees = [
+    EmployeeAccount(
+      id: '1',
+      code: 'EMP-001',
+      name: 'Amara Mushi',
+      roleTitle: 'Managing Director / Owner',
+      department: 'Executive Governance',
+      lastLogin: 'Today, 08:30',
+      status: 'Active',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ, Masaki',
+    ),
+    EmployeeAccount(
+      id: '2',
+      code: 'EMP-017',
+      name: 'Joel Mrema',
+      roleTitle: 'Employee / Requester',
+      department: 'Production & Media',
+      lastLogin: 'Today, 08:44',
+      status: 'Active',
+      scope: UserScope.businessUnit,
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+    ),
+    EmployeeAccount(
+      id: '3',
+      code: 'EMP-008',
+      name: 'Kelvin Lema',
+      roleTitle: 'Asset Store Keeper',
+      department: 'Operations',
+      lastLogin: 'Today, 09:12',
+      status: 'Active',
+      scope: UserScope.businessUnit,
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+    ),
+    EmployeeAccount(
+      id: '4',
+      code: 'EMP-010',
+      name: 'Rehema Salum',
+      roleTitle: 'Bar Operations Manager',
+      department: 'Hospitality',
+      lastLogin: 'Today, 11:20',
+      status: 'Active',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+    ),
+    EmployeeAccount(
+      id: '5',
+      code: 'EMP-024',
+      name: 'Joseph Mallya',
+      roleTitle: 'Front Bar Bartender',
+      department: 'Bar Dispensing',
+      lastLogin: 'Today, 14:01',
+      status: 'Active',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+    ),
+    EmployeeAccount(
+      id: '6',
+      code: 'EMP-005',
+      name: 'Neema Joseph',
+      roleTitle: 'Accountant / Billing',
+      department: 'Finance',
+      lastLogin: 'Yesterday, 17:42',
+      status: 'Active',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ, Masaki',
+    ),
+    EmployeeAccount(
+      id: '7',
+      code: 'EMP-031',
+      name: 'Peter Msuya',
+      roleTitle: 'Front Bar Bartender',
+      department: 'Bar Dispensing',
+      lastLogin: '12 Mar 2026',
+      status: 'Locked',
+      pinResetDue: true,
+      scope: UserScope.businessUnit,
+      accountStatus: AccountStatus.locked,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+    ),
+    // Holding Queue: Self-Registered staff awaiting activation
+    EmployeeAccount(
+      id: '8',
+      code: 'REG-2026-001',
+      name: 'Rashid Ally',
+      roleTitle: 'Staff Applicant',
+      department: 'Production & Media',
+      lastLogin: 'Never (Provisional Registration)',
+      status: 'PendingActivation',
+      accountStatus: AccountStatus.pendingActivation,
+      scope: UserScope.businessUnit,
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+    ),
+  ];
+
+  void toggleEmployeeStatus(String id) {
+    final emp = employees.firstWhere((e) => e.id == id);
+    emp.status = emp.status == 'Active' ? 'Locked' : 'Active';
+    notifyListeners();
+  }
+
+  void activateEmployee(String id, String officialCode, String assignedRoleTitle, String businessUnitId) {
+    final emp = employees.firstWhere((e) => e.id == id);
+    final bu = businessUnits.firstWhere((b) => b.id == businessUnitId);
+    final index = employees.indexOf(emp);
+    employees[index] = EmployeeAccount(
+      id: emp.id,
+      code: officialCode,
+      name: emp.name,
+      roleTitle: assignedRoleTitle,
+      department: emp.department,
+      lastLogin: 'Activated just now',
+      status: 'Active',
+      accountStatus: AccountStatus.active,
+      scope: UserScope.businessUnit,
+      businessUnitId: bu.id,
+      businessUnitName: bu.name,
+      officeLocation: bu.officeLocation,
+    );
+    notifyListeners();
+  }
+
+  void unlockEmployee(String id) {
+    final emp = employees.firstWhere((e) => e.id == id);
+    final index = employees.indexOf(emp);
+    employees[index] = EmployeeAccount(
+      id: emp.id,
+      code: emp.code,
+      name: emp.name,
+      roleTitle: emp.roleTitle,
+      department: emp.department,
+      lastLogin: emp.lastLogin,
+      status: 'Active',
+      accountStatus: AccountStatus.active,
+      pinResetDue: false,
+      scope: emp.scope,
+      businessUnitId: emp.businessUnitId,
+      businessUnitName: emp.businessUnitName,
+      officeLocation: emp.officeLocation,
+    );
+    notifyListeners();
+  }
+}

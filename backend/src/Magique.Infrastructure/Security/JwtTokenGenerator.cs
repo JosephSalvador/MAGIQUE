@@ -1,0 +1,66 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Magique.Application.Common.Interfaces;
+using Magique.Domain.Entities;
+using Magique.Domain.Enums;
+using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Magique.Infrastructure.Security;
+
+public class JwtTokenGenerator : IJwtTokenGenerator
+{
+    private readonly IConfiguration _configuration;
+
+    public JwtTokenGenerator(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    public string GenerateToken(EmployeeUser user, IReadOnlyList<AppModule> authorizedModules)
+    {
+        var secret = _configuration["JwtSettings:Secret"] ?? "MagiqueGroupSuperSecretKey2026EnterpriseLengthMustBeLongerThan32Chars!";
+        var issuer = _configuration["JwtSettings:Issuer"] ?? "MagiqueBusinessOS";
+        var audience = _configuration["JwtSettings:Audience"] ?? "MagiqueClients";
+        var expiryHours = int.TryParse(_configuration["JwtSettings:ExpiryHours"], out var hours) ? hours : 24;
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new("employee_code", user.EmployeeCode),
+            new("full_name", user.FullName),
+            new("initials", user.Initials),
+            new("department", user.Department),
+            new("account_status", user.AccountStatus.ToString()),
+            new("security_stamp", user.SecurityStamp.ToString()),
+            new(ClaimTypes.Role, user.Role.ToString())
+        };
+
+        // Zero-Trust: only add module claims if AccountStatus == Active
+        if (user.AccountStatus == AccountStatus.Active)
+        {
+            foreach (var module in authorizedModules)
+            {
+                claims.Add(new Claim("authorized_module", module.ToString()));
+            }
+        }
+
+        var tokenDescriptor = new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(claims),
+            Expires = DateTime.UtcNow.AddHours(expiryHours),
+            Issuer = issuer,
+            Audience = audience,
+            SigningCredentials = credentials
+        };
+
+        var tokenHandler = new JwtSecurityTokenHandler();
+        var token = tokenHandler.CreateToken(tokenDescriptor);
+        return tokenHandler.WriteToken(token);
+    }
+}

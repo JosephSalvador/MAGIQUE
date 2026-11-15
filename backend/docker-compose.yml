@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  magique-postgres:
+    image: postgres:16-alpine
+    container_name: magique-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: SecretPostgresPassword123!
+      POSTGRES_DB: magique_business_os
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d magique_business_os"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: magique-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@magicalnetwork.co.tz
+      PGADMIN_DEFAULT_PASSWORD: SecretPgAdminPassword123!
+    ports:
+      - "5050:80"
+    depends_on:
+      - magique-postgres
+
+volumes:
+  pgdata:

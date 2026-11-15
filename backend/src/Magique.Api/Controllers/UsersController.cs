@@ -1,0 +1,141 @@
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Magique.Application.Features.Auth.Commands;
+using Magique.Application.Features.Auth.DTOs;
+using Magique.Application.Features.Users.Queries;
+using Magique.Domain.Enums;
+using System.Security.Claims;
+
+namespace Magique.Api.Controllers;
+
+[ApiController]
+[Route("api/v1/users")]
+[Authorize]
+public class UsersController : ControllerBase
+{
+    private readonly IMediator _mediator;
+
+    public UsersController(IMediator mediator)
+    {
+        _mediator = mediator;
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(sub, out var id) ? id : Guid.Empty;
+    }
+
+    /// <summary>
+    /// Lists all registered employee personas across departments with their current lockout and PIN status.
+    /// Supports optional filtering by AccountStatus (e.g. ?status=PendingActivation).
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(List<UserPersonaDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUsers([FromQuery] AccountStatus? status)
+    {
+        var users = await _mediator.Send(new GetUsersQuery(status));
+        return Ok(users);
+    }
+
+    /// <summary>
+    /// Lists staff accounts currently awaiting administrative activation ("holding queue").
+    /// </summary>
+    [HttpGet("pending")]
+    [Authorize(Roles = "SystemAdministrator,ManagingDirector,DepartmentHead")]
+    [ProducesResponseType(typeof(List<UserPersonaDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPendingActivations()
+    {
+        var users = await _mediator.Send(new GetUsersQuery(AccountStatus.PendingActivation));
+        return Ok(users);
+    }
+
+    /// <summary>
+    /// Activates a self-registered staff member, assigning their official Employee Code (e.g. EMP-025), Role, and Department.
+    /// Unlocks access to authorized modules.
+    /// </summary>
+    [HttpPost("{id:guid}/activate")]
+    [Authorize(Roles = "SystemAdministrator,ManagingDirector")]
+    [ProducesResponseType(typeof(UserPersonaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ActivateStaff(Guid id, [FromBody] ActivateStaffRequest request)
+    {
+        try
+        {
+            var adminId = GetCurrentUserId();
+            var activatedUser = await _mediator.Send(new ActivateStaffCommand(
+                id,
+                adminId,
+                request.OfficialEmployeeCode,
+                request.AssignedRole,
+                request.Department,
+                request.BusinessUnitId,
+                request.Scope,
+                request.OfficeLocation
+            ));
+
+            return Ok(activatedUser);
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Rejects a staff self-registration application with a formal reason. Account remains with zero access.
+    /// </summary>
+    [HttpPost("{id:guid}/reject")]
+    [Authorize(Roles = "SystemAdministrator,ManagingDirector")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RejectStaff(Guid id, [FromBody] RejectStaffRequest request)
+    {
+        var adminId = GetCurrentUserId();
+        var success = await _mediator.Send(new RejectStaffCommand(id, adminId, request.Reason));
+        if (!success)
+        {
+            return BadRequest(new { message = "User not found or cannot be rejected." });
+        }
+
+        return Ok(new { message = "Registration application rejected." });
+    }
+
+    /// <summary>
+    /// Deactivates an existing staff member (e.g. employment termination). Instantly revokes all active sessions.
+    /// </summary>
+    [HttpPost("{id:guid}/deactivate")]
+    [Authorize(Roles = "SystemAdministrator,ManagingDirector")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> DeactivateStaff(Guid id)
+    {
+        var adminId = GetCurrentUserId();
+        var success = await _mediator.Send(new DeactivateStaffCommand(id, adminId));
+        if (!success)
+        {
+            return BadRequest(new { message = "User not found or already deactivated." });
+        }
+
+        return Ok(new { message = "Staff member successfully deactivated. All sessions revoked." });
+    }
+
+    /// <summary>
+    /// Unlocks a locked employee account (Reserved for System Administrators & Managing Directors).
+    /// </summary>
+    [HttpPost("{id:guid}/unlock")]
+    [Authorize(Roles = "SystemAdministrator,ManagingDirector")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UnlockUser(Guid id)
+    {
+        var success = await _mediator.Send(new UnlockUserCommand(id));
+        if (!success)
+        {
+            return NotFound(new { message = "User not found or already unlocked." });
+        }
+
+        return Ok(new { message = "User account successfully unlocked." });
+    }
+}
