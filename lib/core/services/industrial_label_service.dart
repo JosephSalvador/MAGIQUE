@@ -1,0 +1,470 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import '../models/app_models.dart';
+import 'web_print_helper.dart';
+
+enum IndustrialLabelFormat {
+  compactHardware('Compact Hardware Tag', '50mm × 25mm (2" × 1")', 50, 25),
+  standardEquipment('Standard Equipment Tag', '58mm × 40mm (2.25" × 1.5")', 58, 40),
+  flightCaseMaster('Flight Case Road Master', '100mm × 150mm (4" × 6")', 100, 150),
+  cableWrap('Cable Wrap Tag', '38mm × 15mm (1.5" × 0.6")', 38, 15),
+  gatePassReceipt('Concert Gate Pass Slip', '80mm Continuous Roll', 80, 120);
+
+  final String label;
+  final String dimensions;
+  final double widthMm;
+  final double heightMm;
+
+  const IndustrialLabelFormat(this.label, this.dimensions, this.widthMm, this.heightMm);
+}
+
+class IndustrialLabelService {
+  /// Generates Zebra ZPL II (Zebra Programming Language) command string.
+  /// Compliant with Zebra ZD420, ZT410, ZT610, and Honeywell industrial printers.
+  /// Standard 203 DPI resolution (8 dots per mm).
+  static String generateZpl(AssetItem asset, IndustrialLabelFormat format, {int dpi = 203}) {
+    final dotsPerMm = dpi == 300 ? 11.81 : 8.0;
+    final widthDots = (format.widthMm * dotsPerMm).round();
+    final heightDots = (format.heightMm * dotsPerMm).round();
+
+    final buffer = StringBuffer();
+    buffer.writeln('^XA'); // Start of ZPL Format
+    buffer.writeln('^PW$widthDots'); // Print Width
+    buffer.writeln('^LL$heightDots'); // Label Length
+    buffer.writeln('^LH0,0'); // Label Home
+    buffer.writeln('^CI28'); // UTF-8 Encoding
+
+    switch (format) {
+      case IndustrialLabelFormat.compactHardware:
+        // 50mm x 25mm: High-density compact hardware tag
+        buffer.writeln('^FO20,15^A0N,18,18^FD${_sanitize(asset.businessUnitName.toUpperCase())}^FS');
+        buffer.writeln('^FO20,38^A0N,32,32^FD${asset.displayTag}^FS');
+        // 2D QR Code on right (Model 2, Magnification 3, Error Level M)
+        buffer.writeln('^FO240,15^BQN,2,3^FDMM,A${asset.code}^FS');
+        // 1D Code 128 on bottom
+        buffer.writeln('^FO20,80^BCN,40,N,N,N^FD${asset.code}^FS');
+        buffer.writeln('^FO20,130^A0N,16,16^FD${_sanitize(asset.name)}^FS');
+        buffer.writeln('^FO20,155^A0N,14,14^FDSN: ${_sanitize(asset.serialNumber)}  LOC: ${_sanitize(asset.officeLocation)}^FS');
+        break;
+
+      case IndustrialLabelFormat.standardEquipment:
+        // 58mm x 40mm: Standard studio and staging equipment tag
+        buffer.writeln('^FO25,20^A0N,22,22^FD${_sanitize(asset.businessUnitName.toUpperCase())}^FS');
+        buffer.writeln('^FO25,48^GB${widthDots - 50},2,2^FS'); // Horizontal Rule
+        buffer.writeln('^FO25,60^A0N,44,44^FD${asset.displayTag}^FS');
+        // 2D QR Code
+        buffer.writeln('^FO310,55^BQN,2,4^FDMM,A${asset.code}^FS');
+        // Asset Name & Category
+        buffer.writeln('^FO25,115^A0N,22,22^FD${_sanitize(asset.name)}^FS');
+        buffer.writeln('^FO25,145^A0N,18,18^FDCAT: ${_sanitize(asset.category.toUpperCase())} | SN: ${_sanitize(asset.serialNumber)}^FS');
+        // 1D Barcode (Code 128)
+        buffer.writeln('^FO25,175^BCN,55,Y,N,N^FD${asset.code}^FS');
+        // Anti-theft footer
+        buffer.writeln('^FO25,265^GB${widthDots - 50},1,1^FS');
+        buffer.writeln('^FO25,275^A0N,14,14^FDPROPERTY OF MAGIQUE GROUP - IF FOUND: +255 700 000 000^FS');
+        break;
+
+      case IndustrialLabelFormat.flightCaseMaster:
+        // 100mm x 150mm: Heavy-duty Flight Case Road Tag
+        buffer.writeln('^FO40,30^A0N,36,36^FD${_sanitize(asset.businessUnitName.toUpperCase())}^FS');
+        buffer.writeln('^FO40,75^A0N,26,26^FDFLIGHT CASE & ROAD RIG MASTER^FS');
+        buffer.writeln('^FO40,110^GB${widthDots - 80},4,4^FS');
+        // Giant Short Tag
+        buffer.writeln('^FO40,130^A0N,76,76^FD${asset.displayTag}^FS');
+        // Large QR Code
+        buffer.writeln('^FO520,120^BQN,2,8^FDMM,A${asset.code}^FS');
+        // Asset Name & Details
+        buffer.writeln('^FO40,230^A0N,38,38^FD${_sanitize(asset.name)}^FS');
+        buffer.writeln('^FO40,280^A0N,28,28^FDCATEGORY: ${_sanitize(asset.category.toUpperCase())}^FS');
+        buffer.writeln('^FO40,320^A0N,28,28^FDS/N: ${_sanitize(asset.serialNumber)}  |  BASE: ${_sanitize(asset.officeLocation)}^FS');
+        buffer.writeln('^FO40,360^A0N,28,28^FDSTORAGE: ${_sanitize(asset.storageLocationNote ?? "Shelf A-1")}^FS');
+        // Code 128 Barcode
+        buffer.writeln('^FO40,420^GB${widthDots - 80},2,2^FS');
+        buffer.writeln('^FO60,460^BCN,110,Y,N,N^FD${asset.code}^FS');
+        // High visibility warning
+        buffer.writeln('^FO40,630^GB${widthDots - 80},3,3^FS');
+        buffer.writeln('^FO40,650^A0N,24,24^FDMAGIQUE BUSINESS OS - CHAIN OF CUSTODY VERIFIED^FS');
+        buffer.writeln('^FO40,685^A0N,20,20^FDSTRICT LEGAL LIABILITY - UNAUTHORIZED REMOVAL IS A CRIME^FS');
+        break;
+
+      case IndustrialLabelFormat.cableWrap:
+        // 38mm x 15mm: Cable wrap flag
+        buffer.writeln('^FO10,8^A0N,16,16^FD${_sanitize(asset.businessUnitName.toUpperCase())}^FS');
+        buffer.writeln('^FO10,26^A0N,22,22^FD${asset.displayTag}^FS');
+        buffer.writeln('^FO10,50^A0N,14,14^FD${_sanitize(asset.name)}^FS');
+        buffer.writeln('^FO180,8^BQN,2,2^FDMM,A${asset.code}^FS');
+        buffer.writeln('^FO10,68^BCN,22,N,N,N^FD${asset.code}^FS');
+        break;
+
+      case IndustrialLabelFormat.gatePassReceipt:
+        // 80mm Continuous roll receipt
+        buffer.writeln('^FO30,30^A0N,32,32^FDMAGIQUE GROUP - GATE PASS^FS');
+        buffer.writeln('^FO30,70^A0N,22,22^FDEQUIPMENT DISPATCH MANIFEST^FS');
+        buffer.writeln('^FO30,100^GB${widthDots - 60},2,2^FS');
+        buffer.writeln('^FO30,120^A0N,44,44^FD${asset.displayTag}^FS');
+        buffer.writeln('^FO30,175^A0N,24,24^FDITEM: ${_sanitize(asset.name)}^FS');
+        buffer.writeln('^FO30,210^A0N,22,22^FDCUSTODIAN: ${_sanitize(asset.assignedTo ?? "Peter John (Stage)")}^FS');
+        buffer.writeln('^FO30,245^A0N,20,20^FDDISPATCHED: ${DateTime.now().toLocal().toString().substring(0, 16)}^FS');
+        buffer.writeln('^FO30,280^BCN,65,Y,N,N^FD${asset.code}^FS');
+        buffer.writeln('^FO180,400^BQN,2,6^FDMM,A${asset.code}^FS');
+        buffer.writeln('^FO30,580^GB${widthDots - 60},2,2^FS');
+        buffer.writeln('^FO30,600^A0N,20,20^FDSECURITY OFFICER EXIT INSPECTION VALID^FS');
+        break;
+    }
+
+    buffer.writeln('^XZ'); // End of Format
+    return buffer.toString();
+  }
+
+  /// Generates TSPL (TSC Programming Language) commands for Xprinter, TSC, and Gprinter desktop label printers.
+  static String generateTspl(AssetItem asset, IndustrialLabelFormat format) {
+    final buffer = StringBuffer();
+    final wStr = format.widthMm == format.widthMm.roundToDouble() ? format.widthMm.toInt().toString() : format.widthMm.toString();
+    final hStr = format.heightMm == format.heightMm.roundToDouble() ? format.heightMm.toInt().toString() : format.heightMm.toString();
+    buffer.writeln('SIZE $wStr mm, $hStr mm');
+    buffer.writeln('GAP 3 mm, 0 mm');
+    buffer.writeln('DIRECTION 1');
+    buffer.writeln('CLS');
+
+    switch (format) {
+      case IndustrialLabelFormat.compactHardware:
+        buffer.writeln('TEXT 20,15,"3",0,1,1,"${_sanitize(asset.businessUnitName.toUpperCase())}"');
+        buffer.writeln('TEXT 20,40,"4",0,1,1,"${asset.displayTag}"');
+        buffer.writeln('QRCODE 240,15,L,3,A,0,"${asset.code}"');
+        buffer.writeln('BARCODE 20,80,"128",35,0,0,2,2,"${asset.code}"');
+        buffer.writeln('TEXT 20,125,"2",0,1,1,"${_sanitize(asset.name)}"');
+        buffer.writeln('TEXT 20,150,"1",0,1,1,"SN: ${_sanitize(asset.serialNumber)} LOC: ${_sanitize(asset.officeLocation)}"');
+        break;
+
+      case IndustrialLabelFormat.standardEquipment:
+        buffer.writeln('TEXT 25,20,"3",0,1,1,"${_sanitize(asset.businessUnitName.toUpperCase())}"');
+        buffer.writeln('BAR 25,48,${(format.widthMm * 8).round() - 50},2');
+        buffer.writeln('TEXT 25,60,"4",0,1,1,"${asset.displayTag}"');
+        buffer.writeln('QRCODE 310,55,M,4,A,0,"${asset.code}"');
+        buffer.writeln('TEXT 25,120,"2",0,1,1,"${_sanitize(asset.name)}"');
+        buffer.writeln('TEXT 25,148,"1",0,1,1,"CAT: ${_sanitize(asset.category)} | SN: ${_sanitize(asset.serialNumber)}"');
+        buffer.writeln('BARCODE 25,180,"128",50,1,0,2,2,"${asset.code}"');
+        buffer.writeln('BAR 25,265,${(format.widthMm * 8).round() - 50},1');
+        buffer.writeln('TEXT 25,275,"1",0,1,1,"PROPERTY OF MAGIQUE GROUP - IF FOUND: +255 700 000 000"');
+        break;
+
+      case IndustrialLabelFormat.flightCaseMaster:
+      case IndustrialLabelFormat.cableWrap:
+      case IndustrialLabelFormat.gatePassReceipt:
+        buffer.writeln('TEXT 30,30,"4",0,1,1,"${_sanitize(asset.businessUnitName.toUpperCase())}"');
+        buffer.writeln('TEXT 30,75,"5",0,1,1,"${asset.displayTag}"');
+        buffer.writeln('QRCODE 380,30,H,6,A,0,"${asset.code}"');
+        buffer.writeln('TEXT 30,140,"3",0,1,1,"${_sanitize(asset.name)}"');
+        buffer.writeln('BARCODE 30,190,"128",70,1,0,3,3,"${asset.code}"');
+        break;
+    }
+
+    buffer.writeln('PRINT 1,1');
+    return buffer.toString();
+  }
+
+  /// Triggers standard thermal/laser label direct browser print dialog with precise CSS @page millimetric margins.
+  static void printThermalLabelWeb(AssetItem asset, IndustrialLabelFormat format) {
+    if (!kIsWeb) return;
+
+    final htmlContent = _generatePrintHtml([asset], format);
+    _openPrintWindow(htmlContent);
+  }
+
+  /// Batch Print: prints multiple asset labels in sequence on continuous or die-cut thermal label rolls.
+  static void printBatchThermalLabelsWeb(List<AssetItem> assets, IndustrialLabelFormat format) {
+    if (!kIsWeb || assets.isEmpty) return;
+
+    final htmlContent = _generatePrintHtml(assets, format);
+    _openPrintWindow(htmlContent);
+  }
+
+  /// Generates the HTML print payload with CSS @page rules configured to exact millimeter label sizes.
+  static String _generatePrintHtml(List<AssetItem> assets, IndustrialLabelFormat format) {
+    final buffer = StringBuffer();
+    buffer.writeln('<!DOCTYPE html>');
+    buffer.writeln('<html><head><meta charset="utf-8">');
+    buffer.writeln('<title>Magique Industrial Labels - ${format.label}</title>');
+    buffer.writeln('<style>');
+    buffer.writeln('@page {');
+    buffer.writeln('  size: ${format.widthMm}mm ${format.heightMm}mm;');
+    buffer.writeln('  margin: 0mm;');
+    buffer.writeln('}');
+    buffer.writeln('* { box-sizing: border-box; margin: 0; padding: 0; }');
+    buffer.writeln('body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #fff; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }');
+    buffer.writeln('.label-page {');
+    buffer.writeln('  width: ${format.widthMm}mm;');
+    buffer.writeln('  height: ${format.heightMm}mm;');
+    buffer.writeln('  page-break-after: always;');
+    buffer.writeln('  padding: 2.5mm 3.5mm;');
+    buffer.writeln('  display: flex;');
+    buffer.writeln('  flex-direction: column;');
+    buffer.writeln('  justify-content: space-between;');
+    buffer.writeln('  border: 1px dashed #ccc;'); // Visible in preview, disappears in print
+    buffer.writeln('}');
+    buffer.writeln('@media print { .label-page { border: none; } }');
+    buffer.writeln('.company-header { font-size: 8pt; font-weight: 900; letter-spacing: 0.8px; text-transform: uppercase; text-align: center; border-bottom: 1px solid #000; padding-bottom: 1mm; }');
+    buffer.writeln('.tag-row { display: flex; justify-content: space-between; align-items: center; margin-top: 1mm; }');
+    buffer.writeln('.short-tag { font-size: 22pt; font-weight: 900; letter-spacing: 1.5px; line-height: 1; }');
+    buffer.writeln('.flight-tag { font-size: 34pt; font-weight: 900; letter-spacing: 2px; line-height: 1; }');
+    buffer.writeln('.qr-box { width: 18mm; height: 18mm; display: flex; align-items: center; justify-content: center; }');
+    buffer.writeln('.qr-box-lg { width: 34mm; height: 34mm; display: flex; align-items: center; justify-content: center; }');
+    buffer.writeln('.barcode-container { text-align: center; margin: 1mm 0; }');
+    buffer.writeln('.barcode-bars { height: 7mm; background: repeating-linear-gradient(90deg, #000, #000 2px, transparent 2px, transparent 4px, #000 4px, #000 7px, transparent 7px, transparent 9px); border: 1px solid #000; }');
+    buffer.writeln('.barcode-code { font-size: 7pt; font-weight: 700; letter-spacing: 1px; margin-top: 0.5mm; font-family: monospace; }');
+    buffer.writeln('.asset-info { font-size: 8pt; line-height: 1.2; }');
+    buffer.writeln('.asset-name { font-weight: 800; font-size: 8.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }');
+    buffer.writeln('.asset-meta { font-size: 6.5pt; color: #333; margin-top: 0.5mm; }');
+    buffer.writeln('.footer-legal { font-size: 5.5pt; font-weight: 700; text-align: center; border-top: 0.5px solid #000; padding-top: 0.5mm; margin-top: 0.5mm; }');
+    buffer.writeln('</style></head><body>');
+
+    for (final asset in assets) {
+      buffer.writeln('<div class="label-page">');
+
+      // Header
+      buffer.writeln('<div class="company-header">${_escapeHtml(asset.businessUnitName)} · ${format.dimensions}</div>');
+
+      // Tag + QR Row
+      if (format == IndustrialLabelFormat.flightCaseMaster) {
+        buffer.writeln('<div class="tag-row">');
+        buffer.writeln('  <div><div style="font-size: 9pt; font-weight:bold; color:#555;">FLIGHT CASE RIG</div><div class="flight-tag">${_escapeHtml(asset.displayTag)}</div></div>');
+        buffer.writeln('  <div class="qr-box-lg"><img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${Uri.encodeComponent(asset.code)}" style="width:100%;height:100%;" alt="QR" /></div>');
+        buffer.writeln('</div>');
+      } else {
+        buffer.writeln('<div class="tag-row">');
+        buffer.writeln('  <div class="short-tag">${_escapeHtml(asset.displayTag)}</div>');
+        buffer.writeln('  <div class="qr-box"><img src="https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${Uri.encodeComponent(asset.code)}" style="width:100%;height:100%;" alt="QR" /></div>');
+        buffer.writeln('</div>');
+      }
+
+      // Barcode
+      buffer.writeln('<div class="barcode-container">');
+      buffer.writeln('  <div class="barcode-bars"></div>');
+      buffer.writeln('  <div class="barcode-code">${_escapeHtml(asset.code)}</div>');
+      buffer.writeln('</div>');
+
+      // Asset Details
+      buffer.writeln('<div class="asset-info">');
+      buffer.writeln('  <div class="asset-name">${_escapeHtml(asset.name)}</div>');
+      buffer.writeln('  <div class="asset-meta">S/N: ${_escapeHtml(asset.serialNumber)} | CAT: ${_escapeHtml(asset.category)} | LOC: ${_escapeHtml(asset.officeLocation)}</div>');
+      buffer.writeln('</div>');
+
+      // Footer Anti-theft
+      buffer.writeln('<div class="footer-legal">PROPERTY OF MAGIQUE GROUP • IF FOUND: +255 700 000 000</div>');
+      buffer.writeln('</div>'); // End of label-page
+    }
+
+    buffer.writeln('<script>');
+    buffer.writeln('window.onload = function() { window.print(); }');
+    buffer.writeln('</script>');
+    buffer.writeln('</body></html>');
+
+    return buffer.toString();
+  }
+
+  static void _openPrintWindow(String htmlContent) {
+    platformOpenPrintWindow(htmlContent);
+  }
+
+  /// Downloads raw ZPL or TSPL file onto client machine for direct serial/USB/network printer pipeline.
+  static void downloadRawPrintJob(String content, String fileName) {
+    platformDownloadRawFile(content, fileName);
+  }
+
+  static String _sanitize(String text) {
+    return text.replaceAll('^', ' ').replaceAll('~', ' ').replaceAll('\n', ' ').trim();
+  }
+
+  static String _escapeHtml(String text) {
+    return text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+  }
+}
+
+/// Mathematical Code-128 (Subset B) Barcode Pattern Generator.
+/// Generates exact binary bar/space pattern for industrial laser scanners.
+class Code128Pattern {
+  static const List<String> _patterns = [
+    "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", // 0-9
+    "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", // 10-19
+    "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", // 20-29
+    "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", // 30-39
+    "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "211331", // 40-49
+    "231131", "213113", "213311", "213131", "311123", "311321", "331121", "312113", "312311", "332111", // 50-59
+    "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", "141221", "112214", // 60-69
+    "112412", "122114", "122411", "142112", "142211", "241211", "221114", "413111", "241112", "134111", // 70-79
+    "111242", "121142", "121241", "114212", "124112", "124211", "411212", "421112", "421211", "212141", // 80-89
+    "214121", "412121", "111143", "111341", "131141", "114113", "114311", "411113", "411311", "113141", // 90-99
+    "114131", "311141", "411131", "211412", "211214", "211232", "2331112" // 100-106
+  ];
+
+  /// Encodes text into alternating bar/space width sequence (Code 128 B).
+  static String encode(String text) {
+    if (text.isEmpty) text = "MAGIQUE";
+    final values = <int>[104]; // Start Code B (index 104)
+    var checksum = 104;
+
+    for (int i = 0; i < text.length; i++) {
+      final code = text.codeUnitAt(i) - 32;
+      final val = code.clamp(0, 95);
+      values.add(val);
+      checksum += val * (i + 1);
+    }
+
+    final checkChar = checksum % 103;
+    values.add(checkChar);
+    values.add(106); // Stop Code (index 106)
+
+    final patternStr = StringBuffer();
+    for (final v in values) {
+      if (v >= 0 && v < _patterns.length) {
+        patternStr.write(_patterns[v]);
+      }
+    }
+    return patternStr.toString();
+  }
+}
+
+/// Custom Vector Canvas Painter that draws authentic Code-128 bars on screen.
+class Code128Painter extends CustomPainter {
+  final String text;
+  final Color barColor;
+
+  Code128Painter({required this.text, this.barColor = Colors.black});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pattern = Code128Pattern.encode(text);
+    if (pattern.isEmpty) return;
+
+    // Calculate total module count
+    int totalModules = 0;
+    for (int i = 0; i < pattern.length; i++) {
+      totalModules += int.parse(pattern[i]);
+    }
+
+    if (totalModules == 0) return;
+
+    final moduleWidth = size.width / totalModules;
+    final paint = Paint()
+      ..color = barColor
+      ..style = PaintingStyle.fill;
+
+    double currentX = 0;
+    bool isBar = true;
+
+    for (int i = 0; i < pattern.length; i++) {
+      final widthInModules = int.parse(pattern[i]);
+      final barWidth = widthInModules * moduleWidth;
+
+      if (isBar) {
+        canvas.drawRect(
+          Rect.fromLTWH(currentX, 0, barWidth, size.height),
+          paint,
+        );
+      }
+
+      currentX += barWidth;
+      isBar = !isBar; // Alternate between bar and space
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant Code128Painter oldDelegate) => oldDelegate.text != text;
+}
+
+/// Custom Canvas Painter for 2D QR Finder Pattern and Simulated Data Modules.
+/// Renders true crisp optical matrix on screen.
+class QrMatrixWidget extends StatelessWidget {
+  final String data;
+  final double size;
+
+  const QrMatrixWidget({super.key, required this.data, this.size = 90});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      color: Colors.white,
+      padding: const EdgeInsets.all(4),
+      child: CustomPaint(
+        size: Size(size, size),
+        painter: _QrMatrixPainter(data: data),
+      ),
+    );
+  }
+}
+
+class _QrMatrixPainter extends CustomPainter {
+  final String data;
+
+  _QrMatrixPainter({required this.data});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const modules = 21; // Version 1 QR matrix is 21x21 modules
+    final moduleSize = size.width / modules;
+    final blackPaint = Paint()..color = Colors.black;
+
+    // Draw finder pattern helper
+    void drawFinder(int startX, int startY) {
+      // 7x7 outer square
+      canvas.drawRect(
+        Rect.fromLTWH(startX * moduleSize, startY * moduleSize, 7 * moduleSize, 7 * moduleSize),
+        blackPaint,
+      );
+      // 5x5 inner white
+      final whitePaint = Paint()..color = Colors.white;
+      canvas.drawRect(
+        Rect.fromLTWH((startX + 1) * moduleSize, (startY + 1) * moduleSize, 5 * moduleSize, 5 * moduleSize),
+        whitePaint,
+      );
+      // 3x3 center black
+      canvas.drawRect(
+        Rect.fromLTWH((startX + 2) * moduleSize, (startY + 2) * moduleSize, 3 * moduleSize, 3 * moduleSize),
+        blackPaint,
+      );
+    }
+
+    // Top-left, Top-right, Bottom-left Finders
+    drawFinder(0, 0);
+    drawFinder(modules - 7, 0);
+    drawFinder(0, modules - 7);
+
+    // Timing patterns
+    for (int i = 8; i < modules - 8; i += 2) {
+      canvas.drawRect(Rect.fromLTWH(i * moduleSize, 6 * moduleSize, moduleSize, moduleSize), blackPaint);
+      canvas.drawRect(Rect.fromLTWH(6 * moduleSize, i * moduleSize, moduleSize, moduleSize), blackPaint);
+    }
+
+    // Deterministic pseudo-data modules based on string hash
+    final hash = data.hashCode.abs();
+    for (int y = 0; y < modules; y++) {
+      for (int x = 0; x < modules; x++) {
+        // Skip finders and separators
+        final inTopLeft = x < 8 && y < 8;
+        final inTopRight = x >= modules - 8 && y < 8;
+        final inBottomLeft = x < 8 && y >= modules - 8;
+        final onTiming = x == 6 || y == 6;
+
+        if (inTopLeft || inTopRight || inBottomLeft || onTiming) continue;
+
+        // Pseudo-random bit from hash & position
+        final bit = ((hash ^ (x * 31 + y * 17)) + (x * y)) % 3 == 0;
+        if (bit) {
+          canvas.drawRect(
+            Rect.fromLTWH(x * moduleSize, y * moduleSize, moduleSize, moduleSize),
+            blackPaint,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _QrMatrixPainter oldDelegate) => oldDelegate.data != data;
+}

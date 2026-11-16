@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/models/app_models.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/industrial_label_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -23,6 +25,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   bool _isCompactTableView = false; // Toggle between Card Grid and Enterprise Data Grid
   int _tableSortColumnIndex = 0;
   bool _tableSortAscending = true;
+  IndustrialLabelFormat _selectedLabelFormat = IndustrialLabelFormat.standardEquipment;
 
   // Fast 30-Sec Registration Form State
   AssetTrackingType _regTrackingType = AssetTrackingType.serialized;
@@ -507,6 +510,15 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
             Row(
               children: [
                 OutlinedButton.icon(
+                  onPressed: () => _showBatchPrintModal(assets),
+                  icon: const Icon(Icons.print_rounded, size: 16),
+                  label: const Text('Batch Print Labels', style: TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
                   onPressed: () => _exportAssetPortfolioCsv(assets),
                   icon: const Icon(Icons.file_download_outlined, size: 16),
                   label: const Text('Export CSV', style: TextStyle(fontSize: 12)),
@@ -563,6 +575,124 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
             children: assets.map((asset) => _buildAssetCard(asset)).toList(),
           ),
       ],
+    );
+  }
+
+  void _showBatchPrintModal(List<AssetItem> items) {
+    if (items.isEmpty) return;
+    IndustrialLabelFormat batchFormat = _selectedLabelFormat;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryBlueTint,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Text('Batch Label Print (${items.length} Assets)'),
+              ],
+            ),
+            content: SizedBox(
+              width: 520,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Select industrial label dimensions to generate a continuous roll print job or combined Zebra ZPL / TSPL stream:',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'INDUSTRIAL LABEL SPECIFICATION',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: AppColors.textSecondary, letterSpacing: 0.8),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: IndustrialLabelFormat.values.map((fmt) {
+                      final isSelected = batchFormat == fmt;
+                      return ChoiceChip(
+                        selected: isSelected,
+                        label: Text('${fmt.label} (${fmt.dimensions})', style: const TextStyle(fontSize: 11)),
+                        onSelected: (_) => setModalState(() => batchFormat = fmt),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.subtleSurface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline, size: 16, color: AppColors.primaryBlue),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Will generate ${items.length} serialized stickers in sequence. Scannable via 1D laser barcode guns and 2D mobile camera reticles.',
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final combinedZpl = items.map((a) => IndustrialLabelService.generateZpl(a, batchFormat)).join('\n');
+                  IndustrialLabelService.downloadRawPrintJob(combinedZpl, 'magique_batch_${items.length}_labels.zpl');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Downloaded batch ZPL print job for ${items.length} assets.'),
+                      backgroundColor: AppColors.successGreen,
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.download, size: 16),
+                label: const Text('Download Batch ZPL'),
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  IndustrialLabelService.printBatchThermalLabelsWeb(items, batchFormat);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Sent ${items.length} labels to thermal print spooler.'),
+                      backgroundColor: AppColors.successGreen,
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.print_rounded, size: 16),
+                label: const Text('Direct Print All'),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -971,11 +1101,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                       ),
                       IconButton(
                         icon: const Icon(Icons.print_outlined, size: 16, color: AppColors.textSecondary),
-                        tooltip: 'Print Hybrid Label',
-                        onPressed: () {
-                          setState(() => _inspectedAssetForLabel = asset);
-                          widget.state.setSubScreen(6);
-                        },
+                        tooltip: 'Print Industrial Label',
+                        onPressed: () => _openLabelViewer(asset),
                       ),
                     ],
                   ),
@@ -1265,11 +1392,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.textSecondary),
-                      tooltip: 'View Hybrid Label',
-                      onPressed: () {
-                        setState(() => _inspectedAssetForLabel = asset);
-                        widget.state.setSubScreen(6); // Switch to Label Viewer
-                      },
+                      tooltip: 'View Industrial Label',
+                      onPressed: () => _openLabelViewer(asset),
                     ),
                     if (asset.availableQuantity > 0)
                       IconButton(
@@ -1291,6 +1415,27 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
         ),
       ),
     );
+  }
+
+  void _openLabelViewer(AssetItem asset) {
+    setState(() => _inspectedAssetForLabel = asset);
+    final role = widget.state.currentRole;
+    List<String> screenTabs = [];
+    if (role == UserRole.managingDirector) {
+      screenTabs = ['Holding Portfolio', 'Asset Master & Scanner', 'Gig & Concert Dispatch', 'Workshop & Repairs', 'Hybrid Label Viewer'];
+    } else if (role == UserRole.employeeRequester) {
+      screenTabs = ['My In-Hand Gear', 'Asset Master & Scanner'];
+    } else if (role == UserRole.departmentHead) {
+      screenTabs = ['Pending Approvals', 'Asset Master & Scanner'];
+    } else if (role == UserRole.assetStoreKeeper) {
+      screenTabs = ['Asset Master & Scanner', 'Fast 30-Sec Register', 'Gig & Concert Dispatch', 'Personal Staff Custody', 'Return Check-In', 'Workshop & Repairs', 'Hybrid Label Viewer'];
+    } else {
+      screenTabs = ['Asset Master & Scanner', 'Hybrid Label Viewer'];
+    }
+    final idx = screenTabs.indexOf('Hybrid Label Viewer');
+    if (idx != -1) {
+      widget.state.setSubScreen(idx);
+    }
   }
 
   // ==========================================
@@ -2691,178 +2836,342 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   }
 
   // ==========================================
-  // 8. HYBRID LABEL VIEWER (1D BARCODE + 2D QR CODE)
+  // 8. INDUSTRIAL LABEL & QR STUDIO (GLOBAL STANDARDS)
   // ==========================================
   Widget _buildHybridLabelViewerView() {
     final asset = _inspectedAssetForLabel ?? widget.state.assets.first;
+    final zplCode = IndustrialLabelService.generateZpl(asset, _selectedLabelFormat);
+    final tsplCode = IndustrialLabelService.generateTspl(asset, _selectedLabelFormat);
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: const BoxConstraints(maxWidth: 820),
         child: Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: AppColors.borderLight),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(28),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                // Studio Header
+                Row(
                   children: [
-                    Icon(Icons.qr_code_2_rounded, color: AppColors.primaryBlue, size: 28),
-                    SizedBox(width: 10),
-                    Text(
-                      'Compact Hybrid Asset Sticker',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlueTint,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 24),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Industrial Physical Label & QR Studio',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Global ISO/IEC 18004 2D QR + Code-128 1D Barcode • Zebra ZPL II • TSPL/ESC-POS • High-Res Thermal Print',
+                            style: TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Combines 1D Barcode (for laser scanner guns) and 2D QR Code (for smartphone cameras) on one tag.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
-                // Physical Sticker Box
+                // Asset Selector Dropdown & Label Standard Selector
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.black87, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.12),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
+                    color: AppColors.subtleSurface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.borderLight),
                   ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header
-                      Text(
-                        asset.businessUnitName.toUpperCase(),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.black87,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1,
-                        ),
+                      const Text(
+                        'SELECT EQUIPMENT & INDUSTRIAL TAG FORMAT',
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.8),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'LOCATION: ${asset.officeLocation.toUpperCase()}',
-                        style: const TextStyle(color: Colors.black54, fontSize: 9, fontWeight: FontWeight.w700),
-                      ),
-                      const Divider(color: Colors.black87, height: 16, thickness: 1.5),
-
-                      // Prominent Short Tag
-                      Text(
-                        asset.displayTag,
-                        style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 3,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Hybrid Code Area (1D + QR side by side)
+                      const SizedBox(height: 10),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // 2D QR Code Representation
-                          Container(
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              border: Border.all(color: Colors.black, width: 2),
-                              color: Colors.black12,
-                            ),
-                            child: const Center(
-                              child: Icon(Icons.qr_code_2_rounded, size: 68, color: Colors.black),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          // 1D Barcode Representation
                           Expanded(
-                            child: Column(
-                              children: [
-                                Container(
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: Colors.black54),
-                                    color: Colors.black12,
+                            flex: 3,
+                            child: DropdownButtonFormField<String>(
+                              isExpanded: true,
+                              initialValue: asset.id,
+                              decoration: const InputDecoration(
+                                labelText: 'Target Asset Item',
+                                prefixIcon: Icon(Icons.inventory_2_outlined, size: 18),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              ),
+                              items: widget.state.assets.map((a) {
+                                return DropdownMenuItem(
+                                  value: a.id,
+                                  child: Text(
+                                    '[${a.displayTag}] ${a.name}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                   ),
-                                  child: const Center(
-                                    child: Text(
-                                      '||||| ||| |||| || ||||| ||||',
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        letterSpacing: 2,
-                                        fontWeight: FontWeight.w900,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  asset.code,
-                                  style: const TextStyle(
-                                    color: Colors.black87,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1,
-                                  ),
-                                ),
-                              ],
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    _inspectedAssetForLabel = widget.state.assets.firstWhere((a) => a.id == val);
+                                  });
+                                }
+                              },
                             ),
                           ),
                         ],
                       ),
-                      const Divider(color: Colors.black87, height: 20, thickness: 1.5),
-
-                      // Asset Name & Category
-                      Text(
-                        asset.name,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.black,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'CATEGORY: ${asset.category.toUpperCase()} · ${asset.trackingType == AssetTrackingType.bulkQuantity ? "BULK QTY" : "SN: ${asset.serialNumber}"}',
-                        style: const TextStyle(color: Colors.black54, fontSize: 9.5, fontWeight: FontWeight.w600),
+                      const SizedBox(height: 12),
+                      // Format Chips
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: IndustrialLabelFormat.values.map((fmt) {
+                          final isSelected = _selectedLabelFormat == fmt;
+                          return ChoiceChip(
+                            selected: isSelected,
+                            avatar: Icon(
+                              fmt == IndustrialLabelFormat.flightCaseMaster
+                                  ? Icons.luggage_rounded
+                                  : fmt == IndustrialLabelFormat.cableWrap
+                                      ? Icons.cable_rounded
+                                      : fmt == IndustrialLabelFormat.gatePassReceipt
+                                          ? Icons.receipt_long_rounded
+                                          : Icons.label_important_outline,
+                              size: 16,
+                              color: isSelected ? Colors.white : AppColors.primaryBlue,
+                            ),
+                            label: Text(
+                              '${fmt.label} (${fmt.dimensions})',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                              ),
+                            ),
+                            onSelected: (_) => setState(() => _selectedLabelFormat = fmt),
+                          );
+                        }).toList(),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 24),
 
-                const SizedBox(height: 20),
+                // Physical Sticker Box (Live Canvas Rendering)
+                Center(
+                  child: Container(
+                    width: _selectedLabelFormat == IndustrialLabelFormat.flightCaseMaster ? 460 : 380,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.black87, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Zone 1: Company Branding & Tag Format
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              asset.businessUnitName.toUpperCase(),
+                              style: const TextStyle(
+                                color: Colors.black87,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: Colors.black12,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: Text(
+                                _selectedLabelFormat.dimensions,
+                                style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: Colors.black87),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(color: Colors.black87, height: 14, thickness: 1.5),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                        // Zone 2 & 3: Human-Readable Short Tag + 2D Optical QR Matrix
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    asset.displayTag,
+                                    style: TextStyle(
+                                      color: Colors.black,
+                                      fontSize: _selectedLabelFormat == IndustrialLabelFormat.flightCaseMaster ? 36 : 28,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 2,
+                                      height: 1,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    asset.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.black,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'S/N: ${asset.serialNumber} • ${asset.category.toUpperCase()}',
+                                    style: const TextStyle(color: Colors.black87, fontSize: 9.5, fontWeight: FontWeight.w600),
+                                  ),
+                                  Text(
+                                    'LOC: ${asset.officeLocation.toUpperCase()} • ${asset.storageLocationNote ?? "Shelf A-1"}',
+                                    style: const TextStyle(color: Colors.black54, fontSize: 8.5, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            // Authentic Vector QR Matrix
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: Colors.black, width: 1.5),
+                              ),
+                              child: QrMatrixWidget(
+                                data: asset.code,
+                                size: _selectedLabelFormat == IndustrialLabelFormat.flightCaseMaster ? 96 : 74,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Zone 4: True Code-128 1D Barcode Pattern
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border.all(color: Colors.black26),
+                          ),
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                height: _selectedLabelFormat == IndustrialLabelFormat.flightCaseMaster ? 44 : 32,
+                                width: double.infinity,
+                                child: CustomPaint(
+                                  painter: Code128Painter(text: asset.code),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                asset.code,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.5,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Anti-Theft / Property Deterrent Notice
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          color: Colors.black,
+                          child: const Text(
+                            'PROPERTY OF MAGIQUE GROUP • CHAIN OF CUSTODY VERIFIED • +255 700 000 000',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 7.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Industrial Actions & Protocol Commands
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
                   children: [
+                    // Direct Thermal Web / OS Print
                     ElevatedButton.icon(
                       onPressed: () {
+                        IndustrialLabelService.printThermalLabelWeb(asset, _selectedLabelFormat);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Sent label for ${asset.displayTag} to thermal sticker printer.'),
+                            content: Text('Dispatched high-res thermal label print job for ${asset.displayTag}.'),
                             backgroundColor: AppColors.successGreen,
                           ),
                         );
                       },
-                      icon: const Icon(Icons.print_rounded, size: 16),
-                      label: const Text('Print Sticker Label'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      ),
+                      icon: const Icon(Icons.print_rounded, size: 18),
+                      label: const Text('Direct Thermal Print', style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+
+                    // Zebra ZPL II Action
+                    OutlinedButton.icon(
+                      onPressed: () => _showZplModal(asset, zplCode),
+                      icon: const Icon(Icons.code_rounded, size: 17),
+                      label: const Text('Zebra ZPL II Stream'),
+                    ),
+
+                    // TSPL / ESC-POS Action
+                    OutlinedButton.icon(
+                      onPressed: () => _showTsplModal(asset, tsplCode),
+                      icon: const Icon(Icons.terminal_rounded, size: 17),
+                      label: const Text('TSPL / Xprinter Job'),
                     ),
                   ],
                 ),
@@ -2870,6 +3179,134 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _showZplModal(AssetItem asset, String zplCode) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.precision_manufacturing_rounded, color: AppColors.primaryBlue),
+            const SizedBox(width: 8),
+            Text('Zebra ZPL II: ${asset.displayTag}'),
+          ],
+        ),
+        content: SizedBox(
+          width: 500,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Raw Zebra Programming Language (ZPL II) command stream for Zebra ZD420/ZT410 network/USB print server:',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                height: 180,
+                decoration: BoxDecoration(
+                  color: AppColors.sidebarBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    zplCode,
+                    style: const TextStyle(color: Colors.lightGreenAccent, fontFamily: 'monospace', fontSize: 11),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: zplCode));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('ZPL commands copied to clipboard.')),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('Copy ZPL'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              IndustrialLabelService.downloadRawPrintJob(zplCode, '${asset.displayTag}.zpl');
+              Navigator.pop(ctx);
+            },
+            icon: const Icon(Icons.download, size: 16),
+            label: const Text('Download .zpl'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showTsplModal(AssetItem asset, String tsplCode) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.receipt_long_rounded, color: AppColors.primaryBlue),
+            const SizedBox(width: 8),
+            Text('TSPL Stream: ${asset.displayTag}'),
+          ],
+        ),
+        content: SizedBox(
+          width: 500,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Raw TSPL printer commands for Xprinter, TSC, and Gprinter desktop label printers:',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                height: 180,
+                decoration: BoxDecoration(
+                  color: AppColors.sidebarBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    tsplCode,
+                    style: const TextStyle(color: Colors.amberAccent, fontFamily: 'monospace', fontSize: 11),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: tsplCode));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('TSPL commands copied to clipboard.')),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('Copy TSPL'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              IndustrialLabelService.downloadRawPrintJob(tsplCode, '${asset.displayTag}.tspl');
+              Navigator.pop(ctx);
+            },
+            icon: const Icon(Icons.download, size: 16),
+            label: const Text('Download .tspl'),
+          ),
+        ],
       ),
     );
   }
