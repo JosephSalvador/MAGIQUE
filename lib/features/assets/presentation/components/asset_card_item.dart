@@ -1,0 +1,220 @@
+import 'package:flutter/material.dart';
+import '../../../../core/models/app_models.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tokens/design_tokens.dart';
+import '../../../../shared/widgets/common_widgets.dart';
+
+class AssetCardItem extends StatelessWidget {
+  final AssetItem asset;
+  final VoidCallback onPrintLabel;
+  final VoidCallback? onQuickDispatch;
+  final VoidCallback onViewAudit;
+
+  const AssetCardItem({
+    super.key,
+    required this.asset,
+    required this.onPrintLabel,
+    this.onQuickDispatch,
+    required this.onViewAudit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isBulk = asset.trackingType == AssetTrackingType.bulkQuantity;
+    final isDamaged = asset.damagePendingAssessment || asset.status == 'AtWorkshopRepair';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: AppRadius.radiusLg,
+        border: Border.all(
+          color: isDamaged ? AppColors.dangerRed.withValues(alpha: 0.4) : AppColors.borderLight,
+          width: isDamaged ? 1.5 : 1,
+        ),
+        boxShadow: AppShadows.card,
+      ),
+      child: Padding(
+        padding: AppSpacing.paddingBase,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top Row: Short Tag & Status Badge
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryBlueTint,
+                    borderRadius: AppRadius.radiusXs,
+                    border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    asset.displayTag,
+                    style: const TextStyle(
+                      color: AppColors.primaryBlue,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+                StatusBadge(status: asset.status),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // Asset Title
+            Text(
+              asset.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+
+            // Metadata / Serial
+            Row(
+              children: [
+                Icon(
+                  isBulk ? Icons.inventory_2_outlined : Icons.qr_code_2_rounded,
+                  size: 13,
+                  color: AppColors.textMuted,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    isBulk
+                        ? 'Bulk Consumables • ${asset.availableQuantity}/${asset.totalQuantity} Units Available'
+                        : 'S/N: ${asset.serialNumber} • ${asset.category}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+
+            // Location
+            Row(
+              children: [
+                const Icon(Icons.location_on_outlined, size: 13, color: AppColors.textMuted),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    '${asset.officeLocation} (${asset.storageLocationNote ?? "Shelf A-1"})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+
+            // Active Custody Banner (if checked out)
+            if (asset.assignedTo != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface,
+                  borderRadius: AppRadius.radiusSm,
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.person_pin, size: 14, color: AppColors.primaryBlue),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Custodian: ${asset.assignedTo}${asset.currentProjectName != null ? " [${asset.currentProjectName}]" : ""}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // Damage Alert (if damaged)
+            if (isDamaged) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerBg,
+                  borderRadius: AppRadius.radiusSm,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.report_problem_outlined, size: 14, color: AppColors.dangerRed),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        asset.pendingRepairNotes ?? 'Workshop Assessment Pending',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.dangerRed,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            const Spacer(),
+            const Divider(color: AppColors.borderLight, height: 1),
+            const SizedBox(height: AppSpacing.sm),
+
+            // Bottom Actions & Valuation
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  formatTzs(asset.valueTzs),
+                  style: const TextStyle(
+                    color: AppColors.primaryBlue,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.history_rounded, size: 18, color: AppColors.textSecondary),
+                      tooltip: 'Audit Trail',
+                      onPressed: onViewAudit,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.textSecondary),
+                      tooltip: 'Print Industrial Label',
+                      onPressed: onPrintLabel,
+                    ),
+                    if (asset.availableQuantity > 0 && onQuickDispatch != null)
+                      IconButton(
+                        icon: const Icon(Icons.send_rounded, size: 18, color: AppColors.primaryBlue),
+                        tooltip: 'Quick Dispatch',
+                        onPressed: onQuickDispatch,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
