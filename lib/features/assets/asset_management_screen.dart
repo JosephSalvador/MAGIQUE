@@ -506,22 +506,13 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textSecondary),
               ),
 
-            // Enterprise View Toggles & Export Action
+            // Enterprise View Toggles & Batch Print Action
             Row(
               children: [
                 OutlinedButton.icon(
                   onPressed: () => _showBatchPrintModal(assets),
                   icon: const Icon(Icons.print_rounded, size: 16),
                   label: const Text('Batch Print Labels', style: TextStyle(fontSize: 12)),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: () => _exportAssetPortfolioCsv(assets),
-                  icon: const Icon(Icons.file_download_outlined, size: 16),
-                  label: const Text('Export CSV', style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
@@ -696,64 +687,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
     );
   }
 
-  void _exportAssetPortfolioCsv(List<AssetItem> items) {
-    final buffer = StringBuffer();
-    buffer.writeln('ShortTag,AssetCode,Name,Category,TrackingType,SerialNumber,TotalQty,AvailQty,ValueTZS,Status,AssignedTo,ProjectName,Location');
-    for (final a in items) {
-      final cleanName = a.name.replaceAll('"', '""');
-      final cleanProject = (a.currentProjectName ?? '').replaceAll('"', '""');
-      final cleanAssigned = (a.assignedTo ?? '').replaceAll('"', '""');
-      buffer.writeln('"${a.displayTag}","${a.code}","$cleanName","${a.category}","${a.trackingType.name}","${a.serialNumber}",${a.totalQuantity},${a.availableQuantity},${a.valueTzs},"${a.status}","$cleanAssigned","$cleanProject","${a.officeLocation}"');
-    }
 
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.check_circle_outline, color: AppColors.successGreen),
-            SizedBox(width: 8),
-            Text('Enterprise CSV Asset Export Ready'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Generated official CSV ledger for ${items.length} assets with financial valuations and active custody assignments.'),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.subtleSurface,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: SelectableText(
-                '${buffer.toString().split('\n').take(4).join('\n')}\n... (${items.length - 3} more records)',
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 10),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-          ElevatedButton.icon(
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Asset Portfolio Ledger exported successfully for company audit.'),
-                  backgroundColor: AppColors.successGreen,
-                ),
-              );
-            },
-            icon: const Icon(Icons.download, size: 16),
-            label: const Text('Confirm Download'),
-          ),
-        ],
-      ),
-    );
-  }
 
   void _showLiveCameraQrScannerModal() {
     String simulatedDetectedTag = '';
