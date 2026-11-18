@@ -73,14 +73,14 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                     Icon(Icons.bolt_rounded, color: AppColors.primaryBlue, size: 22),
                     SizedBox(width: AppSpacing.sm),
                     Text(
-                      'Fast 30-Second Hardware Registration',
+                      'Sajili Kifaa Kipya Stoo',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Instantly adds high-value cameras, audio gear, or bulk cables into the company ledger.',
+                  'Ingiza kifaa kipya stoo kwa haraka, mfano kamera, spika, nyaya, stendi au taa.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -91,7 +91,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                     Expanded(
                       child: ChoiceChip(
                         avatar: const Icon(Icons.qr_code_2_rounded, size: 16),
-                        label: const Text('Serialized Gear'),
+                        label: const Text('Kina Namba Yake (Kamera, Mixer)'),
                         selected: _trackingType == AssetTrackingType.serialized,
                         onSelected: (val) {
                           if (val) setState(() => _trackingType = AssetTrackingType.serialized);
@@ -102,7 +102,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                     Expanded(
                       child: ChoiceChip(
                         avatar: const Icon(Icons.inventory_2_outlined, size: 16),
-                        label: const Text('Bulk Gear / Cables'),
+                        label: const Text('Vya Jumla (Nyaya, Stendi)'),
                         selected: _trackingType == AssetTrackingType.bulkQuantity,
                         onSelected: (val) {
                           if (val) setState(() => _trackingType = AssetTrackingType.bulkQuantity);
@@ -114,14 +114,14 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                 const SizedBox(height: AppSpacing.base),
 
                 // Name
-                const Text('Equipment Name', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Jina la Kifaa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _nameController,
                   decoration: InputDecoration(
                     hintText: _trackingType == AssetTrackingType.serialized
-                        ? 'e.g. Sony FX6 Cinema Camera'
-                        : 'e.g. 15m DMX Lighting Cables (Pack of 20)',
+                        ? 'Mfano: Kamera ya Sony FX6 au Spika ya JBL EON'
+                        : 'Mfano: Nyaya za Taa DMX 15m (Bunda la 20)',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -134,7 +134,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Category', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          const Text('Aina ya Kifaa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                           const SizedBox(height: AppSpacing.xxs),
                           DropdownButtonFormField<String>(
                             value: _category,
@@ -162,7 +162,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Quantity', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                            const Text('Idadi ya Vifaa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                             const SizedBox(height: AppSpacing.xxs),
                             TextField(
                               controller: _qtyController,
@@ -185,13 +185,13 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _trackingType == AssetTrackingType.serialized ? 'Industrial Serial #' : 'Batch Code (Opt)',
+                            _trackingType == AssetTrackingType.serialized ? 'Namba ya Kifaa (Serial #)' : 'Namba ya Kundi (Batch Code)',
                             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: AppSpacing.xxs),
                           TextField(
                             controller: _serialController,
-                            decoration: const InputDecoration(hintText: 'e.g. SN-8829104'),
+                            decoration: const InputDecoration(hintText: 'Mfano: SN-8829104'),
                           ),
                         ],
                       ),
@@ -201,7 +201,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Valuation (TZS)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          const Text('Thamani ya Kifaa (TZS)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                           const SizedBox(height: AppSpacing.xxs),
                           TextField(
                             controller: _valueController,
@@ -216,11 +216,11 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                 const SizedBox(height: AppSpacing.md),
 
                 // Storage Rack
-                const Text('Shelf / Flight Case Rack', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Mahali Kinapowekwa Stoo (Rafu / Sanduku)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _storageController,
-                  decoration: const InputDecoration(hintText: 'e.g. Shelf B-2, Cable Trunk #1, Mikocheni Staging'),
+                  decoration: const InputDecoration(hintText: 'Mfano: Rafu A-1, Sanduku la Nyaya #2, Stoo ya Masaki'),
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
@@ -239,7 +239,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                           children: [
                             const Icon(Icons.check_circle_outline_rounded, size: 18),
                             const SizedBox(width: AppSpacing.sm),
-                            Text('Register Gear (Auto-Tag: $suggestedTag)', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text('Hifadhi Kifaa (Namba ya Stika: $suggestedTag)', style: const TextStyle(fontWeight: FontWeight.w700)),
                           ],
                         ),
                 ),
@@ -261,12 +261,12 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Physical Tag Preview',
+                  'Mfano wa Stika ya Kifaa',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Compact sticker format configured for rapid thermal printing.',
+                  'Hivi ndivyo stika itakavyoonekana ikichapishwa kwa ajili ya kubandika kwenye kifaa.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.xl),
@@ -296,7 +296,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        'CATEGORY: ${_category.toUpperCase()} • BASE: ${widget.state.currentPersona.officeLocation ?? "Masaki Hub"}',
+                        'AINA: ${_category.toUpperCase()} • STOO: ${widget.state.currentPersona.officeLocation ?? "Masaki Hub"}',
                         style: const TextStyle(fontSize: 9, color: Colors.black54),
                       ),
                     ],
@@ -314,7 +314,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter equipment name.')),
+        const SnackBar(content: Text('Tafadhali andika jina la kifaa.')),
       );
       return;
     }
@@ -355,7 +355,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       setState(() => _isRegistering = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Registered "$name" under short tag $suggestedTag!'),
+          content: Text('Kifaa "$name" kimesajiliwa salama kwa stika $suggestedTag!'),
           backgroundColor: AppColors.successGreen,
         ),
       );

@@ -81,20 +81,20 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                     Icon(Icons.assignment_turned_in_rounded, color: AppColors.primaryBlue, size: 24),
                     SizedBox(width: AppSpacing.sm),
                     Text(
-                      'Pragmatic Return & Exception Check-In',
+                      'Kupokea Vifaa Vilivyorudi Stoo',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Restore available count or flag damaged gear. Repair cost entry is deferred until fundi invoice arrives.',
+                  'Kagua vifaa vinavyorudi kutoka kazini. Kama kimeharibika au kuvunjika, weka alama kipelekwe kwa fundi.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
                 // Select Asset
-                const Text('Select Returned Equipment', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Chagua Kifaa Kinachorudishwa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 DropdownButtonFormField<String>(
                   value: _assetId ?? (activeItems.isNotEmpty ? activeItems.first.id : null),
@@ -103,7 +103,7 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                     return DropdownMenuItem(
                       value: a.id,
                       child: Text(
-                        '${a.displayTag} · ${a.name} (${a.assignedTo ?? "In Field"})',
+                        '${a.displayTag} · ${a.name} (${a.assignedTo ?? "Kazi ya Nje"})',
                         overflow: TextOverflow.ellipsis,
                       ),
                     );
@@ -115,7 +115,7 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                 const SizedBox(height: AppSpacing.md),
 
                 // Quantity
-                const Text('Quantity Returned (Pieces)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Idadi ya Vifaa Vilivyorudi (Vipande)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _qtyController,
@@ -127,21 +127,21 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                 // Damage Toggle
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Flag Damage / Broken on Return', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Routes gear to Workshop Repair. Exact cost can be settled later when fundi assesses it.', style: TextStyle(fontSize: 11)),
+                  title: const Text('Kifaa Kimeharibika / Kimevunjika?', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Kikiwa kibovu kitapelekwa kwa fundi kutengenezwa. Malipo ya fundi yatawekwa baadaye risiti ikija.', style: TextStyle(fontSize: 11)),
                   value: _isDamaged,
                   onChanged: (val) => setState(() => _isDamaged = val),
                 ),
 
                 if (_isDamaged) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  const Text('Damage Description / Photo Note', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  const Text('Maelezo ya Uharibifu (Kimeharibika vipi?)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                   const SizedBox(height: AppSpacing.xxs),
                   TextField(
                     controller: _damageNotesController,
                     maxLines: 2,
                     decoration: const InputDecoration(
-                      hintText: 'e.g. Scratched front lens element, broken XLR pin, liquid ingress...',
+                      hintText: 'Mfano: Lenzi imekwaruzika, waya umekatika, hakina sauti...',
                     ),
                   ),
                 ],
@@ -161,7 +161,7 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                       Icon(_isDamaged ? Icons.build_circle_outlined : Icons.check_circle_outline_rounded, size: 18),
                       const SizedBox(width: AppSpacing.sm),
                       Text(
-                        _isDamaged ? 'Route to Workshop Assessment' : 'Complete Clean Check-In',
+                        _isDamaged ? 'Peleka Kifaa kwa Fundi' : 'Kamilisha Kupokea Kifaa Salama',
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ],
@@ -185,12 +185,12 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Currently Out of Store',
+                  'Vifaa Vilivyopo Nje ya Stoo Hivi Sasa',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Items awaiting physical check-in and inspection.',
+                  'Vifaa vinavyosubiriwa kurudishwa na kukaguliwa stoo.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.base),
@@ -198,7 +198,7 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                 if (activeItems.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(child: Text('All equipment is accounted for in store.')),
+                    child: Center(child: Text('Vifaa vyote vimerudi salama stoo.')),
                   )
                 else
                   for (final item in activeItems) ...[
@@ -229,13 +229,13 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                Text('Custodian: ${item.assignedTo ?? "Unknown"}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+                                Text('Yupo naye: ${item.assignedTo ?? "Haijulikani"}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
                               ],
                             ),
                           ),
                           TextButton(
                             onPressed: () => setState(() => _assetId = item.id),
-                            child: const Text('Select', style: TextStyle(fontWeight: FontWeight.w700)),
+                            child: const Text('Chagua Hiki', style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ],
                       ),
@@ -287,8 +287,8 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_isDamaged
-              ? 'Item returned with damage flag. Routed to Workshop repair queue.'
-              : 'Clean return recorded. $qty units restored to Available inventory!'),
+              ? 'Kifaa kimewekwa alama kama kibovu. Kimepelekwa kwenye orodha ya fundi.'
+              : 'Kifaa kimepokelewa salama stoo! Vipande $qty vimerudishwa kwenye idadi ya vifaa vizima.'),
           backgroundColor: _isDamaged ? AppColors.warningAmber : AppColors.successGreen,
         ),
       );

@@ -77,7 +77,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'Scan 1D barcode gun, camera QR code, or type short tag (e.g. MQ-0001, MQ-CBL-01)...',
+                    hintText: 'Scan barcode, scan QR code, au andika namba ya stika (mfano: MQ-0001, MQ-CBL-01)...',
                     hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
                     border: InputBorder.none,
                     isDense: true,
@@ -111,7 +111,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                   });
                 }),
                 icon: const Icon(Icons.videocam_rounded, size: 16),
-                label: const Text('Optical Camera Scanner', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                label: const Text('Scan kwa Kamera', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
               ),
             ],
           ),
@@ -129,7 +129,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                   runSpacing: AppSpacing.sm,
                   children: [
                     ChoiceChip(
-                      label: const Text('All Companies'),
+                      label: const Text('Kampuni Zote'),
                       selected: widget.state.selectedBusinessUnitId == null,
                       onSelected: (_) => widget.state.selectBusinessUnit(null),
                     ),
@@ -144,7 +144,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
               )
             else
               Text(
-                '${assets.length} Assets in Active Inventory',
+                'Vifaa ${assets.length} Vipo Stoo Hivi Sasa',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textSecondary),
               ),
 
@@ -154,7 +154,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                 OutlinedButton.icon(
                   onPressed: () => BatchPrintDialog.show(context, assets, IndustrialLabelFormat.standardEquipment),
                   icon: const Icon(Icons.print_rounded, size: 16),
-                  label: const Text('Batch Print Labels', style: TextStyle(fontSize: 12)),
+                  label: const Text('Chapa Stika Nyingi Pamoja', style: TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                   ),
@@ -174,7 +174,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                           size: 18,
                           color: !_isTableView ? AppColors.primaryBlue : AppColors.textMuted,
                         ),
-                        tooltip: 'Visual Cards View',
+                        tooltip: 'Mtazamo wa Kadi (Card View)',
                         onPressed: () => setState(() => _isTableView = false),
                       ),
                       IconButton(
@@ -183,7 +183,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                           size: 18,
                           color: _isTableView ? AppColors.primaryBlue : AppColors.textMuted,
                         ),
-                        tooltip: 'Enterprise Compact Table View',
+                        tooltip: 'Mtazamo wa Jedwali (Table View)',
                         onPressed: () => setState(() => _isTableView = true),
                       ),
                     ],

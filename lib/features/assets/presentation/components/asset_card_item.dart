@@ -89,8 +89,8 @@ class AssetCardItem extends StatelessWidget {
                 Expanded(
                   child: Text(
                     isBulk
-                        ? 'Bulk Consumables • ${asset.availableQuantity}/${asset.totalQuantity} Units Available'
-                        : 'S/N: ${asset.serialNumber} • ${asset.category}',
+                        ? 'Vifaa vya Jumla • Vipande ${asset.availableQuantity}/${asset.totalQuantity} Vipo Stoo'
+                        : 'Serial #: ${asset.serialNumber} • ${asset.category}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
@@ -107,7 +107,7 @@ class AssetCardItem extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    '${asset.officeLocation} (${asset.storageLocationNote ?? "Shelf A-1"})',
+                    '${asset.officeLocation} (${asset.storageLocationNote ?? "Stoo"})',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
@@ -132,7 +132,7 @@ class AssetCardItem extends StatelessWidget {
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
-                        'Custodian: ${asset.assignedTo}${asset.currentProjectName != null ? " [${asset.currentProjectName}]" : ""}',
+                        'Yupo naye: ${asset.assignedTo}${asset.currentProjectName != null ? " [Kazi: ${asset.currentProjectName}]" : ""}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
@@ -158,7 +158,7 @@ class AssetCardItem extends StatelessWidget {
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
-                        asset.pendingRepairNotes ?? 'Workshop Assessment Pending',
+                        asset.pendingRepairNotes ?? 'Kinangoja kupelekwa kwa fundi',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -194,18 +194,18 @@ class AssetCardItem extends StatelessWidget {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.history_rounded, size: 18, color: AppColors.textSecondary),
-                      tooltip: 'Audit Trail',
+                      tooltip: 'Historia ya Kifaa',
                       onPressed: onViewAudit,
                     ),
                     IconButton(
                       icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.textSecondary),
-                      tooltip: 'Print Industrial Label',
+                      tooltip: 'Chapa Stika ya Kifaa',
                       onPressed: onPrintLabel,
                     ),
                     if (asset.availableQuantity > 0 && onQuickDispatch != null)
                       IconButton(
                         icon: const Icon(Icons.send_rounded, size: 18, color: AppColors.primaryBlue),
-                        tooltip: 'Quick Dispatch',
+                        tooltip: 'Toa Kifaa Kazini',
                         onPressed: onQuickDispatch,
                       ),
                   ],

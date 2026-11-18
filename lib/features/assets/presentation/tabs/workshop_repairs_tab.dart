@@ -58,20 +58,20 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                     Icon(Icons.build_circle_rounded, color: AppColors.primaryBlue, size: 24),
                     SizedBox(width: AppSpacing.sm),
                     Text(
-                      'Settle Workshop Repair Invoice',
+                      'Kurekebisha Vifaa Vibovu & Malipo ya Fundi',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Enter actual fundi receipt/quote (TZS). Closes damage liability and restores gear to Available status.',
+                  'Ingiza gharama halisi na risiti kutoka kwa fundi. Kifaa kitarekebishwa na kurudishwa kwenye orodha ya vifaa vizima stoo.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
                 // Select Damaged Asset
-                const Text('Select Asset in Repair', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Chagua Kifaa Kilichopo kwa Fundi', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 DropdownButtonFormField<String>(
                   value: _assetId ?? (damagedAssets.isNotEmpty ? damagedAssets.first.id : null),
@@ -89,7 +89,7 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                 const SizedBox(height: AppSpacing.md),
 
                 // Repair Cost
-                const Text('Actual Repair Cost (TZS)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Gharama ya Fundi (TZS)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _costController,
@@ -99,20 +99,20 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                 const SizedBox(height: AppSpacing.md),
 
                 // Invoice Ref
-                const Text('Fundi / Service Center Invoice #', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Namba ya Risiti ya Fundi', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _invoiceController,
-                  decoration: const InputDecoration(hintText: 'e.g. INV-SONY-99201, RECEIPT-FUNDI-44'),
+                  decoration: const InputDecoration(hintText: 'Mfano: RISITI-FUNDI-44, INV-DAR-8842'),
                 ),
                 const SizedBox(height: AppSpacing.md),
 
                 // Service Notes
-                const Text('Service Work Done Notes', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const Text('Kazi Aliyofanya Fundi', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _notesController,
-                  decoration: const InputDecoration(hintText: 'e.g. Lens group replaced and calibrated, tested fine'),
+                  decoration: const InputDecoration(hintText: 'Mfano: Lenzi imesafishwa na kurudishwa sawa, waya mpya umewekwa'),
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
@@ -128,7 +128,7 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                     children: [
                       Icon(Icons.check_circle_rounded, size: 18),
                       SizedBox(width: AppSpacing.sm),
-                      Text('Settle Invoice & Return to Available', style: TextStyle(fontWeight: FontWeight.w700)),
+                      Text('Thibitisha Malipo & Rudisha Kifaa Stoo', style: TextStyle(fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ),
@@ -150,12 +150,12 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Hardware in Repair / Workshop',
+                  'Orodha ya Vifaa Vilivyopo kwa Fundi',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Equipment undergoing inspection or waiting for parts.',
+                  'Vifaa vilivyoharibika vinavyosubiri kutengenezwa au kulipiwa.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.base),
@@ -163,7 +163,7 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                 if (damagedAssets.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(child: Text('Zero gear in repair. 100% of equipment operational!')),
+                    child: Center(child: Text('Hakuna kifaa kibovu kwa sasa. Vifaa vyote ni vizima!')),
                   )
                 else
                   for (final item in damagedAssets) ...[
@@ -194,13 +194,13 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                                Text(item.pendingRepairNotes ?? 'Workshop Assessment Pending', style: const TextStyle(color: AppColors.dangerRed, fontSize: 11)),
+                                Text(item.pendingRepairNotes ?? 'Kinangoja kupelekwa kwa fundi', style: const TextStyle(color: AppColors.dangerRed, fontSize: 11)),
                               ],
                             ),
                           ),
                           TextButton(
                             onPressed: () => setState(() => _assetId = item.id),
-                            child: const Text('Settle', style: TextStyle(fontWeight: FontWeight.w700)),
+                            child: const Text('Lipa Fundi', style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ],
                       ),
@@ -239,7 +239,7 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Repair settled (${formatTzs(cost)}). Item restored to Available inventory!'),
+          content: Text('Malipo ya fundi yamethibitishwa (${formatTzs(cost)}). Kifaa kimerudishwa stoo kikiwa kizima!'),
           backgroundColor: AppColors.successGreen,
         ),
       );

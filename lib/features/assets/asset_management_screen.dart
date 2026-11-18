@@ -36,27 +36,27 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   List<String> _getScreenTabsForRole(UserRole role) {
     if (role == UserRole.managingDirector) {
       return [
-        'Holding Portfolio',
-        'Asset Master & Scanner',
-        'Gig & Concert Dispatch',
-        'Workshop & Repairs',
-        'Hybrid Label Viewer',
+        'Hesabu ya Vifaa',
+        'Orodha ya Vifaa',
+        'Kutoa Vifaa Kazini',
+        'Vifaa Vibovu / Fundi',
+        'Chapa Stika ya Kifaa',
       ];
     } else if (role == UserRole.employeeRequester) {
-      return ['My In-Hand Gear', 'Asset Master & Scanner'];
+      return ['Vifaa Nilivyonavyo', 'Orodha ya Vifaa'];
     } else if (role == UserRole.departmentHead) {
-      return ['Holding Portfolio', 'Asset Master & Scanner'];
+      return ['Hesabu ya Vifaa', 'Orodha ya Vifaa'];
     } else if (role == UserRole.assetStoreKeeper) {
       return [
-        'Asset Master & Scanner',
-        'Fast 30-Sec Register',
-        'Gig & Concert Dispatch',
-        'Return Check-In',
-        'Workshop & Repairs',
-        'Hybrid Label Viewer',
+        'Orodha ya Vifaa',
+        'Sajili Kifaa Kipya',
+        'Kutoa Vifaa Kazini',
+        'Kupokea Vifaa Vilivyorudi',
+        'Vifaa Vibovu / Fundi',
+        'Chapa Stika ya Kifaa',
       ];
     } else {
-      return ['Asset Master & Scanner', 'Hybrid Label Viewer'];
+      return ['Orodha ya Vifaa', 'Chapa Stika ya Kifaa'];
     }
   }
 
@@ -103,29 +103,29 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
 
   Widget _buildActiveTab(String tabName, List<String> screenTabs) {
     switch (tabName) {
-      case 'Holding Portfolio':
+      case 'Hesabu ya Vifaa':
         return HoldingPortfolioTab(state: widget.state);
 
-      case 'Asset Master & Scanner':
+      case 'Orodha ya Vifaa':
         return AssetMasterTab(
           state: widget.state,
           onPrintLabel: (asset) {
             setState(() => _inspectedAssetForLabel = asset);
-            _navigateToTab('Hybrid Label Viewer', screenTabs);
+            _navigateToTab('Chapa Stika ya Kifaa', screenTabs);
           },
           onQuickDispatch: (asset) {
             setState(() => _dispatchAssetId = asset.id);
-            _navigateToTab('Gig & Concert Dispatch', screenTabs);
+            _navigateToTab('Kutoa Vifaa Kazini', screenTabs);
           },
         );
 
-      case 'Fast 30-Sec Register':
+      case 'Sajili Kifaa Kipya':
         return QuickRegisterTab(
           state: widget.state,
-          onRegistrationSuccess: () => _navigateToTab('Asset Master & Scanner', screenTabs),
+          onRegistrationSuccess: () => _navigateToTab('Orodha ya Vifaa', screenTabs),
         );
 
-      case 'Gig & Concert Dispatch':
+      case 'Kutoa Vifaa Kazini':
         return ConcertDispatchTab(
           state: widget.state,
           initialAssetId: _dispatchAssetId,
@@ -134,24 +134,24 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               _returnAssetShortTag = shortTag;
               _returnAssetQuantity = qty;
             });
-            _navigateToTab('Return Check-In', screenTabs);
+            _navigateToTab('Kupokea Vifaa Vilivyorudi', screenTabs);
           },
         );
 
-      case 'Return Check-In':
+      case 'Kupokea Vifaa Vilivyorudi':
         return ReturnCheckinTab(
           state: widget.state,
           initialAssetShortTag: _returnAssetShortTag,
           initialQuantity: _returnAssetQuantity,
         );
 
-      case 'Workshop & Repairs':
+      case 'Vifaa Vibovu / Fundi':
         return WorkshopRepairsTab(state: widget.state);
 
-      case 'My In-Hand Gear':
+      case 'Vifaa Nilivyonavyo':
         return MyInHandGearTab(state: widget.state);
 
-      case 'Hybrid Label Viewer':
+      case 'Chapa Stika ya Kifaa':
         return IndustrialLabelTab(
           state: widget.state,
           inspectedAsset: _inspectedAssetForLabel,
@@ -162,7 +162,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
           state: widget.state,
           onPrintLabel: (asset) {
             setState(() => _inspectedAssetForLabel = asset);
-            _navigateToTab('Hybrid Label Viewer', screenTabs);
+            _navigateToTab('Chapa Stika ya Kifaa', screenTabs);
           },
         );
     }
@@ -171,49 +171,49 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
   String _getEyebrowForRole(UserRole role) {
     switch (role) {
       case UserRole.managingDirector:
-        return 'EXECUTIVE CONSOLIDATED AUDIT & HOLDING VALUATION';
+        return 'MAGIQUE GROUP • USIMAMIZI WA VIFAA NA THAMANI YAKE';
       case UserRole.assetStoreKeeper:
-        return 'STORE LOGISTICS & CHAIN OF CUSTODY DISPATCH';
+        return 'STOO YA VIFAA • KUTOA NA KUPOKEA VIFAA';
       case UserRole.departmentHead:
-        return 'DEPARTMENT REQUISITION & APPROVAL GATEWAY';
+        return 'IDARA • MAOMBI NA UTHIBITISHO WA VIFAA';
       case UserRole.employeeRequester:
-        return 'PERSONAL FIELD GEAR & EQUIPMENT CHECKOUT';
+        return 'MFANYAKAZI • VIFAA NILIVYONAVYO MKONONI';
       case UserRole.inventoryAuditor:
-        return 'INDEPENDENT COMPLIANCE & PHYSICAL VERIFICATION';
+        return 'UKAGUZI • KUHAKIKI VIFAA VYOTE VILIPO';
       default:
-        return 'MAGIQUE GROUP ASSET MANAGEMENT';
+        return 'MAGIQUE GROUP • USIMAMIZI WA VIFAA';
     }
   }
 
   String _getTitleForRole(UserRole role) {
     switch (role) {
       case UserRole.managingDirector:
-        return 'Holding Assets & Capitalization Portfolio';
+        return 'Hesabu na Thamani ya Vifaa Vyote';
       case UserRole.assetStoreKeeper:
-        return 'Store Logistics, Concert Dispatches & Repairs';
+        return 'Kutoa, Kupokea na Kutengeneza Vifaa';
       case UserRole.departmentHead:
-        return 'Department Equipment Bookings & Approvals';
+        return 'Maombi na Idhini ya Vifaa vya Kazi';
       case UserRole.employeeRequester:
-        return 'My Active Gear & Equipment Requests';
+        return 'Vifaa Nilivyokabidhiwa Mimi';
       case UserRole.inventoryAuditor:
-        return 'Multi-Company Physical Audit & Verification';
+        return 'Ukaguzi na Uhakiki wa Vifaa';
       default:
-        return 'Hardware & Equipment Ledger';
+        return 'Usimamizi wa Vifaa vya Kampuni';
     }
   }
 
   String _getSubtitleForRole(UserRole role) {
     switch (role) {
       case UserRole.managingDirector:
-        return 'Consolidated valuation across Magique Studios, Lounge, and Events. Real-time capitalization, field utilization, and repair claims.';
+        return 'Thamani ya vifaa vya Magique Studios, Lounge, na Events. Vifaa vilivyopo kazini, stoo, na vile vinavyotengenezwa.';
       case UserRole.assetStoreKeeper:
-        return 'Fast 30-sec registration, concert truck packing, barcode/QR gun scanning, and deferred repair cost settlement.';
+        return 'Sajili vifaa vipya kwa urahisi, toa vifaa vya kwenda kazini, pokea vifaa vilivyorudi, na peleka vibovu kwa fundi.';
       case UserRole.departmentHead:
-        return 'Review, approve, or reject equipment booking requisitions submitted by team members.';
+        return 'Kagua na kubali au kukataa maombi ya vifaa yaliyotumwa na wafanyakazi wa timu yako.';
       case UserRole.employeeRequester:
-        return 'Hardware currently checked out in your custody with argon-signed handover receipts.';
+        return 'Orodha ya vifaa ulivyokabidhiwa na stoo kwa ajili ya kazi. Hakikisha vinarudi salama.';
       default:
-        return 'Comprehensive inventory tracking, optical scanning, and chain-of-custody verification.';
+        return 'Kufuatilia vifaa vyote, kuscan barcode na QR code, na kujua nani anacho chombo kipi.';
     }
   }
 }

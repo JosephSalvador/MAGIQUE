@@ -68,34 +68,34 @@ class AssetDataTable extends StatelessWidget {
             columnSpacing: AppSpacing.xl,
             columns: [
               DataColumn(
-                label: const Text('TAG / CODE', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: const Text('NAMBA YA STIKA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('EQUIPMENT NAME', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: const Text('JINA LA KIFAA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('CATEGORY', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: const Text('AINA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('VALUATION (TZS)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: const Text('THAMANI (TZS)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 numeric: true,
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('STATUS', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: const Text('HALI YAKE', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               const DataColumn(
-                label: Text('AVAILABILITY', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text('ZILIZOPO STOO', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
               ),
               const DataColumn(
-                label: Text('ACTIVE CUSTODY', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text('NANI ANACHO', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
               ),
               const DataColumn(
-                label: Text('ACTIONS', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text('VITENDO', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
               ),
             ],
             rows: sortedAssets.map((asset) {
@@ -126,7 +126,7 @@ class AssetDataTable extends StatelessWidget {
                       children: [
                         Text(asset.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                         Text(
-                          isBulk ? 'Bulk Quantity Batch' : 'SN: ${asset.serialNumber}',
+                          isBulk ? 'Vifaa vya Jumla' : 'Serial #: ${asset.serialNumber}',
                           style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
                         ),
                       ],
@@ -142,7 +142,7 @@ class AssetDataTable extends StatelessWidget {
                   DataCell(StatusBadge(status: asset.status)),
                   DataCell(
                     Text(
-                      '${asset.availableQuantity} of ${asset.totalQuantity}',
+                      '${asset.availableQuantity} kati ya ${asset.totalQuantity}',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: asset.availableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
@@ -163,7 +163,7 @@ class AssetDataTable extends StatelessWidget {
                               ),
                             ],
                           )
-                        : const Text('In Store', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                        : const Text('Kipo Stoo', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
                   ),
                   DataCell(
                     Row(
@@ -171,12 +171,12 @@ class AssetDataTable extends StatelessWidget {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.history_rounded, size: 16, color: AppColors.primaryBlue),
-                          tooltip: 'View Asset Chain-of-Custody Timeline',
+                          tooltip: 'Historia ya Kifaa',
                           onPressed: () => onViewAudit(asset),
                         ),
                         IconButton(
                           icon: const Icon(Icons.print_outlined, size: 16, color: AppColors.textSecondary),
-                          tooltip: 'Print Industrial Label',
+                          tooltip: 'Chapa Stika ya Kifaa',
                           onPressed: () => onPrintLabel(asset),
                         ),
                       ],

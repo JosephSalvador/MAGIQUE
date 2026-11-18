@@ -75,12 +75,12 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Industrial Physical Label & QR Studio',
+                            'Kutengeneza & Kuchapa Stika za Vifaa',
                             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Global ISO/IEC 18004 2D QR + Code-128 1D Barcode • Zebra ZPL II • TSPL/ESC-POS • High-Res Thermal Print',
+                            'Stika zenye Barcode na QR Code kwa ajili ya kubandika kwenye kamera, spika, nyaya na masanduku ya vifaa.',
                             style: TextStyle(color: AppColors.textMuted, fontSize: 11.5),
                           ),
                         ],
@@ -102,7 +102,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'SELECT EQUIPMENT & INDUSTRIAL TAG FORMAT',
+                        'CHAGUA KIFAA NA UKUBWA WA STIKA',
                         style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.8),
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -110,7 +110,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         isExpanded: true,
                         value: asset.id,
                         decoration: const InputDecoration(
-                          labelText: 'Target Asset Item',
+                          labelText: 'Kifaa cha Kuchapia Stika',
                           prefixIcon: Icon(Icons.inventory_2_outlined, size: 18),
                           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         ),
@@ -244,7 +244,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                                     style: const TextStyle(color: Colors.black87, fontSize: 9.5, fontWeight: FontWeight.w600),
                                   ),
                                   Text(
-                                    'LOC: ${asset.officeLocation.toUpperCase()} • ${asset.storageLocationNote ?? "Shelf A-1"}',
+                                    'STOO: ${asset.officeLocation.toUpperCase()} • ${asset.storageLocationNote ?? "Shelf A-1"}',
                                     style: const TextStyle(color: Colors.black54, fontSize: 8.5, fontWeight: FontWeight.w600),
                                   ),
                                 ],
@@ -304,7 +304,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                           padding: const EdgeInsets.symmetric(vertical: 3),
                           color: Colors.black,
                           child: const Text(
-                            'PROPERTY OF MAGIQUE GROUP • CHAIN OF CUSTODY VERIFIED • +255 700 000 000',
+                            'MALI YA MAGIQUE GROUP • HAIRUHUSIWI KUIBA AU KUBADILISHA • +255 700 000 000',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Colors.white,
@@ -331,7 +331,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         IndustrialLabelService.printThermalLabelWeb(asset, _selectedFormat);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Dispatched high-res thermal label print job for ${asset.displayTag}.'),
+                            content: Text('Stika ya ${asset.displayTag} inachapishwa kwa mashine ya printer.'),
                             backgroundColor: AppColors.successGreen,
                           ),
                         );
@@ -342,17 +342,17 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       ),
                       icon: const Icon(Icons.print_rounded, size: 18),
-                      label: const Text('Direct Thermal Print', style: TextStyle(fontWeight: FontWeight.w800)),
+                      label: const Text('Chapa Stika (Print)', style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showZplModal(context, asset, zplCode),
                       icon: const Icon(Icons.code_rounded, size: 17),
-                      label: const Text('Zebra ZPL II Stream'),
+                      label: const Text('Kodi ya ZPL (Zebra)'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showTsplModal(context, asset, tsplCode),
                       icon: const Icon(Icons.terminal_rounded, size: 17),
-                      label: const Text('TSPL / Xprinter Job'),
+                      label: const Text('Kodi ya TSPL (Xprinter)'),
                     ),
                   ],
                 ),

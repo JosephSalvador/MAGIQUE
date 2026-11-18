@@ -50,7 +50,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
-          Text('Batch Label Print (${widget.assets.length} Assets)'),
+          Text('Chapa Stika Nyingi Pamoja (Vifaa ${widget.assets.length})'),
         ],
       ),
       content: SizedBox(
@@ -60,12 +60,12 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Select industrial label dimensions to generate a continuous roll print job or combined Zebra ZPL / TSPL stream:',
+              'Chagua ukubwa wa stika unazotaka kuchapa kwa pamoja kwenye mashine ya printer ya Zebra au Xprinter:',
               style: TextStyle(color: AppColors.textMuted, fontSize: 12),
             ),
             const SizedBox(height: AppSpacing.base),
             const Text(
-              'INDUSTRIAL LABEL SPECIFICATION',
+              'UKUBWA WA STIKA',
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: AppColors.textSecondary, letterSpacing: 0.8),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -95,7 +95,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      'Will generate ${widget.assets.length} serialized stickers in sequence. Scannable via 1D laser barcode guns and 2D mobile camera reticles.',
+                      'Zitachapishwa stika ${widget.assets.length} mfululizo. Kila moja ikiwa na Barcode na QR code yake inayoweza kusomeka kwa scanner au simu.',
                       style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                     ),
                   ),
@@ -106,7 +106,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Ghairi (Funga)')),
         OutlinedButton.icon(
           onPressed: () {
             final combinedZpl = widget.assets.map((a) => IndustrialLabelService.generateZpl(a, _format)).join('\n');
@@ -114,13 +114,13 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             Navigator.pop(context);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Downloaded batch ZPL print job for ${widget.assets.length} assets.'),
+                content: Text('Faili la ZPL la vifaa ${widget.assets.length} limepakuliwa.'),
                 backgroundColor: AppColors.successGreen,
               ),
             );
           },
           icon: const Icon(Icons.download, size: 16),
-          label: const Text('Download Batch ZPL'),
+          label: const Text('Pakua Faili la ZPL'),
         ),
         ElevatedButton.icon(
           onPressed: () {
@@ -128,7 +128,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             IndustrialLabelService.printBatchThermalLabelsWeb(widget.assets, _format);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Sent ${widget.assets.length} labels to thermal print spooler.'),
+                content: Text('Stika ${widget.assets.length} zimetumwa kwenye printer kuchapishwa.'),
                 backgroundColor: AppColors.successGreen,
               ),
             );
@@ -138,7 +138,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             foregroundColor: Colors.white,
           ),
           icon: const Icon(Icons.print_rounded, size: 16),
-          label: const Text('Direct Print All'),
+          label: const Text('Chapa Stika Zote'),
         ),
       ],
     );

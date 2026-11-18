@@ -35,7 +35,7 @@ class AuditTimelineDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Chain of Custody: ${asset.displayTag}',
+                  'Historia ya Kifaa: ${asset.displayTag}',
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 Text(
@@ -68,14 +68,14 @@ class AuditTimelineDialog extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('CANONICAL BARCODE', style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
+                      const Text('BARCODE YA KIFAA', style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
                       Text(asset.code, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
                     ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('CURRENT STATUS', style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
+                      const Text('HALI YA SASA', style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
                       Text(asset.status.toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryBlue)),
                     ],
                   ),
@@ -84,33 +84,33 @@ class AuditTimelineDialog extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
             const Text(
-              'IMMUTABLE AUDIT LOG ENTRIES',
+              'MZUNGUKO WA KIFAA (HISTORIA)',
               style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
             ),
             const SizedBox(height: AppSpacing.md),
             _buildTimelineEntry(
-              title: 'Asset Registration & Master Photo Baseline',
+              title: 'Kusajiliwa Kifaa Stoo',
               timestamp: '2026-11-15 08:30 EAT',
-              actor: 'Joseph M. (Store Keeper)',
-              details: 'Condition: Mint / Good Working Order • S/N: ${asset.serialNumber} • Location: ${asset.officeLocation}',
+              actor: 'Joseph M. (Mweka Stoo)',
+              details: 'Hali: Kizima / Kinafanya kazi vizuri • Serial #: ${asset.serialNumber} • Mahali: ${asset.officeLocation}',
               isFirst: true,
               isCompleted: true,
             ),
             if (asset.assignedTo != null) ...[
               _buildTimelineEntry(
-                title: 'Dispatched to Road Production Crew',
+                title: 'Kutolewa Kwenda Kazini',
                 timestamp: '2026-11-16 14:15 EAT',
-                actor: '${asset.assignedTo} (Custodian)',
-                details: 'Purpose: ${asset.currentProjectName ?? "Live Production Event"} • Dual-PIN Sign-Off Verified',
+                actor: '${asset.assignedTo} (Mbeba Kifaa)',
+                details: 'Kazi: ${asset.currentProjectName ?? "Kazi ya Nje"} • Imethibitishwa kwa PIN',
                 isCompleted: true,
               ),
             ],
             if (asset.damagePendingAssessment) ...[
               _buildTimelineEntry(
-                title: 'Exception Return: Flagged for Workshop Assessment',
+                title: 'Kimerudi Kibovu: Kimepelekwa kwa Fundi',
                 timestamp: '2026-11-16 23:45 EAT',
-                actor: 'Warehouse Intake Inspector',
-                details: asset.pendingRepairNotes ?? 'Physical inspection required by fundi.',
+                actor: 'Mkaguzi wa Stoo',
+                details: asset.pendingRepairNotes ?? 'Kinangoja fundi akague na kutoa gharama.',
                 isAlert: true,
               ),
             ],
@@ -118,7 +118,7 @@ class AuditTimelineDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close Audit View')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Funga')),
       ],
     );
   }

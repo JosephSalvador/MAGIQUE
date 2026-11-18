@@ -29,12 +29,12 @@ class MyInHandGearTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Hardware in My Custody (${persona.name})',
+                  'Vifaa Nilivyonavyo Mimi Mkononi (${persona.name})',
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  'Equipment currently assigned to you. You are responsible for proper handling until checked in.',
+                  'Vifaa hivi ulikabidhiwa na stoo kwa ajili ya kazi yako. Unawajibika kuvitunza hadi utakapovirudisha stoo.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.base),
@@ -44,7 +44,7 @@ class MyInHandGearTab extends StatelessWidget {
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: Center(
                       child: Text(
-                        'You currently have no gear checked out.',
+                        'Huna kifaa chochote ulichokabidhiwa kwa sasa.',
                         style: TextStyle(color: AppColors.textMuted),
                       ),
                     ),

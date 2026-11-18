@@ -48,8 +48,8 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Optical QR / Barcode Gun Scanner', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-              Text('Scans 1D Laser Barcodes & 2D QR Camera Reticles', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              Text('Scan Barcode au QR Code ya Kifaa', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              Text('Elekeza kamera au tumia bunduki ya laser kusoma stika ya kifaa', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
             ],
           ),
         ],
@@ -94,7 +94,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
                         borderRadius: AppRadius.radiusXs,
                       ),
                       child: const Text(
-                        'ALIGN QR OR BARCODE IN RETICLE',
+                        'WEKA STIKA YA KIFAA HAPA KATIKATI',
                         style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.8),
                       ),
                     ),
@@ -108,7 +108,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
             const Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'QUICK SIMULATION (TAP TO SIMULATE LASER TRIGGER):',
+                'BONYEZA MFANO WA STIKA HAPA CHINI KUJARIBU:',
                 style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
               ),
             ),
@@ -155,7 +155,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Funga')),
         if (matched != null)
           ElevatedButton.icon(
             onPressed: () {
@@ -163,7 +163,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
               widget.onAssetSelected(matched);
             },
             icon: const Icon(Icons.done_all, size: 16),
-            label: const Text('Select Asset'),
+            label: const Text('Chagua Kifaa Hiki'),
           ),
       ],
     );
