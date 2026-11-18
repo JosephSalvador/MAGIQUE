@@ -1,5 +1,10 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+
+enum AppLanguage {
+  english,
+  swahili,
+}
 
 class AppState extends ChangeNotifier {
   bool _isLoggedIn = true;
@@ -7,6 +12,23 @@ class AppState extends ChangeNotifier {
 
   UserRole _currentRole = UserRole.managingDirector;
   UserRole get currentRole => _currentRole;
+
+  AppLanguage _currentLanguage = AppLanguage.english;
+  AppLanguage get currentLanguage => _currentLanguage;
+  bool get isSwahili => _currentLanguage == AppLanguage.swahili;
+  bool get isEnglish => _currentLanguage == AppLanguage.english;
+
+  void setLanguage(AppLanguage lang) {
+    if (_currentLanguage != lang) {
+      _currentLanguage = lang;
+      notifyListeners();
+    }
+  }
+
+  void toggleLanguage() {
+    _currentLanguage = _currentLanguage == AppLanguage.english ? AppLanguage.swahili : AppLanguage.english;
+    notifyListeners();
+  }
 
   AppModule _activeModule = AppModule.systemHub;
   AppModule get activeModule => _activeModule;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
@@ -40,6 +41,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final asset = _selectedAsset ?? widget.state.assets.first;
     final zplCode = IndustrialLabelService.generateZpl(asset, _selectedFormat);
     final tsplCode = IndustrialLabelService.generateTspl(asset, _selectedFormat);
@@ -70,18 +72,18 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                       child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 24),
                     ),
                     const SizedBox(width: AppSpacing.md),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Kutengeneza & Kuchapa Stika za Vifaa',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                            s.stickerStudioTitle,
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            'Stika zenye Barcode na QR Code kwa ajili ya kubandika kwenye kamera, spika, nyaya na masanduku ya vifaa.',
-                            style: TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+                            s.stickerStudioSubtitle,
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
                           ),
                         ],
                       ),
@@ -101,18 +103,18 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'CHAGUA KIFAA NA UKUBWA WA STIKA',
-                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.8),
+                      Text(
+                        s.selectAssetForSticker,
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.8),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       DropdownButtonFormField<String>(
                         isExpanded: true,
                         value: asset.id,
-                        decoration: const InputDecoration(
-                          labelText: 'Kifaa cha Kuchapia Stika',
-                          prefixIcon: Icon(Icons.inventory_2_outlined, size: 18),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: InputDecoration(
+                          labelText: s.fieldTargetAsset,
+                          prefixIcon: const Icon(Icons.inventory_2_outlined, size: 18),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         ),
                         items: widget.state.assets.map((a) {
                           return DropdownMenuItem(
@@ -331,7 +333,9 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         IndustrialLabelService.printThermalLabelWeb(asset, _selectedFormat);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Stika ya ${asset.displayTag} inachapishwa kwa mashine ya printer.'),
+                            content: Text(s.isSwahili
+                                ? 'Stika ya ${asset.displayTag} inachapishwa kwa mashine ya printer.'
+                                : 'Printing sticker for ${asset.displayTag}...'),
                             backgroundColor: AppColors.successGreen,
                           ),
                         );
@@ -342,17 +346,17 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       ),
                       icon: const Icon(Icons.print_rounded, size: 18),
-                      label: const Text('Chapa Stika (Print)', style: TextStyle(fontWeight: FontWeight.w800)),
+                      label: Text(s.btnPrintStickerDirect, style: const TextStyle(fontWeight: FontWeight.w800)),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showZplModal(context, asset, zplCode),
                       icon: const Icon(Icons.code_rounded, size: 17),
-                      label: const Text('Kodi ya ZPL (Zebra)'),
+                      label: Text(s.btnZplCode),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showTsplModal(context, asset, tsplCode),
                       icon: const Icon(Icons.terminal_rounded, size: 17),
-                      label: const Text('Kodi ya TSPL (Xprinter)'),
+                      label: Text(s.btnTsplCode),
                     ),
                   ],
                 ),
@@ -404,7 +408,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(AppStrings.of(widget.state.currentLanguage).btnClose)),
           OutlinedButton.icon(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: zplCode));
@@ -468,7 +472,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(AppStrings.of(widget.state.currentLanguage).btnClose)),
           OutlinedButton.icon(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: tsplCode));

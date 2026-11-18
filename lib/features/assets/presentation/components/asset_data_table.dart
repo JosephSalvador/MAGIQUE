@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../shared/widgets/common_widgets.dart';
@@ -11,6 +13,7 @@ class AssetDataTable extends StatelessWidget {
   final Function(int columnIndex, bool ascending) onSort;
   final Function(AssetItem asset) onPrintLabel;
   final Function(AssetItem asset) onViewAudit;
+  final AppLanguage language;
 
   const AssetDataTable({
     super.key,
@@ -20,10 +23,12 @@ class AssetDataTable extends StatelessWidget {
     required this.onSort,
     required this.onPrintLabel,
     required this.onViewAudit,
+    this.language = AppLanguage.english,
   });
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(language);
     final sortedAssets = List<AssetItem>.from(assets);
     sortedAssets.sort((a, b) {
       int cmp = 0;
@@ -68,34 +73,34 @@ class AssetDataTable extends StatelessWidget {
             columnSpacing: AppSpacing.xl,
             columns: [
               DataColumn(
-                label: const Text('NAMBA YA STIKA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text(s.colTag, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('JINA LA KIFAA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text(s.colName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('AINA', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text(s.colCategory, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('THAMANI (TZS)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text(s.colValue, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 numeric: true,
                 onSort: onSort,
               ),
               DataColumn(
-                label: const Text('HALI YAKE', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                label: Text(s.colStatus, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                 onSort: onSort,
               ),
-              const DataColumn(
-                label: Text('ZILIZOPO STOO', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+              DataColumn(
+                label: Text(s.colAvailable, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
               ),
-              const DataColumn(
-                label: Text('NANI ANACHO', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+              DataColumn(
+                label: Text(s.colCustodian, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
               ),
-              const DataColumn(
-                label: Text('VITENDO', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+              DataColumn(
+                label: Text(s.colActions, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
               ),
             ],
             rows: sortedAssets.map((asset) {
@@ -126,7 +131,7 @@ class AssetDataTable extends StatelessWidget {
                       children: [
                         Text(asset.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                         Text(
-                          isBulk ? 'Vifaa vya Jumla' : 'Serial #: ${asset.serialNumber}',
+                          isBulk ? s.bulkItemBadge : 'SN: ${asset.serialNumber}',
                           style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
                         ),
                       ],
@@ -142,7 +147,7 @@ class AssetDataTable extends StatelessWidget {
                   DataCell(StatusBadge(status: asset.status)),
                   DataCell(
                     Text(
-                      '${asset.availableQuantity} kati ya ${asset.totalQuantity}',
+                      '${asset.availableQuantity} / ${asset.totalQuantity}',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: asset.availableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
@@ -163,7 +168,7 @@ class AssetDataTable extends StatelessWidget {
                               ),
                             ],
                           )
-                        : const Text('Kipo Stoo', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                        : Text(s.inStoreStatus, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
                   ),
                   DataCell(
                     Row(
@@ -171,12 +176,12 @@ class AssetDataTable extends StatelessWidget {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.history_rounded, size: 16, color: AppColors.primaryBlue),
-                          tooltip: 'Historia ya Kifaa',
+                          tooltip: s.tooltipAudit,
                           onPressed: () => onViewAudit(asset),
                         ),
                         IconButton(
                           icon: const Icon(Icons.print_outlined, size: 16, color: AppColors.textSecondary),
-                          tooltip: 'Chapa Stika ya Kifaa',
+                          tooltip: s.tooltipPrint,
                           onPressed: () => onPrintLabel(asset),
                         ),
                       ],

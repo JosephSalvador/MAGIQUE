@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
@@ -42,6 +43,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     var assets = widget.state.visibleAssets;
 
     if (_activeSearchQuery.trim().isNotEmpty) {
@@ -77,7 +79,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'Scan barcode, scan QR code, au andika namba ya stika (mfano: MQ-0001, MQ-CBL-01)...',
+                    hintText: s.searchGunHint,
                     hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
                     border: InputBorder.none,
                     isDense: true,
@@ -111,7 +113,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                   });
                 }),
                 icon: const Icon(Icons.videocam_rounded, size: 16),
-                label: const Text('Scan kwa Kamera', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                label: Text(s.btnScanCamera, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
               ),
             ],
           ),
@@ -129,7 +131,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                   runSpacing: AppSpacing.sm,
                   children: [
                     ChoiceChip(
-                      label: const Text('Kampuni Zote'),
+                      label: Text(s.allCompaniesChip),
                       selected: widget.state.selectedBusinessUnitId == null,
                       onSelected: (_) => widget.state.selectBusinessUnit(null),
                     ),
@@ -144,7 +146,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
               )
             else
               Text(
-                'Vifaa ${assets.length} Vipo Stoo Hivi Sasa',
+                s.itemsActiveInStore(assets.length),
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textSecondary),
               ),
 
@@ -152,9 +154,14 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             Row(
               children: [
                 OutlinedButton.icon(
-                  onPressed: () => BatchPrintDialog.show(context, assets, IndustrialLabelFormat.standardEquipment),
+                  onPressed: () => BatchPrintDialog.show(
+                    context,
+                    assets,
+                    IndustrialLabelFormat.standardEquipment,
+                    language: widget.state.currentLanguage,
+                  ),
                   icon: const Icon(Icons.print_rounded, size: 16),
-                  label: const Text('Chapa Stika Nyingi Pamoja', style: TextStyle(fontSize: 12)),
+                  label: Text(s.btnBatchPrint, style: const TextStyle(fontSize: 12)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                   ),
@@ -174,7 +181,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                           size: 18,
                           color: !_isTableView ? AppColors.primaryBlue : AppColors.textMuted,
                         ),
-                        tooltip: 'Mtazamo wa Kadi (Card View)',
+                        tooltip: s.tooltipCardView,
                         onPressed: () => setState(() => _isTableView = false),
                       ),
                       IconButton(
@@ -183,7 +190,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                           size: 18,
                           color: _isTableView ? AppColors.primaryBlue : AppColors.textMuted,
                         ),
-                        tooltip: 'Mtazamo wa Jedwali (Table View)',
+                        tooltip: s.tooltipTableView,
                         onPressed: () => setState(() => _isTableView = true),
                       ),
                     ],
@@ -199,6 +206,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
         if (_isTableView)
           AssetDataTable(
             assets: assets,
+            language: widget.state.currentLanguage,
             sortColumnIndex: _sortColumnIndex,
             sortAscending: _sortAscending,
             onSort: (idx, asc) => setState(() {
@@ -206,7 +214,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
               _sortAscending = asc;
             }),
             onPrintLabel: widget.onPrintLabel,
-            onViewAudit: (a) => AuditTimelineDialog.show(context, a),
+            onViewAudit: (a) => AuditTimelineDialog.show(context, a, language: widget.state.currentLanguage),
           )
         else
           ResponsiveGrid(
@@ -218,9 +226,10 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             children: assets.map((a) {
               return AssetCardItem(
                 asset: a,
+                language: widget.state.currentLanguage,
                 onPrintLabel: () => widget.onPrintLabel(a),
                 onQuickDispatch: widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(a) : null,
-                onViewAudit: () => AuditTimelineDialog.show(context, a),
+                onViewAudit: () => AuditTimelineDialog.show(context, a, language: widget.state.currentLanguage),
               );
             }).toList(),
           ),

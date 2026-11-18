@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -30,6 +31,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final matched = widget.state.lookupAssetByScan(_simulatedTag);
 
     return AlertDialog(
@@ -45,12 +47,14 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
             child: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.primaryBlue),
           ),
           const SizedBox(width: AppSpacing.md),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Scan Barcode au QR Code ya Kifaa', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-              Text('Elekeza kamera au tumia bunduki ya laser kusoma stika ya kifaa', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.scannerTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                Text(s.scannerSubtitle, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              ],
+            ),
           ),
         ],
       ),
@@ -93,9 +97,9 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
                         color: Colors.black54,
                         borderRadius: AppRadius.radiusXs,
                       ),
-                      child: const Text(
-                        'WEKA STIKA YA KIFAA HAPA KATIKATI',
-                        style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.8),
+                      child: Text(
+                        s.scannerAlignHint,
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.8),
                       ),
                     ),
                   ),
@@ -105,11 +109,11 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
             const SizedBox(height: AppSpacing.base),
 
             // Quick Hardware Gun Simulation Tags
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'BONYEZA MFANO WA STIKA HAPA CHINI KUJARIBU:',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
+                s.scannerDemoPrompt,
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -155,7 +159,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Funga')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnClose)),
         if (matched != null)
           ElevatedButton.icon(
             onPressed: () {
@@ -163,7 +167,7 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
               widget.onAssetSelected(matched);
             },
             icon: const Icon(Icons.done_all, size: 16),
-            label: const Text('Chagua Kifaa Hiki'),
+            label: Text(s.btnSelectThisAsset),
           ),
       ],
     );

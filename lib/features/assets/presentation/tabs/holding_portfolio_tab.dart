@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
@@ -12,6 +13,7 @@ class HoldingPortfolioTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
     final double totalHoldingValue = state.assets.fold(0.0, (acc, a) => acc + a.valueTzs);
     final int totalHoldingAssets = state.assets.length;
     final int inFieldCount = state.assets.where((a) => a.availableQuantity < a.totalQuantity).length;
@@ -32,42 +34,42 @@ class HoldingPortfolioTab extends StatelessWidget {
               icon: Icons.account_balance_outlined,
               iconColor: AppColors.primaryBlue,
               iconBg: AppColors.primaryBlueTint,
-              label: 'Thamani ya Vifaa Vyote',
+              label: s.kpiTotalValue,
               value: formatTzs(totalHoldingValue),
-              subtitle: 'Jumla ya makampuni yote',
+              subtitle: s.kpiTotalValueSub,
             ),
             KpiMetricCard(
               icon: Icons.inventory_2_outlined,
               iconColor: AppColors.tealAccent,
               iconBg: AppColors.tealTint,
-              label: 'Jumla ya Vifaa Stoo',
+              label: s.kpiTotalCount,
               value: '$totalHoldingAssets Items',
-              subtitle: 'Vifaa vyote vinavyofuatiliwa',
+              subtitle: s.kpiTotalCountSub,
             ),
             KpiMetricCard(
               icon: Icons.local_shipping_outlined,
               iconColor: AppColors.warningAmber,
               iconBg: AppColors.warningBg,
-              label: 'Vifaa Vilivyopo Kazini',
+              label: s.kpiInField,
               value: '$inFieldCount In Custody',
-              subtitle: 'Kwenye shoo, matukio & wafanyakazi',
+              subtitle: s.kpiInFieldSub,
             ),
             KpiMetricCard(
               icon: Icons.build_circle_outlined,
               iconColor: repairCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
               iconBg: repairCount > 0 ? AppColors.dangerBg : AppColors.successBg,
-              label: 'Vifaa Vilivyopo kwa Fundi',
+              label: s.kpiInRepair,
               value: '$repairCount Flagged',
-              subtitle: repairCount > 0 ? 'Vibovu vinavyotengenezwa' : 'Vifaa vyote ni vizima',
+              subtitle: repairCount > 0 ? s.kpiInRepairSubAlert : s.kpiInRepairSubOk,
               subtitleColor: repairCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
             ),
           ],
         ),
         const SizedBox(height: AppSpacing.xl),
 
-        const Text(
-          'Mgawanyo wa Vifaa Kwenye Kampuni Zetu',
-          style: TextStyle(
+        Text(
+          s.subsidiariesTitle,
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w800,

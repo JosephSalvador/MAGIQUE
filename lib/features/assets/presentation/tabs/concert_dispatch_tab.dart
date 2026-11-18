@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/api_service.dart';
 import '../../../../core/services/offline_sync_queue.dart';
@@ -46,6 +47,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final availableAssets = widget.state.assets.where((a) => a.availableQuantity > 0).toList();
     final activeDispatches = widget.state.assetCheckoutHistory.where((h) => h.returnedAt == null).toList();
 
@@ -68,34 +70,36 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.local_shipping_rounded, color: AppColors.primaryBlue, size: 22),
-                    SizedBox(width: AppSpacing.sm),
-                    Text(
-                      'Kutoa Vifaa Kwenda Kazini / Kwenye Tukio',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    const Icon(Icons.local_shipping_rounded, color: AppColors.primaryBlue, size: 22),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        s.dispatchTitle,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xxs),
-                const Text(
-                  'Mpe dereva au fundi vifaa anavyohitaji kwa ajili ya kazi au shoo, kisha wote wawili mthibitishe kwa namba ya siri (PIN).',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                Text(
+                  s.dispatchSubtitle,
+                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
                 // Project / Gig Title
-                const Text('Jina la Kazi au Shughuli (Mfano: Harusi Masaki, Shoo ya Muziki)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text(s.fieldJobName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: _gigNameController,
-                  decoration: const InputDecoration(hintText: 'Mfano: Shoo ya Mlimani City, Harusi ya Ally & Neema'),
+                  decoration: InputDecoration(hintText: s.hintJobName),
                 ),
                 const SizedBox(height: AppSpacing.md),
 
                 // Select Asset
-                const Text('Chagua Kifaa Kinachotoka Stoo', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                Text(s.fieldSelectAsset, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 DropdownButtonFormField<String>(
                   value: _assetId ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null),
@@ -104,7 +108,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                     return DropdownMenuItem(
                       value: a.id,
                       child: Text(
-                        '${a.displayTag} · ${a.name} (Zilivyopo: ${a.availableQuantity})',
+                        '${a.displayTag} · ${a.name} (${widget.state.isSwahili ? "Zilivyopo: " : "Available: "}${a.availableQuantity})',
                         overflow: TextOverflow.ellipsis,
                       ),
                     );
@@ -122,7 +126,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Idadi ya Vifaa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          Text(s.fieldQuantityToLoad, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                           const SizedBox(height: AppSpacing.xxs),
                           TextField(
                             controller: _qtyController,
@@ -138,16 +142,16 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Mtu Anayechukua Vifaa (Dereva au Fundi)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          Text(s.fieldCustodian, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                           const SizedBox(height: AppSpacing.xxs),
                           DropdownButtonFormField<String>(
                             value: _custodian,
                             isExpanded: true,
                             items: [
-                              'Peter John (Dereva / Usafiri)',
-                              'Asha Daniel (Fundi wa Sauti / Audio)',
-                              'Joel Mrema (Mpiga Picha Mkuu)',
-                              'Baraka Peter (Mhariri wa Video)',
+                              'Peter John (Driver / Transport)',
+                              'Asha Daniel (Live Sound Engineer)',
+                              'Joel Mrema (Lead Cameraman)',
+                              'Baraka Peter (Editor / DIT)',
                             ].map((name) {
                               final short = name.split(' (')[0];
                               return DropdownMenuItem(value: short, child: Text(name, overflow: TextOverflow.ellipsis));
@@ -165,18 +169,18 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
 
                 // Submit Button
                 ElevatedButton(
-                  onPressed: () => _handleSubmitDispatch(availableAssets),
+                  onPressed: () => _handleSubmitDispatch(availableAssets, s),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryBlue,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.verified_user_rounded, size: 18),
-                      SizedBox(width: AppSpacing.sm),
-                      Text('Thibitisha na Toa Vifaa (Weka PIN)', style: TextStyle(fontWeight: FontWeight.w700)),
+                      const Icon(Icons.verified_user_rounded, size: 18),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(s.btnDispatchWithPin, style: const TextStyle(fontWeight: FontWeight.w700)),
                     ],
                   ),
                 ),
@@ -197,21 +201,21 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Vifaa Vilivyopo Kazini Hivi Sasa',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                Text(
+                  s.activeDispatchesTitle,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
-                const Text(
-                  'Orodha ya vifaa vilivyotolewa stoo na bado havijarudishwa.',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                Text(
+                  s.activeDispatchesSubtitle,
+                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.base),
 
                 if (activeDispatches.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(child: Text('Vifaa vyote vipo salama stoo. Hakuna kifaa kilichotoka.')),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: Text(s.emptyDispatches)),
                   )
                 else
                   for (final item in activeDispatches) ...[
@@ -246,7 +250,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                                 ),
                                 Text(
-                                  'Vipande ${item.quantity} · Yupo naye: ${item.custodianName}${item.projectName != null ? " · Kazi: ${item.projectName}" : ""}',
+                                  '${item.quantity}x · ${s.custodianPrefix(item.custodianName)}${item.projectName != null ? " · ${item.projectName}" : ""}',
                                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
                                 ),
                               ],
@@ -254,7 +258,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                           ),
                           TextButton(
                             onPressed: () => widget.onNavigateToReturn(item.shortTag, item.quantity),
-                            child: const Text('Rudisha', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            child: Text(s.btnReturnShort, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                           ),
                         ],
                       ),
@@ -268,30 +272,32 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
     );
   }
 
-  void _handleSubmitDispatch(List<AssetItem> availableAssets) {
+  void _handleSubmitDispatch(List<AssetItem> availableAssets, AppStrings s) {
     final assetId = _assetId ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null);
     if (assetId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Hakuna vifaa vilivyopo stoo vya kutoa.')),
+        SnackBar(content: Text(widget.state.isSwahili ? 'Hakuna vifaa vilivyopo stoo vya kutoa.' : 'No available items to issue.')),
       );
       return;
     }
 
     final qty = int.tryParse(_qtyController.text) ?? 1;
     final gigName = _gigNameController.text.trim();
+    final defaultJob = widget.state.isSwahili ? 'Kazi ya Nje' : 'Field Job';
     final assetObj = widget.state.assets.firstWhere((a) => a.id == assetId, orElse: () => availableAssets.first);
 
     _showEnterpriseDispatchPinDialog(
       asset: assetObj,
       quantity: qty,
-      gigName: gigName.isNotEmpty ? gigName : 'Kazi ya Nje',
+      gigName: gigName.isNotEmpty ? gigName : defaultJob,
       custodian: _custodian,
+      s: s,
       onConfirmed: () {
         final success = widget.state.dispatchAsset(
           assetId: assetId,
           custodianName: _custodian,
           purpose: 'GigOrProject',
-          projectName: gigName.isNotEmpty ? gigName : 'Kazi ya Nje',
+          projectName: gigName.isNotEmpty ? gigName : defaultJob,
           quantity: qty,
         );
 
@@ -302,7 +308,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
               assetTagOrCode: assetObj.displayTag,
               custodianUserId: '11111111-1111-1111-1111-111111111111',
               purpose: 0,
-              projectName: gigName.isNotEmpty ? gigName : 'Kazi ya Nje',
+              projectName: gigName.isNotEmpty ? gigName : defaultJob,
               quantity: qty,
             );
           } catch (e) {
@@ -310,22 +316,26 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
               'assetTagOrCode': assetObj.displayTag,
               'custodianUserId': '11111111-1111-1111-1111-111111111111',
               'purpose': 0,
-              'projectName': gigName.isNotEmpty ? gigName : 'Kazi ya Nje',
+              'projectName': gigName.isNotEmpty ? gigName : defaultJob,
               'quantity': qty,
             });
           }
 
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Vifaa vimetolewa salama: vipande $qty kwenda kwa $_custodian kwa ajili ya $gigName!'),
+              content: Text(widget.state.isSwahili
+                  ? 'Vifaa vimetolewa salama: vipande $qty kwenda kwa $_custodian kwa ajili ya $gigName!'
+                  : 'Issued $qty units to $_custodian for $gigName!'),
               backgroundColor: AppColors.successGreen,
             ),
           );
           setState(() {});
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Huwezi kutoa: Idadi ya vifaa iliyopo stoo haitoshi.'),
+            SnackBar(
+              content: Text(widget.state.isSwahili
+                  ? 'Huwezi kutoa: Idadi ya vifaa iliyopo stoo haitoshi.'
+                  : 'Cannot issue: insufficient available quantity in store.'),
               backgroundColor: AppColors.dangerRed,
             ),
           );
@@ -339,6 +349,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
     required int quantity,
     required String gigName,
     required String custodian,
+    required AppStrings s,
     required VoidCallback onConfirmed,
   }) {
     final storeKeeperPinCtrl = TextEditingController(text: '1234');
@@ -362,12 +373,12 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                 child: const Icon(Icons.security_rounded, color: AppColors.primaryBlue, size: 22),
               ),
               const SizedBox(width: AppSpacing.md),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Uthibitisho wa Kutoa Vifaa (Weka PIN)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                    Text('Mtoa vifaa na mbeba vifaa wote wawili wanatakiwa kuthibitisha kwa PIN zao', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                    Text(s.pinDialogTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    Text(s.pinDialogSubtitle, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                   ],
                 ),
               ),
@@ -389,16 +400,18 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('KIFAA: [${asset.displayTag}] ${asset.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      Text('IDADI: Vipande $quantity • KAZI / SHUGHULI: $gigName', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-                      Text('ANAYECHUKUA: $custodian', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue)),
+                      Text('[${asset.displayTag}] ${asset.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      Text('${widget.state.isSwahili ? "IDADI" : "QTY"}: $quantity • ${widget.state.isSwahili ? "KAZI" : "JOB"}: $gigName',
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                      Text('${widget.state.isSwahili ? "MPOKEAJI" : "RECIPIENT"}: $custodian',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue)),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.base),
 
                 // Store Keeper PIN
-                const Text('Namba ya Siri (PIN) ya Mtoa Vifaa wa Stoo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                Text(s.pinLabelStoreKeeper, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: storeKeeperPinCtrl,
@@ -410,7 +423,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                 const SizedBox(height: AppSpacing.md),
 
                 // Custodian PIN
-                Text('Namba ya Siri (PIN) ya Mpokeaji ($custodian)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                Text(s.pinLabelRecipient(custodian), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
                 TextField(
                   controller: custodianPinCtrl,
@@ -428,18 +441,18 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Ghairi (Acha)')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnCancel)),
             ElevatedButton.icon(
               onPressed: () {
                 if (storeKeeperPinCtrl.text != '1234' || custodianPinCtrl.text != '1234') {
-                  setDlgState(() => errorMessage = 'PIN uliyoweka si sahihi. (PIN ya majaribio ni 1234).');
+                  setDlgState(() => errorMessage = s.pinInvalidMsg);
                   return;
                 }
                 Navigator.pop(context);
                 onConfirmed();
               },
               icon: const Icon(Icons.verified, size: 16),
-              label: const Text('Thibitisha Kutoa Kifaa'),
+              label: Text(s.btnConfirmDispatch),
             ),
           ],
         ),

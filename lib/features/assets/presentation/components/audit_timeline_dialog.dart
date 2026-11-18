@@ -1,22 +1,32 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 
 class AuditTimelineDialog extends StatelessWidget {
   final AssetItem asset;
+  final AppLanguage language;
 
-  const AuditTimelineDialog({super.key, required this.asset});
+  const AuditTimelineDialog({
+    super.key,
+    required this.asset,
+    this.language = AppLanguage.english,
+  });
 
-  static void show(BuildContext context, AssetItem asset) {
+  static void show(BuildContext context, AssetItem asset, {AppLanguage language = AppLanguage.english}) {
     showDialog(
       context: context,
-      builder: (ctx) => AuditTimelineDialog(asset: asset),
+      builder: (ctx) => AuditTimelineDialog(asset: asset, language: language),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(language);
+    final isSwahili = language == AppLanguage.swahili;
+
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       title: Row(
@@ -35,7 +45,7 @@ class AuditTimelineDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Historia ya Kifaa: ${asset.displayTag}',
+                  s.auditDialogTitle(asset.displayTag),
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 Text(
@@ -68,14 +78,14 @@ class AuditTimelineDialog extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('BARCODE YA KIFAA', style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
+                      Text(s.auditBarcodeLabel, style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
                       Text(asset.code, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
                     ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('HALI YA SASA', style: TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
+                      Text(s.auditCurrentStatusLabel, style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
                       Text(asset.status.toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryBlue)),
                     ],
                   ),
@@ -83,34 +93,36 @@ class AuditTimelineDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            const Text(
-              'MZUNGUKO WA KIFAA (HISTORIA)',
-              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
+            Text(
+              s.auditTimelineHeader,
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
             ),
             const SizedBox(height: AppSpacing.md),
             _buildTimelineEntry(
-              title: 'Kusajiliwa Kifaa Stoo',
+              title: isSwahili ? 'Kusajiliwa Kifaa Stoo' : 'Initial Store Registration',
               timestamp: '2026-11-15 08:30 EAT',
-              actor: 'Joseph M. (Mweka Stoo)',
-              details: 'Hali: Kizima / Kinafanya kazi vizuri • Serial #: ${asset.serialNumber} • Mahali: ${asset.officeLocation}',
+              actor: isSwahili ? 'Joseph M. (Mweka Stoo)' : 'Joseph M. (Storekeeper)',
+              details: isSwahili
+                  ? 'Hali: Kizima / Kinafanya kazi vizuri • Serial #: ${asset.serialNumber} • Mahali: ${asset.officeLocation}'
+                  : 'Condition: Good working order • S/N: ${asset.serialNumber} • Location: ${asset.officeLocation}',
               isFirst: true,
               isCompleted: true,
             ),
             if (asset.assignedTo != null) ...[
               _buildTimelineEntry(
-                title: 'Kutolewa Kwenda Kazini',
+                title: isSwahili ? 'Kutolewa Kwenda Kazini' : 'Issued Out for Job',
                 timestamp: '2026-11-16 14:15 EAT',
-                actor: '${asset.assignedTo} (Mbeba Kifaa)',
-                details: 'Kazi: ${asset.currentProjectName ?? "Kazi ya Nje"} • Imethibitishwa kwa PIN',
+                actor: '${asset.assignedTo} (${isSwahili ? "Mbeba Kifaa" : "Recipient"})',
+                details: '${isSwahili ? "Kazi" : "Job"}: ${asset.currentProjectName ?? (isSwahili ? "Kazi ya Nje" : "Field Job")} • ${isSwahili ? "Imethibitishwa kwa PIN" : "PIN Confirmed"}',
                 isCompleted: true,
               ),
             ],
             if (asset.damagePendingAssessment) ...[
               _buildTimelineEntry(
-                title: 'Kimerudi Kibovu: Kimepelekwa kwa Fundi',
+                title: isSwahili ? 'Kimerudi Kibovu: Kimepelekwa kwa Fundi' : 'Returned Damaged: Sent to Fundi',
                 timestamp: '2026-11-16 23:45 EAT',
-                actor: 'Mkaguzi wa Stoo',
-                details: asset.pendingRepairNotes ?? 'Kinangoja fundi akague na kutoa gharama.',
+                actor: isSwahili ? 'Mkaguzi wa Stoo' : 'Store Inspector',
+                details: asset.pendingRepairNotes ?? (isSwahili ? 'Kinangoja fundi akague na kutoa gharama.' : 'Awaiting fundi assessment and receipt.'),
                 isAlert: true,
               ),
             ],
@@ -118,7 +130,7 @@ class AuditTimelineDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Funga')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnClose)),
       ],
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../shared/widgets/common_widgets.dart';
@@ -9,6 +11,7 @@ class AssetCardItem extends StatelessWidget {
   final VoidCallback onPrintLabel;
   final VoidCallback? onQuickDispatch;
   final VoidCallback onViewAudit;
+  final AppLanguage language;
 
   const AssetCardItem({
     super.key,
@@ -16,10 +19,12 @@ class AssetCardItem extends StatelessWidget {
     required this.onPrintLabel,
     this.onQuickDispatch,
     required this.onViewAudit,
+    this.language = AppLanguage.english,
   });
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(language);
     final isBulk = asset.trackingType == AssetTrackingType.bulkQuantity;
     final isDamaged = asset.damagePendingAssessment || asset.status == 'AtWorkshopRepair';
 
@@ -89,8 +94,8 @@ class AssetCardItem extends StatelessWidget {
                 Expanded(
                   child: Text(
                     isBulk
-                        ? 'Vifaa vya Jumla • Vipande ${asset.availableQuantity}/${asset.totalQuantity} Vipo Stoo'
-                        : 'Serial #: ${asset.serialNumber} • ${asset.category}',
+                        ? '${s.bulkItemBadge} • ${asset.availableQuantity}/${asset.totalQuantity}'
+                        : 'S/N: ${asset.serialNumber} • ${asset.category}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
@@ -107,7 +112,7 @@ class AssetCardItem extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    '${asset.officeLocation} (${asset.storageLocationNote ?? "Stoo"})',
+                    '${asset.officeLocation} (${asset.storageLocationNote ?? (language == AppLanguage.swahili ? "Stoo" : "Store")})',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
@@ -132,7 +137,7 @@ class AssetCardItem extends StatelessWidget {
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
-                        'Yupo naye: ${asset.assignedTo}${asset.currentProjectName != null ? " [Kazi: ${asset.currentProjectName}]" : ""}',
+                        '${s.custodianPrefix(asset.assignedTo!)}${asset.currentProjectName != null ? " [${asset.currentProjectName}]" : ""}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
@@ -158,7 +163,7 @@ class AssetCardItem extends StatelessWidget {
                     const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
-                        asset.pendingRepairNotes ?? 'Kinangoja kupelekwa kwa fundi',
+                        asset.pendingRepairNotes ?? s.repairPendingNote,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -194,18 +199,18 @@ class AssetCardItem extends StatelessWidget {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.history_rounded, size: 18, color: AppColors.textSecondary),
-                      tooltip: 'Historia ya Kifaa',
+                      tooltip: s.tooltipAudit,
                       onPressed: onViewAudit,
                     ),
                     IconButton(
                       icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.textSecondary),
-                      tooltip: 'Chapa Stika ya Kifaa',
+                      tooltip: s.tooltipPrint,
                       onPressed: onPrintLabel,
                     ),
                     if (asset.availableQuantity > 0 && onQuickDispatch != null)
                       IconButton(
                         icon: const Icon(Icons.send_rounded, size: 18, color: AppColors.primaryBlue),
-                        tooltip: 'Toa Kifaa Kazini',
+                        tooltip: s.tooltipQuickDispatch,
                         onPressed: onQuickDispatch,
                       ),
                   ],

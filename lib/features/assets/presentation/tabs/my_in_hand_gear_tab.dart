@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
@@ -10,6 +11,7 @@ class MyInHandGearTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
     final persona = state.currentPersona;
     final myGear = state.assets.where((a) =>
         a.assignedTo != null && a.assignedTo!.contains(persona.name.split(' ')[0])).toList();
@@ -29,23 +31,23 @@ class MyInHandGearTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Vifaa Nilivyonavyo Mimi Mkononi (${persona.name})',
+                  s.myGearTitle(persona.name),
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
-                const Text(
-                  'Vifaa hivi ulikabidhiwa na stoo kwa ajili ya kazi yako. Unawajibika kuvitunza hadi utakapovirudisha stoo.',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                Text(
+                  s.myGearSubtitle,
+                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
                 const SizedBox(height: AppSpacing.base),
 
                 if (myGear.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Center(
                       child: Text(
-                        'Huna kifaa chochote ulichokabidhiwa kwa sasa.',
-                        style: TextStyle(color: AppColors.textMuted),
+                        s.myGearEmpty,
+                        style: const TextStyle(color: AppColors.textMuted),
                       ),
                     ),
                   )

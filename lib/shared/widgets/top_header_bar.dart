@@ -86,6 +86,35 @@ class TopHeaderBar extends StatelessWidget {
 
           const SizedBox(width: 16),
 
+          // Bilingual Language Switcher (EN | SW)
+          Container(
+            height: 32,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: AppColors.subtleSurface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _LanguageToggleOption(
+                  label: 'EN',
+                  title: 'English',
+                  isSelected: state.currentLanguage == AppLanguage.english,
+                  onTap: () => state.setLanguage(AppLanguage.english),
+                ),
+                _LanguageToggleOption(
+                  label: 'SW',
+                  title: 'Kiswahili',
+                  isSelected: state.currentLanguage == AppLanguage.swahili,
+                  onTap: () => state.setLanguage(AppLanguage.swahili),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+
           // Notifications
           Stack(
             clipBehavior: Clip.none,
@@ -93,7 +122,7 @@ class TopHeaderBar extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.notifications_none_rounded, color: AppColors.textSecondary, size: 22),
                 onPressed: () {},
-                tooltip: 'Notifications',
+                tooltip: state.isSwahili ? 'Taarifa' : 'Notifications',
               ),
               Positioned(
                 top: 10,
@@ -159,6 +188,48 @@ class TopHeaderBar extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LanguageToggleOption extends StatelessWidget {
+  final String label;
+  final String title;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _LanguageToggleOption({
+    required this.label,
+    required this.title,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: title,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primaryBlue : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -1,24 +1,37 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/industrial_label_service.dart';
+import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 
 class BatchPrintDialog extends StatefulWidget {
   final List<AssetItem> assets;
   final IndustrialLabelFormat defaultFormat;
+  final AppLanguage language;
 
   const BatchPrintDialog({
     super.key,
     required this.assets,
     required this.defaultFormat,
+    this.language = AppLanguage.english,
   });
 
-  static void show(BuildContext context, List<AssetItem> assets, IndustrialLabelFormat defaultFormat) {
+  static void show(
+    BuildContext context,
+    List<AssetItem> assets,
+    IndustrialLabelFormat defaultFormat, {
+    AppLanguage language = AppLanguage.english,
+  }) {
     if (assets.isEmpty) return;
     showDialog(
       context: context,
-      builder: (ctx) => BatchPrintDialog(assets: assets, defaultFormat: defaultFormat),
+      builder: (ctx) => BatchPrintDialog(
+        assets: assets,
+        defaultFormat: defaultFormat,
+        language: language,
+      ),
     );
   }
 
@@ -37,6 +50,8 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.language);
+
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       title: Row(
@@ -50,7 +65,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
-          Text('Chapa Stika Nyingi Pamoja (Vifaa ${widget.assets.length})'),
+          Text(s.batchPrintTitle(widget.assets.length)),
         ],
       ),
       content: SizedBox(
@@ -59,14 +74,14 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Chagua ukubwa wa stika unazotaka kuchapa kwa pamoja kwenye mashine ya printer ya Zebra au Xprinter:',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            Text(
+              s.batchPrintSubtitle,
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
             ),
             const SizedBox(height: AppSpacing.base),
-            const Text(
-              'UKUBWA WA STIKA',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: AppColors.textSecondary, letterSpacing: 0.8),
+            Text(
+              s.stickerSizeLabel,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: AppColors.textSecondary, letterSpacing: 0.8),
             ),
             const SizedBox(height: AppSpacing.sm),
             Wrap(
@@ -95,7 +110,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      'Zitachapishwa stika ${widget.assets.length} mfululizo. Kila moja ikiwa na Barcode na QR code yake inayoweza kusomeka kwa scanner au simu.',
+                      s.batchPrintNotice(widget.assets.length),
                       style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                     ),
                   ),
@@ -106,7 +121,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Ghairi (Funga)')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnCancel)),
         OutlinedButton.icon(
           onPressed: () {
             final combinedZpl = widget.assets.map((a) => IndustrialLabelService.generateZpl(a, _format)).join('\n');
@@ -114,13 +129,15 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             Navigator.pop(context);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Faili la ZPL la vifaa ${widget.assets.length} limepakuliwa.'),
+                content: Text(s.isSwahili
+                    ? 'Faili la ZPL la vifaa ${widget.assets.length} limepakuliwa.'
+                    : 'ZPL file for ${widget.assets.length} items downloaded.'),
                 backgroundColor: AppColors.successGreen,
               ),
             );
           },
           icon: const Icon(Icons.download, size: 16),
-          label: const Text('Pakua Faili la ZPL'),
+          label: Text(s.btnDownloadZpl),
         ),
         ElevatedButton.icon(
           onPressed: () {
@@ -128,7 +145,9 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             IndustrialLabelService.printBatchThermalLabelsWeb(widget.assets, _format);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Stika ${widget.assets.length} zimetumwa kwenye printer kuchapishwa.'),
+                content: Text(s.isSwahili
+                    ? 'Stika ${widget.assets.length} zimetumwa kwenye printer kuchapishwa.'
+                    : '${widget.assets.length} stickers sent to printer.'),
                 backgroundColor: AppColors.successGreen,
               ),
             );
@@ -138,7 +157,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             foregroundColor: Colors.white,
           ),
           icon: const Icon(Icons.print_rounded, size: 16),
-          label: const Text('Chapa Stika Zote'),
+          label: Text(s.btnPrintAll),
         ),
       ],
     );
