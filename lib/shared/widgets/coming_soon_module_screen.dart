@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -27,6 +28,8 @@ class ComingSoonModuleScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
+
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
       child: Column(
@@ -71,14 +74,14 @@ class ComingSoonModuleScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: AppColors.warningAmber.withOpacity(0.4)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.hourglass_top_rounded, color: AppColors.warningAmber, size: 16),
-                            SizedBox(width: 8),
+                            const Icon(Icons.hourglass_top_rounded, color: AppColors.warningAmber, size: 16),
+                            const SizedBox(width: 8),
                             Text(
-                              'PHASE 2 WORKSTREAM — COMING SOON',
-                              style: TextStyle(
+                              s.comingSoonBadge,
+                              style: const TextStyle(
                                 color: AppColors.warningAmber,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
@@ -98,7 +101,7 @@ class ComingSoonModuleScreen extends StatelessWidget {
                           fontWeight: FontWeight.w900,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Text(
                         moduleDescription,
                         textAlign: TextAlign.center,
@@ -108,68 +111,72 @@ class ComingSoonModuleScreen extends StatelessWidget {
                           height: 1.5,
                         ),
                       ),
-                      const SizedBox(height: 28),
-                      const Divider(color: AppColors.borderLight),
-                      const SizedBox(height: 20),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Upcoming Specifications & Features',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      const SizedBox(height: 32),
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: AppColors.subtleSurface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.borderLight),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      for (final feature in plannedFeatures) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                margin: const EdgeInsets.only(top: 3),
-                                width: 18,
-                                height: 18,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryBlueTint,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.check, size: 12, color: AppColors.primaryBlue),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  feature,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.code_rounded, size: 16, color: AppColors.textPrimary),
+                                const SizedBox(width: 8),
+                                Text(
+                                  s.comingSoonFeaturesHeader,
                                   style: const TextStyle(
                                     color: AppColors.textPrimary,
-                                    fontSize: 13,
-                                    height: 1.4,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
                                   ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            ...plannedFeatures.map(
+                              (feat) => Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 4),
+                                      child: Icon(Icons.check_circle_outline_rounded,
+                                          size: 14, color: AppColors.textMuted),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        feat,
+                                        style: const TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 12.5,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                       const SizedBox(height: 28),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => state.navigateToModule(AppModule.assetManagement),
-                            icon: const Icon(Icons.inventory_2_outlined, size: 16),
-                            label: const Text('Go to Live Asset Management'),
-                          ),
-                          const SizedBox(width: 12),
-                          ElevatedButton.icon(
-                            onPressed: () => state.navigateToModule(AppModule.usersAccess),
-                            icon: const Icon(Icons.shield_outlined, size: 16),
-                            label: const Text('Go to RBAC & IAM Control'),
-                          ),
-                        ],
+                      ElevatedButton.icon(
+                        onPressed: () => state.navigateToModule(AppModule.systemHub),
+                        icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                        label: Text(s.btnBackToHub),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                        ),
                       ),
                     ],
                   ),

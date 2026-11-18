@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/services/api_service.dart';
 import '../../core/state/app_state.dart';
@@ -23,6 +24,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final pendingCount = widget.state.employees.where((e) => e.status == 'PendingActivation').length;
     final lockedCount = widget.state.employees.where((e) => e.status == 'Locked').length;
 
@@ -51,15 +53,15 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
         children: [
           // Header
           ModulePageHeader(
-            eyebrow: 'ENTERPRISE RBAC & IAM',
-            title: 'Users, Security Policies & Identity Governance',
-            subtitle: 'Multi-subsidiary scoping, zero-trust activation gates, and tamper-evident audit logs',
+            eyebrow: s.usersEyebrow,
+            title: s.usersTitle,
+            subtitle: s.usersSubtitle,
             trailing: ElevatedButton.icon(
               onPressed: () {
                 _showAddEmployeeDialog(context);
               },
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Provision Employee'),
+              label: Text(s.btnAddEmployee),
             ),
           ),
 
@@ -75,34 +77,34 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 icon: Icons.business_rounded,
                 iconColor: AppColors.primaryBlue,
                 iconBg: AppColors.primaryBlueTint,
-                label: 'Holding Companies',
+                label: s.usersKpiCompanies,
                 value: '${widget.state.businessUnits.length}',
-                subtitle: 'Media, Lounge & Events',
+                subtitle: s.usersKpiCompaniesSub,
               ),
               KpiMetricCard(
                 icon: Icons.how_to_reg_rounded,
                 iconColor: pendingCount > 0 ? AppColors.warningAmber : AppColors.successGreen,
                 iconBg: pendingCount > 0 ? AppColors.warningBg : AppColors.successBg,
-                label: 'Pending Activations',
+                label: s.usersKpiPending,
                 value: '$pendingCount',
-                subtitle: pendingCount > 0 ? 'Holding queue: 0 modules' : 'All staff active',
+                subtitle: pendingCount > 0 ? s.usersKpiPendingSubCount(pendingCount) : s.usersKpiPendingSubNone,
                 subtitleColor: pendingCount > 0 ? AppColors.warningAmber : AppColors.successGreen,
               ),
               KpiMetricCard(
                 icon: Icons.pin_outlined,
                 iconColor: AppColors.primaryBlue,
                 iconBg: AppColors.primaryBlueTint,
-                label: 'Active Identity Tokens',
+                label: s.usersKpiActiveTokens,
                 value: '${widget.state.employees.where((e) => e.status == 'Active').length}',
-                subtitle: 'Argon2id Digital Handshake',
+                subtitle: s.usersKpiActiveTokensSub,
               ),
               KpiMetricCard(
                 icon: Icons.lock_outline_rounded,
                 iconColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
                 iconBg: lockedCount > 0 ? AppColors.dangerBg : AppColors.successBg,
-                label: 'Locked Accounts',
+                label: s.usersKpiLocked,
                 value: '$lockedCount',
-                subtitle: lockedCount > 0 ? '3x Failed PIN attempts' : 'Zero lockouts',
+                subtitle: lockedCount > 0 ? (s.isSwahili ? 'Majaribio 3 ya PIN yamefeli' : '3x Failed PIN attempts') : s.usersKpiLockedSubNone,
                 subtitleColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
               ),
             ],
@@ -113,10 +115,10 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
           // Sub-Navigation Tabs: 4-Tier Security Management
           ModuleScreensBar(
             screens: [
-              'Active Directory (${widget.state.employees.where((e) => e.status == 'Active').length})',
-              'Pending Activations ($pendingCount)',
-              'Locked Accounts ($lockedCount)',
-              'Security Audit Logs (${widget.state.securityAuditLogs.length})',
+              '${s.usersTabActive} (${widget.state.employees.where((e) => e.status == 'Active').length})',
+              '${s.usersTabPending} ($pendingCount)',
+              '${s.usersTabLocked} ($lockedCount)',
+              '${s.usersTabAudit} (${widget.state.securityAuditLogs.length})',
             ],
             selectedIndex: _activeTab,
             onSelected: (idx) => setState(() => _activeTab = idx),

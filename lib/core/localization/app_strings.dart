@@ -18,6 +18,170 @@ class AppStrings {
   String get english => 'English';
   String get swahili => 'Kiswahili';
 
+  // Sidebar Menu Items
+  String get workspaceTitle => isSwahili ? 'KAMPUNI' : 'WORKSPACE';
+  String get switchDemoRole => isSwahili ? 'BADILI NAFASI YA MTUMIAJI' : 'SWITCH DEMO ROLE';
+  String get previewPermissions => isSwahili ? 'Angalia uwezo na kurasa' : 'Preview permissions and screens';
+  String get mainMenuHeader => isSwahili ? 'MENYU KUU' : 'MAIN MENU';
+  String get menuSystemHub => isSwahili ? 'Ukurasa Mkuu' : 'System Hub';
+  String get menuExecutiveDashboard => isSwahili ? 'Uongozi & Mapato' : 'Executive Dashboard';
+  String get menuAssetManagement => isSwahili ? 'Usimamizi wa Vifaa' : 'Asset Management';
+  String get menuBarStock => isSwahili ? 'Vinywaji & Baa (Inakuja)' : 'Bar Stock (Soon)';
+  String get menuInvoices => isSwahili ? 'Bili & Malipo (Inakuja)' : 'Invoices (Soon)';
+  String get menuUsersAccess => isSwahili ? 'Wafanyakazi & Ulinzi' : 'Users & Access';
+  String get menuSettings => isSwahili ? 'Mipangilio' : 'Settings';
+  String get badgeSoon => isSwahili ? 'Inakuja' : 'Soon';
+  String get securityStatusTitle => isSwahili ? 'Hali ya Usalama' : 'Security status';
+  String get securityStatusSub => isSwahili ? 'Mifumo yote imelindwa' : 'All systems protected';
+  String get signOutTooltip => isSwahili ? 'Toka kwenye Mfumo' : 'Sign Out';
+
+  // System Hub Screen
+  String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • UKURASA MKUU' : 'MAGIQUE BUSINESS OS • MAIN HUB';
+  String get hubTitle => isSwahili ? 'Chumba Kikuu cha Mfumo' : 'Main System Hub';
+  String get hubSubtitle => isSwahili ? 'Chagua sehemu unayotaka kuendesha kazi' : 'Choose an authorized workspace to continue';
+  String greetingGoodMorning(String name) => isSwahili ? 'HABARI ZA ASUBUHI, $name' : 'GOOD MORNING, $name';
+  String get hubQuestion => isSwahili ? 'Ungependa kusimamia nini leo?' : 'What would you like to manage today?';
+  String get hubAuthorizedNote => isSwahili
+      ? 'Unaona tu sehemu ulizoruhusiwa kulingana na cheo chako.'
+      : 'Your workspace only shows modules authorized for your role.';
+  String get hubSignedInAs => isSwahili ? 'UMEINGIA KAMA' : 'SIGNED IN AS';
+  String hubModulesCount(int count) => isSwahili ? 'SEHEMU $count ZIMERUHUSIWA' : '$count MODULES ENABLED';
+  String get hubCardExecDesc => isSwahili
+      ? 'Taarifa za mkurugenzi, mapato ya mwezi, na mwenendo wa biashara.'
+      : 'Director oversight, financial performance, and revenue mix.';
+  String get hubCardExecMeta => isSwahili ? 'Mapato ya mwezi: TZS 86.4M' : 'TZS 86.4M monthly revenue';
+  String get hubCardAssetsDesc => isSwahili
+      ? 'Maombi ya vifaa, kutoa kazini, kupokea vilivyorudi, na kutengeneza vibovu.'
+      : 'Requests, secure checkout, returns, and damage control.';
+  String get hubCardAssetsMeta => isSwahili ? 'Vifaa 126 vimesajiliwa' : '126 assets registered';
+  String get hubCardBarDesc => isSwahili
+      ? 'Hesabu ya vinywaji vya baa, stoo kuu na kaunta. Kupima chupa na ripoti.'
+      : 'Bar beverage stock, store transfers, bottle counts, and receipts.';
+  String get hubCardBarMeta => isSwahili ? 'Hatua ya Pili (Inakuja)' : 'Phase 2 Workstream';
+  String get hubCardInvoicesDesc => isSwahili
+      ? 'Bili za wateja, ankara za EFD/TRA, na malipo ya matukio au studio.'
+      : 'Client invoices, EFD/TRA receipts, and payments tracking.';
+  String get hubCardInvoicesMeta => isSwahili ? 'Hatua ya Pili (Inakuja)' : 'Phase 2 Workstream';
+  String get hubCardUsersDesc => isSwahili
+      ? 'Akaunti za wafanyakazi, vyeo, nywila, na namba za siri (PIN).'
+      : 'Staff accounts, roles, passwords, and security PINs.';
+  String get hubCardUsersMeta => isSwahili ? 'Wafanyakazi 24 wapo kazini' : '24 active users';
+  String get hubRecentActivityTitle => isSwahili ? 'Matendo Yako ya Hivi Karibuni' : 'Your Recent Activity';
+  String get hubPrivateToYou => isSwahili ? 'Ni yako pekee' : 'Private to you';
+  String get hubRecentActivitySub => isSwahili ? 'Kazi zilizofanywa na akaunti hii' : 'Actions performed using this account';
+  String get hubActivityLoginTitle => isSwahili ? 'Umeingia salama kwenye mfumo' : 'Secure login completed';
+  String get hubActivityLoginSub => isSwahili ? 'Mikocheni, Dar es Salaam' : 'Mikocheni, Dar es Salaam';
+  String get hubActivityJustNow => isSwahili ? 'Sasa hivi' : 'Just now';
+  String get hubActivityPrevTitle => isSwahili ? 'Ulitoka salama kwenye kikao kilichopita' : 'Previous session ended securely';
+  String get hubActivityPrevSub => isSwahili ? 'Hakuna tatizo lolote la kiusalama' : 'No unresolved security alerts';
+  String get hubActivityYesterday => isSwahili ? 'Jana' : 'Yesterday';
+  String get hubAuthorizedWorkspaceBadge => isSwahili ? 'SEHEMU ILIYORUHUSIWA' : 'AUTHORIZED WORKSPACE';
+
+  // Executive Dashboard Screen
+  String get execEyebrow => isSwahili ? 'UONGOZI • TATHMINI YA BIASHARA' : 'EXECUTIVE OVERVIEW';
+  String get execTitle => isSwahili ? 'Ripoti Kuu ya Mkurugenzi' : "Director's Dashboard";
+  String get execSubtitle => isSwahili
+      ? 'Mwenendo wa biashara, mapato, thamani ya vifaa na hatari kwa ujumla'
+      : 'Real-time performance, asset health, and risk indicators';
+  String get execPeriodLast30 => isSwahili ? 'Siku 30 zilizopita' : 'Last 30 days';
+  String get execKpiAssetValue => isSwahili ? 'Thamani ya Vifaa Vyote' : 'Total Asset Value';
+  String get execKpiAssetValueSub => isSwahili ? '+4.8% kulinganisha mwezi uliopita' : '+4.8% vs last month';
+  String get execKpiRevenue => isSwahili ? 'Mapato ya Mwezi Huu' : 'Current Month Revenue';
+  String get execKpiRevenueSub => isSwahili ? '+12.6% kulinganisha mwezi uliopita' : '+12.6% vs last month';
+  String get execKpiUnpaidInvoices => isSwahili ? 'Bili Zisizolipwa' : 'Unpaid Invoices';
+  String get execKpiUnpaidInvoicesSub => isSwahili ? 'Bili 8 · 3 zimechelewa' : '8 invoices · 3 overdue';
+  String get execKpiStockVariance => isSwahili ? 'Tofauti ya Vinywaji / Upotevu' : 'Stock Variance / Losses';
+  String get execKpiStockVarianceSub => isSwahili ? '-2.3% inahitaji ukaguzi' : '-2.3% requires review';
+  String get execChartTitle => isSwahili ? 'Mauzo ya Baa vs Vinywaji Vilivyopo' : 'Bar Sales vs Physical Stock Variance';
+  String get execChartSubtitle => isSwahili
+      ? 'Kulinganisha chupa zilizouzwa kwenye mashine ya risiti (POS) na hesabu ya stoo'
+      : 'Variance between POS register dispensations and physical bottle inventory';
+  String get execRevenueMixTitle => isSwahili ? 'Chanzo cha Mapato kwa Makampuni' : 'Holding Revenue Contribution';
+  String get execRevenueMixSubtitle => isSwahili ? 'Mchango wa kila kampuni kwenye mapato ya mwezi huu' : 'Monthly revenue share across all three companies';
+
+  // Users & Access Screen
+  String get usersEyebrow => isSwahili ? 'USIMAMIZI WA WAFANYAKAZI & ULINZI' : 'ENTERPRISE RBAC & IAM';
+  String get usersTitle => isSwahili ? 'Wafanyakazi, Vyeo na Namba za Siri (PIN)' : 'Users, Security Policies & Identity Governance';
+  String get usersSubtitle => isSwahili
+      ? 'Kugawa majukumu, kuruhusu akaunti mpya, na kuweka namba za siri za ulinzi'
+      : 'Multi-subsidiary scoping, zero-trust activation gates, and audit logs';
+  String get btnAddEmployee => isSwahili ? 'Sajili Mfanyakazi Mpya' : 'Provision Employee';
+  String get usersKpiCompanies => isSwahili ? 'Makampuni Yetu' : 'Holding Companies';
+  String get usersKpiCompaniesSub => isSwahili ? 'Media, Lounge & Events' : 'Media, Lounge & Events';
+  String get usersKpiPending => isSwahili ? 'Wanaosubiri Kuruhusiwa' : 'Pending Activations';
+  String get usersKpiPendingSubNone => isSwahili ? 'Wafanyakazi wote wapo hai' : 'All staff active';
+  String usersKpiPendingSubCount(int count) => isSwahili ? 'Watu $count wanasubiri idhini' : '$count awaiting approval';
+  String get usersKpiActiveTokens => isSwahili ? 'Akaunti Zilizo Hai' : 'Active Staff Accounts';
+  String get usersKpiActiveTokensSub => isSwahili ? 'Zinatumia namba za siri (PIN)' : 'Argon2id Digital Handshake';
+  String get usersKpiLocked => isSwahili ? 'Akaunti Zilizofungwa' : 'Locked Accounts';
+  String get usersKpiLockedSubNone => isSwahili ? 'Hakuna akaunti iliyofungwa' : 'Zero locked accounts';
+  String get usersTabActive => isSwahili ? 'Wafanyakazi Hai' : 'Active Directory';
+  String get usersTabPending => isSwahili ? 'Wanaosubiri Idhini' : 'Holding Queue';
+  String get usersTabLocked => isSwahili ? 'Zilizofungwa' : 'Locked Accounts';
+  String get usersTabAudit => isSwahili ? 'Kumbukumbu za Ulinzi' : 'Security Audit Log';
+
+  // Settings Screen
+  String get settingsEyebrow => isSwahili ? 'MIPANGILIO YA MFUMO' : 'SYSTEM CONFIGURATION';
+  String get settingsTitle => isSwahili ? 'Mipangilio ya Kampuni & Ulinzi' : 'Organization & Security Settings';
+  String get settingsSubtitle => isSwahili ? 'Taarifa za kampuni, sera za kuzuia hasara na ulinzi wa vifaa' : 'Company metadata, loss prevention policies, and audit configurations';
+  String get settingsCardCompany => isSwahili ? 'Taarifa za Kampuni & Usajili' : 'Company Details & Legal Entity';
+  String get settingsLabelOperatingCompany => isSwahili ? 'Jina la Biashara' : 'Operating Company';
+  String get settingsLabelHQ => isSwahili ? 'Ofisi Kuu' : 'Physical Headquarters';
+  String get settingsLabelTIN => isSwahili ? 'Namba ya Mlipa Kodi (TIN)' : 'Tax Identification (TIN)';
+  String get settingsLabelVRN => isSwahili ? 'Namba ya VAT (VRN)' : 'VAT Registration Number';
+  String get settingsLabelCurrency => isSwahili ? 'Sarafu Kuu' : 'Primary Operating Currency';
+  String get settingsLabelContact => isSwahili ? 'Mawasiliano ya Kampuni' : 'Corporate Contact';
+  String get settingsCardPolicies => isSwahili ? 'Sera za Ulinzi & Usimamizi wa Vifaa' : 'Security & Chain-of-Custody Policies';
+  String get settingsPolicyDualPin => isSwahili ? 'Kutumia PIN Mbili Wakati wa Kutoa Vifaa' : 'Enforce Dual-PIN Equipment Sign-Off';
+  String get settingsPolicyDualPinSub => isSwahili ? 'Mtoa vifaa wa stoo na anayechukua wote lazima waweke PIN' : 'Store Keeper + Employee must both enter PIN';
+  String get settingsPolicyBarTicket => isSwahili ? 'Huruhusiwi Kutoa Kinywaji Bila Risiti' : 'Strict No Ticket No Pour Bar Protocol';
+  String get settingsPolicyBarTicketSub => isSwahili ? 'Mhudumu wa baa hawezi kutoa kinywaji bila tiketi ya mashine ya risiti' : 'Bartenders cannot dispense drinks without POS ticket';
+  String get settingsPolicyBlindAudit => isSwahili ? 'Ukaguzi wa Siri wa Vifaa Stoo' : 'Blind Physical Audits';
+  String get settingsPolicyBlindAuditSub => isSwahili ? 'Mkaguzi haoni idadi iliyopo kwenye kompyuta hadi akamilishe kuhesabu kwa mkono' : 'Mask theoretical inventory figures from auditors until locked';
+  String get settingsPolicyInvoicing => isSwahili ? 'Kuzuia Kufuta Risiti au Namba Kurukwa' : 'Immutable Sequential Invoicing';
+  String get settingsPolicyInvoicingSub => isSwahili ? 'Huruhusiwi kufuta bili wala kuruka namba ya ankara' : 'Disallow invoice deletion and gaps in number sequences';
+  String get settingsPolicyPinRotation => isSwahili ? 'Kubadili PIN Kila Baada ya Miezi 3' : '90-Day Staff PIN Rotation';
+  String get settingsPolicyPinRotationSub => isSwahili ? 'Wafanyakazi wanatakiwa kubadili namba zao za siri mara kwa mara' : 'Require employees to rotate authorization PINs every quarter';
+
+  // Coming Soon Screen
+  String get comingSoonBadge => isSwahili ? 'INATENGENEZWA — ITAKUJA HIVI KARIBUNI' : 'PHASE 2 WORKSTREAM — COMING SOON';
+  String get comingSoonFeaturesHeader => isSwahili ? 'MAMBO YANAYOKUJA KWENYE SEHEMU HII' : 'PLANNED CAPABILITIES IN ACTIVE DEVELOPMENT';
+  String get btnBackToHub => isSwahili ? 'Rudi Ukurasa Mkuu' : 'Back to System Hub';
+
+  // Login Screen
+  String get loginBadge => isSwahili ? 'ULINZI WA MFUMO WA KAMPUNI' : 'SECURE ENTERPRISE CONTROL';
+  String get loginHeroLine1 => isSwahili ? 'Mfumo mmoja.\nKila shughuli.\n' : 'One system.\nEvery operation.\n';
+  String get loginHeroLine2 => isSwahili ? 'Usimamizi kamili.' : 'Fully accountable.';
+  String get loginHeroSubtitle => isSwahili
+      ? 'Vifaa, vinywaji vya baa, ankara za bili, na ukaguzi—vimeunganishwa sehemu moja salama.'
+      : 'Assets, bar stock, invoicing, and audit controls—connected in one secure workspace.';
+  String get loginTrustTitle => isSwahili ? 'Kila mtu na eneo lake la kazi' : 'Role-protected access';
+  String get loginTrustSubtitle => isSwahili
+      ? 'Kila hatua inayofanyika inarekodiwa jina la mtu, tarehe na saa kwa usalama wa uhakika.'
+      : 'Every action is identified, timestamped, and permanently auditable.';
+  String get loginWelcomeBack => isSwahili ? 'KARIBU TENA' : 'WELCOME BACK';
+  String get loginTitle => isSwahili ? 'Ingia kwenye mfumo' : 'Sign in to your workspace';
+  String get loginSubtitle => isSwahili ? 'Tumia barua pepe na nywila yako ya kazi kuendelea.' : 'Use your company credentials to continue.';
+  String get loginEmailLabel => isSwahili ? 'Barua Pepe ya Kazini *' : 'Company Email *';
+  String get loginEmailHint => isSwahili ? 'mfano: amara@magicalnetwork.co.tz' : 'e.g. amara@magicalnetwork.co.tz';
+  String get loginPasswordLabel => isSwahili ? 'Nywila (Password) *' : 'Password *';
+  String get loginPasswordHint => isSwahili ? 'Ingiza nywila ya akaunti yako' : 'Enter your account password';
+  String get loginShow => isSwahili ? 'Onyesha' : 'Show';
+  String get loginHide => isSwahili ? 'Ficha' : 'Hide';
+  String get loginKeepSignedIn => isSwahili ? 'Nikumbuke kwenye kifaa hiki' : 'Keep me signed in';
+  String get loginForgotPassword => isSwahili ? 'Umesahau nywila?' : 'Forgot password?';
+  String get loginForgotMessage => isSwahili
+      ? 'Wasiliana na Mkuu wa TEHAMA au Uongozi (Masaki HQ) kuweka upya nywila yako.'
+      : 'Contact your System Administrator or IT Helpdesk (Masaki HQ) to reset credentials.';
+  String get loginBtnSubmit => isSwahili ? 'Ingia Kwenye Mfumo' : 'Sign in to Workspace';
+  String get loginBtnSelfRegister => isSwahili ? 'Kujisajili Mfanyakazi Mpya' : 'Staff Self-Registration';
+  String get loginDemoHeader => isSwahili
+      ? 'AKAUNTI ZA MAJARIBIO YA MFUMO (NYWILA: Password123!)'
+      : 'AUTHORIZED COMPANY DOMAIN ACCOUNTS (PASSWORD: Password123!)';
+  String get loginPasswordNotice => isSwahili
+      ? 'Nywila inatakiwa kuwa na herufi 8+, kubwa na ndogo, namba na alama.'
+      : 'Enterprise IAM: Passwords require 8+ chars, upper, lower, number & symbol.';
+
   // Screen Tabs (Asset Management)
   String get tabAllItems => isSwahili ? 'Orodha ya Vifaa' : 'All Equipment';
   String get tabRegisterNew => isSwahili ? 'Sajili Kifaa Kipya' : 'Register New Item';

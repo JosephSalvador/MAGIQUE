@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -11,6 +12,8 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
+
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
       child: Column(
@@ -18,9 +21,9 @@ class SettingsScreen extends StatelessWidget {
         children: [
           // Header
           ModulePageHeader(
-            eyebrow: 'SYSTEM CONFIGURATION',
-            title: 'Organization & Security Settings',
-            subtitle: 'Company metadata, loss prevention policies, and audit configurations',
+            eyebrow: s.settingsEyebrow,
+            title: s.settingsTitle,
+            subtitle: s.settingsSubtitle,
           ),
 
           Card(
@@ -29,21 +32,21 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Company Details & Legal Entity',
-                    style: TextStyle(
+                  Text(
+                    s.settingsCardCompany,
+                    style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _buildSettingRow('Operating Company', 'Magical Network (Magique Group Ltd.)'),
-                  _buildSettingRow('Physical Headquarters', 'Mikocheni, Industrial Way Road, Suredi Street, Dar es Salaam'),
-                  _buildSettingRow('Tax Identification (TIN)', '145-882-901'),
-                  _buildSettingRow('VAT Registration Number', 'VRN: 40-228193-X'),
-                  _buildSettingRow('Primary Operating Currency', 'Tanzanian Shilling (TZS)'),
-                  _buildSettingRow('Corporate Contact', 'info@magicalnetwork.co.tz · +255 686 430 127'),
+                  _buildSettingRow(s.settingsLabelOperatingCompany, 'Magical Network (Magique Group Ltd.)'),
+                  _buildSettingRow(s.settingsLabelHQ, 'Mikocheni, Industrial Way Road, Suredi Street, Dar es Salaam'),
+                  _buildSettingRow(s.settingsLabelTIN, '145-882-901'),
+                  _buildSettingRow(s.settingsLabelVRN, 'VRN: 40-228193-X'),
+                  _buildSettingRow(s.settingsLabelCurrency, s.isSwahili ? 'Shilingi ya Tanzania (TZS)' : 'Tanzanian Shilling (TZS)'),
+                  _buildSettingRow(s.settingsLabelContact, 'info@magicalnetwork.co.tz · +255 686 430 127'),
                 ],
               ),
             ),
@@ -57,20 +60,20 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Security & Chain-of-Custody Policies',
-                    style: TextStyle(
+                  Text(
+                    s.settingsCardPolicies,
+                    style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _buildSwitchPolicy('Enforce Dual-PIN Equipment Sign-Off', 'Store Keeper + Employee must both enter PIN', true),
-                  _buildSwitchPolicy('Strict No Ticket No Pour Bar Protocol', 'Bartenders cannot dispense drinks without POS ticket', true),
-                  _buildSwitchPolicy('Blind Physical Audits', 'Mask theoretical inventory figures from auditors until locked', true),
-                  _buildSwitchPolicy('Immutable Sequential Invoicing', 'Disallow invoice deletion and gaps in number sequences', true),
-                  _buildSwitchPolicy('90-Day Staff PIN Rotation', 'Require employees to rotate authorization PINs every quarter', true),
+                  _buildSwitchPolicy(s.settingsPolicyDualPin, s.settingsPolicyDualPinSub, true),
+                  _buildSwitchPolicy(s.settingsPolicyBarTicket, s.settingsPolicyBarTicketSub, true),
+                  _buildSwitchPolicy(s.settingsPolicyBlindAudit, s.settingsPolicyBlindAuditSub, true),
+                  _buildSwitchPolicy(s.settingsPolicyInvoicing, s.settingsPolicyInvoicingSub, true),
+                  _buildSwitchPolicy(s.settingsPolicyPinRotation, s.settingsPolicyPinRotationSub, true),
                 ],
               ),
             ),

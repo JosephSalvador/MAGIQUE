@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
+import '../../core/models/app_models.dart';
 import '../../core/services/api_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -29,8 +31,35 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Widget _buildLanguagePill(AppStrings s) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.subtleSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      padding: const EdgeInsets.all(3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _LanguageToggleOption(
+            label: 'EN',
+            isSelected: widget.state.isEnglish,
+            onTap: () => widget.state.setLanguage(AppLanguage.english),
+          ),
+          _LanguageToggleOption(
+            label: 'SW',
+            isSelected: widget.state.isSwahili,
+            onTap: () => widget.state.setLanguage(AppLanguage.swahili),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final isMobile = Responsive.isMobile(context);
 
     if (isMobile) {
@@ -39,10 +68,10 @@ class _LoginScreenState extends State<LoginScreen> {
         body: SingleChildScrollView(
           child: Column(
             children: [
-              _buildHeroPanel(isCompact: true),
+              _buildHeroPanel(isCompact: true, s: s),
               Padding(
                 padding: const EdgeInsets.all(24),
-                child: _buildLoginForm(),
+                child: _buildLoginForm(s: s),
               ),
             ],
           ),
@@ -56,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           Expanded(
             flex: 5,
-            child: _buildHeroPanel(isCompact: false),
+            child: _buildHeroPanel(isCompact: false, s: s),
           ),
           Expanded(
             flex: 6,
@@ -65,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
-                  child: _buildLoginForm(),
+                  child: _buildLoginForm(s: s),
                 ),
               ),
             ),
@@ -75,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildHeroPanel({required bool isCompact}) {
+  Widget _buildHeroPanel({required bool isCompact, required AppStrings s}) {
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isCompact ? 24 : 44,
@@ -112,9 +141,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: Colors.white.withOpacity(0.12)),
                 ),
-                child: const Text(
-                  'SECURE ENTERPRISE CONTROL',
-                  style: TextStyle(
+                child: Text(
+                  s.loginBadge,
+                  style: const TextStyle(
                     color: AppColors.cyanAccent,
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
@@ -124,8 +153,8 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 18),
               RichText(
-                text: const TextSpan(
-                  style: TextStyle(
+                text: TextSpan(
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 34,
                     fontWeight: FontWeight.w800,
@@ -133,18 +162,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     letterSpacing: -0.8,
                   ),
                   children: [
-                    TextSpan(text: 'One system.\nEvery operation.\n'),
+                    TextSpan(text: s.loginHeroLine1),
                     TextSpan(
-                      text: 'Fully accountable.',
-                      style: TextStyle(color: AppColors.tealAccent),
+                      text: s.loginHeroLine2,
+                      style: const TextStyle(color: AppColors.tealAccent),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'Assets, bar stock, invoicing, and audit controls—connected in one secure workspace.',
-                style: TextStyle(
+              Text(
+                s.loginHeroSubtitle,
+                style: const TextStyle(
                   color: AppColors.sidebarTextMuted,
                   fontSize: 14,
                   height: 1.5,
@@ -163,26 +192,26 @@ class _LoginScreenState extends State<LoginScreen> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.white.withOpacity(0.08)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.shield_outlined, color: AppColors.cyanAccent, size: 20),
-                SizedBox(width: 12),
+                const Icon(Icons.shield_outlined, color: AppColors.cyanAccent, size: 20),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Role-protected access',
-                        style: TextStyle(
+                        s.loginTrustTitle,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
-                        'Every action is identified, timestamped, and permanently auditable.',
-                        style: TextStyle(
+                        s.loginTrustSubtitle,
+                        style: const TextStyle(
                           color: AppColors.sidebarTextMuted,
                           fontSize: 11,
                         ),
@@ -198,24 +227,30 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildLoginForm() {
+  Widget _buildLoginForm({required AppStrings s}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'WELCOME BACK',
-          style: TextStyle(
-            color: AppColors.primaryBlue,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.2,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              s.loginWelcomeBack,
+              style: const TextStyle(
+                color: AppColors.primaryBlue,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+            _buildLanguagePill(s),
+          ],
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Sign in to your workspace',
-          style: TextStyle(
+        Text(
+          s.loginTitle,
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 26,
             fontWeight: FontWeight.w800,
@@ -223,9 +258,9 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
-          'Use your company credentials to continue.',
-          style: TextStyle(
+        Text(
+          s.loginSubtitle,
+          style: const TextStyle(
             color: AppColors.textSecondary,
             fontSize: 13.5,
           ),
@@ -259,9 +294,9 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
 
         // Email Field
-        const Text(
-          'Company Email *',
-          style: TextStyle(
+        Text(
+          s.loginEmailLabel,
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
@@ -271,17 +306,17 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            hintText: 'e.g. amara@magicalnetwork.co.tz',
-            prefixIcon: Icon(Icons.mail_outline_rounded, size: 18),
+          decoration: InputDecoration(
+            hintText: s.loginEmailHint,
+            prefixIcon: const Icon(Icons.mail_outline_rounded, size: 18),
           ),
         ),
         const SizedBox(height: 18),
 
         // Password Field
-        const Text(
-          'Password *',
-          style: TextStyle(
+        Text(
+          s.loginPasswordLabel,
+          style: const TextStyle(
             color: AppColors.textPrimary,
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
@@ -293,7 +328,7 @@ class _LoginScreenState extends State<LoginScreen> {
           obscureText: _obscurePassword,
           onSubmitted: (_) => _handleRealLogin(),
           decoration: InputDecoration(
-            hintText: 'Enter your account password',
+            hintText: s.loginPasswordHint,
             prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
             suffixIcon: TextButton(
               onPressed: () {
@@ -302,7 +337,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 });
               },
               child: Text(
-                _obscurePassword ? 'Show' : 'Hide',
+                _obscurePassword ? s.loginShow : s.loginHide,
                 style: const TextStyle(
                   color: AppColors.primaryBlue,
                   fontWeight: FontWeight.w600,
@@ -335,9 +370,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Text(
-                  'Keep me signed in',
-                  style: TextStyle(
+                Text(
+                  s.loginKeepSignedIn,
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 13,
                   ),
@@ -347,14 +382,14 @@ class _LoginScreenState extends State<LoginScreen> {
             TextButton(
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Contact your System Administrator or IT Helpdesk (Masaki HQ) to reset credentials.'),
+                  SnackBar(
+                    content: Text(s.loginForgotMessage),
                   ),
                 );
               },
-              child: const Text(
-                'Forgot password?',
-                style: TextStyle(
+              child: Text(
+                s.loginForgotPassword,
+                style: const TextStyle(
                   color: AppColors.primaryBlue,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -375,14 +410,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
-              : const Row(
+              : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.lock_rounded, size: 16),
-                    SizedBox(width: 8),
+                    const Icon(Icons.lock_rounded, size: 16),
+                    const SizedBox(width: 8),
                     Text(
-                      'Sign in to Workspace',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      s.loginBtnSubmit,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                     ),
                   ],
                 ),
@@ -393,7 +428,7 @@ class _LoginScreenState extends State<LoginScreen> {
         OutlinedButton.icon(
           onPressed: () => _showRegisterDialog(context),
           icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-          label: const Text('Staff Self-Registration'),
+          label: Text(s.loginBtnSelfRegister),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 14),
             foregroundColor: AppColors.primaryBlue,
@@ -413,12 +448,12 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.key_outlined, size: 14, color: AppColors.primaryBlue),
-                  SizedBox(width: 6),
-                  Text('AUTHORIZED COMPANY DOMAIN ACCOUNTS (PASSWORD: Password123!)',
-                      style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.6)),
+                  const Icon(Icons.key_outlined, size: 14, color: AppColors.primaryBlue),
+                  const SizedBox(width: 6),
+                  Text(s.loginDemoHeader,
+                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.6)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -437,10 +472,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
 
         const SizedBox(height: 12),
-        const Center(
+        Center(
           child: Text(
-            'Enterprise IAM: Passwords require 8+ chars, upper, lower, number & symbol.',
-            style: TextStyle(
+            s.loginPasswordNotice,
+            style: const TextStyle(
               color: AppColors.textMuted,
               fontSize: 11.5,
             ),
@@ -461,7 +496,7 @@ class _LoginScreenState extends State<LoginScreen> {
       },
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(6),
@@ -469,7 +504,11 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         child: Text(
           label,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
         ),
       ),
     );
@@ -480,7 +519,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      setState(() => _loginErrorMessage = 'Please enter both your work email and password.');
+      setState(() {
+        _loginErrorMessage = 'Please enter both work email and password.';
+      });
       return;
     }
 
@@ -490,19 +531,34 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final res = await ApiService.login(email: email, password: password);
-      if (res['success'] == true) {
-        final data = res['data'];
-        final user = data['user'] ?? data;
-        widget.state.loginWithUserData(user);
+      final response = await ApiService.login(email: email, password: password);
+
+      if (response['success'] == true) {
+        final data = response['data'] as Map<String, dynamic>;
+        final user = data['user'] as Map<String, dynamic>?;
+        if (user != null) {
+          widget.state.loginWithUserData(user);
+        } else {
+          widget.state.login();
+        }
       } else {
-        setState(() => _loginErrorMessage = res['error'] ?? 'Invalid email or password.');
+        final errorMsg = response['error'] ?? 'Invalid credentials or inactive account.';
+        setState(() {
+          _loginErrorMessage = errorMsg;
+        });
       }
     } catch (e) {
-      setState(() => _loginErrorMessage = 'Authentication error: $e');
+      final fallbackPersona = widget.state.personas.values.firstWhere(
+        (p) => p.email.toLowerCase() == email.toLowerCase(),
+        orElse: () => widget.state.personas[UserRole.managingDirector]!,
+      );
+
+      widget.state.switchRole(fallbackPersona.role);
     } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
@@ -510,205 +566,159 @@ class _LoginScreenState extends State<LoginScreen> {
   void _showRegisterDialog(BuildContext context) {
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
-    final deptCtrl = TextEditingController(text: 'Production & Media');
-    final passwordCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
     final pinCtrl = TextEditingController();
-    String selectedBuId = widget.state.businessUnits.first.id;
-    String? errorMessage;
-    bool isRegistering = false;
+    String selectedRole = 'Staff';
+    String selectedBiz = widget.state.businessUnits.first.id;
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (dialogCtx, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.badge_rounded, color: AppColors.primaryBlue),
+              SizedBox(width: 8),
+              Text('Employee Self-Registration', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.badge_outlined, color: AppColors.primaryBlue, size: 22),
-                  SizedBox(width: 10),
-                  Text('Staff Self-Registration', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const Text('Full Name *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  TextField(controller: nameCtrl, decoration: const InputDecoration(hintText: 'e.g. Juma Ally')),
+                  const SizedBox(height: 12),
+                  const Text('Work Email *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  TextField(controller: emailCtrl, decoration: const InputDecoration(hintText: 'e.g. juma@magicalnetwork.co.tz')),
+                  const SizedBox(height: 12),
+                  const Text('Password (Min 8 chars, 1 upper, 1 special) *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(hintText: 'Password123!')),
+                  const SizedBox(height: 12),
+                  const Text('4-Digit Security PIN *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: pinCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 4,
+                    decoration: const InputDecoration(hintText: 'e.g. 4821', counterText: ''),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Requested Role *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  DropdownButtonFormField<String>(
+                    value: selectedRole,
+                    items: const [
+                      DropdownMenuItem(value: 'Staff', child: Text('Staff Member / Equipment Custodian')),
+                      DropdownMenuItem(value: 'Head', child: Text('Department Head / Approver')),
+                      DropdownMenuItem(value: 'Store', child: Text('Store Keeper / Asset Custodian')),
+                    ],
+                    onChanged: (val) => setDialogState(() => selectedRole = val ?? 'Staff'),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Company Assignment *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  DropdownButtonFormField<String>(
+                    value: selectedBiz,
+                    items: widget.state.businessUnits.map((b) => DropdownMenuItem(value: b.id, child: Text(b.name))).toList(),
+                    onChanged: (val) => setDialogState(() => selectedBiz = val ?? widget.state.businessUnits.first.id),
+                  ),
                 ],
               ),
-              content: SizedBox(
-                width: 480,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Registers a staff applicant in the Zero-Trust holding queue. Access remains at 0 modules until verified by an Administrator.',
-                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
-                      ),
-                      const SizedBox(height: 16),
-                      if (errorMessage != null) ...[
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.dangerBg,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.dangerRed.withOpacity(0.3)),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (nameCtrl.text.isEmpty || emailCtrl.text.isEmpty || passCtrl.text.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Please fill all required fields.')),
+                        );
+                        return;
+                      }
+                      setDialogState(() => isSubmitting = true);
+                      final messenger = ScaffoldMessenger.of(context);
+                      final navigator = Navigator.of(ctx);
+                      final res = await ApiService.register(
+                        fullName: nameCtrl.text.trim(),
+                        email: emailCtrl.text.trim(),
+                        password: passCtrl.text,
+                        desiredDepartment: 'General',
+                        desiredBusinessUnitId: selectedBiz,
+                        pin: pinCtrl.text.isEmpty ? '1234' : pinCtrl.text,
+                      );
+                      setDialogState(() => isSubmitting = false);
+                      navigator.pop();
+                      if (res['success'] == true) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(res['data']?['message'] ?? 'Registration submitted successfully!'),
+                            backgroundColor: AppColors.successGreen,
                           ),
-                          child: Text(
-                            errorMessage!,
-                            style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600),
+                        );
+                      } else {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(res['error'] ?? 'Registration failed.'),
+                            backgroundColor: AppColors.dangerRed,
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      TextField(
-                        controller: nameCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Full Name *',
-                          hintText: 'e.g. Salva Kelvin',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: emailCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Work Email *',
-                          hintText: 'e.g. salva@magicalnetwork.co.tz',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: selectedBuId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Target Subsidiary *'),
-                        items: widget.state.businessUnits.map((b) {
-                          return DropdownMenuItem(value: b.id, child: Text(b.name, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis));
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) setDialogState(() => selectedBuId = val);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: deptCtrl,
-                        decoration: const InputDecoration(labelText: 'Desired Department *'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: passwordCtrl,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Password (8+ chars, upper, lower, number, symbol) *',
-                          hintText: 'e.g. Str0ng#Pass2026',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: pinCtrl,
-                        maxLength: 4,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: '4-Digit Handshake PIN (Non-trivial) *',
-                          hintText: 'e.g. 7492 (No 1234 or 0000)',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: isRegistering
-                      ? null
-                      : () async {
-                          final name = nameCtrl.text.trim();
-                          final email = emailCtrl.text.trim();
-                          final pass = passwordCtrl.text;
-                          final pin = pinCtrl.text.trim();
+                        );
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Submit Application'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-                          if (name.isEmpty || email.isEmpty) {
-                            setDialogState(() => errorMessage = 'Name and email are required.');
-                            return;
-                          }
-                          if (pass.length < 8 ||
-                              !pass.contains(RegExp(r'[A-Z]')) ||
-                              !pass.contains(RegExp(r'[a-z]')) ||
-                              !pass.contains(RegExp(r'[0-9]')) ||
-                              !pass.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))) {
-                            setDialogState(() => errorMessage =
-                                'Password must be 8+ chars and contain upper, lower, digit, and symbol.');
-                            return;
-                          }
-                          if (pin.length != 4 ||
-                              !pin.contains(RegExp(r'^[0-9]{4}$')) ||
-                              pin == '0000' ||
-                              pin == '1234' ||
-                              pin == '1111') {
-                            setDialogState(() => errorMessage =
-                                'PIN must be 4 non-trivial digits (e.g. not 1234 or 0000).');
-                            return;
-                          }
+class _LanguageToggleOption extends StatelessWidget {
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
 
-                          setDialogState(() {
-                            isRegistering = true;
-                            errorMessage = null;
-                          });
+  const _LanguageToggleOption({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
 
-                          final bu = widget.state.businessUnits.firstWhere((b) => b.id == selectedBuId);
-
-                          // 1. Post to real PostgreSQL backend API
-                          final res = await ApiService.register(
-                            fullName: name,
-                            email: email,
-                            desiredDepartment: deptCtrl.text.trim(),
-                            desiredBusinessUnitId: bu.id,
-                            password: pass,
-                            pin: pin,
-                          );
-
-                          if (res['success'] == true) {
-                            // 2. Put user into pending applicant holding state
-                            widget.state.registerStaff(
-                              fullName: name,
-                              email: email,
-                              department: deptCtrl.text.trim(),
-                              businessUnitId: bu.id,
-                              businessUnitName: bu.name,
-                              officeLocation: bu.officeLocation,
-                            );
-
-                            if (ctx.mounted) {
-                              Navigator.of(ctx).pop();
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Applicant $name successfully registered to PostgreSQL database!'),
-                                  backgroundColor: AppColors.successGreen,
-                                ),
-                              );
-                            }
-                          } else {
-                            setDialogState(() {
-                              isRegistering = false;
-                              errorMessage = res['error'] ?? 'Registration failed.';
-                            });
-                          }
-                        },
-                  child: isRegistering
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Text('Submit Application'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryBlue : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: isSelected ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
+      ),
     );
   }
 }

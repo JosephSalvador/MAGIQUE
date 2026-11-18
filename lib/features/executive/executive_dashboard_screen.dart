@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,6 +13,8 @@ class ExecutiveDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
+
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
       child: Column(
@@ -19,9 +22,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
         children: [
           // Header
           ModulePageHeader(
-            eyebrow: 'EXECUTIVE OVERVIEW',
-            title: "Director's Dashboard",
-            subtitle: 'Real-time performance, asset health, and risk indicators',
+            eyebrow: s.execEyebrow,
+            title: s.execTitle,
+            subtitle: s.execSubtitle,
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
@@ -29,21 +32,21 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: AppColors.borderLight),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.calendar_today_outlined, color: AppColors.textSecondary, size: 14),
-                  SizedBox(width: 8),
+                  const Icon(Icons.calendar_today_outlined, color: AppColors.textSecondary, size: 14),
+                  const SizedBox(width: 8),
                   Text(
-                    'Last 30 days',
-                    style: TextStyle(
+                    s.execPeriodLast30,
+                    style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(width: 4),
-                  Icon(Icons.keyboard_arrow_down, color: AppColors.textSecondary, size: 16),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.keyboard_arrow_down, color: AppColors.textSecondary, size: 16),
                 ],
               ),
             ),
@@ -61,36 +64,36 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                 icon: Icons.inventory_2_outlined,
                 iconColor: AppColors.primaryBlue,
                 iconBg: AppColors.primaryBlueTint,
-                label: 'Total Asset Value',
+                label: s.execKpiAssetValue,
                 value: 'TZS 428.6M',
-                subtitle: '+4.8% vs last month',
+                subtitle: s.execKpiAssetValueSub,
                 subtitleColor: AppColors.successGreen,
               ),
               KpiMetricCard(
                 icon: Icons.trending_up_rounded,
                 iconColor: AppColors.tealAccent,
                 iconBg: AppColors.tealTint,
-                label: 'Current Month Revenue',
+                label: s.execKpiRevenue,
                 value: 'TZS 86.4M',
-                subtitle: '+12.6% vs last month',
+                subtitle: s.execKpiRevenueSub,
                 subtitleColor: AppColors.successGreen,
               ),
               KpiMetricCard(
                 icon: Icons.receipt_long_outlined,
                 iconColor: AppColors.warningAmber,
                 iconBg: AppColors.warningBg,
-                label: 'Unpaid Invoices',
+                label: s.execKpiUnpaidInvoices,
                 value: 'TZS 31.2M',
-                subtitle: '8 invoices · 3 overdue',
+                subtitle: s.execKpiUnpaidInvoicesSub,
                 subtitleColor: AppColors.warningAmber,
               ),
               KpiMetricCard(
                 icon: Icons.local_bar_outlined,
                 iconColor: AppColors.dangerRed,
                 iconBg: AppColors.dangerBg,
-                label: 'Stock Variance / Losses',
+                label: s.execKpiStockVariance,
                 value: 'TZS 1.48M',
-                subtitle: '-2.3% requires review',
+                subtitle: s.execKpiStockVarianceSub,
                 subtitleColor: AppColors.dangerRed,
               ),
             ],
@@ -108,21 +111,21 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Column(
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Bar Sales vs Physical Stock Variance',
-                            style: TextStyle(
+                            s.execChartTitle,
+                            style: const TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            'Daily financial performance over the last 30 days',
-                            style: TextStyle(
+                            s.execChartSubtitle,
+                            style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12.5,
                             ),
@@ -131,9 +134,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                       ),
                       Row(
                         children: [
-                          _buildLegendDot(AppColors.primaryBlue, 'Bar sales'),
+                          _buildLegendDot(AppColors.primaryBlue, s.isSwahili ? 'Mauzo ya Baa' : 'Bar sales'),
                           const SizedBox(width: 14),
-                          _buildLegendDot(AppColors.dangerRed, 'Stock variance'),
+                          _buildLegendDot(AppColors.dangerRed, s.isSwahili ? 'Upotevu wa Vinywaji' : 'Stock variance'),
                         ],
                       ),
                     ],
@@ -157,37 +160,41 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final isNarrow = constraints.maxWidth < 500;
+                      final labelDaily = s.isSwahili ? 'MAUZO YA KILA SIKU' : 'AVERAGE DAILY SALES';
+                      final labelVariance = s.isSwahili ? 'UPOTEVU WA VINYWAJI' : 'NET STOCK VARIANCE';
+                      final labelRecon = s.isSwahili ? 'USAHIHI WA HESABU' : 'RECONCILIATION RATE';
+
                       if (isNarrow) {
-                        return const Column(
+                        return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _ChartStat(label: 'AVERAGE DAILY SALES', value: 'TZS 3.82M'),
-                            SizedBox(height: 8),
+                            _ChartStat(label: labelDaily, value: 'TZS 3.82M'),
+                            const SizedBox(height: 8),
                             _ChartStat(
-                              label: 'NET STOCK VARIANCE',
+                              label: labelVariance,
                               value: '− TZS 1.48M',
                               valueColor: AppColors.dangerRed,
                             ),
-                            SizedBox(height: 8),
+                            const SizedBox(height: 8),
                             _ChartStat(
-                              label: 'RECONCILIATION RATE',
+                              label: labelRecon,
                               value: '97.6%',
                               valueColor: AppColors.successGreen,
                             ),
                           ],
                         );
                       }
-                      return const Row(
+                      return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          _ChartStat(label: 'AVERAGE DAILY SALES', value: 'TZS 3.82M'),
+                          _ChartStat(label: labelDaily, value: 'TZS 3.82M'),
                           _ChartStat(
-                            label: 'NET STOCK VARIANCE',
+                            label: labelVariance,
                             value: '− TZS 1.48M',
                             valueColor: AppColors.dangerRed,
                           ),
                           _ChartStat(
-                            label: 'RECONCILIATION RATE',
+                            label: labelRecon,
                             value: '97.6%',
                             valueColor: AppColors.successGreen,
                           ),
@@ -220,9 +227,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Pending Actions',
-                            style: TextStyle(
+                          Text(
+                            s.isSwahili ? 'Mambo Yanayosubiri Idhini' : 'Pending Actions',
+                            style: const TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -246,41 +253,41 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Items requiring your attention',
-                        style: TextStyle(
+                      Text(
+                        s.isSwahili ? 'Mambo yanayohitaji uamuzi wako' : 'Items requiring your attention',
+                        style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12.5,
                         ),
                       ),
                       const SizedBox(height: 16),
                       _buildPendingActionItem(
-                        title: 'Approve Camera Request',
+                        title: s.isSwahili ? 'Idhinisha Ombi la Kamera' : 'Approve Camera Request',
                         subtitle: 'Sony Alpha A7 IV · Joel Mrema · 38 min ago',
                         icon: Icons.photo_camera_back_outlined,
                         iconColor: AppColors.primaryBlue,
                         iconBg: AppColors.primaryBlueTint,
-                        actionLabel: 'Review',
+                        actionLabel: s.isSwahili ? 'Kagua' : 'Review',
                         onTap: () => state.navigateToModule(AppModule.assetManagement),
                       ),
                       const SizedBox(height: 10),
                       _buildPendingActionItem(
-                        title: 'Review Shift Handover',
+                        title: s.isSwahili ? 'Kagua Hesabu ya Zamu ya Baa' : 'Review Shift Handover',
                         subtitle: 'Front Bar · Evening Shift · Variance detected',
                         icon: Icons.warning_amber_rounded,
                         iconColor: AppColors.warningAmber,
                         iconBg: AppColors.warningBg,
-                        actionLabel: 'Inspect',
+                        actionLabel: s.isSwahili ? 'Kagua' : 'Inspect',
                         onTap: () => state.navigateToModule(AppModule.barInventory),
                       ),
                       const SizedBox(height: 10),
                       _buildPendingActionItem(
-                        title: '2 Overdue Invoices',
+                        title: s.isSwahili ? 'Bili 2 Zilizochelewa' : '2 Overdue Invoices',
                         subtitle: 'Total outstanding: TZS 14.8M · Overdue by 14 days',
                         icon: Icons.receipt_long_outlined,
                         iconColor: AppColors.dangerRed,
                         iconBg: AppColors.dangerBg,
-                        actionLabel: 'View AR',
+                        actionLabel: s.isSwahili ? 'Angalia' : 'View AR',
                         onTap: () => state.navigateToModule(AppModule.invoiceManagement),
                       ),
                     ],
@@ -295,27 +302,27 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Revenue Mix',
-                        style: TextStyle(
+                      Text(
+                        s.execRevenueMixTitle,
+                        style: const TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Current month performance across business units',
-                        style: TextStyle(
+                      Text(
+                        s.execRevenueMixSubtitle,
+                        style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12.5,
                         ),
                       ),
                       const SizedBox(height: 20),
-                      const Center(
+                      Center(
                         child: Column(
                           children: [
-                            Text(
+                            const Text(
                               'TZS 86.4M',
                               style: TextStyle(
                                 color: AppColors.textPrimary,
@@ -325,8 +332,8 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              'TOTAL CONSOLIDATED REVENUE',
-                              style: TextStyle(
+                              s.isSwahili ? 'JUMLA YA MAPATO YOTE' : 'TOTAL CONSOLIDATED REVENUE',
+                              style: const TextStyle(
                                 color: AppColors.textMuted,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
@@ -338,7 +345,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                       _buildProgressBar(
-                        title: 'Production & Media (Commercial Films & Live Stream)',
+                        title: s.isSwahili
+                            ? 'Magique Studios (Filamu & Matangazo)'
+                            : 'Production & Media (Commercial Films & Live Stream)',
                         percentage: '61%',
                         amount: 'TZS 52.7M',
                         ratio: 0.61,
@@ -346,7 +355,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       _buildProgressBar(
-                        title: 'Bar & Hospitality Operations',
+                        title: s.isSwahili
+                            ? 'Magique Lounge (Baa & Chakula)'
+                            : 'Bar & Hospitality Operations',
                         percentage: '39%',
                         amount: 'TZS 33.7M',
                         ratio: 0.39,
@@ -365,7 +376,6 @@ class ExecutiveDashboardScreen extends StatelessWidget {
 
   Widget _buildLegendDot(Color color, String label) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 8,
@@ -404,13 +414,13 @@ class ExecutiveDashboardScreen extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: iconBg,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, color: iconColor, size: 18),
+            child: Icon(icon, color: iconColor, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -430,27 +440,19 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   subtitle,
                   style: const TextStyle(
                     color: AppColors.textMuted,
-                    fontSize: 11.5,
+                    fontSize: 11,
                   ),
                 ),
               ],
             ),
           ),
-          TextButton(
+          OutlinedButton(
             onPressed: onTap,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: Text(
-              actionLabel,
-              style: const TextStyle(
-                color: AppColors.primaryBlue,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            child: Text(actionLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -478,15 +480,13 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 8),
             Text(
-              '$amount ($percentage)',
+              amount,
               style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
+                color: AppColors.textPrimary,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -497,9 +497,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: ratio,
-            backgroundColor: AppColors.subtleSurface,
+            backgroundColor: AppColors.borderLight,
             valueColor: AlwaysStoppedAnimation<Color>(color),
-            minHeight: 8,
+            minHeight: 6,
           ),
         ),
       ],
@@ -521,23 +521,22 @@ class _ChartStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
           style: const TextStyle(
             color: AppColors.textMuted,
-            fontSize: 10,
+            fontSize: 9.5,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.1,
+            letterSpacing: 0.8,
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 3),
         Text(
           value,
           style: TextStyle(
             color: valueColor ?? AppColors.textPrimary,
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -549,77 +548,45 @@ class _ChartStat extends StatelessWidget {
 class _VarianceChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final bluePaint = Paint()
+    final paintSales = Paint()
       ..color = AppColors.primaryBlue
-      ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
+      ..style = PaintingStyle.stroke;
 
-    final redPaint = Paint()
+    final paintVariance = Paint()
       ..color = AppColors.dangerRed
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
 
-    final areaPaint = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          AppColors.primaryBlue.withOpacity(0.18),
-          AppColors.primaryBlue.withOpacity(0.0),
-        ],
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
-      ..style = PaintingStyle.fill;
-
-    final gridPaint = Paint()
-      ..color = AppColors.borderLight
-      ..strokeWidth = 1;
-
-    // Draw horizontal guidelines
-    const steps = 4;
-    for (int i = 0; i <= steps; i++) {
-      final y = size.height * (i / steps);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    // Smooth wave for Sales
     final salesPoints = [
       Offset(0, size.height * 0.7),
-      Offset(size.width * 0.18, size.height * 0.65),
-      Offset(size.width * 0.36, size.height * 0.35),
-      Offset(size.width * 0.54, size.height * 0.55),
-      Offset(size.width * 0.72, size.height * 0.25),
-      Offset(size.width * 0.90, size.height * 0.40),
-      Offset(size.width, size.height * 0.18),
+      Offset(size.width * 0.2, size.height * 0.6),
+      Offset(size.width * 0.4, size.height * 0.4),
+      Offset(size.width * 0.6, size.height * 0.5),
+      Offset(size.width * 0.8, size.height * 0.3),
+      Offset(size.width, size.height * 0.2),
     ];
 
-    final path = Path()..moveTo(salesPoints[0].dx, salesPoints[0].dy);
-    for (int i = 0; i < salesPoints.length - 1; i++) {
-      final p0 = salesPoints[i];
-      final p1 = salesPoints[i + 1];
-      final controlPoint = Offset((p0.dx + p1.dx) / 2, (p0.dy + p1.dy) / 2);
-      path.quadraticBezierTo(p0.dx, p0.dy, controlPoint.dx, controlPoint.dy);
+    final variancePoints = [
+      Offset(0, size.height * 0.85),
+      Offset(size.width * 0.2, size.height * 0.82),
+      Offset(size.width * 0.4, size.height * 0.78),
+      Offset(size.width * 0.6, size.height * 0.8),
+      Offset(size.width * 0.8, size.height * 0.75),
+      Offset(size.width, size.height * 0.72),
+    ];
+
+    final pathSales = Path()..moveTo(salesPoints.first.dx, salesPoints.first.dy);
+    for (var p in salesPoints.skip(1)) {
+      pathSales.lineTo(p.dx, p.dy);
     }
-    path.lineTo(salesPoints.last.dx, salesPoints.last.dy);
+    canvas.drawPath(pathSales, paintSales);
 
-    final areaPath = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    canvas.drawPath(areaPath, areaPaint);
-    canvas.drawPath(path, bluePaint);
-
-    // Subtle line for stock variance
-    final variancePath = Path()
-      ..moveTo(0, size.height * 0.85)
-      ..lineTo(size.width * 0.25, size.height * 0.88)
-      ..lineTo(size.width * 0.50, size.height * 0.82)
-      ..lineTo(size.width * 0.75, size.height * 0.90)
-      ..lineTo(size.width, size.height * 0.84);
-
-    canvas.drawPath(variancePath, redPaint);
+    final pathVar = Path()..moveTo(variancePoints.first.dx, variancePoints.first.dy);
+    for (var p in variancePoints.skip(1)) {
+      pathVar.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(pathVar, paintVariance);
   }
 
   @override

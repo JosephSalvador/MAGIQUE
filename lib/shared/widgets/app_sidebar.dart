@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -16,6 +17,7 @@ class AppSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
     final persona = state.currentPersona;
 
     return Container(
@@ -70,20 +72,20 @@ class AppSidebar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'WORKSPACE',
-                          style: TextStyle(
+                          s.workspaceTitle,
+                          style: const TextStyle(
                             color: AppColors.sidebarTextMuted,
                             fontSize: 9,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.1,
                           ),
                         ),
-                        Text(
+                        const Text(
                           'Magique Group',
                           style: TextStyle(
                             color: Colors.white,
@@ -115,13 +117,13 @@ class AppSidebar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.shield_outlined, color: AppColors.cyanAccent, size: 14),
-                      SizedBox(width: 6),
+                      const Icon(Icons.shield_outlined, color: AppColors.cyanAccent, size: 14),
+                      const SizedBox(width: 6),
                       Text(
-                        'SWITCH DEMO ROLE',
-                        style: TextStyle(
+                        s.switchDemoRole,
+                        style: const TextStyle(
                           color: AppColors.sidebarTextMuted,
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
@@ -167,9 +169,9 @@ class AppSidebar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Preview permissions and screens',
-                    style: TextStyle(
+                  Text(
+                    s.previewPermissions,
+                    style: const TextStyle(
                       color: AppColors.sidebarTextMuted,
                       fontSize: 10,
                     ),
@@ -182,11 +184,11 @@ class AppSidebar extends StatelessWidget {
           const SizedBox(height: 18),
 
           // 4. Main Menu Section
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
             child: Text(
-              'MAIN MENU',
-              style: TextStyle(
+              s.mainMenuHeader,
+              style: const TextStyle(
                 color: AppColors.sidebarTextMuted,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
@@ -202,38 +204,38 @@ class AppSidebar extends StatelessWidget {
                 _buildNavItem(
                   module: AppModule.systemHub,
                   icon: Icons.home_rounded,
-                  label: 'System Hub',
+                  label: s.menuSystemHub,
                 ),
                 _buildNavItem(
                   module: AppModule.executiveDashboard,
                   icon: Icons.trending_up_rounded,
-                  label: 'Executive Dashboard',
+                  label: s.menuExecutiveDashboard,
                 ),
                 _buildNavItem(
                   module: AppModule.assetManagement,
                   icon: Icons.inventory_2_outlined,
-                  label: 'Asset Management',
+                  label: s.menuAssetManagement,
                 ),
                 _buildNavItem(
                   module: AppModule.barInventory,
                   icon: Icons.local_bar_outlined,
-                  label: 'Bar Stock (Soon)',
+                  label: s.menuBarStock,
                 ),
                 _buildNavItem(
                   module: AppModule.invoiceManagement,
                   icon: Icons.receipt_long_outlined,
-                  label: 'Invoices (Soon)',
-                  badgeText: 'Soon',
+                  label: s.menuInvoices,
+                  badgeText: s.badgeSoon,
                 ),
                 _buildNavItem(
                   module: AppModule.usersAccess,
                   icon: Icons.admin_panel_settings_outlined,
-                  label: 'Users & Access',
+                  label: s.menuUsersAccess,
                 ),
                 _buildNavItem(
                   module: AppModule.settings,
                   icon: Icons.settings_outlined,
-                  label: 'Settings',
+                  label: s.menuSettings,
                 ),
               ],
             ),
@@ -253,21 +255,21 @@ class AppSidebar extends StatelessWidget {
                 children: [
                   const Icon(Icons.verified_user_outlined, color: AppColors.cyanAccent, size: 18),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Security status',
-                          style: TextStyle(
+                          s.securityStatusTitle,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
-                          'All systems protected',
-                          style: TextStyle(
+                          s.securityStatusSub,
+                          style: const TextStyle(
                             color: AppColors.sidebarTextMuted,
                             fontSize: 10,
                           ),
@@ -339,7 +341,7 @@ class AppSidebar extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.logout_rounded, color: AppColors.sidebarTextMuted, size: 16),
                     onPressed: () => state.logout(),
-                    tooltip: 'Sign Out',
+                    tooltip: s.signOutTooltip,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                   ),

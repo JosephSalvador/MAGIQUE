@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,6 +13,7 @@ class SystemHubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(state.currentLanguage);
     final persona = state.currentPersona;
     final firstName = persona.name.split(' ').first.toUpperCase();
     final authorizedModules = persona.authorizedModules
@@ -25,9 +27,9 @@ class SystemHubScreen extends StatelessWidget {
         children: [
           // Header
           ModulePageHeader(
-            eyebrow: 'MAGIQUE BUSINESS OS',
-            title: 'Main System Hub',
-            subtitle: 'Choose an authorized workspace to continue',
+            eyebrow: s.hubEyebrow,
+            title: s.hubTitle,
+            subtitle: s.hubSubtitle,
           ),
 
           // Greeting Gradient Banner
@@ -59,7 +61,7 @@ class SystemHubScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'GOOD MORNING, $firstName',
+                      s.greetingGoodMorning(firstName),
                       style: const TextStyle(
                         color: AppColors.cyanAccent,
                         fontSize: 11,
@@ -68,9 +70,9 @@ class SystemHubScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'What would you like to manage today?',
-                      style: TextStyle(
+                    Text(
+                      s.hubQuestion,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
@@ -78,9 +80,9 @@ class SystemHubScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      'Your workspace only shows modules authorized for your role.',
-                      style: TextStyle(
+                    Text(
+                      s.hubAuthorizedNote,
+                      style: const TextStyle(
                         color: AppColors.sidebarTextMuted,
                         fontSize: 13,
                       ),
@@ -104,9 +106,9 @@ class SystemHubScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'SIGNED IN AS',
-                              style: TextStyle(
+                            Text(
+                              s.hubSignedInAs,
+                              style: const TextStyle(
                                 color: AppColors.sidebarTextMuted,
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
@@ -124,7 +126,7 @@ class SystemHubScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${authorizedModules.length} MODULES ENABLED',
+                              s.hubModulesCount(authorizedModules.length),
                               style: const TextStyle(
                                 color: AppColors.cyanAccent,
                                 fontSize: 10,
@@ -174,9 +176,10 @@ class SystemHubScreen extends StatelessWidget {
             children: [
               if (authorizedModules.contains(AppModule.executiveDashboard))
                 _buildWorkspaceCard(
-                  title: 'Executive Dashboard',
-                  description: 'Director oversight, financial performance, loss exposure, and revenue mix.',
-                  metaText: 'TZS 86.4M monthly revenue',
+                  badgeLabel: s.hubAuthorizedWorkspaceBadge,
+                  title: s.menuExecutiveDashboard,
+                  description: s.hubCardExecDesc,
+                  metaText: s.hubCardExecMeta,
                   icon: Icons.trending_up_rounded,
                   iconColor: AppColors.primaryBlue,
                   iconBg: AppColors.primaryBlueTint,
@@ -184,9 +187,10 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               if (authorizedModules.contains(AppModule.assetManagement))
                 _buildWorkspaceCard(
-                  title: 'Asset Management',
-                  description: 'Requests, secure checkout, returns, and damage control. High-value gear tracking.',
-                  metaText: '126 assets registered',
+                  badgeLabel: s.hubAuthorizedWorkspaceBadge,
+                  title: s.menuAssetManagement,
+                  description: s.hubCardAssetsDesc,
+                  metaText: s.hubCardAssetsMeta,
                   icon: Icons.inventory_2_outlined,
                   iconColor: AppColors.purpleAccent,
                   iconBg: AppColors.purpleTint,
@@ -194,9 +198,10 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               if (authorizedModules.contains(AppModule.barInventory))
                 _buildWorkspaceCard(
-                  title: 'Bar Stock Control (Coming Soon)',
-                  description: 'POS, transfers, blind counts, GRNs, and reconciliation. Dual-store station stock tracking.',
-                  metaText: 'Phase 2 Workstream',
+                  badgeLabel: s.hubAuthorizedWorkspaceBadge,
+                  title: s.menuBarStock,
+                  description: s.hubCardBarDesc,
+                  metaText: s.hubCardBarMeta,
                   icon: Icons.local_bar_outlined,
                   iconColor: AppColors.tealAccent,
                   iconBg: AppColors.tealTint,
@@ -204,9 +209,10 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               if (authorizedModules.contains(AppModule.invoiceManagement))
                 _buildWorkspaceCard(
-                  title: 'Invoice Management (Coming Soon)',
-                  description: 'Clients, invoices, payments, electronic receipts, and receivables. TRA/EFD compliance.',
-                  metaText: 'Phase 2 Workstream',
+                  badgeLabel: s.hubAuthorizedWorkspaceBadge,
+                  title: s.menuInvoices,
+                  description: s.hubCardInvoicesDesc,
+                  metaText: s.hubCardInvoicesMeta,
                   icon: Icons.receipt_long_outlined,
                   iconColor: AppColors.warningAmber,
                   iconBg: AppColors.warningBg,
@@ -214,9 +220,10 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               if (authorizedModules.contains(AppModule.usersAccess))
                 _buildWorkspaceCard(
-                  title: 'Users & Access',
-                  description: 'Staff accounts, roles, passwords, and authorization PINs. Security compliance.',
-                  metaText: '24 active users',
+                  badgeLabel: s.hubAuthorizedWorkspaceBadge,
+                  title: s.menuUsersAccess,
+                  description: s.hubCardUsersDesc,
+                  metaText: s.hubCardUsersMeta,
                   icon: Icons.admin_panel_settings_outlined,
                   iconColor: AppColors.successGreen,
                   iconBg: AppColors.successBg,
@@ -241,9 +248,9 @@ class SystemHubScreen extends StatelessWidget {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Your Recent Activity',
-                              style: TextStyle(
+                            Text(
+                              s.hubRecentActivityTitle,
+                              style: const TextStyle(
                                 color: AppColors.textPrimary,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -257,14 +264,14 @@ class SystemHubScreen extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(color: AppColors.borderLight),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.lock_outline, size: 12, color: AppColors.textMuted),
-                                  SizedBox(width: 4),
+                                  const Icon(Icons.lock_outline, size: 12, color: AppColors.textMuted),
+                                  const SizedBox(width: 4),
                                   Text(
-                                    'Private to you',
-                                    style: TextStyle(
+                                    s.hubPrivateToYou,
+                                    style: const TextStyle(
                                       color: AppColors.textSecondary,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -279,9 +286,9 @@ class SystemHubScreen extends StatelessWidget {
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Your Recent Activity',
-                            style: TextStyle(
+                          Text(
+                            s.hubRecentActivityTitle,
+                            style: const TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -294,13 +301,13 @@ class SystemHubScreen extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(color: AppColors.borderLight),
                             ),
-                            child: const Row(
+                            child: Row(
                               children: [
-                                Icon(Icons.lock_outline, size: 12, color: AppColors.textMuted),
-                                SizedBox(width: 4),
+                                const Icon(Icons.lock_outline, size: 12, color: AppColors.textMuted),
+                                const SizedBox(width: 4),
                                 Text(
-                                  'Private to you',
-                                  style: TextStyle(
+                                  s.hubPrivateToYou,
+                                  style: const TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -314,26 +321,26 @@ class SystemHubScreen extends StatelessWidget {
                     },
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Actions performed using this account',
-                    style: TextStyle(
+                  Text(
+                    s.hubRecentActivitySub,
+                    style: const TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 12.5,
                     ),
                   ),
                   const Divider(height: 24, color: AppColors.borderLight),
                   _buildActivityRow(
-                    title: 'Secure login completed',
-                    subtitle: 'Chrome · Mikocheni, Dar es Salaam, Tanzania',
-                    time: 'Just now',
+                    title: s.hubActivityLoginTitle,
+                    subtitle: s.hubActivityLoginSub,
+                    time: s.hubActivityJustNow,
                     icon: Icons.check_circle_outline_rounded,
                     iconColor: AppColors.successGreen,
                   ),
                   const SizedBox(height: 12),
                   _buildActivityRow(
-                    title: 'Previous session ended securely',
-                    subtitle: 'No unresolved security alerts',
-                    time: 'Yesterday',
+                    title: s.hubActivityPrevTitle,
+                    subtitle: s.hubActivityPrevSub,
+                    time: s.hubActivityYesterday,
                     icon: Icons.verified_outlined,
                     iconColor: AppColors.primaryBlue,
                   ),
@@ -347,6 +354,7 @@ class SystemHubScreen extends StatelessWidget {
   }
 
   Widget _buildWorkspaceCard({
+    required String badgeLabel,
     required String title,
     required String description,
     required String metaText,
@@ -377,9 +385,9 @@ class SystemHubScreen extends StatelessWidget {
                     child: Icon(icon, color: iconColor, size: 22),
                   ),
                   const SizedBox(width: 12),
-                  const Text(
-                    'AUTHORIZED WORKSPACE',
-                    style: TextStyle(
+                  Text(
+                    badgeLabel,
+                    style: const TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
@@ -407,37 +415,17 @@ class SystemHubScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              const Divider(color: AppColors.borderLight, height: 1),
-              const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Text(
-                      metaText,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                  Icon(Icons.circle, size: 7, color: iconColor),
+                  const SizedBox(width: 6),
+                  Text(
+                    metaText,
+                    style: TextStyle(
+                      color: iconColor,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Open module',
-                        style: TextStyle(
-                          color: AppColors.primaryBlue,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(Icons.arrow_forward_rounded, color: AppColors.primaryBlue, size: 14),
-                    ],
                   ),
                 ],
               ),
@@ -468,27 +456,25 @@ class SystemHubScreen extends StatelessWidget {
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
+              const SizedBox(height: 2),
               Text(
                 subtitle,
                 style: const TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 11.5,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
         Text(
           time,
           style: const TextStyle(
             color: AppColors.textMuted,
-            fontSize: 11.5,
+            fontSize: 11,
             fontWeight: FontWeight.w500,
           ),
         ),
