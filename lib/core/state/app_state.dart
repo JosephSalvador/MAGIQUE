@@ -45,36 +45,86 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Registered Companies / Offices
-  final List<BusinessUnit> businessUnits = const [
-    BusinessUnit(
+  // Registered Companies / Offices (Mutable to allow registering new companies)
+  final List<BusinessUnit> _businessUnits = [
+    const BusinessUnit(
       id: '11111111-1111-1111-1111-111111111111',
       code: 'MQ-MEDIA',
       name: 'Magique Media & Film Studios Ltd',
       businessType: 'Production & Creative',
       officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      tinNumber: '145-882-901',
+      vrnNumber: '40-228193-X',
       totalAssetsCount: 5,
       totalAssetValueTzs: 90400000,
     ),
-    BusinessUnit(
+    const BusinessUnit(
       id: '22222222-2222-2222-2222-222222222222',
       code: 'MQ-LOUNGE',
       name: 'Magique Luxury Lounge Ltd',
       businessType: 'Hospitality & Beverage',
       officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      tinNumber: '145-882-902',
+      vrnNumber: '40-228194-Y',
       totalAssetsCount: 3,
       totalAssetValueTzs: 56600000,
     ),
-    BusinessUnit(
+    const BusinessUnit(
       id: '33333333-3333-3333-3333-333333333333',
       code: 'MQ-EVENTS',
       name: 'Magique Events & Sound Ltd',
       businessType: 'Stage, Sound & Lighting',
       officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
+      tinNumber: '145-882-903',
+      vrnNumber: '40-228195-Z',
       totalAssetsCount: 2,
       totalAssetValueTzs: 45200000,
     ),
   ];
+
+  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits);
+
+  void registerBusinessUnit({
+    required String name,
+    required String code,
+    required String businessType,
+    required String officeLocation,
+    String? tinNumber,
+    String? vrnNumber,
+  }) {
+    final newUnit = BusinessUnit(
+      id: 'bu-${DateTime.now().millisecondsSinceEpoch}',
+      code: code.trim().toUpperCase(),
+      name: name.trim(),
+      businessType: businessType.trim(),
+      officeLocation: officeLocation.trim(),
+      tinNumber: tinNumber?.trim(),
+      vrnNumber: vrnNumber?.trim(),
+      totalAssetsCount: 0,
+      totalAssetValueTzs: 0.0,
+    );
+    _businessUnits.add(newUnit);
+
+    // Audit log entry
+    securityAuditLogs.insert(
+      0,
+      SecurityAuditEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+        actorName: currentPersona.name,
+        actorEmployeeCode: currentPersona.initials,
+        action: 'COMPANY_REGISTERED',
+        category: 'GOVERNANCE',
+        resource: 'BusinessUnit',
+        resourceId: newUnit.id,
+        businessUnitName: newUnit.name,
+        ipAddress: '192.168.1.1',
+        isSuccess: true,
+      ),
+    );
+
+    notifyListeners();
+  }
 
   final Map<UserRole, RolePersona> personas = {
     // 1. Group Owner / Managing Director: Global Consolidated Scope
@@ -1493,4 +1543,28 @@ class AppState extends ChangeNotifier {
       isSuccess: true,
     ),
   ];
+
+  void updateEmployeeCapabilities(String id, Set<UserCapability> capabilities) {
+    final emp = employees.firstWhere((e) => e.id == id);
+    emp.customCapabilities = Set.from(capabilities);
+
+    securityAuditLogs.insert(
+      0,
+      SecurityAuditEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+        actorName: currentPersona.name,
+        actorEmployeeCode: currentPersona.initials,
+        action: 'PERMISSIONS_MODIFIED',
+        category: 'IAM',
+        resource: 'User',
+        resourceId: emp.id,
+        businessUnitName: emp.businessUnitName ?? 'Holding',
+        ipAddress: '192.168.1.1',
+        isSuccess: true,
+      ),
+    );
+
+    notifyListeners();
+  }
 }

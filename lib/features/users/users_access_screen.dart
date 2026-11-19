@@ -238,13 +238,11 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                           children: [
                             DropdownButton<String>(
                               value: _businessFilter,
-                              items: [
+                              items: {
                                 'All businesses',
                                 'Holding HQ',
-                                'Magique Media & Film Studios Ltd',
-                                'Magique Luxury Lounge Ltd',
-                                'Magique Events & Sound Ltd',
-                              ].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
+                                ...widget.state.businessUnits.map((b) => b.name),
+                              }.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
                               onChanged: (val) {
                                 if (val != null) setState(() => _businessFilter = val);
                               },
@@ -329,9 +327,29 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                             ),
                             Expanded(
                               flex: 2,
-                              child: Text(
-                                emp.roleTitle,
-                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    emp.roleTitle,
+                                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                                  ),
+                                  if (emp.customCapabilities.isNotEmpty) ...[
+                                    const SizedBox(height: 3),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryBlue.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        '${emp.effectiveCapabilities.length} ${widget.state.isSwahili ? "haki maalum" : "custom caps"}',
+                                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             Expanded(
@@ -342,7 +360,23 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                               ),
                             ),
                             _buildStatusBadge(emp.status),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 8),
+
+                            // Granular Permissions (Tick & Untick)
+                            OutlinedButton.icon(
+                              onPressed: () => _showPermissionsMatrixDialog(context, emp),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                side: const BorderSide(color: AppColors.borderLight),
+                                foregroundColor: AppColors.textPrimary,
+                              ),
+                              icon: const Icon(Icons.shield_outlined, size: 15, color: AppColors.primaryBlue),
+                              label: Text(
+                                widget.state.isSwahili ? 'Haki za Mfumo' : 'Permissions',
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
 
                             if (emp.status == 'PendingActivation') ...[
                               ElevatedButton.icon(
@@ -618,6 +652,241 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       );
     }
     return StatusBadge(status: status);
+  }
+
+  void _showPermissionsMatrixDialog(BuildContext context, EmployeeAccount emp) {
+    final s = AppStrings.of(widget.state.currentLanguage);
+    final selectedCaps = Set<UserCapability>.from(emp.effectiveCapabilities);
+
+    const assetCaps = [
+      UserCapability.viewAssets,
+      UserCapability.createAssets,
+      UserCapability.editAssets,
+      UserCapability.deleteAssets,
+      UserCapability.dispatchAssets,
+      UserCapability.checkInAssets,
+      UserCapability.sendToRepair,
+      UserCapability.settleRepairPayment,
+      UserCapability.printLabels,
+      UserCapability.viewAssetFinancials,
+    ];
+
+    const execCaps = [
+      UserCapability.viewExecutiveDashboard,
+      UserCapability.switchCompanyView,
+      UserCapability.registerNewCompany,
+    ];
+
+    const userCaps = [
+      UserCapability.viewStaffList,
+      UserCapability.provisionStaff,
+      UserCapability.activateStaff,
+      UserCapability.lockUnlockStaff,
+      UserCapability.modifyPermissions,
+      UserCapability.viewSecurityAuditLogs,
+    ];
+
+    const opsCaps = [
+      UserCapability.accessBarInventory,
+      UserCapability.accessInvoicing,
+      UserCapability.modifyCompanySettings,
+    ];
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Widget buildCapabilityGroup(String title, List<UserCapability> caps, IconData groupIcon) {
+              final allSelected = caps.every(selectedCaps.contains);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Row(
+                        children: [
+                          Icon(groupIcon, size: 17, color: AppColors.primaryBlue),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                color: AppColors.textPrimary,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () {
+                              setDialogState(() {
+                                if (allSelected) {
+                                  selectedCaps.removeAll(caps);
+                                } else {
+                                  selectedCaps.addAll(caps);
+                                }
+                              });
+                            },
+                            child: Text(
+                              allSelected
+                                  ? (widget.state.isSwahili ? 'Ondoa Zote' : 'Untick All')
+                                  : (widget.state.isSwahili ? 'Chagua Zote' : 'Select All'),
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(color: AppColors.borderLight, height: 1),
+                    ...caps.map((cap) {
+                      final isChecked = selectedCaps.contains(cap);
+                      return CheckboxListTile(
+                        value: isChecked,
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: AppColors.primaryBlue,
+                        title: Text(
+                          s.capabilityLabel(cap),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: isChecked ? FontWeight.w700 : FontWeight.w500,
+                            color: isChecked ? AppColors.textPrimary : AppColors.textSecondary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          cap.name,
+                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                        ),
+                        onChanged: (val) {
+                          setDialogState(() {
+                            if (val == true) {
+                              selectedCaps.add(cap);
+                            } else {
+                              selectedCaps.remove(cap);
+                            }
+                          });
+                        },
+                      );
+                    }),
+                  ],
+                ),
+              );
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(Icons.shield_rounded, color: AppColors.primaryBlue, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.permissionsForStaff(emp.name),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${emp.code} · ${emp.roleTitle} · ${emp.businessUnitName ?? "Holding"}',
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.normal),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 580,
+                height: 520,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.permissionModalSubtitle,
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            buildCapabilityGroup(s.groupAssetPermissions, assetCaps, Icons.inventory_2_outlined),
+                            buildCapabilityGroup(s.groupExecutivePermissions, execCaps, Icons.account_balance_outlined),
+                            buildCapabilityGroup(s.groupUserPermissions, userCaps, Icons.people_outline_rounded),
+                            buildCapabilityGroup(s.groupOpsPermissions, opsCaps, Icons.settings_suggest_outlined),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    // Reset to standard role defaults
+                    setDialogState(() {
+                      selectedCaps.clear();
+                      selectedCaps.addAll(EmployeeAccount.defaultCapabilitiesForRole(emp.roleTitle));
+                    });
+                  },
+                  child: Text(
+                    widget.state.isSwahili ? 'Rejesha Haki za Awali' : 'Reset to Default',
+                    style: const TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(widget.state.isSwahili ? 'Ghairi' : 'Cancel'),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    widget.state.updateEmployeeCapabilities(emp.id, selectedCaps);
+                    Navigator.pop(ctx);
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          widget.state.isSwahili
+                              ? 'Haki za ${emp.name} zimehifadhiwa (${selectedCaps.length} zimeruhusiwa).'
+                              : 'Permissions for ${emp.name} updated successfully (${selectedCaps.length} active).',
+                        ),
+                        backgroundColor: AppColors.successGreen,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.check_rounded, size: 16),
+                  label: Text(s.btnSavePermissions),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   void _showActivateDialog(BuildContext context, EmployeeAccount emp) {

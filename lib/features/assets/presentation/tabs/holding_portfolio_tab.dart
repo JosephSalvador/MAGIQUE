@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../shared/widgets/common_widgets.dart';
+import '../../../../shared/widgets/top_header_bar.dart';
 
 class HoldingPortfolioTab extends StatelessWidget {
   final AppState state;
@@ -67,13 +68,40 @@ class HoldingPortfolioTab extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xl),
 
-        Text(
-          s.subsidiariesTitle,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.subsidiariesTitle,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (state.selectedBusinessUnitId != null) ...[
+                  const SizedBox(height: 2),
+                  InkWell(
+                    onTap: () => state.selectBusinessUnit(null),
+                    child: Text(
+                      state.isSwahili
+                          ? '← Onyesha makampuni yote (Holding Overview)'
+                          : '← Return to consolidated holding view',
+                      style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            OutlinedButton.icon(
+              onPressed: () => showRegisterCompanyDialog(context, state),
+              icon: const Icon(Icons.add_business_rounded, size: 16, color: AppColors.primaryBlue),
+              label: Text(s.btnRegisterNewCompany),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
 

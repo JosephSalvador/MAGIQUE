@@ -1,3 +1,4 @@
+import '../models/app_models.dart';
 import '../state/app_state.dart';
 
 /// Centralized localization for Magique Business OS.
@@ -440,4 +441,85 @@ class AppStrings {
       : 'Will print $count consecutive stickers. Each with its own unique Barcode and QR code scannable by phone or laser.';
   String get btnDownloadZpl => isSwahili ? 'Pakua Faili la ZPL' : 'Download ZPL File';
   String get btnPrintAll => isSwahili ? 'Chapa Stika Zote' : 'Print All Stickers';
+
+  // Multi-Company & Permission Matrix Strings
+  String get allCompaniesHolding => isSwahili ? 'Makampuni Yote (Holding)' : 'All Companies (Holding)';
+  String get selectCompanyView => isSwahili ? 'Chagua Kampuni' : 'Select Company View';
+  String get btnRegisterNewCompany => isSwahili ? 'Sajili Kampuni Mpya' : 'Register New Company';
+  String get dialogNewCompanyTitle => isSwahili ? 'Sajili Kampuni / Idara Mpya' : 'Register New Company / Subsidiary';
+  String get dialogNewCompanySubtitle => isSwahili
+      ? 'Ingiza taarifa za kisheria, anwani na ofisi kuu ya kampuni mpya chini ya Magique Group.'
+      : 'Enter legal registration, headquarters location, and details for the new subsidiary.';
+  String get fieldCompanyName => isSwahili ? 'Jina la Kampuni *' : 'Company Name *';
+  String get hintCompanyName => isSwahili ? 'mfano: Magique Logistics Ltd' : 'e.g. Magique Logistics Ltd';
+  String get fieldCompanyCode => isSwahili ? 'Kifupi cha Kampuni (Code) *' : 'Company Code *';
+  String get hintCompanyCode => isSwahili ? 'mfano: MQ-LOG' : 'e.g. MQ-LOG';
+  String get fieldBusinessType => isSwahili ? 'Aina ya Biashara *' : 'Business Type *';
+  String get hintBusinessType => isSwahili ? 'mfano: Usafirishaji, Media, Hoteli' : 'e.g. Logistics, Media, Hospitality';
+  String get fieldOfficeLocation => isSwahili ? 'Mahali Ilipo Ofisi Kuu *' : 'Headquarters Location *';
+  String get hintOfficeLocation => isSwahili ? 'mfano: Mikocheni, Dar es Salaam' : 'e.g. Mikocheni, Dar es Salaam';
+  String get fieldTin => isSwahili ? 'Namba ya TIN (Hiari)' : 'TIN Number (Optional)';
+  String get fieldVrn => isSwahili ? 'Namba ya VRN (Hiari)' : 'VRN Number (Optional)';
+  String get btnSaveCompany => isSwahili ? 'Hifadhi Kampuni Mpya' : 'Save New Company';
+
+  // Permission Matrix Modal Strings
+  String permissionsForStaff(String name) => isSwahili ? 'Haki & Uwezo wa: $name' : 'Permissions & Capabilities: $name';
+  String get permissionModalSubtitle => isSwahili
+      ? 'Chagua (Tick) au ondoa (Untick) uwezo wa mfanyakazi huyu kufanya kazi mbalimbali kwenye mfumo.'
+      : 'Tick or untick specific permissions to control exactly what this staff member can see and do.';
+  String get groupAssetPermissions => isSwahili ? '1. USIMAMIZI WA VIFAA' : '1. ASSET MANAGEMENT';
+  String get groupExecutivePermissions => isSwahili ? '2. UONGOZI & MAKAMPUNI' : '2. EXECUTIVE & SUBSIDIARIES';
+  String get groupUserPermissions => isSwahili ? '3. WAFANYAKAZI & ULINZI WA MFUMO' : '3. USERS & SECURITY IAM';
+  String get groupOpsPermissions => isSwahili ? '4. UENDESHAJI, BILI & MIPANGILIO' : '4. OPERATIONS & SETTINGS';
+  String get btnSavePermissions => isSwahili ? 'Hifadhi Mabadiliko ya Haki' : 'Save Permissions';
+
+  // Capability Labels
+  String capabilityLabel(UserCapability cap) {
+    switch (cap) {
+      case UserCapability.viewAssets:
+        return isSwahili ? 'Kuona orodha ya vifaa vyote' : 'View equipment list';
+      case UserCapability.createAssets:
+        return isSwahili ? 'Kusajili kifaa kipya stoo' : 'Register new equipment';
+      case UserCapability.editAssets:
+        return isSwahili ? 'Kuhariri maelezo ya vifaa' : 'Edit equipment details';
+      case UserCapability.deleteAssets:
+        return isSwahili ? 'Kufuta kifaa kwenye mfumo' : 'Delete equipment record';
+      case UserCapability.dispatchAssets:
+        return isSwahili ? 'Kutoa vifaa kwenda kazini (Enter PIN)' : 'Dispatch equipment to jobs (PIN)';
+      case UserCapability.checkInAssets:
+        return isSwahili ? 'Kupokea vifaa vilivyorudi stoo' : 'Check in returned equipment';
+      case UserCapability.sendToRepair:
+        return isSwahili ? 'Kupeleka vifaa vibovu kwa fundi' : 'Flag and queue for repair';
+      case UserCapability.settleRepairPayment:
+        return isSwahili ? 'Kuidhinisha na kulipa risiti ya fundi' : 'Settle fundi repair invoice';
+      case UserCapability.printLabels:
+        return isSwahili ? 'Kuchapa stika za barcode na QR' : 'Print barcode & QR stickers';
+      case UserCapability.viewAssetFinancials:
+        return isSwahili ? 'Kuona thamani ya fedha za vifaa' : 'View financial asset value';
+      case UserCapability.viewExecutiveDashboard:
+        return isSwahili ? 'Kuona ripoti za mkurugenzi na mapato' : 'View executive performance & revenue';
+      case UserCapability.switchCompanyView:
+        return isSwahili ? 'Kubadili mtazamo wa makampuni' : 'Switch company view';
+      case UserCapability.registerNewCompany:
+        return isSwahili ? 'Kusajili kampuni mpya' : 'Register new subsidiary';
+      case UserCapability.viewStaffList:
+        return isSwahili ? 'Kuona orodha ya wafanyakazi' : 'View staff directory';
+      case UserCapability.provisionStaff:
+        return isSwahili ? 'Kusajili mfanyakazi mpya' : 'Provision new employee';
+      case UserCapability.activateStaff:
+        return isSwahili ? 'Kuruhusu akaunti zilizojisajili' : 'Activate self-registered staff';
+      case UserCapability.lockUnlockStaff:
+        return isSwahili ? 'Kufunga au kufungua akaunti ya mfanyakazi' : 'Lock / Unlock employee account';
+      case UserCapability.modifyPermissions:
+        return isSwahili ? 'Kubadili haki (Tick/Untick)' : 'Modify staff permissions';
+      case UserCapability.viewSecurityAuditLogs:
+        return isSwahili ? 'Kukagua kumbukumbu za ulinzi (Audit logs)' : 'Inspect security audit logs';
+      case UserCapability.accessBarInventory:
+        return isSwahili ? 'Kuingia kwenye moduli ya baa' : 'Access bar stock module';
+      case UserCapability.accessInvoicing:
+        return isSwahili ? 'Kuingia kwenye ankara na bili za wateja' : 'Access client invoices & billing';
+      case UserCapability.modifyCompanySettings:
+        return isSwahili ? 'Kubadili sera na mipangilio ya kampuni' : 'Modify company settings & policies';
+    }
+  }
 }

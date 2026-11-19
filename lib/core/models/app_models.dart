@@ -35,6 +35,39 @@ enum AccountStatus {
   deactivated,
 }
 
+/// Granular, atomic security capabilities (tick & untick matrix).
+enum UserCapability {
+  // Asset Management
+  viewAssets,
+  createAssets,
+  editAssets,
+  deleteAssets,
+  dispatchAssets,
+  checkInAssets,
+  sendToRepair,
+  settleRepairPayment,
+  printLabels,
+  viewAssetFinancials,
+
+  // Executive & Consolidated Overview
+  viewExecutiveDashboard,
+  switchCompanyView,
+  registerNewCompany,
+
+  // User Management & Security IAM
+  viewStaffList,
+  provisionStaff,
+  activateStaff,
+  lockUnlockStaff,
+  modifyPermissions,
+  viewSecurityAuditLogs,
+
+  // Operations & Invoicing
+  accessBarInventory,
+  accessInvoicing,
+  modifyCompanySettings,
+}
+
 class SecurityAuditEntry {
   final String id;
   final DateTime timestamp;
@@ -71,6 +104,8 @@ class BusinessUnit {
   final String name; // e.g. "Magique Media & Film Studios Ltd"
   final String businessType; // Production, Hospitality, Events
   final String officeLocation; // Masaki, Oysterbay, Mikocheni
+  final String? tinNumber;
+  final String? vrnNumber;
   final String currency;
   final bool isActive;
   final int totalAssetsCount;
@@ -82,11 +117,41 @@ class BusinessUnit {
     required this.name,
     required this.businessType,
     required this.officeLocation,
+    this.tinNumber,
+    this.vrnNumber,
     this.currency = 'TZS',
     this.isActive = true,
     this.totalAssetsCount = 0,
     this.totalAssetValueTzs = 0.0,
   });
+
+  BusinessUnit copyWith({
+    String? id,
+    String? code,
+    String? name,
+    String? businessType,
+    String? officeLocation,
+    String? tinNumber,
+    String? vrnNumber,
+    String? currency,
+    bool? isActive,
+    int? totalAssetsCount,
+    double? totalAssetValueTzs,
+  }) {
+    return BusinessUnit(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      businessType: businessType ?? this.businessType,
+      officeLocation: officeLocation ?? this.officeLocation,
+      tinNumber: tinNumber ?? this.tinNumber,
+      vrnNumber: vrnNumber ?? this.vrnNumber,
+      currency: currency ?? this.currency,
+      isActive: isActive ?? this.isActive,
+      totalAssetsCount: totalAssetsCount ?? this.totalAssetsCount,
+      totalAssetValueTzs: totalAssetValueTzs ?? this.totalAssetValueTzs,
+    );
+  }
 }
 
 class RolePersona {
@@ -97,6 +162,7 @@ class RolePersona {
   final String email;
   final String department;
   final List<AppModule> authorizedModules;
+  final Set<UserCapability> capabilities;
   final UserScope scope;
   final AccountStatus accountStatus;
   final String? businessUnitId;
@@ -111,6 +177,7 @@ class RolePersona {
     required this.email,
     required this.department,
     required this.authorizedModules,
+    this.capabilities = const {},
     this.scope = UserScope.businessUnit,
     this.accountStatus = AccountStatus.active,
     this.businessUnitId,
@@ -119,6 +186,11 @@ class RolePersona {
   });
 
   bool get isGroupOwner => scope == UserScope.global || role == UserRole.managingDirector;
+
+  bool hasCapability(UserCapability cap) {
+    if (isGroupOwner) return true;
+    return capabilities.contains(cap);
+  }
 }
 
 enum AssetTrackingType {
@@ -178,11 +250,22 @@ class AssetItem {
   });
 
   String get displayTag => shortTag.isNotEmpty ? shortTag : code;
+  bool get isBulk => trackingType == AssetTrackingType.bulkQuantity;
+  bool get isSerialized => trackingType == AssetTrackingType.serialized;
 
   AssetItem copyWith({
-    String? status,
+    String? id,
+    String? businessUnitId,
+    String? businessUnitName,
+    String? officeLocation,
+    String? code,
     String? shortTag,
     AssetTrackingType? trackingType,
+    String? name,
+    String? serialNumber,
+    String? category,
+    String? status,
+    double? valueTzs,
     int? totalQuantity,
     int? availableQuantity,
     String? storageLocationNote,
@@ -194,23 +277,20 @@ class AssetItem {
     String? pendingRepairNotes,
     double? lastRepairCostTzs,
     String? lastRepairInvoiceRef,
-    String? businessUnitId,
-    String? businessUnitName,
-    String? officeLocation,
   }) {
     return AssetItem(
-      id: id,
+      id: id ?? this.id,
       businessUnitId: businessUnitId ?? this.businessUnitId,
       businessUnitName: businessUnitName ?? this.businessUnitName,
       officeLocation: officeLocation ?? this.officeLocation,
-      code: code,
+      code: code ?? this.code,
       shortTag: shortTag ?? this.shortTag,
       trackingType: trackingType ?? this.trackingType,
-      name: name,
-      serialNumber: serialNumber,
-      category: category,
+      name: name ?? this.name,
+      serialNumber: serialNumber ?? this.serialNumber,
+      category: category ?? this.category,
       status: status ?? this.status,
-      valueTzs: valueTzs,
+      valueTzs: valueTzs ?? this.valueTzs,
       totalQuantity: totalQuantity ?? this.totalQuantity,
       availableQuantity: availableQuantity ?? this.availableQuantity,
       storageLocationNote: storageLocationNote ?? this.storageLocationNote,
@@ -414,6 +494,7 @@ class EmployeeAccount {
   final String? businessUnitId;
   final String? businessUnitName;
   final String? officeLocation;
+  Set<UserCapability> customCapabilities;
 
   EmployeeAccount({
     required this.id,
@@ -429,5 +510,78 @@ class EmployeeAccount {
     this.businessUnitId,
     this.businessUnitName,
     this.officeLocation,
-  });
+    Set<UserCapability>? customCapabilities,
+  }) : customCapabilities = customCapabilities ?? {};
+
+  Set<UserCapability> get effectiveCapabilities {
+    if (customCapabilities.isNotEmpty) {
+      return customCapabilities;
+    }
+    return defaultCapabilitiesForRole(roleTitle);
+  }
+
+  bool hasCapability(UserCapability cap) {
+    if (scope == UserScope.global || roleTitle.contains('Managing Director') || roleTitle.contains('Administrator')) {
+      return true;
+    }
+    return effectiveCapabilities.contains(cap);
+  }
+
+  void toggleCapability(UserCapability cap) {
+    if (customCapabilities.contains(cap)) {
+      customCapabilities.remove(cap);
+    } else {
+      customCapabilities.add(cap);
+    }
+  }
+
+  static Set<UserCapability> defaultCapabilitiesForRole(String roleTitle) {
+    if (roleTitle.contains('Managing Director') || roleTitle.contains('Administrator')) {
+      return Set.from(UserCapability.values);
+    }
+    if (roleTitle.contains('Store Keeper') || roleTitle.contains('Store Manager')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.createAssets,
+        UserCapability.editAssets,
+        UserCapability.dispatchAssets,
+        UserCapability.checkInAssets,
+        UserCapability.sendToRepair,
+        UserCapability.printLabels,
+      };
+    }
+    if (roleTitle.contains('Department Head')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.dispatchAssets,
+        UserCapability.checkInAssets,
+        UserCapability.viewStaffList,
+      };
+    }
+    if (roleTitle.contains('Auditor')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.printLabels,
+        UserCapability.viewSecurityAuditLogs,
+      };
+    }
+    if (roleTitle.contains('Accountant') || roleTitle.contains('Billing')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.viewAssetFinancials,
+        UserCapability.accessInvoicing,
+        UserCapability.settleRepairPayment,
+      };
+    }
+    if (roleTitle.contains('Bar') || roleTitle.contains('Bartender') || roleTitle.contains('Waiter')) {
+      return {
+        UserCapability.accessBarInventory,
+      };
+    }
+    // Default staff / requester:
+    return {
+      UserCapability.viewAssets,
+      UserCapability.checkInAssets,
+    };
+  }
 }
