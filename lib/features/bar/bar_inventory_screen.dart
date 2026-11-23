@@ -152,40 +152,27 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header with Quick Action Toolbar
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ModulePageHeader(
-                  eyebrow: _getEyebrowForRole(role),
-                  title: _getTitleForRole(role),
-                  subtitle: _getSubtitleForRole(role),
+          // Header with Quick Action Toolbar (Responsive)
+          ModulePageHeader(
+            eyebrow: _getEyebrowForRole(role),
+            title: _getTitleForRole(role),
+            subtitle: _getSubtitleForRole(role),
+            actions: [
+              ElevatedButton.icon(
+                onPressed: () => setState(() => _activeKpiIndex = 3),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 ),
-              ),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                alignment: WrapAlignment.end,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: () => setState(() => _activeKpiIndex = 3),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    ),
-                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
-                    label: Text(
-                      isSwahili ? 'Hesabu ya Chupa' : 'Physical Stock Audit',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                    ),
-                  ),
-                ],
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                label: Text(
+                  isSwahili ? 'Hesabu ya Chupa' : 'Physical Stock Audit',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
 
           // LAYER 2: INTERACTIVE KPI METRIC STRIP (Click to switch view & filter below)
           MagiqueInteractiveKpiStrip(

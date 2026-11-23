@@ -52,12 +52,18 @@ class MagiqueButton extends StatelessWidget {
         break;
       case MagiqueButtonVariant.ghost:
         bg = Colors.transparent;
-        fg = AppColors.primaryBlue;
+        fg = AppColors.textPrimary;
         break;
     }
 
-    final effectivePadding = padding ??
-        const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md);
+    final buttonStyle = ElevatedButton.styleFrom(
+      backgroundColor: bg,
+      foregroundColor: fg,
+      elevation: 0,
+      side: borderSide,
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
+    );
 
     Widget content = Row(
       mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
@@ -65,8 +71,8 @@ class MagiqueButton extends StatelessWidget {
       children: [
         if (isLoading) ...[
           SizedBox(
-            width: 16,
-            height: 16,
+            width: 14,
+            height: 14,
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor: AlwaysStoppedAnimation<Color>(fg),
@@ -81,27 +87,82 @@ class MagiqueButton extends StatelessWidget {
           label,
           style: TextStyle(
             color: fg,
-            fontSize: 13,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.3,
+            fontSize: 13,
+            letterSpacing: 0.1,
           ),
         ),
       ],
     );
 
-    return Material(
-      color: onPressed == null ? bg.withValues(alpha: 0.5) : bg,
-      borderRadius: AppRadius.radiusMd,
-      child: InkWell(
-        onTap: (isLoading || onPressed == null) ? null : onPressed,
-        borderRadius: AppRadius.radiusMd,
-        child: Container(
-          padding: effectivePadding,
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.radiusMd,
-            border: borderSide != BorderSide.none ? Border.fromBorderSide(borderSide) : null,
-          ),
+    if (isFullWidth) {
+      return SizedBox(
+        width: double.infinity,
+        child: ElevatedButton(
+          style: buttonStyle,
+          onPressed: isLoading ? null : onPressed,
           child: content,
+        ),
+      );
+    }
+
+    return ElevatedButton(
+      style: buttonStyle,
+      onPressed: isLoading ? null : onPressed,
+      child: content,
+    );
+  }
+}
+
+class MagiqueStatusBadge extends StatelessWidget {
+  final String status;
+  final Color? color;
+  final Color? backgroundColor;
+
+  const MagiqueStatusBadge({
+    super.key,
+    required this.status,
+    this.color,
+    this.backgroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Color textColor;
+    Color bgColor;
+
+    final lower = status.toLowerCase();
+    if (color != null) {
+      textColor = color!;
+      bgColor = backgroundColor ?? color!.withValues(alpha: 0.1);
+    } else if (lower.contains('active') || lower.contains('available') || lower.contains('paid') || lower.contains('verified')) {
+      textColor = AppColors.successGreen;
+      bgColor = AppColors.successGreen.withValues(alpha: 0.12);
+    } else if (lower.contains('pending') || lower.contains('sent') || lower.contains('transit') || lower.contains('custody')) {
+      textColor = AppColors.warningAmber;
+      bgColor = AppColors.warningAmber.withValues(alpha: 0.12);
+    } else if (lower.contains('locked') || lower.contains('overdue') || lower.contains('repair') || lower.contains('rejected')) {
+      textColor = AppColors.dangerRed;
+      bgColor = AppColors.dangerRed.withValues(alpha: 0.12);
+    } else {
+      textColor = AppColors.textSecondary;
+      bgColor = AppColors.subtleSurface;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: AppRadius.radiusXs,
+        border: Border.all(color: textColor.withValues(alpha: 0.3), width: 0.8),
+      ),
+      child: Text(
+        status.toUpperCase(),
+        style: TextStyle(
+          color: textColor,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.4,
         ),
       ),
     );
@@ -111,43 +172,121 @@ class MagiqueButton extends StatelessWidget {
 class MagiqueCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets? padding;
-  final Color? backgroundColor;
-  final double? width;
-  final double? height;
   final VoidCallback? onTap;
+  final Border? border;
+  final Color? backgroundColor;
 
   const MagiqueCard({
     super.key,
     required this.child,
     this.padding,
-    this.backgroundColor,
-    this.width,
-    this.height,
     this.onTap,
+    this.border,
+    this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
+    final cardContent = Container(
+      padding: padding ?? AppSpacing.paddingBase,
       decoration: BoxDecoration(
-        color: backgroundColor ?? AppColors.cardSurface,
+        color: backgroundColor ?? Colors.white,
         borderRadius: AppRadius.radiusLg,
-        border: Border.all(color: AppColors.borderLight, width: 1),
-        boxShadow: AppShadows.card,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: AppRadius.radiusLg,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: AppRadius.radiusLg,
-          child: Padding(
-            padding: padding ?? AppSpacing.paddingBase,
-            child: child,
+        border: border ?? Border.all(color: AppColors.borderLight),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
-        ),
+        ],
+      ),
+      child: child,
+    );
+
+    if (onTap != null) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.radiusLg,
+        child: cardContent,
+      );
+    }
+
+    return cardContent;
+  }
+}
+
+class MagiqueMetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String? subtitle;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final Widget? trailing;
+
+  const MagiqueMetricCard({
+    super.key,
+    required this.label,
+    required this.value,
+    this.subtitle,
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MagiqueCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: AppRadius.radiusMd,
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              if (trailing != null) trailing!,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          if (subtitle != null) ...[
+            Text(
+              subtitle!,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

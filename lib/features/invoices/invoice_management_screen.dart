@@ -68,26 +68,17 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header with Context Switcher & Action Toolbar
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ModulePageHeader(
-                  eyebrow: 'CENTRALIZED COMMERCIAL BILLING & AR',
-                  title: isSwahili ? 'Usimamizi wa Ankara na Malipo' : 'Commercial Invoicing & Billing',
-                  subtitle: isSwahili
-                      ? 'Tengeneza ankara rasmi, fuatilia malipo na ankara zilizochelewa'
-                      : 'Issue official commercial invoices, track aging balances, and record payments',
-                  trailing: _buildContextSwitcher(),
-                ),
-              ),
-              if (!isWorkflowActive)
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  alignment: WrapAlignment.end,
-                  children: [
+          // Header with Context Switcher & Action Toolbar (Responsive)
+          ModulePageHeader(
+            eyebrow: 'CENTRALIZED COMMERCIAL BILLING & AR',
+            title: isSwahili ? 'Usimamizi wa Ankara na Malipo' : 'Commercial Invoicing & Billing',
+            subtitle: isSwahili
+                ? 'Tengeneza ankara rasmi, fuatilia malipo na ankara zilizochelewa'
+                : 'Issue official commercial invoices, track aging balances, and record payments',
+            trailing: _buildContextSwitcher(),
+            actions: isWorkflowActive
+                ? null
+                : [
                     ElevatedButton.icon(
                       onPressed: () => setState(() => _viewMode = InvoiceViewMode.builder),
                       style: ElevatedButton.styleFrom(
@@ -130,10 +121,7 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                       ),
                     ),
                   ],
-                ),
-            ],
           ),
-          const SizedBox(height: AppSpacing.sm),
 
           // If inside a direct workflow (e.g. Builder), show Back affordance
           if (isWorkflowActive) ...[

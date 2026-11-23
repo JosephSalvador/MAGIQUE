@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/design_tokens.dart';
+import '../../core/utils/responsive.dart';
 
-class MagiqueLogoBadge extends StatelessWidget {
+class MagiqueLogo extends StatelessWidget {
   final double size;
-  final bool showText;
   final bool isDark;
+  final bool showText;
 
-  const MagiqueLogoBadge({
+  const MagiqueLogo({
     super.key,
-    this.size = 38,
-    this.showText = true,
+    this.size = 36,
     this.isDark = true,
+    this.showText = true,
   });
 
   @override
@@ -25,28 +26,22 @@ class MagiqueLogoBadge extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: isDark ? AppColors.sidebarBorder : AppColors.borderLight,
-              width: 1.2,
-            ),
-            boxShadow: isDark
-                ? [
-                    BoxShadow(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.22),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : AppShadows.card,
+            borderRadius: BorderRadius.circular(size * 0.25),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          padding: const EdgeInsets.all(5),
+          clipBehavior: Clip.antiAlias,
           child: Image.asset(
-            'assets/images/magical_logo.png',
+            'assets/icons/app_logo.png',
             fit: BoxFit.contain,
             errorBuilder: (context, error, stackTrace) {
               return Icon(
-                Icons.hub_rounded,
+                Icons.insights_rounded,
                 color: AppColors.primaryBlue,
                 size: size * 0.6,
               );
@@ -85,11 +80,15 @@ class MagiqueLogoBadge extends StatelessWidget {
   }
 }
 
+/// Logo badge alias for legacy usages
+typedef MagiqueLogoBadge = MagiqueLogo;
+
 class ModulePageHeader extends StatelessWidget {
   final String eyebrow;
   final String title;
   final String subtitle;
   final Widget? trailing;
+  final List<Widget>? actions;
   final Color? accentColor;
 
   const ModulePageHeader({
@@ -98,80 +97,134 @@ class ModulePageHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.trailing,
+    this.actions,
     this.accentColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final accent = accentColor ?? AppColors.primaryBlue;
+    final isMobile = Responsive.isMobile(context);
+
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.1),
+            borderRadius: AppRadius.radiusPill,
+            border: Border.all(color: accent.withValues(alpha: 0.22)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  eyebrow.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          title,
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: isMobile ? 20 : 24,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: isMobile ? 12.5 : 13.5,
+            height: 1.35,
+          ),
+        ),
+      ],
+    );
+
+    // If mobile: Stack title, trailing, and actions cleanly in a vertical Column
+    if (isMobile) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            titleColumn,
+            if (trailing != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: trailing!,
+              ),
+            ],
+            if (actions != null && actions!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                alignment: WrapAlignment.start,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: actions!,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    // On Desktop & Tablet: Header row with optional trailing, and actions aligned to the right
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.1),
-                    borderRadius: AppRadius.radiusPill,
-                    border: Border.all(color: accent.withValues(alpha: 0.22)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          eyebrow.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13.5,
-                  ),
-                ),
+                Expanded(child: titleColumn),
+                if (trailing != null) ...[
+                  const SizedBox(width: 16),
+                  trailing!,
+                ],
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 16),
-            trailing!,
+          if (actions != null && actions!.isNotEmpty) ...[
+            const SizedBox(width: 20),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: actions!,
+            ),
           ],
         ],
       ),
@@ -193,346 +246,409 @@ class ModuleScreensBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Refined Stripe + Cloudflare hybrid tab strip
     return Container(
-      margin: const EdgeInsets.only(bottom: 22),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.borderLight, width: 1.2)),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.subtleSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderLight),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
-          children: [
-            for (int i = 0; i < screens.length; i++)
-              InkWell(
-                onTap: () => onSelected(i),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+          children: screens.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final label = entry.value;
+            final isSelected = idx == selectedIndex;
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: InkWell(
+                onTap: () => onSelected(idx),
+                borderRadius: BorderRadius.circular(8),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: i == selectedIndex
-                        ? AppColors.primaryBlueTint.withValues(alpha: 0.55)
-                        : Colors.transparent,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: i == selectedIndex ? AppColors.primaryBlue : Colors.transparent,
-                        width: 2.5,
-                      ),
-                    ),
+                    color: isSelected ? Colors.white : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            )
+                          ]
+                        : null,
                   ),
                   child: Text(
-                    screens[i],
+                    label,
                     style: TextStyle(
-                      color: i == selectedIndex ? AppColors.primaryBlueDark : AppColors.textSecondary,
-                      fontSize: 13.2,
-                      fontWeight: i == selectedIndex ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
+                      fontSize: 13,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),
               ),
-          ],
+            );
+          }).toList(),
         ),
       ),
     );
   }
 }
 
-class KpiMetricCard extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final Color iconBg;
-  final String label;
-  final String value;
-  final String subtitle;
-  final Color? subtitleColor;
-  final VoidCallback? onMore;
-  final bool featured;
+class SectionHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? action;
 
-  const KpiMetricCard({
+  const SectionHeader({
     super.key,
-    required this.icon,
-    required this.iconColor,
-    required this.iconBg,
-    required this.label,
-    required this.value,
-    required this.subtitle,
-    this.subtitleColor,
-    this.onMore,
-    this.featured = false,
+    required this.title,
+    this.subtitle,
+    this.action,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (featured) {
-      return Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [
-              AppColors.heroGradientStart,
-              AppColors.heroGradientMid,
-              AppColors.heroGradientEnd,
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.45)),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primaryBlue.withValues(alpha: 0.22),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                    ),
-                    child: Icon(icon, color: AppColors.cyanAccent, size: 20),
-                  ),
-                  if (onMore != null)
-                    IconButton(
-                      icon: const Icon(Icons.more_horiz, color: Colors.white70, size: 20),
-                      onPressed: onMore,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                label.toUpperCase(),
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.78),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: AppTypography.tabularStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: AppColors.cyanAccent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: AppShadows.card,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Stack(
-          children: [
-            // Subtle top-right corner accent wash
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 3,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      iconColor,
-                      iconColor.withValues(alpha: 0.25),
-                    ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        iconColor.withValues(alpha: 0.045),
-                        Colors.transparent,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: iconBg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: iconColor.withValues(alpha: 0.2)),
-                        ),
-                        child: Icon(icon, color: iconColor, size: 20),
-                      ),
-                      if (onMore != null)
-                        IconButton(
-                          icon: const Icon(Icons.more_horiz, color: AppColors.textMuted, size: 20),
-                          onPressed: onMore,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
                   Text(
-                    label.toUpperCase(),
+                    subtitle!,
                     style: const TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.05,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    value,
-                    style: AppTypography.tabularStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: subtitleColor ?? AppColors.textMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          if (action != null) action!,
+        ],
       ),
     );
   }
 }
 
 class StatusBadge extends StatelessWidget {
-  final String status;
+  final String? label;
+  final String? status;
+  final Color? color;
+  final Color? backgroundColor;
 
-  const StatusBadge({super.key, required this.status});
+  const StatusBadge({
+    super.key,
+    this.label,
+    this.status,
+    this.color,
+    this.backgroundColor,
+  });
 
   @override
   Widget build(BuildContext context) {
-    Color bg = AppColors.subtleSurface;
-    Color fg = AppColors.textSecondary;
+    final text = label ?? status ?? '';
+    Color textColor;
+    Color bgColor;
 
-    final normalized = status.toLowerCase();
-    if (normalized == 'available' ||
-        normalized == 'active' ||
-        normalized == 'approved' ||
-        normalized == 'paid' ||
-        normalized == 'returned') {
-      bg = AppColors.successBg;
-      fg = AppColors.successGreen;
-    } else if (normalized == 'in use' ||
-        normalized == 'sent' ||
-        normalized == 'checked out' ||
-        normalized.contains('on location') ||
-        normalized.contains('custody')) {
-      bg = AppColors.primaryBlueTint;
-      fg = AppColors.primaryBlue;
-    } else if (normalized == 'pending' ||
-        normalized == 'pendingactivation' ||
-        normalized == 'maintenance' ||
-        normalized == 'workshop repair' ||
-        normalized == 'partially paid' ||
-        normalized == 'partial') {
-      bg = AppColors.warningBg;
-      fg = AppColors.warningAmber;
-    } else if (normalized == 'overdue' ||
-        normalized == 'damaged' ||
-        normalized == 'locked' ||
-        normalized == 'rejected' ||
-        normalized == 'serial mismatch') {
-      bg = AppColors.dangerBg;
-      fg = AppColors.dangerRed;
-    } else if (normalized == 'draft' || normalized == 'retired') {
-      bg = AppColors.purpleTint;
-      fg = AppColors.purpleAccent;
+    final lower = text.toLowerCase();
+    if (color != null) {
+      textColor = color!;
+      bgColor = backgroundColor ?? color!.withValues(alpha: 0.12);
+    } else if (lower.contains('active') || lower.contains('available') || lower.contains('paid') || lower.contains('verified')) {
+      textColor = AppColors.successGreen;
+      bgColor = AppColors.successGreen.withValues(alpha: 0.12);
+    } else if (lower.contains('pending') || lower.contains('sent') || lower.contains('transit') || lower.contains('custody')) {
+      textColor = AppColors.warningAmber;
+      bgColor = AppColors.warningAmber.withValues(alpha: 0.12);
+    } else if (lower.contains('locked') || lower.contains('overdue') || lower.contains('repair') || lower.contains('rejected')) {
+      textColor = AppColors.dangerRed;
+      bgColor = AppColors.dangerRed.withValues(alpha: 0.12);
+    } else {
+      textColor = AppColors.textSecondary;
+      bgColor = AppColors.subtleSurface;
     }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: AppRadius.radiusPill,
-        border: Border.all(color: fg.withValues(alpha: 0.25), width: 1),
+        color: bgColor,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: textColor.withValues(alpha: 0.3), width: 0.8),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Text(
+        text,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+class ActionIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Color? color;
+
+  const ActionIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: (color ?? AppColors.textSecondary).withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: color ?? AppColors.textPrimary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SearchInputBar extends StatelessWidget {
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback? onFilterTap;
+
+  const SearchInputBar({
+    super.key,
+    required this.hint,
+    required this.onChanged,
+    this.onFilterTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 40,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: TextField(
+        onChanged: onChanged,
+        style: const TextStyle(fontSize: 13),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+          prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.textMuted),
+          suffixIcon: onFilterTap != null
+              ? IconButton(
+                  icon: const Icon(Icons.tune, size: 16, color: AppColors.primaryBlue),
+                  onPressed: onFilterTap,
+                )
+              : null,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+        ),
+      ),
+    );
+  }
+}
+
+class EmptyStateView extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const EmptyStateView({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: AppColors.primaryBlueTint,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 32, color: AppColors.primaryBlue),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.add, size: 16),
+                label: Text(actionLabel!),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Standard Executive / Tab Metric Card
+class KpiMetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final Color? subtitleColor;
+  final bool featured;
+  final Widget? trailing;
+
+  const KpiMetricCard({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    this.subtitleColor,
+    this.featured = false,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: featured ? iconColor.withValues(alpha: 0.5) : AppColors.borderLight,
+          width: featured ? 1.5 : 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: featured ? iconColor.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.02),
+            blurRadius: featured ? 8 : 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: fg,
-              shape: BoxShape.circle,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              if (trailing != null) trailing!,
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(height: 2),
           Text(
-            status,
-            style: TextStyle(
-              color: fg,
-              fontSize: 11.2,
+            label,
+            style: const TextStyle(
+              fontSize: 12,
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.15,
+              color: AppColors.textPrimary,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: subtitleColor ?? AppColors.textMuted,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),

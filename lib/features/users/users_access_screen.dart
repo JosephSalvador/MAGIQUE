@@ -54,18 +54,20 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header
+          // Header (Responsive)
           ModulePageHeader(
             eyebrow: s.usersEyebrow,
             title: s.usersTitle,
             subtitle: s.usersSubtitle,
-            trailing: ElevatedButton.icon(
-              onPressed: () {
-                _showAddEmployeeDialog(context);
-              },
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(s.btnAddEmployee),
-            ),
+            actions: [
+              ElevatedButton.icon(
+                onPressed: () {
+                  _showAddEmployeeDialog(context);
+                },
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(s.btnAddEmployee),
+              ),
+            ],
           ),
 
           // LAYER 2: INTERACTIVE KPI METRIC STRIP (Click any card to filter directory or switch to audit)

@@ -94,23 +94,14 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header with Action Toolbar
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ModulePageHeader(
-                  eyebrow: _getEyebrowForRole(role, strings),
-                  title: _getTitleForRole(role, strings),
-                  subtitle: _getSubtitleForRole(role, strings),
-                ),
-              ),
-              if (!isWorkflowActive)
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  alignment: WrapAlignment.end,
-                  children: [
+          // Header with Action Toolbar (Responsive)
+          ModulePageHeader(
+            eyebrow: _getEyebrowForRole(role, strings),
+            title: _getTitleForRole(role, strings),
+            subtitle: _getSubtitleForRole(role, strings),
+            actions: isWorkflowActive
+                ? null
+                : [
                     if (isEmployee)
                       ElevatedButton.icon(
                         onPressed: () => MobileRequestBottomSheet.show(context, widget.state),
@@ -177,10 +168,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                       ),
                     ],
                   ],
-                ),
-            ],
           ),
-          const SizedBox(height: AppSpacing.sm),
 
           // If inside a direct workflow, show Back navigation affordance
           if (isWorkflowActive) ...[
