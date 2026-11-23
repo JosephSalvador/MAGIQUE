@@ -514,6 +514,8 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  void setActiveModule(AppModule module) => navigateToModule(module);
+
   void setSubScreen(int index) {
     _subScreenIndex = index;
     notifyListeners();
@@ -521,138 +523,124 @@ class AppState extends ChangeNotifier {
 
   // --- Seed Data & State for Modules ---
 
+  // Preventive Maintenance & Service Ledger
+  final List<PreventiveMaintenanceLog> _preventiveMaintenanceLogs = [
+    PreventiveMaintenanceLog(
+      id: 'PM-2026-001',
+      assetId: '1',
+      assetName: 'Sony Alpha A7 IV Camera',
+      assetTag: 'MQ-0001',
+      scheduledDate: DateTime.now().add(const Duration(days: 12)),
+      taskDescription: 'Quarterly Sensor Clean & Firmware 3.01 Update',
+      technicianName: 'Juma Fundi Tech',
+      status: 'Scheduled',
+    ),
+    PreventiveMaintenanceLog(
+      id: 'PM-2026-002',
+      assetId: '4',
+      assetName: 'Aputure LS 600d Pro LED Light',
+      assetTag: 'MQ-0004',
+      scheduledDate: DateTime.now().subtract(const Duration(days: 3)),
+      taskDescription: 'Cooling Fan Bearing Lubrication & Lumen Benchmark',
+      technicianName: 'ElectroSound Ltd',
+      status: 'Overdue',
+    ),
+    PreventiveMaintenanceLog(
+      id: 'PM-2026-003',
+      assetId: '7',
+      assetName: 'Shure Axient Digital Quad Receiver',
+      assetTag: 'MQ-0007',
+      scheduledDate: DateTime.now().subtract(const Duration(days: 45)),
+      completedDate: DateTime.now().subtract(const Duration(days: 45)),
+      taskDescription: 'RF Spectrum Frequency Recalibration',
+      technicianName: 'Tanzania Audio Labs',
+      costTzs: 350000,
+      status: 'Completed',
+      invoiceRef: 'INV-TAL-9912',
+    ),
+  ];
+
+  List<PreventiveMaintenanceLog> get preventiveMaintenanceLogs => List.unmodifiable(_preventiveMaintenanceLogs);
+
   // Assets across Multiple Businesses (Serialized & Bulk Quantity with Compact Short Tags)
   final List<AssetItem> assets = [
-    // Magique Media Assets
-    const AssetItem(
+    // --- 1. MEDIA & PRODUCTION ASSETS (Cheqroom / Rentman Model) ---
+    AssetItem(
       id: '1',
       businessUnitId: '11111111-1111-1111-1111-111111111111',
       businessUnitName: 'Magique Media & Film Studios Ltd',
       officeLocation: 'Masaki Creative Hub, Dar es Salaam',
       code: 'AST-CAM-0048',
       shortTag: 'MQ-0001',
+      assetClass: AssetClass.mediaAndProduction,
       trackingType: AssetTrackingType.serialized,
       name: 'Sony Alpha A7 IV Camera',
       serialNumber: 'S01-7483926-KT',
       category: 'Cameras',
       status: 'Available',
       valueTzs: 9800000,
+      currentBookValueTzs: 7840000,
+      salvageValueTzs: 1000000,
+      usefulLifeMonths: 48,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {'lensMount': 'Sony E-Mount', 'flightCase': 'Vault-A1'},
       totalQuantity: 1,
       availableQuantity: 1,
       storageLocationNote: 'Cabinet A-1 (Camera Vault)',
       conditionNotes: 'Sensor clean, includes 2x battery & cage',
+      serviceIntervalDays: 90,
+      nextServiceDueDate: DateTime.now().add(const Duration(days: 12)),
     ),
-    const AssetItem(
-      id: '2',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-CPU-0019',
-      shortTag: 'MQ-0002',
-      trackingType: AssetTrackingType.serialized,
-      name: 'MacBook Pro 16-inch M3 Max',
-      serialNumber: 'C02-2291848-MP',
-      category: 'Computers',
-      status: 'Personal Custody',
-      valueTzs: 7400000,
-      totalQuantity: 1,
-      availableQuantity: 0,
-      assignedTo: 'Baraka Peter',
-      currentPurpose: 'PersonalWorkTool',
-      conditionNotes: 'Assigned as primary editor workstation',
-    ),
-    const AssetItem(
+    AssetItem(
       id: '3',
       businessUnitId: '11111111-1111-1111-1111-111111111111',
       businessUnitName: 'Magique Media & Film Studios Ltd',
       officeLocation: 'Masaki Creative Hub, Dar es Salaam',
       code: 'AST-LNS-0031',
       shortTag: 'MQ-0003',
+      assetClass: AssetClass.mediaAndProduction,
       trackingType: AssetTrackingType.serialized,
       name: 'Sony FE 24–70mm f/2.8 GM II',
       serialNumber: 'SEL-774930-L',
       category: 'Cameras',
       status: 'Workshop Repair',
       valueTzs: 5400000,
+      currentBookValueTzs: 4320000,
+      salvageValueTzs: 600000,
+      usefulLifeMonths: 48,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: const {'lensMount': 'Sony E-Mount', 'flightCase': 'Lens-Kit-B'},
       totalQuantity: 1,
       availableQuantity: 0,
       damagePendingAssessment: true,
       pendingRepairNotes: 'Front element scratched on location - awaiting fundi assessment',
       conditionNotes: 'Front element scratched on location',
+      totalLifetimeRepairCostTzs: 1850000,
     ),
-    const AssetItem(
+    AssetItem(
       id: '4',
       businessUnitId: '11111111-1111-1111-1111-111111111111',
       businessUnitName: 'Magique Media & Film Studios Ltd',
       officeLocation: 'Masaki Creative Hub, Dar es Salaam',
       code: 'AST-GMB-0007',
       shortTag: 'MQ-0004',
+      assetClass: AssetClass.mediaAndProduction,
       trackingType: AssetTrackingType.serialized,
       name: 'DJI Ronin RS 3 Pro Gimbal',
       serialNumber: 'DJI-204845-RS',
       category: 'Cameras',
       status: 'Maintenance',
       valueTzs: 2800000,
+      currentBookValueTzs: 1960000,
+      salvageValueTzs: 300000,
+      usefulLifeMonths: 36,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: const {'flightCase': 'Gimbal-Box-1'},
       totalQuantity: 1,
       availableQuantity: 0,
       conditionNotes: 'Axis motor recalibration scheduled',
-    ),
-    const AssetItem(
-      id: '5',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-VEH-0002',
-      shortTag: 'MQ-0005',
-      trackingType: AssetTrackingType.serialized,
-      name: 'Toyota Hilux Production Vehicle',
-      serialNumber: 'AHT-88321-CH',
-      category: 'Vehicles',
-      status: 'On Location (Gig)',
-      valueTzs: 65000000,
-      totalQuantity: 1,
-      availableQuantity: 0,
-      assignedTo: 'Peter John',
-      currentPurpose: 'GigOrProject',
-      currentProjectName: 'Mlimani City Concert',
-    ),
-
-    // Magique Lounge Assets
-    const AssetItem(
-      id: '6',
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      code: 'AST-LNG-0001',
-      shortTag: 'MQ-0006',
-      trackingType: AssetTrackingType.serialized,
-      name: 'La Marzocco Linea PB Espresso Machine',
-      serialNumber: 'LM-99201-IT',
-      category: 'Hospitality Equipment',
-      status: 'Available',
-      valueTzs: 34500000,
-      totalQuantity: 1,
-      availableQuantity: 1,
-      storageLocationNote: 'Main Bar Counter Bay 1',
-      conditionNotes: 'Calibrated boiler pressure, fully descaled',
-    ),
-    const AssetItem(
-      id: '7',
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      code: 'AST-LNG-0002',
-      shortTag: 'MQ-0007',
-      trackingType: AssetTrackingType.serialized,
-      name: 'Dual-Screen Touch POS Terminal',
-      serialNumber: 'POS-44021-TZ',
-      category: 'Computers',
-      status: 'In Use',
-      valueTzs: 3200000,
-      totalQuantity: 1,
-      availableQuantity: 0,
-      assignedTo: 'Front Bar',
-      currentPurpose: 'FacilityArea',
+      serviceIntervalDays: 60,
+      nextServiceDueDate: DateTime.now().subtract(const Duration(days: 3)),
     ),
     const AssetItem(
       id: '8',
@@ -661,19 +649,23 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Oysterbay Promenade, Dar es Salaam',
       code: 'AST-LNG-0003',
       shortTag: 'MQ-0008',
+      assetClass: AssetClass.mediaAndProduction,
       trackingType: AssetTrackingType.serialized,
       name: 'Pioneer DJ DJM-A9 Club Mixer & CDJ Rig',
       serialNumber: 'PIO-7731-DJ',
       category: 'Instruments',
       status: 'Available',
       valueTzs: 18900000,
+      currentBookValueTzs: 15120000,
+      salvageValueTzs: 2500000,
+      usefulLifeMonths: 48,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {'flightCase': 'DJ-Roadcase-01'},
       totalQuantity: 1,
       availableQuantity: 1,
       storageLocationNote: 'DJ Booth Flight Case Rig',
       conditionNotes: 'Touring flight case, firmware v1.12',
     ),
-
-    // Magique Events Assets
     const AssetItem(
       id: '9',
       businessUnitId: '33333333-3333-3333-3333-333333333333',
@@ -681,12 +673,18 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
       code: 'AST-EVT-0001',
       shortTag: 'MQ-0009',
+      assetClass: AssetClass.mediaAndProduction,
       trackingType: AssetTrackingType.serialized,
       name: 'JBL VTX A8 Dual 8-inch Line Array System',
       serialNumber: 'JBL-88019-VTX',
       category: 'Instruments',
       status: 'Available',
       valueTzs: 42000000,
+      currentBookValueTzs: 33600000,
+      salvageValueTzs: 6000000,
+      usefulLifeMonths: 60,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {'flightCase': 'Array-Cradle-A'},
       totalQuantity: 1,
       availableQuantity: 1,
       storageLocationNote: 'Sound Bay Staging Area',
@@ -699,18 +697,173 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
       code: 'AST-GTR-0012',
       shortTag: 'MQ-0010',
+      assetClass: AssetClass.mediaAndProduction,
       trackingType: AssetTrackingType.serialized,
       name: 'Fender Player Stratocaster',
       serialNumber: 'FMX-881240-A',
       category: 'Instruments',
       status: 'Available',
       valueTzs: 3200000,
+      currentBookValueTzs: 2560000,
+      salvageValueTzs: 400000,
+      usefulLifeMonths: 48,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {'flightCase': 'Guitar-Hardcase-F1'},
       totalQuantity: 1,
       availableQuantity: 1,
       conditionNotes: 'Hard case included, fresh strings',
     ),
 
-    // Pragmatic Bulk Quantity Gear (Cables, Stands, Power Reels)
+    // --- 2. IT & HARDWARE ASSETS (Snipe-IT / EZOfficeInventory Model) ---
+    const AssetItem(
+      id: '2',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-CPU-0019',
+      shortTag: 'MQ-0002',
+      assetClass: AssetClass.itAndOffice,
+      trackingType: AssetTrackingType.serialized,
+      name: 'MacBook Pro 16-inch M3 Max',
+      serialNumber: 'C02-2291848-MP',
+      category: 'Computers',
+      status: 'Personal Custody',
+      valueTzs: 7400000,
+      currentBookValueTzs: 5920000,
+      salvageValueTzs: 800000,
+      usefulLifeMonths: 36,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'processor': 'Apple M3 Max (16-core)',
+        'ram': '64 GB Unified',
+        'storage': '1 TB SSD',
+      },
+      totalQuantity: 1,
+      availableQuantity: 0,
+      assignedTo: 'Baraka Peter',
+      currentPurpose: 'PersonalWorkTool',
+      conditionNotes: 'Assigned as primary editor workstation',
+    ),
+    const AssetItem(
+      id: '7',
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      code: 'AST-LNG-0002',
+      shortTag: 'MQ-0007',
+      assetClass: AssetClass.itAndOffice,
+      trackingType: AssetTrackingType.serialized,
+      name: 'Dual-Screen Touch POS Terminal',
+      serialNumber: 'POS-44021-TZ',
+      category: 'Computers',
+      status: 'In Use',
+      valueTzs: 3200000,
+      currentBookValueTzs: 2400000,
+      salvageValueTzs: 300000,
+      usefulLifeMonths: 36,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'processor': 'Intel Celeron J1900',
+        'ram': '8 GB DDR3',
+        'storage': '128 GB SSD',
+      },
+      totalQuantity: 1,
+      availableQuantity: 0,
+      assignedTo: 'Front Bar',
+      currentPurpose: 'FacilityArea',
+    ),
+
+    // --- 3. MACHINERY, HOSPITALITY & CMMS ASSETS (UpKeep / Hexagon EAM Model) ---
+    const AssetItem(
+      id: '6',
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      code: 'AST-LNG-0001',
+      shortTag: 'MQ-0006',
+      assetClass: AssetClass.hospitalityAndMachinery,
+      trackingType: AssetTrackingType.serialized,
+      name: 'La Marzocco Linea PB Espresso Machine',
+      serialNumber: 'LM-99201-IT',
+      category: 'Hospitality Equipment',
+      status: 'Available',
+      valueTzs: 34500000,
+      currentBookValueTzs: 27600000,
+      salvageValueTzs: 5000000,
+      usefulLifeMonths: 72,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'voltage': '240V / 50Hz',
+        'powerWatts': '4600W',
+        'boilerCapacity': '11 Liters',
+      },
+      totalQuantity: 1,
+      availableQuantity: 1,
+      storageLocationNote: 'Main Bar Counter Bay 1',
+      conditionNotes: 'Calibrated boiler pressure, fully descaled',
+    ),
+    const AssetItem(
+      id: '13',
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      code: 'AST-LNG-0004',
+      shortTag: 'MQ-0011',
+      assetClass: AssetClass.hospitalityAndMachinery,
+      trackingType: AssetTrackingType.serialized,
+      name: 'Scotsman Prodigy Plus Commercial Ice Maker',
+      serialNumber: 'SCT-991204-TZ',
+      category: 'Hospitality Equipment',
+      status: 'Available',
+      valueTzs: 14500000,
+      currentBookValueTzs: 11600000,
+      salvageValueTzs: 2000000,
+      usefulLifeMonths: 60,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'voltage': '230V / 50Hz',
+        'refrigerant': 'R404A',
+        'dailyCapacityKg': 180,
+      },
+      totalQuantity: 1,
+      availableQuantity: 1,
+      storageLocationNote: 'Beverage Prep Vault',
+      conditionNotes: 'Water filtration cartridge replaced Jan 2026',
+    ),
+
+    // --- 4. VEHICLES & FLEET ASSETS (Fleetio / EAM Model) ---
+    const AssetItem(
+      id: '5',
+      businessUnitId: '11111111-1111-1111-1111-111111111111',
+      businessUnitName: 'Magique Media & Film Studios Ltd',
+      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+      code: 'AST-VEH-0002',
+      shortTag: 'MQ-0005',
+      assetClass: AssetClass.vehiclesAndFleet,
+      trackingType: AssetTrackingType.serialized,
+      name: 'Toyota Hilux Production Vehicle',
+      serialNumber: 'AHT-88321-CH',
+      category: 'Vehicles',
+      status: 'On Location (Gig)',
+      valueTzs: 65000000,
+      currentBookValueTzs: 52000000,
+      salvageValueTzs: 15000000,
+      usefulLifeMonths: 60,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'plateNumber': 'T 482 DXC',
+        'mileageKm': 84200,
+        'serviceIntervalKm': 5000,
+        'fuelType': 'Diesel',
+      },
+      totalQuantity: 1,
+      availableQuantity: 0,
+      assignedTo: 'Peter John',
+      currentPurpose: 'GigOrProject',
+      currentProjectName: 'Mlimani City Concert',
+    ),
+
+    // --- 5. BULK, CABLES & STAGING ASSETS (Rentman / Cheqroom Model) ---
     const AssetItem(
       id: '11',
       businessUnitId: '33333333-3333-3333-3333-333333333333',
@@ -718,12 +871,21 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
       code: 'AST-CBL-0001',
       shortTag: 'MQ-CBL-01',
+      assetClass: AssetClass.bulkAndConsumables,
       trackingType: AssetTrackingType.bulkQuantity,
       name: '10m Heavy-Duty Neutrik XLR Cables (Batch of 50)',
       serialNumber: 'BULK-NEU-XLR10',
       category: 'Cables & Staging',
       status: 'Available',
       valueTzs: 2500000,
+      currentBookValueTzs: 2000000,
+      salvageValueTzs: 200000,
+      usefulLifeMonths: 24,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'batchNumber': 'BATCH-2025-Q4',
+        'connectorType': 'Neutrik NC3MXX / NC3FXX',
+      },
       totalQuantity: 50,
       availableQuantity: 40,
       storageLocationNote: 'Flight Case Cable Trunk #1',
@@ -736,12 +898,20 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
       code: 'AST-STD-0001',
       shortTag: 'MQ-STD-01',
+      assetClass: AssetClass.bulkAndConsumables,
       trackingType: AssetTrackingType.bulkQuantity,
       name: 'K&M Heavy Duty Boom Microphone Stands',
       serialNumber: 'BULK-KM-21020',
       category: 'Cables & Staging',
       status: 'Available',
       valueTzs: 1800000,
+      currentBookValueTzs: 1440000,
+      salvageValueTzs: 150000,
+      usefulLifeMonths: 36,
+      depreciationMethod: DepreciationMethod.straightLine,
+      classAttributes: {
+        'batchNumber': 'BATCH-KM-01',
+      },
       totalQuantity: 20,
       availableQuantity: 16,
       storageLocationNote: 'Stand Bag Rack Mikocheni',
@@ -811,6 +981,13 @@ class AppState extends ChangeNotifier {
     return assets.where((a) => a.businessUnitId == currentPersona.businessUnitId).toList();
   }
 
+  // Universal Asset Class Filter (Cheqroom / Snipe-IT / UpKeep / SAP EAM)
+  List<AssetItem> visibleAssetsByClass(AssetClass? filterClass) {
+    final list = visibleAssets;
+    if (filterClass == null || filterClass == AssetClass.all) return list;
+    return list.where((a) => a.assetClass == filterClass).toList();
+  }
+
   final List<AssetRequest> assetRequests = [
     AssetRequest(
       id: '1',
@@ -871,6 +1048,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void submitAssetRequest({
+    required String assetName,
+    required String businessPurpose,
+    required String department,
+    required String dates,
+    required double assetValue,
+  }) {
+    final newId = '${assetRequests.length + 1}';
+    final bu = businessUnits.firstWhere(
+      (b) => b.id == selectedBusinessUnitId,
+      orElse: () => businessUnits.first,
+    );
+    final req = AssetRequest(
+      id: newId,
+      businessUnitId: bu.id,
+      businessUnitName: bu.name,
+      officeLocation: bu.officeLocation,
+      requestCode: 'AR-2026-0${assetRequests.length + 50}',
+      requesterName: currentPersona.name,
+      requesterInitials: currentPersona.initials,
+      department: department,
+      assetName: assetName,
+      dates: dates,
+      businessPurpose: businessPurpose,
+      assetValue: assetValue,
+      valueTier: assetValue >= 5000000 ? 'High value' : 'Medium value',
+    );
+    assetRequests.insert(0, req);
+    notifyListeners();
+  }
+
   // --- Pragmatic Asset Management Operations ---
 
   void quickRegisterAsset({
@@ -880,6 +1088,11 @@ class AppState extends ChangeNotifier {
     required double valueTzs,
     required String officeLocation,
     required AssetTrackingType trackingType,
+    AssetClass assetClass = AssetClass.mediaAndProduction,
+    double? salvageValueTzs,
+    int usefulLifeMonths = 36,
+    DepreciationMethod depreciationMethod = DepreciationMethod.straightLine,
+    Map<String, dynamic> classAttributes = const {},
     int totalQuantity = 1,
     String? storageLocationNote,
     String? customShortTag,
@@ -913,12 +1126,18 @@ class AppState extends ChangeNotifier {
       officeLocation: officeLocation,
       code: code,
       shortTag: tag,
+      assetClass: assetClass,
       trackingType: trackingType,
       name: name,
       serialNumber: (serialNumber == null || serialNumber.trim().isEmpty) ? 'N/A' : serialNumber.trim(),
       category: category,
       status: 'Available',
       valueTzs: valueTzs,
+      currentBookValueTzs: valueTzs,
+      salvageValueTzs: salvageValueTzs ?? 0.0,
+      usefulLifeMonths: usefulLifeMonths,
+      depreciationMethod: depreciationMethod,
+      classAttributes: classAttributes,
       totalQuantity: trackingType == AssetTrackingType.bulkQuantity ? qty : 1,
       availableQuantity: trackingType == AssetTrackingType.bulkQuantity ? qty : 1,
       storageLocationNote: storageLocationNote,
@@ -936,32 +1155,42 @@ class AppState extends ChangeNotifier {
     String? projectName,
     int quantity = 1,
     String? notes,
+    String? borrowingBusinessUnitId,
+    String? borrowingBusinessUnitName,
+    DateTime? expectedReturnDate,
   }) {
     final idx = assets.indexWhere((a) => a.id == assetId || a.shortTag.toUpperCase() == assetId.toUpperCase() || a.code.toUpperCase() == assetId.toUpperCase());
     if (idx == -1) return false;
 
     final asset = assets[idx];
     final qty = quantity < 1 ? 1 : quantity;
+    final isLoan = purpose == 'InterCompanyLending';
 
     if (asset.trackingType == AssetTrackingType.serialized) {
       if (asset.availableQuantity < 1) return false;
-      final newStatus = purpose == 'PersonalWorkTool' ? 'Personal Custody' : 'On Location (Gig)';
+      final newStatus = isLoan
+          ? 'Inter-Company Loan'
+          : (purpose == 'PersonalWorkTool' ? 'Personal Custody' : 'On Location (Gig)');
       assets[idx] = asset.copyWith(
         status: newStatus,
         availableQuantity: 0,
         assignedTo: custodianName,
         currentPurpose: purpose,
         currentProjectName: projectName,
+        loanedToBusinessUnitId: isLoan ? borrowingBusinessUnitId : null,
+        loanedToBusinessUnitName: isLoan ? borrowingBusinessUnitName : null,
       );
     } else {
       if (asset.availableQuantity < qty) return false;
       final rem = asset.availableQuantity - qty;
       assets[idx] = asset.copyWith(
         availableQuantity: rem,
-        status: rem == 0 ? 'In Use' : 'Available',
+        status: rem == 0 ? (isLoan ? 'Inter-Company Loan' : 'In Use') : 'Available',
         assignedTo: custodianName,
         currentPurpose: purpose,
         currentProjectName: projectName,
+        loanedToBusinessUnitId: isLoan ? borrowingBusinessUnitId : null,
+        loanedToBusinessUnitName: isLoan ? borrowingBusinessUnitName : null,
       );
     }
 
@@ -977,11 +1206,42 @@ class AppState extends ChangeNotifier {
         projectName: projectName,
         custodianName: custodianName,
         dispatchedAt: DateTime.now(),
+        borrowingBusinessUnitId: borrowingBusinessUnitId,
+        borrowingBusinessUnitName: borrowingBusinessUnitName,
+        expectedReturnDate: expectedReturnDate,
       ),
     );
 
     notifyListeners();
     return true;
+  }
+
+  /// Batch dispatches an entire manifest of assets staged for a concert/gig/lending
+  int dispatchManifestBatch({
+    required List<ManifestStagedItem> items,
+    required String custodianName,
+    required String purpose,
+    String? projectName,
+    String? borrowingBusinessUnitId,
+    String? borrowingBusinessUnitName,
+    DateTime? expectedReturnDate,
+  }) {
+    int dispatchedCount = 0;
+    for (final staged in items) {
+      final success = dispatchAsset(
+        assetId: staged.asset.id,
+        custodianName: custodianName,
+        purpose: purpose,
+        projectName: projectName,
+        quantity: staged.quantity,
+        notes: staged.notes,
+        borrowingBusinessUnitId: borrowingBusinessUnitId,
+        borrowingBusinessUnitName: borrowingBusinessUnitName,
+        expectedReturnDate: expectedReturnDate,
+      );
+      if (success) dispatchedCount++;
+    }
+    return dispatchedCount;
   }
 
   bool checkInAsset({
@@ -1005,6 +1265,8 @@ class AppState extends ChangeNotifier {
           assignedTo: null,
           currentPurpose: null,
           currentProjectName: null,
+          loanedToBusinessUnitId: null,
+          loanedToBusinessUnitName: null,
           damagePendingAssessment: true,
           pendingRepairNotes: damageNotes ?? 'Front inspection flagged damage',
           conditionNotes: damageNotes,
@@ -1016,6 +1278,8 @@ class AppState extends ChangeNotifier {
           assignedTo: null,
           currentPurpose: null,
           currentProjectName: null,
+          loanedToBusinessUnitId: null,
+          loanedToBusinessUnitName: null,
           damagePendingAssessment: false,
           pendingRepairNotes: null,
         );
@@ -1025,6 +1289,8 @@ class AppState extends ChangeNotifier {
       assets[idx] = asset.copyWith(
         availableQuantity: newAvail,
         status: isDamaged ? 'Workshop Repair' : 'Available',
+        loanedToBusinessUnitId: null,
+        loanedToBusinessUnitName: null,
         damagePendingAssessment: isDamaged,
         pendingRepairNotes: isDamaged ? damageNotes : null,
       );
@@ -1055,6 +1321,26 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// Bulk returns all active dispatches for a specific gig or project
+  int bulkCheckInGig(String projectName, {bool markAllIntact = true, List<String>? damagedAssetIds, String? damageNotes}) {
+    final activeForGig = assetCheckoutHistory
+        .where((h) => h.projectName == projectName && h.returnedAt == null)
+        .toList();
+
+    int returnedCount = 0;
+    for (final record in activeForGig) {
+      final isDamaged = !markAllIntact && (damagedAssetIds?.contains(record.shortTag) == true || damagedAssetIds?.contains(record.assetCode) == true);
+      final success = checkInAsset(
+        assetId: record.shortTag,
+        quantityReturned: record.quantity,
+        isDamaged: isDamaged,
+        damageNotes: isDamaged ? (damageNotes ?? 'Damaged during $projectName') : null,
+      );
+      if (success) returnedCount++;
+    }
+    return returnedCount;
+  }
+
   bool settleRepairInvoice({
     required String assetId,
     required double repairCostTzs,
@@ -1065,6 +1351,7 @@ class AppState extends ChangeNotifier {
     if (idx == -1) return false;
 
     final asset = assets[idx];
+    final cumulative = (asset.totalLifetimeRepairCostTzs ?? 0.0) + repairCostTzs;
     assets[idx] = asset.copyWith(
       status: 'Available',
       availableQuantity: asset.trackingType == AssetTrackingType.serialized ? 1 : asset.availableQuantity,
@@ -1072,11 +1359,79 @@ class AppState extends ChangeNotifier {
       pendingRepairNotes: null,
       lastRepairCostTzs: repairCostTzs,
       lastRepairInvoiceRef: invoiceRef,
+      totalLifetimeRepairCostTzs: cumulative,
       conditionNotes: notes ?? 'Repaired & verified: Invoice #$invoiceRef',
     );
 
     notifyListeners();
     return true;
+  }
+
+  /// Logs completion of a preventive maintenance procedure
+  void logPreventiveMaintenance({
+    required String assetId,
+    required String taskDescription,
+    required String technicianName,
+    required double costTzs,
+    DateTime? nextServiceDueDate,
+    String? invoiceRef,
+  }) {
+    final idx = assets.indexWhere((a) => a.id == assetId || a.shortTag.toUpperCase() == assetId.toUpperCase() || a.code.toUpperCase() == assetId.toUpperCase());
+    if (idx != -1) {
+      final a = assets[idx];
+      final currentDrag = (a.totalLifetimeRepairCostTzs ?? 0.0) + costTzs;
+      assets[idx] = a.copyWith(
+        lastServiceDate: DateTime.now(),
+        nextServiceDueDate: nextServiceDueDate ?? DateTime.now().add(Duration(days: a.serviceIntervalDays ?? 90)),
+        totalLifetimeRepairCostTzs: currentDrag,
+      );
+
+      _preventiveMaintenanceLogs.insert(
+        0,
+        PreventiveMaintenanceLog(
+          id: 'PM-${DateTime.now().millisecondsSinceEpoch}',
+          assetId: a.id,
+          assetName: a.name,
+          assetTag: a.displayTag,
+          scheduledDate: DateTime.now(),
+          completedDate: DateTime.now(),
+          taskDescription: taskDescription,
+          technicianName: technicianName,
+          costTzs: costTzs,
+          status: 'Completed',
+          invoiceRef: invoiceRef,
+        ),
+      );
+      notifyListeners();
+    }
+  }
+
+  /// Schedules a future preventive maintenance task
+  void schedulePreventiveMaintenance({
+    required String assetId,
+    required String taskDescription,
+    required DateTime scheduledDate,
+    required String technicianName,
+  }) {
+    final idx = assets.indexWhere((a) => a.id == assetId || a.shortTag.toUpperCase() == assetId.toUpperCase() || a.code.toUpperCase() == assetId.toUpperCase());
+    if (idx != -1) {
+      final a = assets[idx];
+      assets[idx] = a.copyWith(nextServiceDueDate: scheduledDate);
+      _preventiveMaintenanceLogs.insert(
+        0,
+        PreventiveMaintenanceLog(
+          id: 'PM-${DateTime.now().millisecondsSinceEpoch}',
+          assetId: a.id,
+          assetName: a.name,
+          assetTag: a.displayTag,
+          scheduledDate: scheduledDate,
+          taskDescription: taskDescription,
+          technicianName: technicianName,
+          status: 'Scheduled',
+        ),
+      );
+      notifyListeners();
+    }
   }
 
   AssetItem? lookupAssetByScan(String query) {

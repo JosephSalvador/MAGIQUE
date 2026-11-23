@@ -20,6 +20,12 @@ public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
             .IsRequired()
             .HasMaxLength(128);
 
+        builder.Property(a => a.AssetClass)
+            .IsRequired()
+            .HasConversion<string>();
+
+        builder.HasIndex(a => a.AssetClass);
+
         builder.Property(a => a.Code)
             .IsRequired()
             .HasMaxLength(64);
@@ -57,6 +63,33 @@ public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
         builder.Property(a => a.ValueTzs)
             .HasColumnType("numeric(15,2)")
             .IsRequired();
+
+        // Depreciation & Fixed Asset Valuation
+        builder.Property(a => a.DepreciationMethod)
+            .IsRequired()
+            .HasConversion<string>();
+
+        builder.Property(a => a.UsefulLifeMonths)
+            .IsRequired()
+            .HasDefaultValue(36);
+
+        builder.Property(a => a.SalvageValueTzs)
+            .HasColumnType("numeric(15,2)")
+            .IsRequired()
+            .HasDefaultValue(0.0m);
+
+        builder.Property(a => a.AccumulatedDepreciationTzs)
+            .HasColumnType("numeric(15,2)")
+            .IsRequired()
+            .HasDefaultValue(0.0m);
+
+        builder.Property(a => a.CurrentBookValueTzs)
+            .HasColumnType("numeric(15,2)")
+            .IsRequired()
+            .HasDefaultValue(0.0m);
+
+        builder.Property(a => a.ClassAttributesJson)
+            .HasColumnType("jsonb");
 
         builder.Property(a => a.TotalQuantity)
             .IsRequired()

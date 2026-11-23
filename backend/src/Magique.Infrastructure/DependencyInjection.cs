@@ -33,8 +33,17 @@ public static class DependencyInjection
         services.AddSingleton<IPinHasher, Argon2PinHasher>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
-        services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        var storageProvider = configuration["Storage:Provider"];
+        if (string.Equals(storageProvider, "R2", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IFileStorageService, R2FileStorageService>();
+        }
+        else
+        {
+            services.AddScoped<IFileStorageService, LocalFileStorageService>();
+        }
         services.AddScoped<ISecurityAuditService, SecurityAuditService>();
+        services.AddScoped<Magique.Application.Common.Interfaces.IInvoiceSequenceGenerator, Magique.Infrastructure.Persistence.Services.InvoiceSequenceGenerator>();
 
         var jwtSecret = configuration["JwtSettings:Secret"] ?? "MagiqueGroupSuperSecretKey2026EnterpriseLengthMustBeLongerThan32Chars!";
         var jwtIssuer = configuration["JwtSettings:Issuer"] ?? "MagiqueBusinessOS";

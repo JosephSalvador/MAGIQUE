@@ -60,3 +60,9 @@ _ReSharper*/
 *.launchSettings.json
 backend/src/Magique.Api/wwwroot/uploads/*
 !backend/src/Magique.Api/wwwroot/uploads/.gitkeep
+
+# Production Secrets & Local Environment Files
+.env
+backend/.env
+deploy/azure/.secrets.local.txt
+.artifacts/

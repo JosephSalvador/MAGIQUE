@@ -1,100 +1,181 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
+/// Magique Business OS Palette — Stripe + Rippling Enterprise Color System:
+/// Deep midnight-navy navigation chrome paired with cool blue-tinted neutrals
+/// (eliminating flat dead grey), layered surface elevation, and distinct
+/// multi-module semantic accents anchored by Magical Network Brand Blue.
 class AppColors {
-  // Sidebar & Hero Dark Surfaces
-  static const Color sidebarBg = Color(0xFF0A1628);
-  static const Color sidebarCardBg = Color(0xFF112239);
-  static const Color sidebarBorder = Color(0xFF1E3452);
-  static const Color heroGradientStart = Color(0xFF071526);
-  static const Color heroGradientMid = Color(0xFF0B2942);
-  static const Color heroGradientEnd = Color(0xFF0D4459);
+  // Deep Brand Chrome (Sidebar, Top Bar, Hero Gradients)
+  static const Color sidebarBg = Color(0xFF0A1628); // Deep midnight navy
+  static const Color sidebarCardBg = Color(0xFF122642); // Elevated navy chrome
+  static const Color sidebarBorder = Color(0xFF1E3A5F);
+  static const Color heroGradientStart = Color(0xFF06101F);
+  static const Color heroGradientMid = Color(0xFF0F294D);
+  static const Color heroGradientEnd = Color(0xFF1868DB);
 
-  // Brand Primary & Accents (Magical Network Blue + Cyan Accent)
+  // Signature Brand Blue & Multi-Module Semantic Accents (90-8-2 Ratio)
   static const Color primaryBlue = Color(0xFF1868DB);
-  static const Color primaryBlueDark = Color(0xFF1252B3);
-  static const Color primaryBlueTint = Color(0xFFEFF6FF);
-  static const Color cyanAccent = Color(0xFF38BDF8);
-  static const Color tealAccent = Color(0xFF0FB5BA);
-  static const Color tealTint = Color(0xFFE6FFFA);
-  static const Color purpleAccent = Color(0xFF7C3AED);
-  static const Color purpleTint = Color(0xFFF3E8FF);
+  static const Color primaryBlueDark = Color(0xFF114EA8);
+  static const Color primaryBlueTint = Color(0xFFE8F1FD);
+  static const Color cyanAccent = Color(0xFF38BDF8); // Luminous sky/cyan on dark chrome
+  static const Color tealAccent = Color(0xFF0D9488); // Operations / Bar / Stock Teal
+  static const Color tealTint = Color(0xFFE6F7F5);
+  static const Color purpleAccent = Color(0xFF6366F1); // Governance / Finance / RBAC Indigo
+  static const Color purpleTint = Color(0xFFEEF2FF);
 
-  // Light Workspace Surfaces
-  static const Color workspaceBg = Color(0xFFF4F7FA);
+  // Cool Brand-Tinted Workspace Surfaces (Stripe-style depth, never dead grey)
+  static const Color workspaceBg = Color(0xFFEFF3F9);
+  static const Color workspaceGradientStart = Color(0xFFF5F8FD);
+  static const Color workspaceGradientEnd = Color(0xFFEAEEF6);
   static const Color cardSurface = Color(0xFFFFFFFF);
-  static const Color subtleSurface = Color(0xFFF8FAFC);
-  static const Color borderLight = Color(0xFFE2E8F0);
-  static const Color borderMedium = Color(0xFFCBD5E1);
+  static const Color subtleSurface = Color(0xFFF5F8FC);
+  static const Color tableHeaderBg = Color(0xFFF1F5FB);
+  static const Color borderLight = Color(0xFFDCE4F0);
+  static const Color borderMedium = Color(0xFFC3CFE0);
 
-  // Typography Colors
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
-  static const Color textMuted = Color(0xFF94A3B8);
-  static const Color sidebarTextMuted = Color(0xFF8BA1B7);
+  // Typography (Deep Navy Ink instead of harsh pure black)
+  static const Color textPrimary = Color(0xFF0B192C);
+  static const Color textSecondary = Color(0xFF475569);
+  static const Color textMuted = Color(0xFF64748B);
+  static const Color sidebarTextMuted = Color(0xFF94A3B8);
 
-  // Semantic Status Colors
-  static const Color successGreen = Color(0xFF10B981);
-  static const Color successBg = Color(0xFFECFDF5);
-  static const Color warningAmber = Color(0xFFF59E0B);
-  static const Color warningBg = Color(0xFFFFFBEB);
-  static const Color dangerRed = Color(0xFFEF4444);
-  static const Color dangerBg = Color(0xFFFEF2F2);
+  // Semantic Status Colors (Functional signals only)
+  static const Color successGreen = Color(0xFF059669);
+  static const Color successBg = Color(0xFFE6F9F0);
+  static const Color warningAmber = Color(0xFFD97706);
+  static const Color warningBg = Color(0xFFFEF3C7);
+  static const Color dangerRed = Color(0xFFDC2626);
+  static const Color dangerBg = Color(0xFFFEECEC);
 }
 
 class AppTheme {
   static ThemeData get lightTheme {
+    final radius8 = BorderRadius.circular(8);
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.workspaceBg,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primaryBlue,
         primary: AppColors.primaryBlue,
+        onPrimary: Colors.white,
         secondary: AppColors.tealAccent,
+        tertiary: AppColors.purpleAccent,
         surface: AppColors.cardSurface,
         error: AppColors.dangerRed,
       ),
-      fontFamily: 'Segoe UI',
+      textTheme: GoogleFonts.interTextTheme().apply(
+        bodyColor: AppColors.textPrimary,
+        displayColor: AppColors.textPrimary,
+      ),
       dividerColor: AppColors.borderLight,
+      dividerTheme: const DividerThemeData(color: AppColors.borderLight, space: 1),
       cardTheme: CardThemeData(
         color: AppColors.cardSurface,
-        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        elevation: 1.5,
+        shadowColor: const Color(0xFF0F2544).withValues(alpha: 0.08),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppColors.borderLight, width: 1),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shadowColor: const Color(0xFF0F2544).withValues(alpha: 0.14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: AppColors.borderLight),
+        ),
+      ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: AppColors.sidebarBg,
+        surfaceTintColor: Colors.transparent,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.sidebarBg,
+        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+        shape: RoundedRectangleBorder(borderRadius: radius8),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.cardSurface,
+        fillColor: const Color(0xFFFAFBFD),
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13.5),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.borderLight),
+          borderRadius: radius8,
+          borderSide: const BorderSide(color: AppColors.borderMedium),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: radius8,
           borderSide: const BorderSide(color: AppColors.borderLight),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.5),
+          borderRadius: radius8,
+          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.8),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primaryBlue,
           foregroundColor: Colors.white,
-          elevation: 0,
+          elevation: 1,
+          shadowColor: AppColors.primaryBlue.withValues(alpha: 0.35),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(borderRadius: radius8),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
         ),
       ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.textPrimary,
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: AppColors.borderLight),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: radius8),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryBlue,
+          shape: RoundedRectangleBorder(borderRadius: radius8),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: Colors.white,
+        selectedColor: AppColors.primaryBlueTint,
+        side: const BorderSide(color: AppColors.borderLight),
+        shape: RoundedRectangleBorder(borderRadius: radius8),
+        checkmarkColor: AppColors.primaryBlue,
+        labelStyle: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
+      ),
     );
   }
+
+  static TextStyle get monospace => GoogleFonts.jetBrainsMono(
+    textStyle: const TextStyle(
+      fontFamilyFallback: [
+        'ui-monospace',
+        'SFMono-Regular',
+        'Menlo',
+        'Monaco',
+        'Consolas',
+        'monospace'
+      ],
+    ),
+  );
 }
 
 String formatTzs(double amount, {bool compact = false}) {

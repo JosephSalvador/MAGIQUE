@@ -11,6 +11,9 @@ public class AssetItem
     public string BusinessUnitName { get; set; } = string.Empty;
     public string OfficeLocation { get; set; } = string.Empty; // e.g. "Masaki Studio A", "Dar Warehouse", "Arusha Branch"
 
+    // Universal Asset Class (Media, IT/Office, Hospitality/Machinery, Vehicles/Fleet, Bulk)
+    public AssetClass AssetClass { get; set; } = AssetClass.MediaAndProduction;
+
     // Barcode / Tracking identification
     public string Code { get; set; } = string.Empty; // e.g. AST-CAM-0048 or MQ-0042
     public string ShortTag { get; set; } = string.Empty; // Compact tag: e.g. MQ-0042, MQ-CBL-01 (fits small cables/lenses)
@@ -21,6 +24,17 @@ public class AssetItem
     public string Category { get; set; } = string.Empty; // Cameras, Audio/Sound, Lighting, Computers, Cables, Staging, etc.
     public AssetStatus Status { get; set; } = AssetStatus.Available;
     public decimal ValueTzs { get; set; }
+
+    // Enterprise Fixed Asset & Depreciation (IAS 16 / SAP EAM Benchmark)
+    public DepreciationMethod DepreciationMethod { get; set; } = DepreciationMethod.StraightLine;
+    public int UsefulLifeMonths { get; set; } = 36;
+    public decimal SalvageValueTzs { get; set; } = 0.0m;
+    public decimal AccumulatedDepreciationTzs { get; set; } = 0.0m;
+    public decimal CurrentBookValueTzs { get; set; }
+    public DateTime LastValuationDate { get; set; } = DateTime.UtcNow;
+
+    // Class-Specific Dynamic Attributes (JSONB storage for Vehicles, IT, Machinery, etc.)
+    public string? ClassAttributesJson { get; set; }
 
     // Bulk Quantity Support (Cables, Stands, Tape, Power Reels)
     public int TotalQuantity { get; set; } = 1;
@@ -151,50 +165,60 @@ public class AssetItem
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void SettleRepair(decimal repairCostTzs, string invoiceRef, string? notes)
+    public void FlagForRepair(string reason, string? photoUrl)
     {
+        Status = AssetStatus.AtWorkshopRepair;
+        DamagePendingAssessment = true;
+        PendingRepairNotes = reason;
+        PendingRepairPhotoUrl = photoUrl;
+        AvailableQuantity = 0;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void CompleteRepair(decimal finalCostTzs, string invoiceRef, string? repairNotes)
+    {
+        Status = AssetStatus.Available;
         DamagePendingAssessment = false;
-        LastRepairCostTzs = repairCostTzs;
+        LastRepairCostTzs = finalCostTzs;
         LastRepairInvoiceRef = invoiceRef;
-        if (!string.IsNullOrWhiteSpace(notes))
-        {
-            ConditionNotes = notes;
-        }
         PendingRepairNotes = null;
         PendingRepairPhotoUrl = null;
-
-        if (TrackingType == AssetTrackingType.Serialized)
+        AvailableQuantity = TrackingType == AssetTrackingType.Serialized ? 1 : TotalQuantity;
+        if (!string.IsNullOrWhiteSpace(repairNotes))
         {
-            AvailableQuantity = 1;
-            Status = AssetStatus.Available;
-        }
-        else
-        {
-            Status = AssetStatus.Available;
+            ConditionNotes = $"Repaired: {repairNotes} (Inv: {invoiceRef})";
         }
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void ReturnToStore(bool isDamaged, string? notes)
+    public void ReturnToStore(bool isDamaged, string? damageDescription)
     {
-        CurrentAssignedUserId = null;
-        CurrentAssignedUserName = null;
-        CurrentPurpose = null;
-        CurrentProjectName = null;
-        Status = isDamaged ? AssetStatus.Damaged : AssetStatus.Available;
-        AvailableQuantity = isDamaged ? 0 : TotalQuantity;
-        if (!string.IsNullOrWhiteSpace(notes))
-        {
-            ConditionNotes = notes;
-        }
-        UpdatedAt = DateTime.UtcNow;
+        ReturnFromDispatch(1, isDamaged, damageDescription, null);
     }
 
-    public void TransferToOffice(Guid newBusinessUnitId, string newBusinessUnitName, string newOfficeLocation)
+    public void SettleRepair(decimal actualCostTzs, string invoiceRef, string? notes)
     {
-        BusinessUnitId = newBusinessUnitId;
-        BusinessUnitName = newBusinessUnitName;
-        OfficeLocation = newOfficeLocation;
+        CompleteRepair(actualCostTzs, invoiceRef, notes);
+    }
+
+    public (decimal monthlyDepreciation, decimal newBookValue) ApplyDepreciation()
+    {
+        if (DepreciationMethod == DepreciationMethod.None || UsefulLifeMonths <= 0)
+        {
+            CurrentBookValueTzs = ValueTzs;
+            return (0m, ValueTzs);
+        }
+
+        decimal depreciableBase = Math.Max(0m, ValueTzs - SalvageValueTzs);
+        decimal monthlyRate = Math.Round(depreciableBase / UsefulLifeMonths, 2);
+        decimal remainingDepreciable = Math.Max(0m, depreciableBase - AccumulatedDepreciationTzs);
+        decimal monthlyAmount = Math.Min(monthlyRate, remainingDepreciable);
+
+        AccumulatedDepreciationTzs += monthlyAmount;
+        CurrentBookValueTzs = Math.Max(SalvageValueTzs, ValueTzs - AccumulatedDepreciationTzs);
+        LastValuationDate = DateTime.UtcNow;
         UpdatedAt = DateTime.UtcNow;
+
+        return (monthlyAmount, CurrentBookValueTzs);
     }
 }

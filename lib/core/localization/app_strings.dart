@@ -60,8 +60,8 @@ class AppStrings {
       : 'Bar beverage stock, store transfers, bottle counts, and receipts.';
   String get hubCardBarMeta => isSwahili ? 'Hatua ya Pili (Inakuja)' : 'Phase 2 Workstream';
   String get hubCardInvoicesDesc => isSwahili
-      ? 'Bili za wateja, ankara za EFD/TRA, na malipo ya matukio au studio.'
-      : 'Client invoices, EFD/TRA receipts, and payments tracking.';
+      ? 'Bili za wateja, ankara rasmi za kibiashara, na ufuatiliaji wa malipo.'
+      : 'Client billing, official commercial invoices, and payments tracking.';
   String get hubCardInvoicesMeta => isSwahili ? 'Hatua ya Pili (Inakuja)' : 'Phase 2 Workstream';
   String get hubCardUsersDesc => isSwahili
       ? 'Akaunti za wafanyakazi, vyeo, nywila, na namba za siri (PIN).'
@@ -90,7 +90,7 @@ class AppStrings {
   String get execKpiRevenue => isSwahili ? 'Mapato ya Mwezi Huu' : 'Current Month Revenue';
   String get execKpiRevenueSub => isSwahili ? '+12.6% kulinganisha mwezi uliopita' : '+12.6% vs last month';
   String get execKpiUnpaidInvoices => isSwahili ? 'Bili Zisizolipwa' : 'Unpaid Invoices';
-  String get execKpiUnpaidInvoicesSub => isSwahili ? 'Bili 8 · 3 zimechelewa' : '8 invoices · 3 overdue';
+  String get execKpiUnpaidInvoicesSub => isSwahili ? 'Bili 8 • 3 zimechelewa' : '8 invoices • 3 overdue';
   String get execKpiStockVariance => isSwahili ? 'Tofauti ya Vinywaji / Upotevu' : 'Stock Variance / Losses';
   String get execKpiStockVarianceSub => isSwahili ? '-2.3% inahitaji ukaguzi' : '-2.3% requires review';
   String get execChartTitle => isSwahili ? 'Mauzo ya Baa vs Vinywaji Vilivyopo' : 'Bar Sales vs Physical Stock Variance';
@@ -239,7 +239,7 @@ class AppStrings {
       : 'Total value across Magique Studios, Lounge, and Events. Shows equipment in store, out on jobs, and in repair.';
   String get subtitleStore => isSwahili
       ? 'Sajili vifaa vipya kwa urahisi, toa vifaa vya kwenda kazini, pokea vilivyorudi, na peleka vibovu kwa fundi.'
-      : 'Quickly register new equipment, dispatch gear to jobs, receive returned items, and send broken items to fundi.';
+      : 'Quickly register new equipment, transfer items to projects, receive returned items, and send broken items to fundi.';
   String get subtitleHead => isSwahili
       ? 'Kagua na kubali au kukataa maombi ya vifaa yaliyotumwa na wafanyakazi wa timu yako.'
       : 'Review and approve or reject equipment requests submitted by members of your team.';
@@ -253,8 +253,8 @@ class AppStrings {
   // Quick Register Tab
   String get registerTitle => isSwahili ? 'Sajili Kifaa Kipya Stoo' : 'Register New Equipment in Store';
   String get registerSubtitle => isSwahili
-      ? 'Ingiza kifaa kipya stoo kwa haraka, mfano kamera, spika, nyaya, stendi au taa.'
-      : 'Quickly add new equipment to store: cameras, speakers, cables, lights, or staging gear.';
+      ? 'Ingiza kifaa kipya stoo kwa haraka, mfano kompyuta, kamera, spika, nyaya au meza.'
+      : 'Quickly add new equipment to store: computers, cameras, audio equipment, cables, or furniture.';
   String get chipSerialized => isSwahili ? 'Kina Namba Yake (Kamera, Mixer)' : 'Has Serial Number (Camera, Mixer)';
   String get chipBulk => isSwahili ? 'Vya Jumla (Nyaya, Stendi)' : 'Bulk Items (Cables, Stands)';
   String get fieldEquipmentName => isSwahili ? 'Jina la Kifaa' : 'Equipment Name';
@@ -270,9 +270,10 @@ class AppStrings {
   String get hintStorageRack => isSwahili
       ? 'Mfano: Rafu A-1, Sanduku la Nyaya #2, Stoo ya Masaki'
       : 'e.g. Shelf A-1, Cable Box #2, Masaki Store';
-  String btnRegisterGear(String tag) => isSwahili
+  String btnRegisterItem(String tag) => isSwahili
       ? 'Hifadhi Kifaa (Stika: $tag)'
-      : 'Save Equipment (Tag: $tag)';
+      : 'Save Item (Tag: $tag)';
+  String btnRegisterGear(String tag) => btnRegisterItem(tag);
   String get previewStickerTitle => isSwahili ? 'Mfano wa Stika ya Kifaa' : 'Physical Sticker Preview';
   String get previewStickerSubtitle => isSwahili
       ? 'Hivi ndivyo stika itakavyoonekana ikichapishwa kwa ajili ya kubandika kwenye kifaa.'
@@ -351,6 +352,9 @@ class AppStrings {
   String get repairsQueueSubtitle => isSwahili ? 'Vifaa vilivyoharibika vinavyosubiri kutengenezwa au kulipiwa.' : 'Broken items awaiting repair or receipt payment.';
   String get zeroRepairsMsg => isSwahili ? 'Hakuna kifaa kibovu kwa sasa. Vifaa vyote ni vizima!' : 'Zero broken items. 100% of equipment is operational!';
   String get btnPayFundi => isSwahili ? 'Lipa Fundi' : 'Pay Fundi';
+  String settleSuccessMsg(String invoice) => isSwahili
+      ? 'Malipo ya fundi ($invoice) yamethibitishwa. Kifaa kimerudishwa stoo kikiwa kizima!'
+      : 'Fundi payment ($invoice) recorded. Item restored to store as available!';
 
   // Holding Portfolio Tab
   String get kpiTotalValue => isSwahili ? 'Thamani ya Vifaa Vyote' : 'Total Equipment Value';
@@ -358,18 +362,35 @@ class AppStrings {
   String get kpiTotalCount => isSwahili ? 'Jumla ya Vifaa Stoo' : 'Total Equipment Count';
   String get kpiTotalCountSub => isSwahili ? 'Vifaa vyote vinavyofuatiliwa' : 'All tracked equipment';
   String get kpiInField => isSwahili ? 'Vifaa Vilivyopo Kazini' : 'Equipment Out on Jobs';
-  String get kpiInFieldSub => isSwahili ? 'Kwenye shoo, matukio & wafanyakazi' : 'Concerts, shoots & staff custody';
+  String get kpiInFieldSub => isSwahili ? 'Kwenye miradi, matukio & wafanyakazi' : 'Projects, events & staff custody';
   String get kpiInRepair => isSwahili ? 'Vifaa Vilivyopo kwa Fundi' : 'Equipment in Repair';
   String get kpiInRepairSubAlert => isSwahili ? 'Vibovu vinavyotengenezwa' : 'Broken items in repair';
-  String get kpiInRepairSubOk => isSwahili ? 'Vifaa vyote ni vizima' : 'All gear operational';
+  String get kpiInRepairSubOk => isSwahili ? 'Vifaa vyote ni vizima' : 'All items operational';
   String get subsidiariesTitle => isSwahili ? 'Mgawanyo wa Vifaa Kwenye Kampuni Zetu' : 'Equipment by Company Unit';
 
-  // My In-Hand Gear Tab
-  String myGearTitle(String name) => isSwahili ? 'Vifaa Nilivyonavyo Mimi Mkononi ($name)' : 'Equipment Currently With Me ($name)';
-  String get myGearSubtitle => isSwahili
+  // My Items Screen
+  String myItemsTitle(String name) => isSwahili ? 'Vifaa Nilivyonavyo ($name)' : 'Items in My Custody ($name)';
+  String myGearTitle(String name) => myItemsTitle(name);
+  String get myItemsSubtitle => isSwahili
       ? 'Vifaa hivi ulikabidhiwa na stoo kwa ajili ya kazi yako. Unawajibika kuvitunza hadi utakapovirudisha stoo.'
-      : 'Equipment issued to you by the store. You are responsible for proper care until returned to store.';
-  String get myGearEmpty => isSwahili ? 'Huna kifaa chochote ulichokabidhiwa kwa sasa.' : 'You have no equipment checked out right now.';
+      : 'Items issued to you by the store. You are responsible for proper care until returned to store.';
+  String get myGearSubtitle => myItemsSubtitle;
+  String get myItemsEmpty => isSwahili ? 'Huna kifaa chochote ulichokabidhiwa kwa sasa.' : 'You have no items checked out right now.';
+  String get myGearEmpty => myItemsEmpty;
+
+  // Value Breakdown Criteria
+  String get valueBreakdownTitle => isSwahili ? 'Mchanganuo wa Thamani ya Kifaa' : 'Asset Valuation Breakdown';
+  String get valueBreakdownSubtitle => isSwahili
+      ? 'Vigezo halisi vilivyotumika kukokotoa thamani hii ya sasa.'
+      : 'Transparent criteria used to calculate current book value.';
+  String get originalCostLabel => isSwahili ? 'Gharama Halisi ya Kununua' : 'Original Purchase Cost';
+  String get purchaseDateLabel => isSwahili ? 'Tarehe Iliyonunuliwa' : 'Purchase Date';
+  String get usefulLifeLabel => isSwahili ? 'Muda wa Kufanya Kazi' : 'Useful Lifespan';
+  String get monthlyWearLabel => isSwahili ? 'Uchakavu kwa Mwezi' : 'Monthly Wear / Depreciation';
+  String get currentBookValueLabel => isSwahili ? 'Thamani Halisi ya Sasa' : 'Current Book Value';
+  String get valueFormulaExpl => isSwahili
+      ? 'Mfumo: Thamani ya Sasa = Gharama ya Kununua - (Uchakavu kwa Mwezi × Miezi Iliyotumika).'
+      : 'Formula: Current Value = Original Cost - (Monthly Wear × Months in Service).';
 
   // Industrial Label Tab
   String get stickerStudioTitle => isSwahili ? 'Kutengeneza & Kuchapa Stika za Vifaa' : 'Create & Print Equipment Stickers';
@@ -522,4 +543,42 @@ class AppStrings {
         return isSwahili ? 'Kubadili sera na mipangilio ya kampuni' : 'Modify company settings & policies';
     }
   }
+
+  // Universal Asset Class Labels
+  String assetClassLabel(AssetClass assetClass) {
+    switch (assetClass) {
+      case AssetClass.all:
+        return isSwahili ? 'Vifaa Vyote' : 'All Asset Classes';
+      case AssetClass.mediaAndProduction:
+        return isSwahili ? 'Media & Uzalishaji' : 'Media & Production';
+      case AssetClass.itAndOffice:
+        return isSwahili ? 'TEHAMA & Ofisi' : 'IT & Hardware';
+      case AssetClass.hospitalityAndMachinery:
+        return isSwahili ? 'Mitambo & Baa' : 'Machinery & Lounge';
+      case AssetClass.vehiclesAndFleet:
+        return isSwahili ? 'Magari & Usafiri' : 'Vehicles & Fleet';
+      case AssetClass.bulkAndConsumables:
+        return isSwahili ? 'Vya Jumla (Bulk)' : 'Bulk & Cables';
+    }
+  }
+
+  // Dynamic Class Form Labels
+  String get fieldAssetClass => isSwahili ? 'Aina Kuu ya Rasilimali (Asset Class) *' : 'Universal Asset Class *';
+  String get fieldPlateNumber => isSwahili ? 'Namba ya Usajili wa Gari (Plate No.)' : 'Vehicle Registration Plate';
+  String get hintPlateNumber => isSwahili ? 'mfano: T 482 DXC' : 'e.g. T 482 DXC';
+  String get fieldMileageKm => isSwahili ? 'Kilomita za Sasa (Mileage Km)' : 'Current Mileage (Km)';
+  String get fieldProcessor => isSwahili ? 'Aina ya Processor / CPU' : 'Processor / Chip (CPU)';
+  String get hintProcessor => isSwahili ? 'mfano: Apple M3 Max au Intel Core i7' : 'e.g. Apple M3 Max or Intel Core i7';
+  String get fieldRamGb => isSwahili ? 'Ukubwa wa RAM (GB)' : 'RAM Capacity (GB)';
+  String get fieldStorageSsd => isSwahili ? 'Ukubwa wa Diski (SSD)' : 'Storage Capacity (SSD)';
+  String get hintStorageSsd => isSwahili ? 'mfano: 512GB SSD au 1TB' : 'e.g. 512GB SSD or 1TB';
+  String get fieldVoltage => isSwahili ? 'Nguvu ya Umeme (Voltage / Phase)' : 'Power Rating (Voltage/Phase)';
+  String get hintVoltage => isSwahili ? 'mfano: 240V / 50Hz Single Phase' : 'e.g. 240V / 50Hz Single Phase';
+  String get fieldRefrigerant => isSwahili ? 'Aina ya Gesi ya Jokofu' : 'Refrigerant Gas Type';
+  String get hintRefrigerant => isSwahili ? 'mfano: R134a au R404A' : 'e.g. R134a or R404A';
+  String get fieldLensMount => isSwahili ? 'Aina ya Mount ya Lenzi' : 'Lens Mount Standard';
+  String get hintLensMount => isSwahili ? 'mfano: Sony E-Mount au PL Mount' : 'e.g. Sony E-Mount or PL Mount';
+  String get fieldDepreciationYears => isSwahili ? 'Muda wa Kifaa Kuchakaa (Miaka)' : 'Useful Lifespan (Years)';
+  String get fieldSalvageValue => isSwahili ? 'Thamani ya Mabaki Mwisho (TZS)' : 'Salvage Value (TZS)';
+  String get bookValueLabel => isSwahili ? 'Thamani Vitabuni' : 'Book Value';
 }

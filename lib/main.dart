@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/models/app_models.dart';
+import 'core/services/hardware_scanner_service.dart';
 import 'core/state/app_state.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_screen.dart';
@@ -24,10 +25,13 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
   void initState() {
     super.initState();
     _appState.addListener(_onStateChanged);
+    // Initialize Global Zero-Click Hardware Barcode Gun Listener
+    HardwareScannerService.instance.initialize();
   }
 
   @override
   void dispose() {
+    HardwareScannerService.instance.dispose();
     _appState.removeListener(_onStateChanged);
     super.dispose();
   }

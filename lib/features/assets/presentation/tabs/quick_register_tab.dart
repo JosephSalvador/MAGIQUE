@@ -22,6 +22,7 @@ class QuickRegisterTab extends StatefulWidget {
 }
 
 class _QuickRegisterTabState extends State<QuickRegisterTab> {
+  AssetClass _assetClass = AssetClass.mediaAndProduction;
   AssetTrackingType _trackingType = AssetTrackingType.serialized;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _serialController = TextEditingController();
@@ -29,6 +30,16 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   final TextEditingController _qtyController = TextEditingController(text: '1');
   final TextEditingController _storageController = TextEditingController(text: 'Shelf A-1');
   final TextEditingController _customTagController = TextEditingController();
+  final TextEditingController _plateController = TextEditingController();
+  final TextEditingController _mileageController = TextEditingController(text: '0');
+  final TextEditingController _processorController = TextEditingController();
+  final TextEditingController _ramController = TextEditingController(text: '16');
+  final TextEditingController _storageSsdController = TextEditingController(text: '512GB');
+  final TextEditingController _voltageController = TextEditingController(text: '240V');
+  final TextEditingController _refrigerantController = TextEditingController(text: 'R134a');
+  final TextEditingController _lensMountController = TextEditingController(text: 'Sony E-Mount');
+  final TextEditingController _usefulLifeYearsController = TextEditingController(text: '4');
+  final TextEditingController _salvageValueController = TextEditingController(text: '0');
   String _category = 'Cameras';
   bool _isRegistering = false;
 
@@ -40,6 +51,16 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     _qtyController.dispose();
     _storageController.dispose();
     _customTagController.dispose();
+    _plateController.dispose();
+    _mileageController.dispose();
+    _processorController.dispose();
+    _ramController.dispose();
+    _storageSsdController.dispose();
+    _voltageController.dispose();
+    _refrigerantController.dispose();
+    _lensMountController.dispose();
+    _usefulLifeYearsController.dispose();
+    _salvageValueController.dispose();
     super.dispose();
   }
 
@@ -116,6 +137,44 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.base),
+
+                // Universal Asset Class Selector
+                Text(s.fieldAssetClass, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: AppSpacing.xxs),
+                DropdownButtonFormField<AssetClass>(
+                  value: _assetClass,
+                  isExpanded: true,
+                  items: [
+                    AssetClass.mediaAndProduction,
+                    AssetClass.itAndOffice,
+                    AssetClass.hospitalityAndMachinery,
+                    AssetClass.vehiclesAndFleet,
+                    AssetClass.bulkAndConsumables,
+                  ].map((ac) => DropdownMenuItem(
+                    value: ac,
+                    child: Text(s.assetClassLabel(ac), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  )).toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        _assetClass = val;
+                        if (val == AssetClass.vehiclesAndFleet) {
+                          _category = 'Vehicles';
+                        } else if (val == AssetClass.itAndOffice) {
+                          _category = 'Computers';
+                        } else if (val == AssetClass.hospitalityAndMachinery) {
+                          _category = 'Hospitality Equipment';
+                        } else if (val == AssetClass.bulkAndConsumables) {
+                          _category = 'Cables & Staging';
+                          _trackingType = AssetTrackingType.bulkQuantity;
+                        } else {
+                          _category = 'Cameras';
+                        }
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
 
                 // Name
                 Text(s.fieldEquipmentName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
@@ -215,6 +274,180 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                 ),
                 const SizedBox(height: AppSpacing.md),
 
+                // Class-Specific Dynamic Specifications
+                if (_assetClass == AssetClass.vehiclesAndFleet) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldPlateNumber, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _plateController,
+                              decoration: InputDecoration(hintText: s.hintPlateNumber),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldMileageKm, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _mileageController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(hintText: '84000'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ] else if (_assetClass == AssetClass.itAndOffice) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldProcessor, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _processorController,
+                              decoration: InputDecoration(hintText: s.hintProcessor),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldRamGb, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _ramController,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(hintText: '16'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldStorageSsd, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _storageSsdController,
+                              decoration: InputDecoration(hintText: s.hintStorageSsd),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ] else if (_assetClass == AssetClass.hospitalityAndMachinery) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldVoltage, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _voltageController,
+                              decoration: InputDecoration(hintText: s.hintVoltage),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldRefrigerant, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _refrigerantController,
+                              decoration: InputDecoration(hintText: s.hintRefrigerant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ] else if (_assetClass == AssetClass.mediaAndProduction) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.fieldLensMount, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: AppSpacing.xxs),
+                            TextField(
+                              controller: _lensMountController,
+                              decoration: InputDecoration(hintText: s.hintLensMount),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
+                // Financial Depreciation & Salvage Row
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(s.fieldDepreciationYears, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: AppSpacing.xxs),
+                          TextField(
+                            controller: _usefulLifeYearsController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(hintText: '4'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(s.fieldSalvageValue, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: AppSpacing.xxs),
+                          TextField(
+                            controller: _salvageValueController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(hintText: '0'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
                 // Storage Rack
                 Text(s.fieldStorageRack, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
@@ -239,7 +472,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                           children: [
                             const Icon(Icons.check_circle_outline_rounded, size: 18),
                             const SizedBox(width: AppSpacing.sm),
-                            Text(s.btnRegisterGear(suggestedTag), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text(s.btnRegisterItem(suggestedTag), style: const TextStyle(fontWeight: FontWeight.w700)),
                           ],
                         ),
                 ),
@@ -325,6 +558,26 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     final buId = widget.state.currentPersona.businessUnitId ?? '11111111-1111-1111-1111-111111111111';
     final office = widget.state.currentPersona.officeLocation ?? 'Masaki Creative Hub';
 
+    final Map<String, dynamic> classAttrs = {};
+    if (_assetClass == AssetClass.vehiclesAndFleet) {
+      if (_plateController.text.trim().isNotEmpty) classAttrs['plateNumber'] = _plateController.text.trim();
+      final km = int.tryParse(_mileageController.text.trim());
+      if (km != null) classAttrs['mileageKm'] = km;
+    } else if (_assetClass == AssetClass.itAndOffice) {
+      if (_processorController.text.trim().isNotEmpty) classAttrs['processor'] = _processorController.text.trim();
+      if (_ramController.text.trim().isNotEmpty) classAttrs['ram'] = '${_ramController.text.trim()} GB';
+      if (_storageSsdController.text.trim().isNotEmpty) classAttrs['storage'] = _storageSsdController.text.trim();
+    } else if (_assetClass == AssetClass.hospitalityAndMachinery) {
+      if (_voltageController.text.trim().isNotEmpty) classAttrs['voltage'] = _voltageController.text.trim();
+      if (_refrigerantController.text.trim().isNotEmpty) classAttrs['refrigerant'] = _refrigerantController.text.trim();
+    } else if (_assetClass == AssetClass.mediaAndProduction) {
+      if (_lensMountController.text.trim().isNotEmpty) classAttrs['lensMount'] = _lensMountController.text.trim();
+    }
+
+    final lifespanYears = int.tryParse(_usefulLifeYearsController.text.trim()) ?? 4;
+    final usefulLifeMonths = lifespanYears * 12;
+    final salvageTzs = double.tryParse(_salvageValueController.text.replaceAll(',', '')) ?? 0.0;
+
     widget.state.quickRegisterAsset(
       name: name,
       serialNumber: _serialController.text.trim(),
@@ -332,6 +585,10 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       valueTzs: valTzs,
       officeLocation: office,
       trackingType: _trackingType,
+      assetClass: _assetClass,
+      salvageValueTzs: salvageTzs,
+      usefulLifeMonths: usefulLifeMonths,
+      classAttributes: classAttrs,
       totalQuantity: qty,
       storageLocationNote: _storageController.text.trim(),
       customShortTag: _customTagController.text.trim(),
@@ -346,6 +603,10 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       valueTzs: valTzs,
       officeLocation: office,
       trackingType: _trackingType.name,
+      assetClass: _assetClass.index,
+      salvageValueTzs: salvageTzs,
+      usefulLifeMonths: usefulLifeMonths,
+      classAttributes: classAttrs,
       totalQuantity: qty,
       storageLocationNote: _storageController.text.trim(),
       customShortTag: _customTagController.text.trim(),

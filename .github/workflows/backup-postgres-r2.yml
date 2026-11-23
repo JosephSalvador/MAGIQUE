@@ -1,0 +1,82 @@
+name: Automated Daily Encrypted PostgreSQL Backup to Cloudflare R2
+
+on:
+  schedule:
+    # Runs daily at 03:00 EAT (00:00 UTC)
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+env:
+  AZURE_RESOURCE_GROUP: mbos-prod-rg
+  AZURE_POSTGRES_SERVER: mbos-pg-db-4995
+
+jobs:
+  backup-database:
+    name: Dump, Encrypt & Upload PostgreSQL Backup to R2
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install PostgreSQL 16 client & AWS CLI
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-16 awscli openssl curl
+
+      - name: Log in to Azure (for temporary firewall rule)
+        if: ${{ secrets.AZURE_CREDENTIALS != '' }}
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Open temporary PostgreSQL firewall rule for runner IP
+        if: ${{ secrets.AZURE_CREDENTIALS != '' }}
+        run: |
+          RUNNER_IP=$(curl -s https://api.ipify.org)
+          echo "RUNNER_IP=${RUNNER_IP}" >> $GITHUB_ENV
+          az postgres flexible-server firewall-rule create \
+            --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ env.AZURE_POSTGRES_SERVER }}" \
+            --rule-name "gha-temp-backup-${{ github.run_id }}" \
+            --start-ip-address "${RUNNER_IP}" \
+            --end-ip-address "${RUNNER_IP}" \
+            --output none
+
+      - name: Dump and AES-256 Encrypt PostgreSQL Database
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          TIMESTAMP=$(date -u +"%Y-%m-%d_%H%M%S_UTC")
+          FILENAME="mbos_backup_${TIMESTAMP}.sql.gz.enc"
+          echo "BACKUP_FILE=${FILENAME}" >> $GITHUB_ENV
+
+          pg_dump "$DATABASE_URL" --no-owner --no-acl \
+            | gzip -9 \
+            | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 100000 -pass env:BACKUP_KEY \
+            > "${FILENAME}"
+
+          ls -lh "${FILENAME}"
+
+      - name: Upload Encrypted Backup to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET || 'mbos-backups' }}
+        run: |
+          aws s3 cp "${BACKUP_FILE}" "s3://${R2_BACKUP_BUCKET}/daily/${BACKUP_FILE}" \
+            --endpoint-url "${R2_ENDPOINT}" \
+            --region auto
+
+          echo "Uploaded encrypted backup ${BACKUP_FILE} to Cloudflare R2 successfully."
+
+      - name: Remove temporary PostgreSQL firewall rule
+        if: ${{ always() && env.RUNNER_IP != '' }}
+        run: |
+          az postgres flexible-server firewall-rule delete \
+            --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ env.AZURE_POSTGRES_SERVER }}" \
+            --rule-name "gha-temp-backup-${{ github.run_id }}" \
+            --yes \
+            --output none

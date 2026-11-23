@@ -1,0 +1,99 @@
+using System.Security.Cryptography;
+using Amazon.Runtime;
+using Amazon.S3;
+using Amazon.S3.Model;
+using Magique.Application.Common.Interfaces;
+using Microsoft.Extensions.Configuration;
+
+namespace Magique.Infrastructure.Storage;
+
+/// <summary>
+/// Cloudflare R2 (S3-compatible) object storage implementation for Asset Master Photos
+/// and Incident Damage Evidence with SHA-256 tamper-proof hashing.
+/// </summary>
+public class R2FileStorageService : IFileStorageService
+{
+    private readonly IAmazonS3 _s3Client;
+    private readonly string _bucketName;
+    private readonly string _publicBaseUrl;
+
+    public R2FileStorageService(IConfiguration configuration)
+    {
+        var endpoint = configuration["Storage:R2:Endpoint"]
+            ?? throw new InvalidOperationException("Storage:R2:Endpoint is required when Storage:Provider is R2.");
+        var accessKeyId = configuration["Storage:R2:AccessKeyId"]
+            ?? throw new InvalidOperationException("Storage:R2:AccessKeyId is required when Storage:Provider is R2.");
+        var secretAccessKey = configuration["Storage:R2:SecretAccessKey"]
+            ?? throw new InvalidOperationException("Storage:R2:SecretAccessKey is required when Storage:Provider is R2.");
+
+        _bucketName = configuration["Storage:R2:BucketName"] ?? "mbos-media";
+        _publicBaseUrl = (configuration["Storage:R2:PublicBaseUrl"] ?? "https://magique-media.joberthix.xyz").TrimEnd('/');
+
+        var credentials = new BasicAWSCredentials(accessKeyId, secretAccessKey);
+        var s3Config = new AmazonS3Config
+        {
+            ServiceURL = endpoint,
+            ForcePathStyle = true,
+            AuthenticationRegion = "auto"
+        };
+
+        _s3Client = new AmazonS3Client(credentials, s3Config);
+    }
+
+    public async Task<(string FileUrl, string Sha256Hash)> SaveFileAsync(
+        Stream fileStream,
+        string fileName,
+        string subFolder,
+        CancellationToken cancellationToken = default)
+    {
+        // Copy into a seekable buffer so we can compute SHA-256 and upload reliably
+        using var memoryStream = new MemoryStream();
+        if (fileStream.CanSeek)
+        {
+            fileStream.Position = 0;
+        }
+        await fileStream.CopyToAsync(memoryStream, cancellationToken);
+
+        memoryStream.Position = 0;
+        string hash;
+        using (var sha256 = SHA256.Create())
+        {
+            var hashBytes = await sha256.ComputeHashAsync(memoryStream, cancellationToken);
+            hash = Convert.ToHexString(hashBytes).ToLowerInvariant();
+        }
+
+        var safeFileName = Path.GetFileName(fileName).Replace(" ", "_");
+        var cleanSubFolder = subFolder.Trim('/');
+        var objectKey = $"{cleanSubFolder}/{Guid.NewGuid()}_{safeFileName}";
+
+        memoryStream.Position = 0;
+        var putRequest = new PutObjectRequest
+        {
+            BucketName = _bucketName,
+            Key = objectKey,
+            InputStream = memoryStream,
+            ContentType = GetContentType(safeFileName),
+            // Cloudflare R2 requires disabling AWS chunked payload signing
+            DisablePayloadSigning = true,
+            DisableDefaultChecksumValidation = true
+        };
+
+        await _s3Client.PutObjectAsync(putRequest, cancellationToken);
+
+        var fileUrl = $"{_publicBaseUrl}/{objectKey}";
+        return (fileUrl, hash);
+    }
+
+    private static string GetContentType(string fileName)
+    {
+        return Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            ".pdf" => "application/pdf",
+            _ => "application/octet-stream"
+        };
+    }
+}

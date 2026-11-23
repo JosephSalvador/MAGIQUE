@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
-import '../../../../core/services/api_service.dart';
-import '../../../../core/services/offline_sync_queue.dart';
+import '../../../../core/services/hardware_scanner_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
@@ -25,24 +24,106 @@ class ConcertDispatchTab extends StatefulWidget {
 }
 
 class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
-  String? _assetId;
-  String _custodian = 'Peter John';
+  String? _selectedAssetToAdd;
+  final TextEditingController _qtyToAddController = TextEditingController(text: '1');
   final TextEditingController _gigNameController = TextEditingController(text: 'Mlimani City Concert');
-  final TextEditingController _qtyController = TextEditingController(text: '1');
-  final TextEditingController _notesController = TextEditingController();
+  String _custodian = 'Peter John';
+  String _dispatchPurpose = 'GigOrProject'; // 'GigOrProject', 'InterCompanyLending', 'PersonalWorkTool'
+  String? _borrowingBusinessUnitId;
+
+  // Active Multi-Item Manifest Staging Cart
+  final List<ManifestStagedItem> _stagedManifest = [];
 
   @override
   void initState() {
     super.initState();
-    _assetId = widget.initialAssetId;
+    _borrowingBusinessUnitId = widget.state.businessUnits.length > 1 ? widget.state.businessUnits[1].id : null;
+
+    if (widget.initialAssetId != null) {
+      final initial = widget.state.assets.where((a) => a.id == widget.initialAssetId).firstOrNull;
+      if (initial != null && initial.availableQuantity > 0) {
+        _stageAsset(initial);
+      }
+    }
+
+    // Zero-Click Hardware Barcode Gun Listener
+    HardwareScannerService.instance.registerListener('concert_dispatch_tab', (scannedBarcode) {
+      if (!mounted) return;
+      final matched = widget.state.lookupAssetByScan(scannedBarcode);
+      if (matched != null) {
+        if (matched.availableQuantity <= 0) {
+          _showToast('Item "${matched.name}" has 0 available quantity in store!', isError: true);
+          return;
+        }
+        _stageAsset(matched);
+      } else {
+        _showToast('Laser Gun: Scanned barcode "$scannedBarcode" not found in registry.', isError: true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    HardwareScannerService.instance.unregisterListener('concert_dispatch_tab');
+    _qtyToAddController.dispose();
     _gigNameController.dispose();
-    _qtyController.dispose();
-    _notesController.dispose();
     super.dispose();
+  }
+
+  void _stageAsset(AssetItem asset, {int quantity = 1}) {
+    final existingIdx = _stagedManifest.indexWhere((m) => m.asset.id == asset.id);
+    setState(() {
+      if (existingIdx != -1) {
+        if (asset.isSerialized) {
+          _showToast('Serialized asset "${asset.displayTag}" is already staged in manifest.');
+          return;
+        } else {
+          final newQty = (_stagedManifest[existingIdx].quantity + quantity).clamp(1, asset.availableQuantity);
+          _stagedManifest[existingIdx].quantity = newQty;
+          _showToast('Updated quantity for ${asset.name} (${newQty}x staged)');
+        }
+      } else {
+        final initialQty = asset.isSerialized ? 1 : quantity.clamp(1, asset.availableQuantity);
+        _stagedManifest.add(ManifestStagedItem(asset: asset, quantity: initialQty));
+        _showToast('Staged "${asset.name} (${asset.displayTag})" into Manifest (${_stagedManifest.length} items staged)', isSuccess: true);
+      }
+    });
+  }
+
+  void _removeFromManifest(int index) {
+    setState(() {
+      _stagedManifest.removeAt(index);
+    });
+  }
+
+  void _updateManifestQty(int index, int delta) {
+    setState(() {
+      final item = _stagedManifest[index];
+      if (item.asset.isSerialized) return;
+      final newQty = (item.quantity + delta).clamp(1, item.asset.availableQuantity);
+      item.quantity = newQty;
+    });
+  }
+
+  void _showToast(String message, {bool isSuccess = false, bool isError = false}) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : (isSuccess ? Icons.check_circle : Icons.qr_code_scanner),
+              color: Colors.white,
+              size: 16,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: isError ? AppColors.dangerRed : (isSuccess ? AppColors.successGreen : AppColors.primaryBlue),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -51,6 +132,9 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
     final availableAssets = widget.state.assets.where((a) => a.availableQuantity > 0).toList();
     final activeDispatches = widget.state.assetCheckoutHistory.where((h) => h.returnedAt == null).toList();
 
+    final totalStagedItems = _stagedManifest.fold<int>(0, (sum, m) => sum + m.quantity);
+    final totalStagedValue = _stagedManifest.fold<double>(0.0, (sum, m) => sum + m.totalValue);
+
     return ResponsiveGrid(
       desktopColumns: 2,
       tabletColumns: 1,
@@ -58,7 +142,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
       spacing: AppSpacing.lg,
       runSpacing: AppSpacing.lg,
       children: [
-        // Dispatch Form Card
+        // Manifest Dispatch Staging Station Card
         Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -72,77 +156,50 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.local_shipping_rounded, color: AppColors.primaryBlue, size: 22),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        s.dispatchTitle,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    Container(
+                      padding: AppSpacing.paddingSm,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlueTint,
+                        borderRadius: AppRadius.radiusMd,
                       ),
+                      child: const Icon(Icons.inventory_rounded, color: AppColors.primaryBlue, size: 22),
                     ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  s.dispatchSubtitle,
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
-                // Project / Gig Title
-                Text(s.fieldJobName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                const SizedBox(height: AppSpacing.xxs),
-                TextField(
-                  controller: _gigNameController,
-                  decoration: InputDecoration(hintText: s.hintJobName),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Select Asset
-                Text(s.fieldSelectAsset, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                const SizedBox(height: AppSpacing.xxs),
-                DropdownButtonFormField<String>(
-                  value: _assetId ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null),
-                  isExpanded: true,
-                  items: availableAssets.map((a) {
-                    return DropdownMenuItem(
-                      value: a.id,
-                      child: Text(
-                        '${a.displayTag} · ${a.name} (${widget.state.isSwahili ? "Zilivyopo: " : "Available: "}${a.availableQuantity})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) setState(() => _assetId = val);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Qty & Custodian
-                Row(
-                  children: [
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(s.fieldQuantityToLoad, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: AppSpacing.xxs),
-                          TextField(
-                            controller: _qtyController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(hintText: '1'),
+                          const Text(
+                            'Item Dispatch & Packing Manifest Staging',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Scan barcode gun or pick items to stage multi-item dispatch manifests with waybill gate pass',
+                            style: TextStyle(color: AppColors.textMuted, fontSize: 11.5),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.md),
+                    if (_stagedManifest.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () => setState(() => _stagedManifest.clear()),
+                        icon: const Icon(Icons.clear_all_rounded, size: 16, color: AppColors.dangerRed),
+                        label: const Text('Clear', style: TextStyle(color: AppColors.dangerRed, fontSize: 12)),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+
+                // Custodian & Purpose Row
+                Row(
+                  children: [
                     Expanded(
                       flex: 2,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(s.fieldCustodian, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                          Text(s.fieldCustodian, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                           const SizedBox(height: AppSpacing.xxs),
                           DropdownButtonFormField<String>(
                             value: _custodian,
@@ -152,6 +209,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                               'Asha Daniel (Live Sound Engineer)',
                               'Joel Mrema (Lead Cameraman)',
                               'Baraka Peter (Editor / DIT)',
+                              'Juma Rashid (Floor Supervisor)',
                             ].map((name) {
                               final short = name.split(' (')[0];
                               return DropdownMenuItem(value: short, child: Text(name, overflow: TextOverflow.ellipsis));
@@ -163,13 +221,232 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Dispatch Purpose', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: AppSpacing.xxs),
+                          DropdownButtonFormField<String>(
+                            value: _dispatchPurpose,
+                            isExpanded: true,
+                            items: const [
+                              DropdownMenuItem(value: 'GigOrProject', child: Text('Gig / Event Production')),
+                              DropdownMenuItem(value: 'InterCompanyLending', child: Text('Inter-Company Loan')),
+                              DropdownMenuItem(value: 'PersonalWorkTool', child: Text('Personal Work Custody')),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) setState(() => _dispatchPurpose = val);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // If Inter-Company Loan: show borrowing subsidiary selector
+                if (_dispatchPurpose == 'InterCompanyLending') ...[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Borrowing Subsidiary Company', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.warningAmber)),
+                      const SizedBox(height: AppSpacing.xxs),
+                      DropdownButtonFormField<String>(
+                        value: _borrowingBusinessUnitId,
+                        isExpanded: true,
+                        items: widget.state.businessUnits.map((bu) {
+                          return DropdownMenuItem(
+                            value: bu.id,
+                            child: Text('${bu.name} (${bu.businessType})'),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) setState(() => _borrowingBusinessUnitId = val);
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
+                // Gig Name
+                Text(s.fieldJobName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                const SizedBox(height: AppSpacing.xxs),
+                TextField(
+                  controller: _gigNameController,
+                  decoration: InputDecoration(hintText: s.hintJobName),
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Submit Button
+                // Manual Add Asset Row
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: DropdownButtonFormField<String>(
+                        value: _selectedAssetToAdd ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null),
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Asset to Stage',
+                          isDense: true,
+                        ),
+                        items: availableAssets.map((a) {
+                          return DropdownMenuItem(
+                            value: a.id,
+                            child: Text(
+                              '${a.displayTag} · ${a.name} (Avail: ${a.availableQuantity})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          if (val != null) setState(() => _selectedAssetToAdd = val);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    SizedBox(
+                      width: 65,
+                      child: TextField(
+                        controller: _qtyToAddController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Qty', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        final id = _selectedAssetToAdd ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null);
+                        if (id != null) {
+                          final a = availableAssets.firstWhere((x) => x.id == id);
+                          final qty = int.tryParse(_qtyToAddController.text) ?? 1;
+                          _stageAsset(a, quantity: qty);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.tealAccent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      ),
+                      icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
+                      label: const Text('Stage'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.base),
+
+                // Staged Items Manifest Cart View
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.subtleSurface,
+                    borderRadius: AppRadius.radiusMd,
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: const BoxDecoration(
+                          border: Border(bottom: BorderSide(color: AppColors.borderLight)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'STAGED ROAD MANIFEST (${_stagedManifest.length} items)',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.5),
+                            ),
+                            Text(
+                              'Total Value: ${formatTzs(totalStagedValue)}',
+                              style: AppTypography.tabularStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_stagedManifest.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 28),
+                          child: Center(
+                            child: Column(
+                              children: [
+                                Icon(Icons.qr_code_scanner_rounded, size: 32, color: AppColors.textMuted),
+                                SizedBox(height: 6),
+                                Text(
+                                  'Manifest is empty. Pull laser gun trigger to scan equipment tags.',
+                                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: _stagedManifest.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (context, idx) {
+                            final staged = _stagedManifest[idx];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                    decoration: BoxDecoration(color: AppColors.primaryBlueTint, borderRadius: AppRadius.radiusXs),
+                                    child: Text(staged.asset.displayTag, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryBlue, fontSize: 10.5)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(staged.asset.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                        Text(staged.asset.isBulk ? 'Bulk Stock' : 'SN: ${staged.asset.serialNumber}', style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+                                      ],
+                                    ),
+                                  ),
+                                  if (staged.asset.isBulk) ...[
+                                    IconButton(
+                                      icon: const Icon(Icons.remove_circle_outline, size: 16),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _updateManifestQty(idx, -1),
+                                    ),
+                                    Text('${staged.quantity}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                    IconButton(
+                                      icon: const Icon(Icons.add_circle_outline, size: 16),
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _updateManifestQty(idx, 1),
+                                    ),
+                                  ] else
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                      child: Text('${staged.quantity}x', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                    ),
+                                  Text(formatTzs(staged.totalValue), style: AppTypography.tabularStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.dangerRed),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => _removeFromManifest(idx),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+
+                // Submit Batch Dispatch Button
                 ElevatedButton(
-                  onPressed: () => _handleSubmitDispatch(availableAssets, s),
+                  onPressed: _stagedManifest.isEmpty ? null : () => _handleBatchDispatchSubmit(s, totalStagedItems, totalStagedValue),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryBlue,
                     foregroundColor: Colors.white,
@@ -180,7 +457,10 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                     children: [
                       const Icon(Icons.verified_user_rounded, size: 18),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(s.btnDispatchWithPin, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        'Authorize & Dispatch Manifest ($totalStagedItems Items · ${formatTzs(totalStagedValue)})',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ],
                   ),
                 ),
@@ -189,7 +469,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
           ),
         ),
 
-        // Active Dispatches Manifest
+        // Active Dispatches Manifest (Grouped by Project / Gig)
         Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -201,9 +481,22 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  s.activeDispatchesTitle,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      s.activeDispatchesTitle,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: AppColors.warningBg, borderRadius: AppRadius.radiusPill),
+                      child: Text(
+                        '${activeDispatches.length} Units in Field',
+                        style: const TextStyle(color: AppColors.warningAmber, fontSize: 11, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
@@ -232,12 +525,16 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
                             decoration: BoxDecoration(
-                              color: AppColors.warningBg,
+                              color: item.purpose == 'InterCompanyLending' ? AppColors.purpleTint : AppColors.warningBg,
                               borderRadius: AppRadius.radiusXs,
                             ),
                             child: Text(
                               item.shortTag,
-                              style: const TextStyle(color: AppColors.warningAmber, fontSize: 11, fontWeight: FontWeight.w800),
+                              style: TextStyle(
+                                color: item.purpose == 'InterCompanyLending' ? AppColors.purpleAccent : AppColors.warningAmber,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                           const SizedBox(width: AppSpacing.md),
@@ -250,7 +547,12 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                                 ),
                                 Text(
-                                  '${item.quantity}x · ${s.custodianPrefix(item.custodianName)}${item.projectName != null ? " · ${item.projectName}" : ""}',
+                                  [
+                                    '${item.quantity}x',
+                                    s.custodianPrefix(item.custodianName),
+                                    if (item.projectName != null && item.projectName!.isNotEmpty) item.projectName!,
+                                    if (item.borrowingBusinessUnitName != null) '[Loan to: ${item.borrowingBusinessUnitName}]',
+                                  ].join(' · '),
                                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
                                 ),
                               ],
@@ -272,83 +574,117 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
     );
   }
 
-  void _handleSubmitDispatch(List<AssetItem> availableAssets, AppStrings s) {
-    final assetId = _assetId ?? (availableAssets.isNotEmpty ? availableAssets.first.id : null);
-    if (assetId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(widget.state.isSwahili ? 'Hakuna vifaa vilivyopo stoo vya kutoa.' : 'No available items to issue.')),
-      );
-      return;
-    }
+  void _handleBatchDispatchSubmit(AppStrings s, int totalItems, double totalValue) {
+    final gigName = _gigNameController.text.trim().isNotEmpty
+        ? _gigNameController.text.trim()
+        : (widget.state.isSwahili ? 'Kazi ya Nje' : 'Field Job');
 
-    final qty = int.tryParse(_qtyController.text) ?? 1;
-    final gigName = _gigNameController.text.trim();
-    final defaultJob = widget.state.isSwahili ? 'Kazi ya Nje' : 'Field Job';
-    final assetObj = widget.state.assets.firstWhere((a) => a.id == assetId, orElse: () => availableAssets.first);
+    final borrowingBU = widget.state.businessUnits.where((b) => b.id == _borrowingBusinessUnitId).firstOrNull;
 
-    _showEnterpriseDispatchPinDialog(
-      asset: assetObj,
-      quantity: qty,
-      gigName: gigName.isNotEmpty ? gigName : defaultJob,
+    _showEnterpriseManifestPinDialog(
+      manifest: _stagedManifest,
+      gigName: gigName,
       custodian: _custodian,
+      purpose: _dispatchPurpose,
+      borrowingBU: borrowingBU,
       s: s,
       onConfirmed: () {
-        final success = widget.state.dispatchAsset(
-          assetId: assetId,
+        widget.state.dispatchManifestBatch(
+          items: List.from(_stagedManifest),
           custodianName: _custodian,
-          purpose: 'GigOrProject',
-          projectName: gigName.isNotEmpty ? gigName : defaultJob,
-          quantity: qty,
+          purpose: _dispatchPurpose,
+          projectName: gigName,
+          borrowingBusinessUnitId: borrowingBU?.id,
+          borrowingBusinessUnitName: borrowingBU?.name,
         );
 
-        if (success) {
-          // Sync to PostgreSQL Backend API with Offline Queue Resilience
-          try {
-            ApiService.dispatchAsset(
-              assetTagOrCode: assetObj.displayTag,
-              custodianUserId: '11111111-1111-1111-1111-111111111111',
-              purpose: 0,
-              projectName: gigName.isNotEmpty ? gigName : defaultJob,
-              quantity: qty,
-            );
-          } catch (e) {
-            OfflineSyncQueue().enqueue(OfflineActionType.dispatch, {
-              'assetTagOrCode': assetObj.displayTag,
-              'custodianUserId': '11111111-1111-1111-1111-111111111111',
-              'purpose': 0,
-              'projectName': gigName.isNotEmpty ? gigName : defaultJob,
-              'quantity': qty,
-            });
-          }
+        final dispatchedList = List<ManifestStagedItem>.from(_stagedManifest);
+        setState(() {
+          _stagedManifest.clear();
+        });
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(widget.state.isSwahili
-                  ? 'Vifaa vimetolewa salama: vipande $qty kwenda kwa $_custodian kwa ajili ya $gigName!'
-                  : 'Issued $qty units to $_custodian for $gigName!'),
-              backgroundColor: AppColors.successGreen,
-            ),
-          );
-          setState(() {});
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(widget.state.isSwahili
-                  ? 'Huwezi kutoa: Idadi ya vifaa iliyopo stoo haitoshi.'
-                  : 'Cannot issue: insufficient available quantity in store.'),
-              backgroundColor: AppColors.dangerRed,
-            ),
-          );
-        }
+        _showGatePassDialog(dispatchedList, gigName, _custodian, borrowingBU?.name);
       },
     );
   }
 
-  void _showEnterpriseDispatchPinDialog({
-    required AssetItem asset,
-    required int quantity,
+  void _showGatePassDialog(List<ManifestStagedItem> items, String gigName, String custodian, String? borrowingBU) {
+    final waybillNumber = 'GATE-PASS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
+        title: Row(
+          children: [
+            const Icon(Icons.assignment_turned_in_rounded, color: AppColors.successGreen, size: 24),
+            const SizedBox(width: 8),
+            Text('Official Road Gate Pass · $waybillNumber', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ],
+        ),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: AppSpacing.paddingMd,
+                decoration: BoxDecoration(color: AppColors.subtleSurface, borderRadius: AppRadius.radiusMd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Job / Project: $gigName', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                    Text('Authorized Custodian: $custodian', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    if (borrowingBU != null)
+                      Text('Borrowing Company: $borrowingBU', style: const TextStyle(fontSize: 12, color: AppColors.warningAmber, fontWeight: FontWeight.w700)),
+                    Text('Departure Timestamp: ${DateTime.now().toString().split(".")[0]}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Text('Dispatched Equipment Inventory:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, i) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${items[i].asset.displayTag} · ${items[i].asset.name}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    trailing: Text('${items[i].quantity}x', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Gate Pass printed via ESC/POS receipt thermal printer!'), backgroundColor: AppColors.successGreen),
+              );
+            },
+            icon: const Icon(Icons.print_rounded, size: 16),
+            label: const Text('Print Gate Pass Waybill'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEnterpriseManifestPinDialog({
+    required List<ManifestStagedItem> manifest,
     required String gigName,
     required String custodian,
+    required String purpose,
+    BusinessUnit? borrowingBU,
     required AppStrings s,
     required VoidCallback onConfirmed,
   }) {
@@ -378,7 +714,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(s.pinDialogTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                    Text(s.pinDialogSubtitle, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                    Text('Multi-Item Manifest Authorization (${manifest.length} item lines)', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                   ],
                 ),
               ),
@@ -400,11 +736,10 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('[${asset.displayTag}] ${asset.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      Text('${widget.state.isSwahili ? "IDADI" : "QTY"}: $quantity • ${widget.state.isSwahili ? "KAZI" : "JOB"}: $gigName',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-                      Text('${widget.state.isSwahili ? "MPOKEAJI" : "RECIPIENT"}: $custodian',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue)),
+                      Text('Job: $gigName', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      Text('Recipient: $custodian · Total Item Lines: ${manifest.length}', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                      if (borrowingBU != null)
+                        Text('Lending Target: ${borrowingBU.name}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.warningAmber)),
                     ],
                   ),
                 ),

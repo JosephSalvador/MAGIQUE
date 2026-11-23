@@ -5,6 +5,7 @@ import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import 'direct_network_print_dialog.dart';
 
 class BatchPrintDialog extends StatefulWidget {
   final List<AssetItem> assets;
@@ -122,6 +123,19 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnCancel)),
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.pop(context);
+            DirectNetworkPrintDialog.show(
+              context,
+              assets: widget.assets,
+              format: _format,
+              language: widget.language,
+            );
+          },
+          icon: const Icon(Icons.lan_rounded, size: 16, color: AppColors.primaryBlue),
+          label: Text(s.isSwahili ? 'LAN Port 9100' : 'LAN Port 9100'),
+        ),
         OutlinedButton.icon(
           onPressed: () {
             final combinedZpl = widget.assets.map((a) => IndustrialLabelService.generateZpl(a, _format)).join('\n');

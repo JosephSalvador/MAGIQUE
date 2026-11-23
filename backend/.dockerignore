@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+**/wwwroot/uploads/
+.env
+*.user
+*.suo
+*.log

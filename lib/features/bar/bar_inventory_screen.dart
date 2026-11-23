@@ -2,8 +2,46 @@ import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/tokens/design_tokens.dart';
 import '../../core/utils/responsive.dart';
+import '../../shared/design_system/magique_ui_components.dart';
 import '../../shared/widgets/common_widgets.dart';
+
+class _BarRestockRequestItem {
+  final String id;
+  final String productName;
+  final int requestedUnits;
+  final String requesterName;
+  final String sourceDepartment;
+  String status;
+
+  _BarRestockRequestItem({
+    required this.id,
+    required this.productName,
+    required this.requestedUnits,
+    required this.requesterName,
+    required this.sourceDepartment,
+    String? status,
+  }) : status = status ?? 'Pending';
+}
+
+class _ShiftVarianceEntry {
+  final String id;
+  final String shiftId;
+  final String productName;
+  final int varianceUnits;
+  final double varianceTzs;
+  final String responsibleStaff;
+
+  const _ShiftVarianceEntry({
+    required this.id,
+    required this.shiftId,
+    required this.productName,
+    required this.varianceUnits,
+    required this.varianceTzs,
+    required this.responsibleStaff,
+  });
+}
 
 class BarInventoryScreen extends StatefulWidget {
   final AppState state;
@@ -15,9 +53,39 @@ class BarInventoryScreen extends StatefulWidget {
 }
 
 class _BarInventoryScreenState extends State<BarInventoryScreen> {
-  // Waiter Order Entry
-  String _selectedTable = 'Table 4';
-  final List<String> _currentOrderItems = [];
+  // Active Filter / Sub-view State (0: Roster, 1: Approval Inbox, 2: Variance, 3: Store Audit)
+  int _activeKpiIndex = 0;
+
+  // Local state for restock requests
+  late final List<_BarRestockRequestItem> _restockRequests;
+
+  // Mocked shift variance records
+  final List<_ShiftVarianceEntry> _variances = const [
+    _ShiftVarianceEntry(
+      id: 'var-1',
+      shiftId: 'SHIFT-2026-031',
+      productName: 'Hennessy VS 700ml',
+      varianceUnits: -2,
+      varianceTzs: 36000,
+      responsibleStaff: 'Baraka Peter (Bartender)',
+    ),
+    _ShiftVarianceEntry(
+      id: 'var-2',
+      shiftId: 'SHIFT-2026-030',
+      productName: 'Johnnie Walker Black Label 750ml',
+      varianceUnits: -1,
+      varianceTzs: 12000,
+      responsibleStaff: 'Amina Bakari (Floor Supervisor)',
+    ),
+    _ShiftVarianceEntry(
+      id: 'var-3',
+      shiftId: 'SHIFT-2026-029',
+      productName: 'Kilimanjaro Premium Lager 500ml',
+      varianceUnits: -4,
+      varianceTzs: 16000,
+      responsibleStaff: 'Peter John (Main Store)',
+    ),
+  ];
 
   // Blind Audit inputs
   final Map<String, TextEditingController> _auditControllers = {};
@@ -25,56 +93,171 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   @override
   void initState() {
     super.initState();
+    _restockRequests = [
+      _BarRestockRequestItem(
+        id: 'REQ-001',
+        productName: 'Hennessy VS 700ml',
+        requestedUnits: 6,
+        requesterName: 'Baraka Peter',
+        sourceDepartment: 'Oysterbay Front Bar',
+      ),
+      _BarRestockRequestItem(
+        id: 'REQ-002',
+        productName: 'Serengeti Lite 330ml',
+        requestedUnits: 24,
+        requesterName: 'Amina Bakari',
+        sourceDepartment: 'VIP Lounge Service',
+      ),
+    ];
     for (var prod in widget.state.barProducts) {
       _auditControllers[prod.id] = TextEditingController();
     }
   }
 
   @override
+  void dispose() {
+    for (var ctrl in _auditControllers.values) {
+      ctrl.dispose();
+    }
+    super.dispose();
+  }
+
+  void _approveRestock(String id) {
+    setState(() {
+      final req = _restockRequests.firstWhere((r) => r.id == id);
+      req.status = 'Approved';
+      // Restock the product in state
+      final prod = widget.state.barProducts.firstWhere(
+        (p) => p.name.contains(req.productName.split(' ')[0]),
+        orElse: () => widget.state.barProducts.first,
+      );
+      if (prod.mainStoreUnits >= req.requestedUnits) {
+        prod.mainStoreUnits -= req.requestedUnits;
+        prod.frontBarUnits += req.requestedUnits;
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final role = widget.state.currentRole;
-
-    List<String> screenTabs = [];
-    if (role == UserRole.managingDirector || role == UserRole.barOperationsManager) {
-      screenTabs = ['Bar Dashboard', 'Approval Inbox', 'Variance Report', 'Store Audit'];
-    } else if (role == UserRole.inventoryAuditor) {
-      screenTabs = ['Main Store Audit'];
-    } else if (role == UserRole.waiterFloorStaff) {
-      screenTabs = ['Take Order', 'Close Bill'];
-    } else if (role == UserRole.frontBarBartender) {
-      screenTabs = ['Bar Ticket Display', 'Request Restock', 'Report Breakage', 'Shift Handover'];
-    } else if (role == UserRole.mainStoreManager) {
-      screenTabs = ['Main Store', 'New GRN', 'Restock Fulfillment'];
-    } else {
-      screenTabs = ['Bar Dashboard', 'Variance Report'];
-    }
-
-    final currentIndex = widget.state.subScreenIndex.clamp(0, screenTabs.length - 1);
+    final isSwahili = widget.state.isSwahili;
+    final products = widget.state.barProducts;
+    final lowStockCount = products.where((p) => p.frontBarUnits < 5).length;
+    final pendingCount = _restockRequests.where((r) => r.status == 'Pending').length;
+    final totalInventoryWorth = products.fold(0.0, (sum, p) => sum + (p.priceTzs * (p.mainStoreUnits + p.frontBarUnits)));
 
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header
-          ModulePageHeader(
-            eyebrow: _getEyebrowForRole(role),
-            title: _getTitleForRole(role),
-            subtitle: _getSubtitleForRole(role),
+          // Header with Quick Action Toolbar
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: ModulePageHeader(
+                  eyebrow: _getEyebrowForRole(role),
+                  title: _getTitleForRole(role),
+                  subtitle: _getSubtitleForRole(role),
+                ),
+              ),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                alignment: WrapAlignment.end,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () => setState(() => _activeKpiIndex = 3),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryBlue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ),
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                    label: Text(
+                      isSwahili ? 'Hesabu ya Chupa' : 'Physical Stock Audit',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
+          const SizedBox(height: AppSpacing.sm),
 
-          // Sub-screen Navigation Tabs
-          ModuleScreensBar(
-            screens: screenTabs,
-            selectedIndex: currentIndex,
-            onSelected: (idx) => widget.state.setSubScreen(idx),
+          // LAYER 2: INTERACTIVE KPI METRIC STRIP (Click to switch view & filter below)
+          MagiqueInteractiveKpiStrip(
+            cards: [
+              MagiqueInteractiveKpiCard(
+                label: isSwahili ? 'Katalogi ya Vinywaji' : 'Beverage Directory',
+                value: '${products.length} Products',
+                subtitle: 'Worth: ${formatTzs(totalInventoryWorth)}',
+                icon: Icons.inventory_2_rounded,
+                iconColor: AppColors.primaryBlue,
+                iconBg: AppColors.primaryBlueTint,
+                isSelected: _activeKpiIndex == 0,
+                onTap: () => setState(() => _activeKpiIndex = 0),
+              ),
+              MagiqueInteractiveKpiCard(
+                label: isSwahili ? 'Maombi ya Kuidhinisha' : 'Restock Approval Queue',
+                value: '$pendingCount Requests',
+                subtitle: isSwahili ? 'Kutoka kaunta ya baa' : 'Front Bar requests pending',
+                icon: Icons.approval_rounded,
+                iconColor: AppColors.warningAmber,
+                iconBg: AppColors.warningBg,
+                badgeText: pendingCount > 0 ? '$pendingCount PENDING' : null,
+                badgeColor: AppColors.warningAmber,
+                isSelected: _activeKpiIndex == 1,
+                onTap: () => setState(() => _activeKpiIndex = 1),
+              ),
+              MagiqueInteractiveKpiCard(
+                label: isSwahili ? 'Upungufu & Variance' : 'Stock Variance & Loss',
+                value: 'TZS 64,000',
+                subtitle: isSwahili ? 'Upungufu wa zamu hii' : 'Shift discrepancies logged',
+                icon: Icons.warning_amber_rounded,
+                iconColor: AppColors.dangerRed,
+                iconBg: AppColors.dangerBg,
+                badgeText: 'ALERT',
+                badgeColor: AppColors.dangerRed,
+                isSelected: _activeKpiIndex == 2,
+                onTap: () => setState(() => _activeKpiIndex = 2),
+              ),
+              MagiqueInteractiveKpiCard(
+                label: isSwahili ? 'Ukaguzi wa Chupa' : 'Store Count & Audits',
+                value: '$lowStockCount Low Stock',
+                subtitle: isSwahili ? 'Chupa zilizo chini ya 5' : 'Blind stocktake verified',
+                icon: Icons.fact_check_rounded,
+                iconColor: AppColors.purpleAccent,
+                iconBg: AppColors.purpleTint,
+                isSelected: _activeKpiIndex == 3,
+                onTap: () => setState(() => _activeKpiIndex = 3),
+              ),
+            ],
           ),
+          const SizedBox(height: AppSpacing.lg),
 
-          // Active Sub-Screen View
-          _buildCurrentView(role, screenTabs[currentIndex]),
+          // LAYER 3: ACTIVE WORKSPACE (Based on the selected KPI Card)
+          _buildActiveWorkspace(_activeKpiIndex),
         ],
       ),
     );
+  }
+
+  Widget _buildActiveWorkspace(int index) {
+    switch (index) {
+      case 0:
+        return _buildBarDashboard();
+      case 1:
+        return _buildApprovalInbox();
+      case 2:
+        return _buildVarianceReport();
+      case 3:
+        return _buildBlindStoreAudit();
+      default:
+        return _buildBarDashboard();
+    }
   }
 
   String _getEyebrowForRole(UserRole role) {
@@ -131,80 +314,19 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     }
   }
 
-  Widget _buildCurrentView(UserRole role, String screenName) {
-    switch (screenName) {
-      case 'Bar Dashboard':
-        return _buildBarDashboard();
-      case 'Approval Inbox':
-        return _buildApprovalInbox();
-      case 'Variance Report':
-        return _buildVarianceReport();
-      case 'Store Audit':
-      case 'Main Store Audit':
-        return _buildBlindStoreAudit();
-      case 'Take Order':
-        return _buildWaiterMobilePos();
-      case 'Bar Ticket Display':
-        return _buildBartenderDisplayQueue();
-      case 'Main Store':
-        return _buildMainStoreOverview();
-      default:
-        return _buildBarDashboard();
-    }
-  }
-
-  // --- 1. Bar Dashboard ---
+  // --- 1. Bar Dashboard (Master Table) ---
   Widget _buildBarDashboard() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ResponsiveGrid(
-          desktopColumns: 4,
-          tabletColumns: 2,
-          mobileColumns: 1,
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            KpiMetricCard(
-              icon: Icons.payments_outlined,
-              iconColor: AppColors.tealAccent,
-              iconBg: AppColors.tealTint,
-              label: 'Bar Sales Today',
-              value: 'TZS 8.64M',
-              subtitle: '+14.2% vs last Wednesday',
-              subtitleColor: AppColors.successGreen,
-            ),
-            KpiMetricCard(
-              icon: Icons.warehouse_outlined,
-              iconColor: AppColors.primaryBlue,
-              iconBg: AppColors.primaryBlueTint,
-              label: 'Main Store Value',
-              value: 'TZS 74.2M',
-              subtitle: '2,846 total units',
-            ),
-            KpiMetricCard(
-              icon: Icons.local_bar_outlined,
-              iconColor: AppColors.purpleAccent,
-              iconBg: AppColors.purpleTint,
-              label: 'Front Bar Value',
-              value: 'TZS 12.8M',
-              subtitle: '184 sellable units',
-            ),
-            KpiMetricCard(
-              icon: Icons.warning_amber_rounded,
-              iconColor: AppColors.dangerRed,
-              iconBg: AppColors.dangerBg,
-              label: 'Monthly Variance',
-              value: 'TZS 1.48M',
-              subtitle: '6 flagged shifts',
-              subtitleColor: AppColors.dangerRed,
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
         Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.radiusLg,
+            side: const BorderSide(color: AppColors.borderLight),
+          ),
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: AppSpacing.paddingXl,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -212,678 +334,280 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Sales Performance',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      'Daily POS revenue for the current week',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 140,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _buildWeeklyBar('Mon', 4.8, 0.55),
-                      _buildWeeklyBar('Tue', 6.2, 0.72),
-                      _buildWeeklyBar('Wed', 5.4, 0.62),
-                      _buildWeeklyBar('Thu', 7.1, 0.82),
-                      _buildWeeklyBar('Fri', 5.9, 0.68),
-                      _buildWeeklyBar('Sat', 8.6, 1.0, isHighest: true),
-                      _buildWeeklyBar('Sun', 6.7, 0.77),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWeeklyBar(String day, double amountM, double ratio, {bool isHighest = false}) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(
-          '${amountM}M',
-          style: TextStyle(
-            color: isHighest ? AppColors.tealAccent : AppColors.textSecondary,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          width: 34,
-          height: 90 * ratio,
-          decoration: BoxDecoration(
-            color: isHighest ? AppColors.tealAccent : AppColors.primaryBlue.withOpacity(0.8),
-            borderRadius: BorderRadius.circular(6),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          day,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // --- 2. Approval Inbox (GRN & Variance Debts) ---
-  Widget _buildApprovalInbox() {
-    final grns = widget.state.grns;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Director & Manager Approval Inbox',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Stock receipts (GRNs) and shift loss debts remain pending until authorized.',
-          style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-        ),
-        const SizedBox(height: 16),
-        for (final grn in grns) ...[
-          Card(
-            margin: const EdgeInsets.only(bottom: 14),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlueTint,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.receipt_outlined, color: AppColors.primaryBlue, size: 20),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              grn.grnCode,
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                            ),
-                            const SizedBox(width: 8),
-                            StatusBadge(status: grn.status),
-                          ],
-                        ),
-                        Text(
-                          'Supplier: ${grn.supplier} · ${grn.units} units',
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                        ),
-                        Text(
-                          'Value: ${formatTzs(grn.totalValueTzs)}',
-                          style: const TextStyle(
-                            color: AppColors.primaryBlue,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (grn.status == 'Pending') ...[
-                    ElevatedButton(
-                      onPressed: () => widget.state.approveGrn(grn.id),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.successGreen,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      ),
-                      child: const Text('Approve', style: TextStyle(fontSize: 12)),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () => widget.state.rejectGrn(grn.id),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.dangerRed,
-                        side: const BorderSide(color: AppColors.dangerRed),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      ),
-                      child: const Text('Reject', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  // --- 3. Blind Store Audit (Auditor Persona) ---
-  Widget _buildBlindStoreAudit() {
-    return ResponsiveGrid(
-      desktopColumns: 3,
-      tabletColumns: 1,
-      mobileColumns: 1,
-      spacing: 20,
-      runSpacing: 20,
-      children: [
-        // Left 2 cols (or main column): Blind item count list
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.tealTint,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.tealAccent.withOpacity(0.3)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.lock_clock_outlined, color: AppColors.tealAccent, size: 20),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Surprise Main Store Audit: System balances are hidden until your independent count is locked.',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Independent Physical Count',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Count sealed bottles without Store Keeper assistance. AUDIT: AUD-2026-009',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 16),
-                ...widget.state.barProducts.asMap().entries.map((entry) {
-                  final i = entry.key;
-                  final prod = entry.value;
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Text(
-                              '0${i + 1}',
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Icon(Icons.wine_bar_outlined, color: AppColors.warningAmber, size: 18),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    prod.name,
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                                  ),
-                                  Text(
-                                    '${prod.category} · ${prod.unit}',
-                                    style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(
-                              width: 90,
-                              child: TextField(
-                                controller: _auditControllers[prod.id],
-                                keyboardType: TextInputType.number,
-                                textAlign: TextAlign.center,
-                                decoration: const InputDecoration(
-                                  hintText: 'Count',
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.symmetric(vertical: 8),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(color: AppColors.borderLight, height: 1),
-                    ],
-                  );
-                }),
-              ],
-            ),
-          ),
-        ),
-
-        // Right 1 col: Auditor Control Panel
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'AUDITOR CONTROL',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Expected balances hidden',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Submit only after physically counting every listed product.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                ),
-                const SizedBox(height: 24),
-
-                _buildMaskedAuditRow(
-                  label: 'System Main Store Value',
-                  revealedText: 'TZS 74,200,000',
-                  isRevealed: widget.state.isBlindAuditRevealed,
-                ),
-                const SizedBox(height: 14),
-                _buildMaskedAuditRow(
-                  label: 'Audit Variance',
-                  revealedText: '− TZS 140,000 (2 BTL)',
-                  isRevealed: widget.state.isBlindAuditRevealed,
-                  color: AppColors.dangerRed,
-                ),
-                const SizedBox(height: 24),
-
-                ElevatedButton(
-                  onPressed: () {
-                    widget.state.revealBlindAudit();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Audit locked! System balances and variance revealed.'),
-                        backgroundColor: AppColors.successGreen,
-                      ),
-                    );
-                  },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.lock_rounded, size: 16),
-                      SizedBox(width: 8),
-                      Text('Lock & Reconcile Audit'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMaskedAuditRow({
-    required String label,
-    required String revealedText,
-    required bool isRevealed,
-    Color? color,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 11, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          isRevealed ? revealedText : 'TZS •••••••••',
-          style: TextStyle(
-            color: color ?? AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // --- 4. Waiter Mobile POS (Take Order) ---
-  Widget _buildWaiterMobilePos() {
-    return ResponsiveGrid(
-      desktopColumns: 3,
-      tabletColumns: 1,
-      mobileColumns: 1,
-      spacing: 20,
-      runSpacing: 20,
-      children: [
-        // Menu Catalog (2 cols on desktop)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Waiter Mobile POS',
+                      'Live Bar Dispensing & Inventory Roster',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      'Floor shift · ${widget.state.currentPersona.name}',
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                      'Oysterbay Lounge · Bar Station 1',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                // Table Selector
-                Row(
-                  children: [
-                    const Text('Serving Table:', style: TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(width: 12),
-                    DropdownButton<String>(
-                      value: _selectedTable,
-                      items: ['Table 1', 'Table 2', 'Table 4', 'Table 9 (VIP)'].map((t) {
-                        return DropdownMenuItem(value: t, child: Text(t));
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedTable = val);
-                      },
+                const SizedBox(height: AppSpacing.base),
+                MagiqueDataTable<BarProduct>(
+                  items: widget.state.barProducts,
+                  itemId: (p) => p.id,
+                  availablePageSizes: const [10, 20],
+                  initialPageSize: 10,
+                  searchHint: 'Search bottle name, category...',
+                  searchMatcher: (p, q) => p.name.toLowerCase().contains(q) || p.category.toLowerCase().contains(q),
+                  columns: [
+                    MagiqueTableColumn<BarProduct>(
+                      id: 'id',
+                      label: 'CODE',
+                      sortable: true,
+                      comparator: (a, b) => a.id.compareTo(b.id),
+                      cellBuilder: (ctx, p) => Text('#${p.id}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryBlue)),
+                    ),
+                    MagiqueTableColumn<BarProduct>(
+                      id: 'name',
+                      label: 'BEVERAGE NAME',
+                      sortable: true,
+                      comparator: (a, b) => a.name.compareTo(b.name),
+                      cellBuilder: (ctx, p) => Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    MagiqueTableColumn<BarProduct>(
+                      id: 'category',
+                      label: 'CATEGORY',
+                      cellBuilder: (ctx, p) => Text(p.category),
+                    ),
+                    MagiqueTableColumn<BarProduct>(
+                      id: 'frontBar',
+                      label: 'BAR STOCK',
+                      numeric: true,
+                      cellBuilder: (ctx, p) => Text(
+                        '${p.frontBarUnits} ${p.unit}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: p.frontBarUnits < p.minReorderPoint ? AppColors.dangerRed : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    MagiqueTableColumn<BarProduct>(
+                      id: 'mainStore',
+                      label: 'MAIN STORE',
+                      numeric: true,
+                      cellBuilder: (ctx, p) => Text('${p.mainStoreUnits} ${p.unit}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    MagiqueTableColumn<BarProduct>(
+                      id: 'price',
+                      label: 'UNIT PRICE',
+                      numeric: true,
+                      cellBuilder: (ctx, p) => Text(formatTzs(p.priceTzs), style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                // Drink Item List
-                for (final prod in widget.state.barProducts) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryBlueTint,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.local_bar, color: AppColors.primaryBlue, size: 18),
-                    ),
-                    title: Text(prod.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-                    subtitle: Text('${prod.category} · ${formatTzs(prod.priceTzs)}'),
-                    trailing: ElevatedButton(
-                      onPressed: () {
-                        setState(() {
-                          _currentOrderItems.add('1x ${prod.name}');
-                        });
-                      },
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        minimumSize: Size.zero,
-                      ),
-                      child: const Text('Add +', style: TextStyle(fontSize: 12)),
-                    ),
-                  ),
-                  const Divider(color: AppColors.borderLight, height: 1),
-                ],
               ],
             ),
           ),
         ),
+      ],
+    );
+  }
 
-        // Active Order Cart (1 col)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Order Cart ($_selectedTable)',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Fires directly to bartender display queue.',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                ),
-                const SizedBox(height: 16),
-                if (_currentOrderItems.isEmpty) ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text(
-                        'No items added yet. Click "Add +" on items to the left.',
-                        style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+  // --- 2. Approval Inbox ---
+  Widget _buildApprovalInbox() {
+    final pending = _restockRequests.where((r) => r.status == 'Pending').toList();
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.radiusLg,
+        side: const BorderSide(color: AppColors.borderLight),
+      ),
+      child: Padding(
+        padding: AppSpacing.paddingXl,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Pending Store-to-Bar Restock Authorizations', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: AppSpacing.sm),
+            if (pending.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: Column(
+                    children: [
+                      Icon(Icons.check_circle_outline_rounded, size: 40, color: AppColors.successGreen),
+                      SizedBox(height: 8),
+                      Text('All restock requests cleared and verified!', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ],
                   ),
-                ] else ...[
-                  for (final item in _currentOrderItems) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
+                ),
+              )
+            else
+              for (final r in pending)
+                Container(
+                  padding: AppSpacing.paddingBase,
+                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.subtleSurface,
+                    borderRadius: AppRadius.radiusMd,
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.check, size: 14, color: AppColors.successGreen),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          Text('${r.productName} · ${r.requestedUnits} Bottles', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                          Text('Requested by ${r.requesterName} (${r.sourceDepartment})', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          ElevatedButton(
+                            onPressed: () => _approveRestock(r.id),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.successGreen,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             ),
+                            child: const Text('Approve & Issue'),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ],
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: _currentOrderItems.isEmpty
-                      ? null
-                      : () {
-                          widget.state.addOrderTicket(_selectedTable, List.from(_currentOrderItems));
-                          setState(() {
-                            _currentOrderItems.clear();
-                          });
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Order ticket fired to the Front Bar queue!'),
-                              backgroundColor: AppColors.successGreen,
-                            ),
-                          );
-                        },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.send_rounded, size: 16),
-                      SizedBox(width: 8),
-                      Text('Send Ticket to Bar'),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // --- 5. Bartender Display Queue (No Ticket No Pour) ---
-  Widget _buildBartenderDisplayQueue() {
-    final tickets = widget.state.orderTickets;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.primaryBlueTint,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.primaryBlue, size: 20),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'NO TICKET, NO POUR: Every drink poured must correspond strictly to an authorized waiter ticket below.',
-                  style: TextStyle(
-                    color: AppColors.primaryBlue,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        ResponsiveGrid(
-          desktopColumns: 3,
-          tabletColumns: 2,
-          mobileColumns: 1,
-          spacing: 16,
-          runSpacing: 16,
-          children: tickets.map((t) {
-            return Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          t.tableNumber,
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                        ),
-                        Text(
-                          t.timeAgo,
-                          style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${t.orderCode} · Waiter: ${t.waiterName}',
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
-                    ),
-                    const SizedBox(height: 12),
-                    for (final item in t.items) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(
-                          '• $item',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: t.isCompleted ? null : () => widget.state.completeOrderTicket(t.id),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: t.isCompleted ? AppColors.subtleSurface : AppColors.successGreen,
-                        foregroundColor: t.isCompleted ? AppColors.textMuted : Colors.white,
-                      ),
-                      child: Text(t.isCompleted ? 'Dispensed' : 'Mark Dispensed'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  // --- Fallback screens ---
-  Widget _buildVarianceReport() {
-    return const Card(
-      child: Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(
-          child: Column(
-            children: [
-              Icon(Icons.assessment_outlined, size: 48, color: AppColors.dangerRed),
-              SizedBox(height: 12),
-              Text(
-                'Shift Variance & Loss Exposure',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 6),
-              Text(
-                'TZS 1.48M total shrinkage tracked across 6 shifts. Individual staff liability records active.',
-                style: TextStyle(color: AppColors.textSecondary),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildMainStoreOverview() {
-    return const Card(
+  // --- 3. Variance Report ---
+  Widget _buildVarianceReport() {
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.radiusLg,
+        side: const BorderSide(color: AppColors.borderLight),
+      ),
       child: Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(
-          child: Column(
-            children: [
-              Icon(Icons.warehouse_outlined, size: 48, color: AppColors.primaryBlue),
-              SizedBox(height: 12),
-              Text(
-                'Main Store Warehouse Fulfillment',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 6),
-              Text(
-                'Validate empty-bottle returns before authorizing liquor transfers to the Front Bar.',
-                style: TextStyle(color: AppColors.textSecondary),
+        padding: AppSpacing.paddingXl,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Shift Variance & Loss Exposure Report', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: AppSpacing.sm),
+            MagiqueDataTable<_ShiftVarianceEntry>(
+              items: _variances,
+              itemId: (v) => v.id,
+              searchHint: 'Search shift, product, manager...',
+              searchMatcher: (v, q) => v.productName.toLowerCase().contains(q) || v.shiftId.toLowerCase().contains(q),
+              columns: [
+                MagiqueTableColumn<_ShiftVarianceEntry>(
+                  id: 'shift',
+                  label: 'SHIFT ID',
+                  cellBuilder: (ctx, v) => Text(v.shiftId, style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+                MagiqueTableColumn<_ShiftVarianceEntry>(
+                  id: 'product',
+                  label: 'PRODUCT',
+                  cellBuilder: (ctx, v) => Text(v.productName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                MagiqueTableColumn<_ShiftVarianceEntry>(
+                  id: 'variance',
+                  label: 'DISCREPANCY',
+                  numeric: true,
+                  cellBuilder: (ctx, v) => Text(
+                    '${v.varianceUnits > 0 ? "+" : ""}${v.varianceUnits} btl',
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.dangerRed),
+                  ),
+                ),
+                MagiqueTableColumn<_ShiftVarianceEntry>(
+                  id: 'lossTzs',
+                  label: 'EXPOSURE (TZS)',
+                  numeric: true,
+                  cellBuilder: (ctx, v) => Text(formatTzs(v.varianceTzs), style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.dangerRed)),
+                ),
+                MagiqueTableColumn<_ShiftVarianceEntry>(
+                  id: 'staff',
+                  label: 'ON-DUTY STAFF',
+                  cellBuilder: (ctx, v) => Text(v.responsibleStaff),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- 4. Blind Store Audit ---
+  Widget _buildBlindStoreAudit() {
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.radiusLg,
+        side: const BorderSide(color: AppColors.borderLight),
+      ),
+      child: Padding(
+        padding: AppSpacing.paddingXl,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Physical Bottle Blind Stocktake Audit', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: AppSpacing.xxs),
+            const Text('Count actual physical bottles without viewing system expected balances to ensure auditor independence.', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+            const SizedBox(height: AppSpacing.lg),
+            for (final p in widget.state.barProducts) ...[
+              Container(
+                padding: AppSpacing.paddingMd,
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface,
+                  borderRadius: AppRadius.radiusMd,
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          Text('Code: #${p.id} · Category: ${p.category}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 1,
+                      child: TextField(
+                        controller: _auditControllers[p.id],
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          hintText: 'Physical Count',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
+            const SizedBox(height: AppSpacing.md),
+            ElevatedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Blind Store Audit submitted successfully! Variance ledger updated.'),
+                    backgroundColor: AppColors.successGreen,
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryBlue,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              ),
+              icon: const Icon(Icons.verified_rounded, size: 16),
+              label: const Text('Submit Audit to Managing Director'),
+            ),
+          ],
         ),
       ),
     );

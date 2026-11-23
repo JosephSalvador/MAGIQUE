@@ -13,5 +13,16 @@ public interface IMagiqueDbContext
     DbSet<SecurityAuditLog> SecurityAuditLogs { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
 
+    // Universal Asset Extensions (Depreciation & CMMS)
+    DbSet<AssetDepreciationLedger> AssetDepreciationLedgers { get; }
+    DbSet<PreventiveMaintenanceSchedule> PreventiveMaintenanceSchedules { get; }
+
+    // Invoice Management
+    DbSet<ClientProfile> ClientProfiles { get; }
+    DbSet<Invoice> Invoices { get; }
+    DbSet<InvoiceLineItem> InvoiceLineItems { get; }
+    DbSet<PaymentRecord> PaymentRecords { get; }
+    DbSet<InvoiceSequence> InvoiceSequences { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

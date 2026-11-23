@@ -5,201 +5,576 @@ import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 
-class TopHeaderBar extends StatelessWidget {
+/// Global Top Bar across Desktop, Tablet, and Mobile:
+/// - Tablet/Mobile: Drawer Menu button + compact Logo + Company Scope + Search + EN/SW + Alerts + Account
+/// - Desktop: Sidebar Collapse toggle + Company Scope + Quick Asset Search + EN/SW + Live Alerts + Account
+class TopHeaderBar extends StatefulWidget {
   final AppState state;
   final VoidCallback? onOpenDrawer;
+  final bool isSidebarCollapsed;
+  final VoidCallback? onToggleSidebar;
 
   const TopHeaderBar({
     super.key,
     required this.state,
     this.onOpenDrawer,
+    this.isSidebarCollapsed = false,
+    this.onToggleSidebar,
   });
 
   @override
+  State<TopHeaderBar> createState() => _TopHeaderBarState();
+}
+
+class _TopHeaderBarState extends State<TopHeaderBar> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _runSearch(String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    final state = widget.state;
+    final matched = state.lookupAssetByScan(q);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          matched != null
+              ? '${matched.displayTag} · ${matched.name} · ${matched.status}'
+              : (state.isSwahili
+                  ? 'Hakuna kifaa kinachofanana na "$q".'
+                  : 'No asset matches "$q".'),
+        ),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    if (matched != null) {
+      state.navigateToModule(AppModule.assetManagement);
+    }
+  }
+
+  void _showMobileSearchDialog() {
+    final ctrl = TextEditingController(text: _searchController.text);
+    final isSwahili = widget.state.isSwahili;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          isSwahili ? 'Tafuta Kifaa Haraka' : 'Quick Asset Lookup',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: isSwahili ? 'Andika stika, serial, au jina...' : 'Enter tag, serial, or name...',
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+          ),
+          onSubmitted: (val) {
+            Navigator.pop(ctx);
+            _searchController.text = val;
+            _runSearch(val);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isSwahili ? 'Ghairi' : 'Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final val = ctrl.text;
+              Navigator.pop(ctx);
+              _searchController.text = val;
+              _runSearch(val);
+            },
+            child: Text(isSwahili ? 'Tafuta' : 'Search'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final persona = state.currentPersona;
+    final state = widget.state;
     final isMobile = Responsive.isMobile(context);
+    final s = AppStrings.of(state.currentLanguage);
 
     return Container(
-      height: 64,
-      padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 20),
+      height: 56,
+      padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 16),
       decoration: const BoxDecoration(
-        color: AppColors.cardSurface,
-        border: Border(
-          bottom: BorderSide(color: AppColors.borderLight, width: 1),
+        gradient: LinearGradient(
+          colors: [
+            AppColors.sidebarBg,
+            AppColors.heroGradientMid,
+          ],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
         ),
+        border: Border(bottom: BorderSide(color: AppColors.sidebarBorder)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (onOpenDrawer != null) ...[
+          // Drawer Menu button for BOTH Mobile and Tablet (whenever sidebar is hidden)
+          if (widget.onOpenDrawer != null) ...[
             IconButton(
-              icon: const Icon(Icons.menu_rounded, color: AppColors.textPrimary),
-              onPressed: onOpenDrawer,
-              tooltip: 'Open Menu',
+              icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 22),
+              tooltip: state.isSwahili ? 'Fungua menyu' : 'Open menu',
+              onPressed: widget.onOpenDrawer,
+              visualDensity: VisualDensity.compact,
             ),
-            SizedBox(width: isMobile ? 4 : 8),
+            const SizedBox(width: 4),
+          ] else if (widget.onToggleSidebar != null) ...[
+            IconButton(
+              icon: Icon(
+                widget.isSidebarCollapsed ? Icons.menu_rounded : Icons.menu_open_rounded,
+                color: Colors.white70,
+                size: 20,
+              ),
+              tooltip: widget.isSidebarCollapsed
+                  ? (state.isSwahili ? 'Panua menyu' : 'Expand sidebar')
+                  : (state.isSwahili ? 'Kunja menyu' : 'Collapse sidebar'),
+              onPressed: widget.onToggleSidebar,
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 8),
           ],
 
-          // Search Field
-          Expanded(
-            child: Container(
-              height: 38,
-              constraints: const BoxConstraints(maxWidth: 360),
-              decoration: BoxDecoration(
-                color: AppColors.subtleSurface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                children: [
-                  const Icon(Icons.search, color: AppColors.textMuted, size: 18),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      state.isSwahili ? 'Tafuta...' : 'Search...',
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12.5,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (!isMobile)
+          // Compact Logo when permanent desktop sidebar is hidden (Mobile/Tablet)
+          if (widget.onOpenDrawer != null)
+            InkWell(
+              onTap: () => state.navigateToModule(AppModule.systemHub),
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      width: 30,
+                      height: 30,
+                      padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppColors.borderLight),
+                        borderRadius: BorderRadius.circular(7),
                       ),
-                      child: const Text(
-                        '⌘ K',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                      child: Image.asset(
+                        'assets/images/magical_logo.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (c, e, st) => const Icon(
+                          Icons.hub_rounded,
+                          color: AppColors.primaryBlue,
+                          size: 18,
                         ),
                       ),
                     ),
+                    if (!isMobile) ...[
+                      const SizedBox(width: 10),
+                      const Text(
+                        'Magique OS',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        '/',
+                        style: TextStyle(color: Colors.white30, fontSize: 15),
+                      ),
+                      const SizedBox(width: 8),
+                    ] else
+                      const SizedBox(width: 6),
+                  ],
+                ),
+              ),
+            ),
+
+          // Single Global Company Scope Selector (visible on Desktop, Tablet, AND Mobile)
+          Flexible(
+            child: _CompanyScopeDropdown(state: state),
+          ),
+
+          const Spacer(),
+
+          // Quick Asset Search (Inline capsule on Desktop/Tablet, Icon trigger on Mobile)
+          if (!isMobile)
+            Container(
+              width: 240,
+              height: 34,
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onSubmitted: _runSearch,
+                style: const TextStyle(fontSize: 12.5, color: Colors.white),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.only(top: 8, bottom: 8),
+                  prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withValues(alpha: 0.55), size: 16),
+                  hintText: state.isSwahili ? 'Tafuta stika au kifaa...' : 'Search tag or asset...',
+                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12.5),
+                ),
+              ),
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.search_rounded, color: Colors.white70, size: 20),
+              tooltip: state.isSwahili ? 'Tafuta kifaa' : 'Quick search',
+              onPressed: _showMobileSearchDialog,
+              visualDensity: VisualDensity.compact,
+            ),
+
+          // Utility Actions
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Language Toggle
+              InkWell(
+                onTap: state.toggleLanguage,
+                borderRadius: BorderRadius.circular(7),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                  ),
+                  child: Text(
+                    state.currentLanguage == AppLanguage.english ? 'EN' : 'SW',
+                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              SizedBox(width: isMobile ? 4 : 10),
+
+              // Live Actionable Notifications Popover
+              _NotificationsButton(state: state),
+              SizedBox(width: isMobile ? 4 : 10),
+
+              // Account Avatar & Role Switcher
+              _AccountMenu(state: state, strings: s, compact: true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LiveAlertItem {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final AppModule targetModule;
+
+  const _LiveAlertItem({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.targetModule,
+  });
+}
+
+class _NotificationsButton extends StatelessWidget {
+  final AppState state;
+
+  const _NotificationsButton({required this.state});
+
+  List<_LiveAlertItem> _collectAlerts() {
+    final alerts = <_LiveAlertItem>[];
+    final isSw = state.isSwahili;
+
+    final pendingStaff = state.employees.where((e) => e.status == 'PendingActivation').length;
+    if (pendingStaff > 0) {
+      alerts.add(
+        _LiveAlertItem(
+          icon: Icons.how_to_reg_rounded,
+          color: AppColors.warningAmber,
+          title: isSw ? 'Wafanyakazi $pendingStaff wanasubiri idhini' : '$pendingStaff staff pending activation',
+          subtitle: isSw ? 'Fungua Usimamizi wa Watumiaji kuwasha akaunti' : 'Review in Users & Access Control',
+          targetModule: AppModule.usersAccess,
+        ),
+      );
+    }
+
+    final lockedStaff = state.employees.where((e) => e.status == 'Locked').length;
+    if (lockedStaff > 0) {
+      alerts.add(
+        _LiveAlertItem(
+          icon: Icons.lock_outline_rounded,
+          color: AppColors.dangerRed,
+          title: isSw ? 'Akaunti $lockedStaff zimefungwa kwa usalama' : '$lockedStaff account(s) security locked',
+          subtitle: isSw ? 'Kagua jaribio la PIN na ufungue ikiwa salama' : 'Review failed PIN lockouts',
+          targetModule: AppModule.usersAccess,
+        ),
+      );
+    }
+
+    final damagedAssets = state.assets.where((a) => a.damagePendingAssessment).length;
+    if (damagedAssets > 0) {
+      alerts.add(
+        _LiveAlertItem(
+          icon: Icons.build_circle_outlined,
+          color: AppColors.dangerRed,
+          title: isSw ? 'Vifaa $damagedAssets vinasubiri ukaguzi wa fundi' : '$damagedAssets damaged asset(s) awaiting fundi',
+          subtitle: isSw ? 'Angalia foleni ya matengenezo kwenye Vifaa' : 'Inspect workshop repair queue',
+          targetModule: AppModule.assetManagement,
+        ),
+      );
+    }
+
+    final pendingGrns = state.grns.where((g) => g.status == 'Pending').length;
+    if (pendingGrns > 0) {
+      alerts.add(
+        _LiveAlertItem(
+          icon: Icons.receipt_long_outlined,
+          color: AppColors.tealAccent,
+          title: isSw ? 'Risiti za stoo $pendingGrns zinasubiri idhini' : '$pendingGrns Bar GRN receipt(s) pending approval',
+          subtitle: isSw ? 'Fungua Stoo ya Baa kuthibitisha mzigo' : 'Authorize stock receipts in Bar module',
+          targetModule: AppModule.barInventory,
+        ),
+      );
+    }
+
+    return alerts;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final alerts = _collectAlerts();
+    final isSw = state.isSwahili;
+
+    return PopupMenuButton<AppModule>(
+      tooltip: isSw ? 'Taarifa za Mfumo' : 'Operational Alerts',
+      offset: const Offset(0, 46),
+      onSelected: (module) {
+        if (state.currentPersona.authorizedModules.contains(module)) {
+          state.navigateToModule(module);
+        }
+      },
+      itemBuilder: (ctx) {
+        if (alerts.isEmpty) {
+          return [
+            PopupMenuItem<AppModule>(
+              enabled: false,
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_outline_rounded, size: 18, color: AppColors.successGreen),
+                  const SizedBox(width: 10),
+                  Text(
+                    isSw ? 'Hakuna taarifa zinazosubiri' : 'All caught up — no pending alerts',
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  ),
                 ],
               ),
             ),
-          ),
+          ];
+        }
 
-          SizedBox(width: isMobile ? 6 : 12),
-
-          // Company Scope Selector (All Companies Holding vs Specific Subsidiary + Register)
-          _CompanyScopeDropdown(state: state),
-
-          SizedBox(width: isMobile ? 6 : 12),
-
-          // Bilingual Language Switcher (EN | SW)
-          Container(
-            height: 32,
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: AppColors.subtleSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _LanguageToggleOption(
-                  label: 'EN',
-                  title: 'English',
-                  isSelected: state.currentLanguage == AppLanguage.english,
-                  onTap: () => state.setLanguage(AppLanguage.english),
-                ),
-                _LanguageToggleOption(
-                  label: 'SW',
-                  title: 'Kiswahili',
-                  isSelected: state.currentLanguage == AppLanguage.swahili,
-                  onTap: () => state.setLanguage(AppLanguage.swahili),
-                ),
-              ],
-            ),
-          ),
-
-          if (!isMobile) ...[
-            const SizedBox(width: 8),
-            // Notifications
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.notifications_none_rounded, color: AppColors.textSecondary, size: 22),
-                  onPressed: () {},
-                  tooltip: state.isSwahili ? 'Taarifa' : 'Notifications',
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.dangerRed,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 8),
-            const SizedBox(
-              height: 24,
-              child: VerticalDivider(color: AppColors.borderLight, width: 1),
-            ),
-            const SizedBox(width: 12),
-          ] else ...[
-            const SizedBox(width: 6),
-          ],
-
-          // User Profile Pill
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: AppColors.primaryBlue.withOpacity(0.12),
-                child: Text(
-                  persona.initials,
-                  style: const TextStyle(
-                    color: AppColors.primaryBlue,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+        return [
+          PopupMenuItem<AppModule>(
+            enabled: false,
+            child: Text(
+              isSw ? 'TAARIFA ZA UENDESHAJI (${alerts.length})' : 'OPERATIONAL ALERTS (${alerts.length})',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.9,
+                color: AppColors.textMuted,
               ),
-              if (!isMobile) ...[
-                const SizedBox(width: 10),
-                Column(
+            ),
+          ),
+          const PopupMenuDivider(),
+          ...alerts.map(
+            (alert) => PopupMenuItem<AppModule>(
+              value: alert.targetModule,
+              child: SizedBox(
+                width: 280,
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      persona.name,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: alert.color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
                       ),
+                      child: Icon(alert.icon, size: 16, color: alert.color),
                     ),
-                    Text(
-                      persona.title,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 10.5,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            alert.title,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            alert.subtitle,
+                            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
+              ),
+            ),
+          ),
+        ];
+      },
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(Icons.notifications_none_rounded, color: Colors.white.withValues(alpha: 0.8), size: 20),
+            if (alerts.isNotEmpty)
+              Positioned(
+                top: -4,
+                right: -5,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  constraints: const BoxConstraints(minWidth: 15),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerRed,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.sidebarBg, width: 1.2),
+                  ),
+                  child: Text(
+                    '${alerts.length}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountMenu extends StatelessWidget {
+  final AppState state;
+  final AppStrings strings;
+  final bool compact;
+
+  const _AccountMenu({required this.state, required this.strings, required this.compact});
+
+  @override
+  Widget build(BuildContext context) {
+    final persona = state.currentPersona;
+
+    return PopupMenuButton<String>(
+      tooltip: state.isSwahili ? 'Akaunti & majukumu' : 'Account & roles',
+      offset: const Offset(0, 46),
+      onSelected: (val) {
+        if (val == '__LOGOUT__') {
+          state.logout();
+        } else {
+          final role = UserRole.values.firstWhere((r) => r.name == val);
+          state.switchRole(role);
+        }
+      },
+      itemBuilder: (ctx) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Text(
+            strings.switchDemoRole.toUpperCase(),
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.0,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ),
+        ...UserRole.values.map((role) {
+          final p = state.personas[role]!;
+          final isCurrent = role == state.currentRole;
+          return PopupMenuItem<String>(
+            value: role.name,
+            child: Row(
+              children: [
+                Icon(
+                  isCurrent ? Icons.radio_button_checked : Icons.radio_button_off,
+                  size: 16,
+                  color: isCurrent ? AppColors.primaryBlue : AppColors.textMuted,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  p.title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w500,
+                    color: isCurrent ? AppColors.primaryBlue : AppColors.textPrimary,
+                  ),
+                ),
               ],
+            ),
+          );
+        }),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          value: '__LOGOUT__',
+          child: Row(
+            children: [
+              const Icon(Icons.logout_rounded, size: 16, color: AppColors.textPrimary),
+              const SizedBox(width: 10),
+              Text(
+                strings.signOutTooltip,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
             ],
           ),
-        ],
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: CircleAvatar(
+          radius: 15,
+          backgroundColor: AppColors.primaryBlue,
+          child: Text(
+            persona.initials,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -221,14 +596,14 @@ class _CompanyScopeDropdown extends StatelessWidget {
           );
 
     final String displayText = selectedUnit == null
-        ? s.allCompaniesHolding
+        ? (isMobile ? (state.isSwahili ? 'Zote' : 'All') : s.allCompaniesHolding)
         : (isMobile ? selectedUnit.code : selectedUnit.name);
 
     return PopupMenuButton<String>(
       tooltip: s.selectCompanyView,
-      offset: const Offset(0, 42),
+      offset: const Offset(0, 46),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         side: const BorderSide(color: AppColors.borderLight),
       ),
       onSelected: (val) {
@@ -328,60 +703,40 @@ class _CompanyScopeDropdown extends StatelessWidget {
           ),
         ),
       ],
-      child: isMobile
-          ? Container(
-              height: 34,
-              width: 34,
-              decoration: BoxDecoration(
-                color: selectedUnit == null ? AppColors.primaryBlue.withOpacity(0.08) : AppColors.subtleSurface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: selectedUnit == null ? AppColors.primaryBlue.withOpacity(0.3) : AppColors.borderLight,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withOpacity(0.1)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              selectedUnit == null ? Icons.account_balance_outlined : Icons.business_rounded,
+              color: AppColors.cyanAccent,
+              size: 14,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                displayText,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
                 ),
-              ),
-              child: Icon(
-                selectedUnit == null ? Icons.account_balance_outlined : Icons.business_rounded,
-                color: selectedUnit == null ? AppColors.primaryBlue : AppColors.textSecondary,
-                size: 17,
-              ),
-            )
-          : Container(
-              height: 36,
-              constraints: const BoxConstraints(maxWidth: 240),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: selectedUnit == null ? AppColors.primaryBlue.withOpacity(0.08) : AppColors.subtleSurface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: selectedUnit == null ? AppColors.primaryBlue.withOpacity(0.3) : AppColors.borderLight,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    selectedUnit == null ? Icons.account_balance_outlined : Icons.business_rounded,
-                    color: selectedUnit == null ? AppColors.primaryBlue : AppColors.textSecondary,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      displayText,
-                      style: TextStyle(
-                        color: selectedUnit == null ? AppColors.primaryBlue : AppColors.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary, size: 18),
-                ],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
+            const SizedBox(width: 2),
+            const Icon(Icons.arrow_drop_down, color: Colors.white54, size: 16),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -400,14 +755,13 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
     context: context,
     builder: (ctx) {
       return AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: AppColors.primaryBlue.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: const Icon(Icons.add_business_rounded, color: AppColors.primaryBlue, size: 22),
             ),
@@ -552,7 +906,6 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
                           ? 'Kampuni ya "$name" imesajiliwa kikamilifu kwenye Magique Group!'
                           : 'Company "$name" registered successfully into Magique Group!',
                     ),
-                    backgroundColor: AppColors.successGreen,
                   ),
                 );
               }
@@ -566,44 +919,3 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
   );
 }
 
-class _LanguageToggleOption extends StatelessWidget {
-  final String label;
-  final String title;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _LanguageToggleOption({
-    required this.label,
-    required this.title,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: title,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryBlue : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: isSelected ? Colors.white : AppColors.textSecondary,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

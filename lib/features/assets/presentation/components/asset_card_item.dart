@@ -43,31 +43,63 @@ class AssetCardItem extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Row: Short Tag & Status Badge
+            // Top Row: Short Tag, Asset Class Badge & Status Badge
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryBlueTint,
-                    borderRadius: AppRadius.radiusXs,
-                    border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
-                  ),
-                  child: Text(
-                    asset.displayTag,
-                    style: const TextStyle(
-                      color: AppColors.primaryBlue,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                      letterSpacing: 0.6,
-                    ),
+                Expanded(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryBlueTint,
+                          borderRadius: AppRadius.radiusXs,
+                          border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
+                        ),
+                        child: Text(
+                          asset.displayTag,
+                          style: const TextStyle(
+                            color: AppColors.primaryBlue,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.subtleSurface,
+                            borderRadius: AppRadius.radiusXs,
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_classIcon(asset.assetClass), size: 10, color: AppColors.textSecondary),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  s.assetClassLabel(asset.assetClass),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 StatusBadge(status: asset.status),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
 
             // Asset Title
             Text(
@@ -120,6 +152,25 @@ class AssetCardItem extends StatelessWidget {
                 ),
               ],
             ),
+
+            // Class-Specific Dynamic Attributes Pill
+            if (asset.classAttributes.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface,
+                  borderRadius: AppRadius.radiusXs,
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: Text(
+                  _formatClassAttributes(asset.classAttributes),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
+                ),
+              ),
+            ],
 
             // Active Custody Banner (if checked out)
             if (asset.assignedTo != null) ...[
@@ -186,13 +237,28 @@ class AssetCardItem extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  formatTzs(asset.valueTzs),
-                  style: const TextStyle(
-                    color: AppColors.primaryBlue,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      formatTzs(asset.valueTzs),
+                      style: const TextStyle(
+                        color: AppColors.primaryBlue,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (asset.currentBookValueTzs < asset.valueTzs)
+                      Text(
+                        '${s.bookValueLabel}: ${formatTzs(asset.currentBookValueTzs)}',
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -221,5 +287,36 @@ class AssetCardItem extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  IconData _classIcon(AssetClass ac) {
+    switch (ac) {
+      case AssetClass.all:
+      case AssetClass.mediaAndProduction:
+        return Icons.videocam_rounded;
+      case AssetClass.itAndOffice:
+        return Icons.laptop_mac_rounded;
+      case AssetClass.hospitalityAndMachinery:
+        return Icons.precision_manufacturing_rounded;
+      case AssetClass.vehiclesAndFleet:
+        return Icons.directions_car_rounded;
+      case AssetClass.bulkAndConsumables:
+        return Icons.inventory_2_rounded;
+    }
+  }
+
+  String _formatClassAttributes(Map<String, dynamic> attrs) {
+    final parts = <String>[];
+    if (attrs.containsKey('plateNumber')) parts.add('Plate: ${attrs['plateNumber']}');
+    if (attrs.containsKey('mileageKm')) parts.add('${attrs['mileageKm']} km');
+    if (attrs.containsKey('processor')) parts.add('${attrs['processor']}');
+    if (attrs.containsKey('ram')) parts.add('RAM: ${attrs['ram']}');
+    if (attrs.containsKey('storage')) parts.add('${attrs['storage']}');
+    if (attrs.containsKey('voltage')) parts.add('${attrs['voltage']}');
+    if (attrs.containsKey('refrigerant')) parts.add('Gas: ${attrs['refrigerant']}');
+    if (attrs.containsKey('lensMount')) parts.add('Mount: ${attrs['lensMount']}');
+    if (attrs.containsKey('batchNumber')) parts.add('Batch: ${attrs['batchNumber']}');
+    if (attrs.containsKey('flightCase')) parts.add('Case: ${attrs['flightCase']}');
+    return parts.join(' • ');
   }
 }

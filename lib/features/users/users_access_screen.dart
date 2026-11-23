@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/csv_export_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/tokens/design_tokens.dart';
 import '../../core/utils/responsive.dart';
+import '../../shared/design_system/magique_ui_components.dart';
 import '../../shared/widgets/common_widgets.dart';
 
 class UsersAccessScreen extends StatefulWidget {
@@ -65,66 +68,57 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             ),
           ),
 
-          // Top KPIs
-          ResponsiveGrid(
-            desktopColumns: 4,
-            tabletColumns: 2,
-            mobileColumns: 1,
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              KpiMetricCard(
-                icon: Icons.business_rounded,
+          // LAYER 2: INTERACTIVE KPI METRIC STRIP (Click any card to filter directory or switch to audit)
+          MagiqueInteractiveKpiStrip(
+            cards: [
+              MagiqueInteractiveKpiCard(
+                label: s.usersTabActive,
+                value: '${widget.state.employees.where((e) => e.status == 'Active').length} Active',
+                subtitle: widget.state.isSwahili ? 'Wafanyakazi wanaoendelea' : 'Active directory personnel',
+                icon: Icons.how_to_reg_rounded,
                 iconColor: AppColors.primaryBlue,
                 iconBg: AppColors.primaryBlueTint,
-                label: s.usersKpiCompanies,
-                value: '${widget.state.businessUnits.length}',
-                subtitle: s.usersKpiCompaniesSub,
+                isSelected: _activeTab == 0,
+                onTap: () => setState(() => _activeTab = 0),
               ),
-              KpiMetricCard(
-                icon: Icons.how_to_reg_rounded,
+              MagiqueInteractiveKpiCard(
+                label: s.usersTabPending,
+                value: '$pendingCount Queued',
+                subtitle: pendingCount > 0 ? s.usersKpiPendingSubCount(pendingCount) : s.usersKpiPendingSubNone,
+                icon: Icons.pending_actions_rounded,
                 iconColor: pendingCount > 0 ? AppColors.warningAmber : AppColors.successGreen,
                 iconBg: pendingCount > 0 ? AppColors.warningBg : AppColors.successBg,
-                label: s.usersKpiPending,
-                value: '$pendingCount',
-                subtitle: pendingCount > 0 ? s.usersKpiPendingSubCount(pendingCount) : s.usersKpiPendingSubNone,
-                subtitleColor: pendingCount > 0 ? AppColors.warningAmber : AppColors.successGreen,
+                badgeText: pendingCount > 0 ? '$pendingCount PENDING' : null,
+                badgeColor: AppColors.warningAmber,
+                isSelected: _activeTab == 1,
+                onTap: () => setState(() => _activeTab = 1),
               ),
-              KpiMetricCard(
-                icon: Icons.pin_outlined,
-                iconColor: AppColors.primaryBlue,
-                iconBg: AppColors.primaryBlueTint,
-                label: s.usersKpiActiveTokens,
-                value: '${widget.state.employees.where((e) => e.status == 'Active').length}',
-                subtitle: s.usersKpiActiveTokensSub,
-              ),
-              KpiMetricCard(
+              MagiqueInteractiveKpiCard(
+                label: s.usersTabLocked,
+                value: '$lockedCount Locked',
+                subtitle: lockedCount > 0 ? (s.isSwahili ? 'Majaribio 3 ya PIN yamefeli' : '3x Failed PIN attempts') : s.usersKpiLockedSubNone,
                 icon: Icons.lock_outline_rounded,
                 iconColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
                 iconBg: lockedCount > 0 ? AppColors.dangerBg : AppColors.successBg,
-                label: s.usersKpiLocked,
-                value: '$lockedCount',
-                subtitle: lockedCount > 0 ? (s.isSwahili ? 'Majaribio 3 ya PIN yamefeli' : '3x Failed PIN attempts') : s.usersKpiLockedSubNone,
-                subtitleColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
+                badgeText: lockedCount > 0 ? '$lockedCount ATTN' : null,
+                badgeColor: AppColors.dangerRed,
+                isSelected: _activeTab == 2,
+                onTap: () => setState(() => _activeTab = 2),
+              ),
+              MagiqueInteractiveKpiCard(
+                label: s.usersTabAudit,
+                value: '${widget.state.securityAuditLogs.length} Events',
+                subtitle: widget.state.isSwahili ? 'Kumbukumbu za kiusalama' : 'Tamper-evident security trail',
+                icon: Icons.security_rounded,
+                iconColor: AppColors.purpleAccent,
+                iconBg: AppColors.purpleTint,
+                isSelected: _activeTab == 3,
+                onTap: () => setState(() => _activeTab = 3),
               ),
             ],
           ),
 
           const SizedBox(height: 20),
-
-          // Sub-Navigation Tabs: 4-Tier Security Management
-          ModuleScreensBar(
-            screens: [
-              '${s.usersTabActive} (${widget.state.employees.where((e) => e.status == 'Active').length})',
-              '${s.usersTabPending} ($pendingCount)',
-              '${s.usersTabLocked} ($lockedCount)',
-              '${s.usersTabAudit} (${widget.state.securityAuditLogs.length})',
-            ],
-            selectedIndex: _activeTab,
-            onSelected: (idx) => setState(() => _activeTab = idx),
-          ),
-
-          const SizedBox(height: 16),
 
           if (_activeTab == 1) ...[
             // Security Policy Notice for Holding Queue
@@ -215,340 +209,441 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
           if (_activeTab == 3) ...[
             _buildAuditLogsView(),
           ] else ...[
-            // Employees Directory Card
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _getTitleForActiveTab(_activeTab),
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Wrap(
-                          spacing: 10,
-                          children: [
-                            DropdownButton<String>(
-                              value: _businessFilter,
-                              items: {
-                                'All businesses',
-                                'Holding HQ',
-                                ...widget.state.businessUnits.map((b) => b.name),
-                              }.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
-                              onChanged: (val) {
-                                if (val != null) setState(() => _businessFilter = val);
-                              },
-                            ),
-                            DropdownButton<String>(
-                              value: _departmentFilter,
-                              items: [
-                                'All departments',
-                                'Executive Governance',
-                                'Production & Media',
-                                'Operations',
-                                'Hospitality',
-                                'Bar Dispensing',
-                                'Finance',
-                              ].map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5)))).toList(),
-                              onChanged: (val) {
-                                if (val != null) setState(() => _departmentFilter = val);
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-
-                    if (employees.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 40),
-                        child: Center(
-                          child: Text(
-                            'No records match the active security view.',
-                            style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                          ),
-                        ),
-                      ),
-
-                    // Table of Employees
-                    for (final emp in employees) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 18,
-                              backgroundColor: emp.status == 'PendingActivation'
-                                  ? AppColors.warningBg
-                                  : (emp.status == 'Locked' ? AppColors.dangerBg : AppColors.primaryBlueTint),
-                              child: Text(
-                                emp.name.split(' ').map((e) => e[0]).take(2).join(),
-                                style: TextStyle(
-                                  color: emp.status == 'PendingActivation'
-                                      ? AppColors.warningAmber
-                                      : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        emp.name,
-                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      _buildBusinessBadge(emp),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${emp.code} · ${emp.department} · ${emp.officeLocation ?? "Group HQ"}',
-                                    style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    emp.roleTitle,
-                                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                                  ),
-                                  if (emp.customCapabilities.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primaryBlue.withOpacity(0.08),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        '${emp.effectiveCapabilities.length} ${widget.state.isSwahili ? "haki maalum" : "custom caps"}',
-                                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                emp.lastLogin,
-                                style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                              ),
-                            ),
-                            _buildStatusBadge(emp.status),
-                            const SizedBox(width: 8),
-
-                            // Granular Permissions (Tick & Untick)
-                            OutlinedButton.icon(
-                              onPressed: () => _showPermissionsMatrixDialog(context, emp),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                side: const BorderSide(color: AppColors.borderLight),
-                                foregroundColor: AppColors.textPrimary,
-                              ),
-                              icon: const Icon(Icons.shield_outlined, size: 15, color: AppColors.primaryBlue),
-                              label: Text(
-                                widget.state.isSwahili ? 'Haki za Mfumo' : 'Permissions',
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-
-                            if (emp.status == 'PendingActivation') ...[
-                              ElevatedButton.icon(
-                                onPressed: () => _showActivateDialog(context, emp),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primaryBlue,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                                ),
-                                icon: const Icon(Icons.check_circle_outline, size: 16),
-                                label: const Text('Activate Staff'),
-                              ),
-                            ] else if (emp.status == 'Locked') ...[
-                              ElevatedButton.icon(
-                                onPressed: () => _showUnlockDialog(context, emp),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.successGreen,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                                ),
-                                icon: const Icon(Icons.lock_open_rounded, size: 16),
-                                label: const Text('Unlock Account'),
-                              ),
-                            ] else ...[
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.lock_outline,
-                                  color: AppColors.warningAmber,
-                                  size: 18,
-                                ),
-                                tooltip: 'Security Lock Account',
-                                onPressed: () => widget.state.toggleEmployeeStatus(emp.id),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const Divider(color: AppColors.borderLight, height: 1),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            _buildEmployeeAccountsTableView(employees),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildAuditLogsView() {
-    final logs = widget.state.securityAuditLogs;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildEmployeeAccountsTableView(List<EmployeeAccount> employees) {
+    return MagiqueDataTable<EmployeeAccount>(
+      items: employees,
+      itemId: (emp) => emp.id,
+      title: _getTitleForActiveTab(_activeTab),
+      subtitle: widget.state.isSwahili
+          ? 'Kagua haki za wafanyakazi, kufunga au kuwasha akaunti'
+          : 'Inspect employee credentials, manage granular permissions, and security status',
+      availablePageSizes: const [10, 20, 50],
+      initialPageSize: 10,
+      initialSortColumnIndex: 0,
+      initialSortAscending: true,
+      searchHint: widget.state.isSwahili ? 'Tafuta jina, namba ya mfanyakazi...' : 'Search name, employee code...',
+      searchMatcher: (emp, q) {
+        return emp.name.toLowerCase().contains(q) ||
+            emp.code.toLowerCase().contains(q) ||
+            emp.department.toLowerCase().contains(q) ||
+            emp.roleTitle.toLowerCase().contains(q) ||
+            (emp.businessUnitName != null && emp.businessUnitName!.toLowerCase().contains(q));
+      },
+      filterBar: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
           children: [
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Tamper-Evident Security & Audit Trail',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Immutable chronicle of authentications, physical checkouts, and security policy events',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ],
+            DropdownButton<String>(
+              value: _businessFilter,
+              items: {
+                'All businesses',
+                'Holding HQ',
+                ...widget.state.businessUnits.map((b) => b.name),
+              }.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _businessFilter = val);
+              },
             ),
-            const SizedBox(height: 18),
-
-            for (final log in logs) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: log.isSuccess ? AppColors.successBg : AppColors.dangerBg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        log.isSuccess ? Icons.check_circle_outline : Icons.shield_outlined,
-                        color: log.isSuccess ? AppColors.successGreen : AppColors.dangerRed,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      flex: 4,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                log.action,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                  color: log.isSuccess ? AppColors.textPrimary : AppColors.dangerRed,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.subtleSurface,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  log.category,
-                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.textMuted),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            log.failureReason ?? 'Target: ${log.resource} (${log.resourceId ?? "N/A"}) · ${log.businessUnitName}',
-                            style: TextStyle(
-                              color: log.isSuccess ? AppColors.textSecondary : AppColors.dangerRed,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            log.actorName,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                          ),
-                          Text(
-                            '${log.actorEmployeeCode} · IP: ${log.ipAddress}',
-                            style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '${log.timestamp.hour.toString().padLeft(2, "0")}:${log.timestamp.minute.toString().padLeft(2, "0")}',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(color: AppColors.borderLight, height: 1),
-            ],
+            const SizedBox(width: 14),
+            DropdownButton<String>(
+              value: _departmentFilter,
+              items: [
+                'All departments',
+                'Executive Governance',
+                'Production & Media',
+                'Operations',
+                'Hospitality',
+                'Bar Dispensing',
+                'Finance',
+              ].map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5)))).toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _departmentFilter = val);
+              },
+            ),
           ],
         ),
       ),
+      mobileCardBuilder: (context, emp) => Container(
+        padding: AppSpacing.paddingBase,
+        decoration: BoxDecoration(
+          color: AppColors.cardSurface,
+          borderRadius: AppRadius.radiusLg,
+          border: Border.all(color: AppColors.borderLight),
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: emp.status == 'PendingActivation'
+                      ? AppColors.warningBg
+                      : (emp.status == 'Locked' ? AppColors.dangerBg : AppColors.primaryBlueTint),
+                  child: Text(
+                    emp.name.split(' ').map((e) => e[0]).take(2).join(),
+                    style: TextStyle(
+                      color: emp.status == 'PendingActivation'
+                          ? AppColors.warningAmber
+                          : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(emp.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text('${emp.code} · ${emp.department}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                    ],
+                  ),
+                ),
+                _buildStatusBadge(emp.status),
+              ],
+            ),
+            const Divider(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(emp.roleTitle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                TextButton(
+                  onPressed: () => _showPermissionsMatrixDialog(context, emp),
+                  child: Text(widget.state.isSwahili ? 'Haki za Mfumo' : 'Permissions'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      columns: [
+        MagiqueTableColumn<EmployeeAccount>(
+          id: 'employee',
+          label: 'EMPLOYEE',
+          sortable: true,
+          comparator: (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          cellBuilder: (context, emp) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: emp.status == 'PendingActivation'
+                    ? AppColors.warningBg
+                    : (emp.status == 'Locked' ? AppColors.dangerBg : AppColors.primaryBlueTint),
+                child: Text(
+                  emp.name.split(' ').map((e) => e[0]).take(2).join(),
+                  style: TextStyle(
+                    color: emp.status == 'PendingActivation'
+                        ? AppColors.warningAmber
+                        : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(emp.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      const SizedBox(width: 6),
+                      _buildBusinessBadge(emp),
+                    ],
+                  ),
+                  Text('${emp.code} · ${emp.officeLocation ?? "Group HQ"}', style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        MagiqueTableColumn<EmployeeAccount>(
+          id: 'department',
+          label: 'DEPARTMENT',
+          sortable: true,
+          comparator: (a, b) => a.department.compareTo(b.department),
+          cellBuilder: (context, emp) => Text(emp.department, style: const TextStyle(fontSize: 12)),
+        ),
+        MagiqueTableColumn<EmployeeAccount>(
+          id: 'role',
+          label: 'ROLE & ACCESS',
+          sortable: true,
+          comparator: (a, b) => a.roleTitle.compareTo(b.roleTitle),
+          cellBuilder: (context, emp) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(emp.roleTitle, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
+              if (emp.customCapabilities.isNotEmpty)
+                Text(
+                  '${emp.effectiveCapabilities.length} ${widget.state.isSwahili ? "haki maalum" : "custom caps"}',
+                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+                ),
+            ],
+          ),
+        ),
+        MagiqueTableColumn<EmployeeAccount>(
+          id: 'lastLogin',
+          label: 'LAST LOGIN',
+          sortable: true,
+          comparator: (a, b) => a.lastLogin.compareTo(b.lastLogin),
+          cellBuilder: (context, emp) => Text(
+            emp.lastLogin,
+            style: AppTypography.tabularStyle(fontSize: 11.5, color: AppColors.textMuted),
+          ),
+        ),
+        MagiqueTableColumn<EmployeeAccount>(
+          id: 'status',
+          label: 'STATUS',
+          sortable: true,
+          comparator: (a, b) => a.status.compareTo(b.status),
+          cellBuilder: (context, emp) => _buildStatusBadge(emp.status),
+        ),
+        MagiqueTableColumn<EmployeeAccount>(
+          id: 'actions',
+          label: 'ACTIONS',
+          isActionColumn: true,
+          cellBuilder: (context, emp) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _showPermissionsMatrixDialog(context, emp),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.shield_outlined, size: 14, color: AppColors.primaryBlue),
+                label: Text(
+                  widget.state.isSwahili ? 'Haki' : 'Permissions',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 6),
+              if (emp.status == 'PendingActivation') ...[
+                ElevatedButton.icon(
+                  onPressed: () => _showActivateDialog(context, emp),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.check_circle_outline, size: 14),
+                  label: const Text('Activate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
+              ] else if (emp.status == 'Locked') ...[
+                ElevatedButton.icon(
+                  onPressed: () => _showUnlockDialog(context, emp),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.successGreen,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.lock_open_rounded, size: 14),
+                  label: const Text('Unlock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
+              ] else ...[
+                IconButton(
+                  icon: const Icon(Icons.lock_outline, color: AppColors.warningAmber, size: 17),
+                  tooltip: 'Security Lock Account',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    widget.state.toggleEmployeeStatus(emp.id);
+                    setState(() {});
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAuditLogsView() {
+    final logs = widget.state.securityAuditLogs;
+
+    return MagiqueDataTable<SecurityAuditEntry>(
+      items: logs,
+      itemId: (log) => log.id,
+      title: 'Tamper-Evident Security & Audit Trail',
+      subtitle: 'Immutable chronicle of authentications, physical checkouts, and security policy events',
+      availablePageSizes: const [10, 20, 50],
+      initialPageSize: 10,
+      initialSortColumnIndex: 0,
+      initialSortAscending: false,
+      searchHint: 'Search action, actor, resource, IP...',
+      searchMatcher: (log, q) {
+        return log.action.toLowerCase().contains(q) ||
+            log.actorName.toLowerCase().contains(q) ||
+            log.actorEmployeeCode.toLowerCase().contains(q) ||
+            log.resource.toLowerCase().contains(q) ||
+            log.category.toLowerCase().contains(q) ||
+            log.ipAddress.contains(q);
+      },
+      toolbarActions: [
+        OutlinedButton.icon(
+          onPressed: logs.isEmpty
+              ? null
+              : () {
+                  final timestamp = DateTime.now().toIso8601String().split('T').first;
+                  CsvExportService.downloadAuditLogsCsv(
+                    logs,
+                    'Magique_Security_Audit_Log_$timestamp.csv',
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Exported CSV Security Audit Ledger successfully!')),
+                  );
+                },
+          icon: const Icon(Icons.download_rounded, size: 15),
+          label: const Text('Export CSV', style: TextStyle(fontSize: 12)),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      ],
+      mobileCardBuilder: (context, log) => Container(
+        padding: AppSpacing.paddingBase,
+        decoration: BoxDecoration(
+          color: AppColors.cardSurface,
+          borderRadius: AppRadius.radiusLg,
+          border: Border.all(color: AppColors.borderLight),
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    log.action,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: log.isSuccess ? AppColors.textPrimary : AppColors.dangerRed,
+                    ),
+                  ),
+                ),
+                StatusBadge(status: log.isSuccess ? 'Approved' : 'Rejected'),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${log.actorName} (${log.actorEmployeeCode}) · ${log.timestamp.toString().split(".")[0]}',
+              style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              log.failureReason ?? 'Target: ${log.resource} · ${log.businessUnitName}',
+              style: TextStyle(color: log.isSuccess ? AppColors.textSecondary : AppColors.dangerRed, fontSize: 11.5),
+            ),
+          ],
+        ),
+      ),
+      columns: [
+        MagiqueTableColumn<SecurityAuditEntry>(
+          id: 'time',
+          label: 'TIMESTAMP',
+          sortable: true,
+          comparator: (a, b) => a.timestamp.compareTo(b.timestamp),
+          cellBuilder: (context, log) => Text(
+            '${log.timestamp.hour.toString().padLeft(2, "0")}:${log.timestamp.minute.toString().padLeft(2, "0")}:${log.timestamp.second.toString().padLeft(2, "0")}',
+            style: AppTypography.tabularStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textMuted),
+          ),
+        ),
+        MagiqueTableColumn<SecurityAuditEntry>(
+          id: 'status',
+          label: 'RESULT',
+          sortable: true,
+          comparator: (a, b) => a.isSuccess ? 1 : -1,
+          cellBuilder: (context, log) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: log.isSuccess ? AppColors.successBg : AppColors.dangerBg,
+              borderRadius: AppRadius.radiusPill,
+            ),
+            child: Text(
+              log.isSuccess ? 'SUCCESS' : 'DENIED',
+              style: TextStyle(
+                color: log.isSuccess ? AppColors.successGreen : AppColors.dangerRed,
+                fontWeight: FontWeight.w800,
+                fontSize: 10.5,
+              ),
+            ),
+          ),
+        ),
+        MagiqueTableColumn<SecurityAuditEntry>(
+          id: 'action',
+          label: 'ACTION & TARGET',
+          sortable: true,
+          comparator: (a, b) => a.action.compareTo(b.action),
+          cellBuilder: (context, log) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                log.action,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  color: log.isSuccess ? AppColors.textPrimary : AppColors.dangerRed,
+                ),
+              ),
+              Text(
+                log.failureReason ?? '${log.resource} · ${log.businessUnitName}',
+                style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        MagiqueTableColumn<SecurityAuditEntry>(
+          id: 'category',
+          label: 'CATEGORY',
+          sortable: true,
+          comparator: (a, b) => a.category.compareTo(b.category),
+          cellBuilder: (context, log) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: AppColors.subtleSurface,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              log.category,
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+            ),
+          ),
+        ),
+        MagiqueTableColumn<SecurityAuditEntry>(
+          id: 'actor',
+          label: 'ACTOR & IP',
+          sortable: true,
+          comparator: (a, b) => a.actorName.compareTo(b.actorName),
+          cellBuilder: (context, log) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(log.actorName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              Text('IP: ${log.ipAddress}', style: AppTypography.tabularStyle(fontSize: 10, color: AppColors.textMuted)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

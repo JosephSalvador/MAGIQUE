@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/csv_export_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
@@ -16,16 +17,19 @@ class HoldingPortfolioTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(state.currentLanguage);
     final double totalHoldingValue = state.assets.fold(0.0, (acc, a) => acc + a.valueTzs);
+    final double totalBookValue = state.assets.fold(0.0, (acc, a) => acc + a.currentBookValueTzs);
+    final double totalMonthlyDepreciation = state.assets.fold(0.0, (acc, a) => acc + a.monthlyDepreciationTzs);
     final int totalHoldingAssets = state.assets.length;
     final int inFieldCount = state.assets.where((a) => a.availableQuantity < a.totalQuantity).length;
     final int repairCount = state.assets.where((a) => a.damagePendingAssessment || a.status == 'Workshop Repair').length;
+    final int serviceDueCount = state.assets.where((a) => a.isServiceDue).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Executive KPI Metrics
         ResponsiveGrid(
-          desktopColumns: 4,
+          desktopColumns: 3,
           tabletColumns: 2,
           mobileColumns: 1,
           spacing: AppSpacing.base,
@@ -37,12 +41,28 @@ class HoldingPortfolioTab extends StatelessWidget {
               iconBg: AppColors.primaryBlueTint,
               label: s.kpiTotalValue,
               value: formatTzs(totalHoldingValue),
-              subtitle: s.kpiTotalValueSub,
+              subtitle: 'Historical Acquisition Cost',
+            ),
+            KpiMetricCard(
+              icon: Icons.auto_graph_rounded,
+              iconColor: AppColors.tealAccent,
+              iconBg: AppColors.tealTint,
+              label: 'Current Total Value',
+              value: formatTzs(totalBookValue),
+              subtitle: 'Current Worth (After Usage Wear)',
+            ),
+            KpiMetricCard(
+              icon: Icons.trending_down_rounded,
+              iconColor: AppColors.purpleAccent,
+              iconBg: AppColors.purpleTint,
+              label: 'Monthly Depreciation Run-Rate',
+              value: formatTzs(totalMonthlyDepreciation),
+              subtitle: 'P&L Monthly Amortization Charge',
             ),
             KpiMetricCard(
               icon: Icons.inventory_2_outlined,
-              iconColor: AppColors.tealAccent,
-              iconBg: AppColors.tealTint,
+              iconColor: AppColors.cyanAccent,
+              iconBg: AppColors.primaryBlueTint,
               label: s.kpiTotalCount,
               value: '$totalHoldingAssets Items',
               subtitle: s.kpiTotalCountSub,
@@ -57,12 +77,12 @@ class HoldingPortfolioTab extends StatelessWidget {
             ),
             KpiMetricCard(
               icon: Icons.build_circle_outlined,
-              iconColor: repairCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
-              iconBg: repairCount > 0 ? AppColors.dangerBg : AppColors.successBg,
-              label: s.kpiInRepair,
-              value: '$repairCount Flagged',
-              subtitle: repairCount > 0 ? s.kpiInRepairSubAlert : s.kpiInRepairSubOk,
-              subtitleColor: repairCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
+              iconColor: (repairCount > 0 || serviceDueCount > 0) ? AppColors.dangerRed : AppColors.successGreen,
+              iconBg: (repairCount > 0 || serviceDueCount > 0) ? AppColors.dangerBg : AppColors.successBg,
+              label: 'Maintenance & Service Status',
+              value: serviceDueCount > 0 ? '$serviceDueCount Service Due · $repairCount In Repair' : (repairCount > 0 ? '$repairCount Flagged' : 'All Healthy'),
+              subtitle: (repairCount > 0 || serviceDueCount > 0) ? s.kpiInRepairSubAlert : s.kpiInRepairSubOk,
+              subtitleColor: (repairCount > 0 || serviceDueCount > 0) ? AppColors.dangerRed : AppColors.successGreen,
             ),
           ],
         ),
@@ -96,10 +116,33 @@ class HoldingPortfolioTab extends StatelessWidget {
                 ],
               ],
             ),
-            OutlinedButton.icon(
-              onPressed: () => showRegisterCompanyDialog(context, state),
-              icon: const Icon(Icons.add_business_rounded, size: 16, color: AppColors.primaryBlue),
-              label: Text(s.btnRegisterNewCompany),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final timestamp = DateTime.now().toIso8601String().split('T').first;
+                    CsvExportService.downloadFixedAssetRegisterCsv(
+                      state.assets,
+                      'Magique_Group_Asset_Register_$timestamp.csv',
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Exported Company Asset Inventory List!'),
+                        backgroundColor: AppColors.successGreen,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
+                  label: const Text('Export Inventory List (Excel)'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => showRegisterCompanyDialog(context, state),
+                  icon: const Icon(Icons.add_business_rounded, size: 16, color: AppColors.primaryBlue),
+                  label: Text(s.btnRegisterNewCompany),
+                ),
+              ],
             ),
           ],
         ),

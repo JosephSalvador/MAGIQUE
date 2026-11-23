@@ -48,13 +48,27 @@ void main() {
       final tspl = IndustrialLabelService.generateTspl(sampleAsset, IndustrialLabelFormat.standardEquipment);
 
       expect(tspl.contains('SIZE 58 mm, 40 mm'), isTrue);
-      expect(tspl.contains('GAP 3 mm, 0 mm'), isTrue);
+      expect(tspl.contains('GAP 2 mm, 0 mm'), isTrue);
       expect(tspl.contains('QRCODE'), isTrue);
       expect(tspl.contains('BARCODE'), isTrue);
       expect(tspl.trim().endsWith('PRINT 1,1'), isTrue);
     });
 
+    test('Square 50mm x 50mm format produces valid TSPL and ZPL specifications', () {
+      final squareTspl = IndustrialLabelService.generateTspl(sampleAsset, IndustrialLabelFormat.square50);
+      expect(squareTspl.contains('SIZE 50 mm, 50 mm'), isTrue);
+      expect(squareTspl.contains('QRCODE'), isTrue);
+      expect(squareTspl.contains('BARCODE'), isTrue);
+
+      final squareZpl = IndustrialLabelService.generateZpl(sampleAsset, IndustrialLabelFormat.square50);
+      expect(squareZpl.contains('^PW400'), isTrue); // 50mm * 8 dots
+    });
+
     test('Label dimensions match industrial standards', () {
+      expect(IndustrialLabelFormat.square50.widthMm, equals(50));
+      expect(IndustrialLabelFormat.square50.heightMm, equals(50));
+      expect(IndustrialLabelFormat.kd582Mini.widthMm, equals(48));
+      expect(IndustrialLabelFormat.kd582Mini.heightMm, equals(25));
       expect(IndustrialLabelFormat.compactHardware.widthMm, equals(50));
       expect(IndustrialLabelFormat.compactHardware.heightMm, equals(25));
       expect(IndustrialLabelFormat.standardEquipment.widthMm, equals(58));

@@ -68,6 +68,7 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                 value: 'TZS 428.6M',
                 subtitle: s.execKpiAssetValueSub,
                 subtitleColor: AppColors.successGreen,
+                featured: true,
               ),
               KpiMetricCard(
                 icon: Icons.trending_up_rounded,

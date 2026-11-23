@@ -4,6 +4,7 @@ using Magique.Application.Common.Interfaces;
 using Magique.Infrastructure;
 using Magique.Infrastructure.Persistence;
 using Magique.Infrastructure.Persistence.Seed;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
@@ -18,12 +19,32 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // 2. Add API Controllers
 builder.Services.AddControllers();
 
-// 3. Configure CORS (Allows Flutter Web on Chrome and Desktop/Mobile clients)
+// 3. Configure Forwarded Headers (Required behind Cloudflare Proxy / Azure Container Apps / Caddy)
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// 4. Configure CORS (Allows Flutter Web on magique.joberthix.xyz, custom origins, and localhost dev)
+var configuredOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+configuredOrigins.Add("https://magique.joberthix.xyz");
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFlutterClients", policy =>
     {
-        policy.SetIsOriginAllowed(origin => new Uri(origin).Host == "localhost")
+        policy.SetIsOriginAllowed(origin =>
+              {
+                  if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+                  if (uri.Host is "localhost" or "127.0.0.1") return true;
+                  if (configuredOrigins.Contains(origin.TrimEnd('/'))) return true;
+                  if (uri.Host.EndsWith(".pages.dev", StringComparison.OrdinalIgnoreCase)) return true;
+                  return false;
+              })
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -125,6 +146,8 @@ using (var scope = app.Services.CreateScope())
 }
 
 // 6. HTTP Pipeline
+app.UseForwardedHeaders();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -147,6 +170,13 @@ app.UseAuthentication();
 app.UseMiddleware<SecurityStampValidationMiddleware>();
 
 app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "healthy",
+    service = "Magique Business OS API",
+    timestampUtc = DateTime.UtcNow
+}));
 
 app.MapControllers();
 

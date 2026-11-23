@@ -18,6 +18,16 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    // Universal Asset Extensions (Depreciation & CMMS)
+    public DbSet<AssetDepreciationLedger> AssetDepreciationLedgers => Set<AssetDepreciationLedger>();
+    public DbSet<PreventiveMaintenanceSchedule> PreventiveMaintenanceSchedules => Set<PreventiveMaintenanceSchedule>();
+
+    public DbSet<ClientProfile> ClientProfiles => Set<ClientProfile>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceLineItem> InvoiceLineItems => Set<InvoiceLineItem>();
+    public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
+    public DbSet<InvoiceSequence> InvoiceSequences => Set<InvoiceSequence>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -51,27 +51,53 @@ class AppRadius {
 }
 
 class AppShadows {
+  /// Stripe-style dual-layer navy-tinted card elevation
   static final List<BoxShadow> card = [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.04),
-      blurRadius: 10,
-      offset: const Offset(0, 3),
+      color: const Color(0xFF0F2544).withValues(alpha: 0.045),
+      blurRadius: 14,
+      offset: const Offset(0, 4),
+    ),
+    BoxShadow(
+      color: const Color(0xFF0F2544).withValues(alpha: 0.025),
+      blurRadius: 3,
+      offset: const Offset(0, 1),
     ),
   ];
 
   static final List<BoxShadow> modal = [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.16),
-      blurRadius: 28,
-      offset: const Offset(0, 10),
+      color: const Color(0xFF0A1628).withValues(alpha: 0.20),
+      blurRadius: 32,
+      offset: const Offset(-4, 12),
     ),
   ];
 
   static final List<BoxShadow> hover = [
     BoxShadow(
-      color: AppColors.primaryBlue.withValues(alpha: 0.12),
-      blurRadius: 14,
-      offset: const Offset(0, 4),
+      color: AppColors.primaryBlue.withValues(alpha: 0.14),
+      blurRadius: 18,
+      offset: const Offset(0, 6),
     ),
   ];
 }
+
+class AppTypography {
+  /// Tabular numeric style for financial figures (TZS), counts, dates, and codes
+  /// so digits align vertically across table rows.
+  static TextStyle tabularStyle({
+    double fontSize = 12.5,
+    FontWeight fontWeight = FontWeight.w600,
+    Color color = AppColors.textPrimary,
+    double? letterSpacing,
+  }) {
+    return TextStyle(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
+      color: color,
+      letterSpacing: letterSpacing,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
+}
+

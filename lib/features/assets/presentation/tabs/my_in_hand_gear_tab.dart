@@ -3,6 +3,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../components/mobile_request_bottom_sheet.dart';
 
 class MyInHandGearTab extends StatelessWidget {
   final AppState state;
@@ -30,24 +31,61 @@ class MyInHandGearTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  s.myGearTitle(persona.name),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  s.myGearSubtitle,
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.myItemsTitle(persona.name),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            s.myItemsSubtitle,
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () => MobileRequestBottomSheet.show(context, state),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                      icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
+                      label: Text(
+                        state.isSwahili ? 'Omba Kifaa' : 'Request Item',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.base),
 
                 if (myGear.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    padding: const EdgeInsets.symmetric(vertical: 36),
                     child: Center(
-                      child: Text(
-                        s.myGearEmpty,
-                        style: const TextStyle(color: AppColors.textMuted),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.inventory_2_outlined, size: 44, color: AppColors.textMuted),
+                          const SizedBox(height: 12),
+                          Text(
+                            s.myItemsEmpty,
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            onPressed: () => MobileRequestBottomSheet.show(context, state),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: Text(state.isSwahili ? 'Tuma Ombi la Kifaa cha Kazi' : 'Submit an Equipment Request'),
+                          ),
+                        ],
                       ),
                     ),
                   )

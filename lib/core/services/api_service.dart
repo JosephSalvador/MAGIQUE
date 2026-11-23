@@ -3,9 +3,12 @@ import 'package:http/http.dart' as http;
 
 class ApiService {
   // Configurable Backend API Base URL
-  // On localhost web/desktop: http://localhost:5206
-  // On Android Emulator: http://10.0.2.2:5206
-  static String baseUrl = 'http://localhost:5206';
+  // Override at build time: flutter build web --dart-define=API_URL=https://magique-api.joberthix.xyz
+  // Local dev default: http://localhost:5206 (Android Emulator: http://10.0.2.2:5206)
+  static String baseUrl = const String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'http://localhost:5206',
+  );
 
   static String? _authToken;
 
@@ -225,6 +228,11 @@ class ApiService {
     required double valueTzs,
     required String officeLocation,
     required String trackingType, // "Serialized" or "BulkQuantity"
+    int assetClass = 0,
+    double salvageValueTzs = 0.0,
+    int usefulLifeMonths = 36,
+    int depreciationMethod = 1,
+    Map<String, dynamic> classAttributes = const {},
     int totalQuantity = 1,
     String? storageLocationNote,
     String? customShortTag,
@@ -242,6 +250,11 @@ class ApiService {
           'valueTzs': valueTzs,
           'officeLocation': officeLocation,
           'trackingType': trackingType == 'bulkQuantity' ? 1 : 0,
+          'assetClass': assetClass,
+          'salvageValueTzs': salvageValueTzs,
+          'usefulLifeMonths': usefulLifeMonths,
+          'depreciationMethod': depreciationMethod,
+          'classAttributesJson': jsonEncode(classAttributes),
           'totalQuantity': totalQuantity,
           'storageLocationNote': storageLocationNote,
           'customShortTag': customShortTag,

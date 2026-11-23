@@ -6,6 +6,7 @@ import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../components/direct_network_print_dialog.dart';
 
 class IndustrialLabelTab extends StatefulWidget {
   final AppState state;
@@ -23,7 +24,7 @@ class IndustrialLabelTab extends StatefulWidget {
 
 class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   AssetItem? _selectedAsset;
-  IndustrialLabelFormat _selectedFormat = IndustrialLabelFormat.standardEquipment;
+  IndustrialLabelFormat _selectedFormat = IndustrialLabelFormat.square50;
 
   @override
   void initState() {
@@ -187,15 +188,19 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              asset.businessUnitName.toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.black87,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.2,
+                            Expanded(
+                              child: Text(
+                                asset.businessUnitName.toUpperCase(),
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.black87,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.0,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                               decoration: BoxDecoration(
@@ -287,8 +292,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                               const SizedBox(height: 3),
                               Text(
                                 asset.code,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
+                                style: AppTheme.monospace.copyWith(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 1.5,
@@ -330,14 +334,11 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                   children: [
                     ElevatedButton.icon(
                       onPressed: () {
-                        IndustrialLabelService.printThermalLabelWeb(asset, _selectedFormat);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(s.isSwahili
-                                ? 'Stika ya ${asset.displayTag} inachapishwa kwa mashine ya printer.'
-                                : 'Printing sticker for ${asset.displayTag}...'),
-                            backgroundColor: AppColors.successGreen,
-                          ),
+                        DirectNetworkPrintDialog.show(
+                          context,
+                          assets: [asset],
+                          format: _selectedFormat,
+                          language: widget.state.currentLanguage,
                         );
                       },
                       style: ElevatedButton.styleFrom(
@@ -400,7 +401,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     zplCode,
-                    style: const TextStyle(color: Colors.lightGreenAccent, fontFamily: 'monospace', fontSize: 11),
+                    style: AppTheme.monospace.copyWith(color: Colors.lightGreenAccent, fontSize: 11),
                   ),
                 ),
               ),
@@ -464,7 +465,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                 child: SingleChildScrollView(
                   child: SelectableText(
                     tsplCode,
-                    style: const TextStyle(color: Colors.amberAccent, fontFamily: 'monospace', fontSize: 11),
+                    style: AppTheme.monospace.copyWith(color: Colors.amberAccent, fontSize: 11),
                   ),
                 ),
               ),

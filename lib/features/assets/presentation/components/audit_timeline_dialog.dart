@@ -79,7 +79,7 @@ class AuditTimelineDialog extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(s.auditBarcodeLabel, style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
-                      Text(asset.code, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+                      Text(asset.code, style: AppTheme.monospace.copyWith(fontSize: 12, fontWeight: FontWeight.w800)),
                     ],
                   ),
                   Column(

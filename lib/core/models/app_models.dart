@@ -68,6 +68,22 @@ enum UserCapability {
   modifyCompanySettings,
 }
 
+enum AssetClass {
+  all,
+  mediaAndProduction,
+  itAndOffice,
+  hospitalityAndMachinery,
+  vehiclesAndFleet,
+  bulkAndConsumables,
+}
+
+enum DepreciationMethod {
+  none,
+  straightLine,
+  decliningBalance,
+  unitsOfUsage,
+}
+
 class SecurityAuditEntry {
   final String id;
   final DateTime timestamp;
@@ -205,12 +221,18 @@ class AssetItem {
   final String officeLocation;
   final String code;
   final String shortTag; // Compact tag: e.g. MQ-0042, MQ-CBL-01
+  final AssetClass assetClass;
   final AssetTrackingType trackingType;
   final String name;
   final String serialNumber;
   final String category;
   final String status; // Available, In Use, On Location (Gig), Personal Custody, Damaged, Workshop Repair, Maintenance, Retired
   final double valueTzs;
+  final double currentBookValueTzs;
+  final double salvageValueTzs;
+  final int usefulLifeMonths;
+  final DepreciationMethod depreciationMethod;
+  final Map<String, dynamic> classAttributes;
   final int totalQuantity;
   final int availableQuantity;
   final String? storageLocationNote;
@@ -222,6 +244,12 @@ class AssetItem {
   final String? pendingRepairNotes;
   final double? lastRepairCostTzs;
   final String? lastRepairInvoiceRef;
+  final DateTime? nextServiceDueDate;
+  final DateTime? lastServiceDate;
+  final int? serviceIntervalDays;
+  final String? loanedToBusinessUnitId;
+  final String? loanedToBusinessUnitName;
+  final double? totalLifetimeRepairCostTzs;
 
   const AssetItem({
     required this.id,
@@ -230,12 +258,18 @@ class AssetItem {
     this.officeLocation = 'Masaki Creative Hub, Dar es Salaam',
     required this.code,
     this.shortTag = '',
+    this.assetClass = AssetClass.mediaAndProduction,
     this.trackingType = AssetTrackingType.serialized,
     required this.name,
     required this.serialNumber,
     required this.category,
     required this.status,
     required this.valueTzs,
+    double? currentBookValueTzs,
+    this.salvageValueTzs = 0.0,
+    this.usefulLifeMonths = 36,
+    this.depreciationMethod = DepreciationMethod.straightLine,
+    this.classAttributes = const {},
     this.totalQuantity = 1,
     this.availableQuantity = 1,
     this.storageLocationNote,
@@ -247,11 +281,22 @@ class AssetItem {
     this.pendingRepairNotes,
     this.lastRepairCostTzs,
     this.lastRepairInvoiceRef,
-  });
+    this.nextServiceDueDate,
+    this.lastServiceDate,
+    this.serviceIntervalDays,
+    this.loanedToBusinessUnitId,
+    this.loanedToBusinessUnitName,
+    this.totalLifetimeRepairCostTzs,
+  }) : currentBookValueTzs = currentBookValueTzs ?? valueTzs;
 
   String get displayTag => shortTag.isNotEmpty ? shortTag : code;
   bool get isBulk => trackingType == AssetTrackingType.bulkQuantity;
   bool get isSerialized => trackingType == AssetTrackingType.serialized;
+  bool get isServiceDue => nextServiceDueDate != null && DateTime.now().isAfter(nextServiceDueDate!);
+  bool get isLoaned => loanedToBusinessUnitId != null;
+  double get monthlyDepreciationTzs => usefulLifeMonths > 0 ? (valueTzs - salvageValueTzs) / usefulLifeMonths : 0.0;
+  double get accumulatedDepreciationTzs => (valueTzs - currentBookValueTzs).clamp(0.0, valueTzs);
+  bool get hasHighMaintenanceDrag => ((totalLifetimeRepairCostTzs ?? 0) + (lastRepairCostTzs ?? 0)) > (valueTzs * 0.35);
 
   AssetItem copyWith({
     String? id,
@@ -260,12 +305,18 @@ class AssetItem {
     String? officeLocation,
     String? code,
     String? shortTag,
+    AssetClass? assetClass,
     AssetTrackingType? trackingType,
     String? name,
     String? serialNumber,
     String? category,
     String? status,
     double? valueTzs,
+    double? currentBookValueTzs,
+    double? salvageValueTzs,
+    int? usefulLifeMonths,
+    DepreciationMethod? depreciationMethod,
+    Map<String, dynamic>? classAttributes,
     int? totalQuantity,
     int? availableQuantity,
     String? storageLocationNote,
@@ -277,6 +328,12 @@ class AssetItem {
     String? pendingRepairNotes,
     double? lastRepairCostTzs,
     String? lastRepairInvoiceRef,
+    DateTime? nextServiceDueDate,
+    DateTime? lastServiceDate,
+    int? serviceIntervalDays,
+    String? loanedToBusinessUnitId,
+    String? loanedToBusinessUnitName,
+    double? totalLifetimeRepairCostTzs,
   }) {
     return AssetItem(
       id: id ?? this.id,
@@ -285,12 +342,18 @@ class AssetItem {
       officeLocation: officeLocation ?? this.officeLocation,
       code: code ?? this.code,
       shortTag: shortTag ?? this.shortTag,
+      assetClass: assetClass ?? this.assetClass,
       trackingType: trackingType ?? this.trackingType,
       name: name ?? this.name,
       serialNumber: serialNumber ?? this.serialNumber,
       category: category ?? this.category,
       status: status ?? this.status,
       valueTzs: valueTzs ?? this.valueTzs,
+      currentBookValueTzs: currentBookValueTzs ?? this.currentBookValueTzs,
+      salvageValueTzs: salvageValueTzs ?? this.salvageValueTzs,
+      usefulLifeMonths: usefulLifeMonths ?? this.usefulLifeMonths,
+      depreciationMethod: depreciationMethod ?? this.depreciationMethod,
+      classAttributes: classAttributes ?? this.classAttributes,
       totalQuantity: totalQuantity ?? this.totalQuantity,
       availableQuantity: availableQuantity ?? this.availableQuantity,
       storageLocationNote: storageLocationNote ?? this.storageLocationNote,
@@ -302,8 +365,58 @@ class AssetItem {
       pendingRepairNotes: pendingRepairNotes ?? this.pendingRepairNotes,
       lastRepairCostTzs: lastRepairCostTzs ?? this.lastRepairCostTzs,
       lastRepairInvoiceRef: lastRepairInvoiceRef ?? this.lastRepairInvoiceRef,
+      nextServiceDueDate: nextServiceDueDate ?? this.nextServiceDueDate,
+      lastServiceDate: lastServiceDate ?? this.lastServiceDate,
+      serviceIntervalDays: serviceIntervalDays ?? this.serviceIntervalDays,
+      loanedToBusinessUnitId: loanedToBusinessUnitId ?? this.loanedToBusinessUnitId,
+      loanedToBusinessUnitName: loanedToBusinessUnitName ?? this.loanedToBusinessUnitName,
+      totalLifetimeRepairCostTzs: totalLifetimeRepairCostTzs ?? this.totalLifetimeRepairCostTzs,
     );
   }
+}
+
+class ManifestStagedItem {
+  final AssetItem asset;
+  int quantity;
+  String? notes;
+
+  ManifestStagedItem({
+    required this.asset,
+    this.quantity = 1,
+    this.notes,
+  });
+
+  double get totalValue => asset.valueTzs * quantity;
+}
+
+class PreventiveMaintenanceLog {
+  final String id;
+  final String assetId;
+  final String assetName;
+  final String assetTag;
+  final DateTime scheduledDate;
+  final DateTime? completedDate;
+  final String taskDescription;
+  final String technicianName;
+  final double costTzs;
+  final String status; // 'Scheduled', 'Completed', 'Overdue'
+  final String? invoiceRef;
+
+  const PreventiveMaintenanceLog({
+    required this.id,
+    required this.assetId,
+    required this.assetName,
+    required this.assetTag,
+    required this.scheduledDate,
+    this.completedDate,
+    required this.taskDescription,
+    required this.technicianName,
+    this.costTzs = 0.0,
+    this.status = 'Scheduled',
+    this.invoiceRef,
+  });
+
+  bool get isOverdue => status != 'Completed' && DateTime.now().isAfter(scheduledDate);
 }
 
 class AssetCheckoutRecord {
@@ -321,6 +434,9 @@ class AssetCheckoutRecord {
   final String? damageNotes;
   final double? repairCostTzs;
   final String? repairInvoiceRef;
+  final String? borrowingBusinessUnitId;
+  final String? borrowingBusinessUnitName;
+  final DateTime? expectedReturnDate;
 
   AssetCheckoutRecord({
     required this.id,
@@ -337,6 +453,9 @@ class AssetCheckoutRecord {
     this.damageNotes,
     this.repairCostTzs,
     this.repairInvoiceRef,
+    this.borrowingBusinessUnitId,
+    this.borrowingBusinessUnitName,
+    this.expectedReturnDate,
   });
 }
 
