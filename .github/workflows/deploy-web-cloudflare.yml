@@ -44,3 +44,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy build/web --project-name=magique-business-os --branch=main
+
+      - name: Verify live Flutter Web deployment
+        run: |
+          curl -fsSI --retry 4 --retry-delay 5 https://magique.joberthix.xyz | head -n 5

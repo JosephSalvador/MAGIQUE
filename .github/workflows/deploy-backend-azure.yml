@@ -58,9 +58,25 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
+      - name: Configure GHCR registry auth on Azure Container Apps
+        run: |
+          az containerapp registry set \
+            --name "${{ env.AZURE_CONTAINER_APP }}" \
+            --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" \
+            --server ghcr.io \
+            --username "${{ github.actor }}" \
+            --password "${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}" \
+            --output none
+
       - name: Deploy new revision to Azure Container Apps
         run: |
           az containerapp update \
             --name "${{ env.AZURE_CONTAINER_APP }}" \
             --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" \
             --image "${{ steps.meta.outputs.image }}:${{ github.sha }}"
+
+      - name: Verify live API /health endpoint
+        run: |
+          sleep 10
+          curl -fsS --retry 6 --retry-delay 5 https://magique-api.joberthix.xyz/health
+          echo ""
