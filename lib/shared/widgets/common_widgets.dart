@@ -37,7 +37,7 @@ class MagiqueLogo extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Image.asset(
-            'assets/icons/app_logo.png',
+            'assets/images/magical_logo.png',
             fit: BoxFit.contain,
             errorBuilder: (context, error, stackTrace) {
               return Icon(

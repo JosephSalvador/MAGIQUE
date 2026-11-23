@@ -1,11 +1,11 @@
 {
-    "name": "magique_business_os",
-    "short_name": "magique_business_os",
+    "name": "Magique Business OS",
+    "short_name": "Magique OS",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B1528",
+    "theme_color": "#0B1528",
+    "description": "Magique Business OS — Enterprise Asset, Invoicing & Inventory Control System",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
