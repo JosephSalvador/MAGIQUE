@@ -1,11 +1,20 @@
-// Magique Offline-First Sync Queue
-// High-reliability local buffer for field event truck dispatches & check-ins in low-connectivity zones.
+// Magique Local-First Resilient Outbox Sync Queue
+// Persistent local buffer on disk for truck dispatches, check-ins, bar orders, & asset requisitions
+// Works 100% offline in zero-connectivity environments, syncing automatically once online.
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'api_service.dart';
+import 'local_first_storage_service.dart';
 
-enum OfflineActionType { dispatch, checkin, quickRegister }
+enum OfflineActionType {
+  dispatch,
+  checkin,
+  quickRegister,
+  transferBarStock,
+  createAssetRequest,
+  settleRepair,
+}
 
 class QueuedOfflineOperation {
   final String id;
@@ -57,15 +66,45 @@ class OfflineSyncQueue with ChangeNotifier {
   int get pendingCount => _queue.length;
   bool get isSyncing => _isSyncing;
 
-  void initializeAutoSync() {
+  /// Loads persisted offline outbox from disk and starts periodic sync background timer
+  Future<void> initializeAutoSync() async {
+    await _loadFromDisk();
+
     _autoSyncTimer?.cancel();
-    _autoSyncTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-      if (_queue.isNotEmpty && !_isSyncing) {
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_queue.isNotEmpty && !_isSyncing && ApiService.hasActiveSession) {
         processSyncQueue();
       }
     });
+
+    if (_queue.isNotEmpty && ApiService.hasActiveSession) {
+      processSyncQueue();
+    }
   }
 
+  Future<void> _loadFromDisk() async {
+    try {
+      final serialized = await LocalFirstStorageService.loadOutboxQueue();
+      if (serialized.isNotEmpty) {
+        _queue.clear();
+        for (final item in serialized) {
+          try {
+            _queue.add(QueuedOfflineOperation.fromJson(item));
+          } catch (_) {}
+        }
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistToDisk() async {
+    try {
+      final serialized = _queue.map((op) => op.toJson()).toList();
+      await LocalFirstStorageService.saveOutboxQueue(serialized);
+    } catch (_) {}
+  }
+
+  /// Buffers an operation to disk. Executes immediately on local state and queues for backend sync.
   void enqueue(OfflineActionType type, Map<String, dynamic> payload) {
     final op = QueuedOfflineOperation(
       id: 'queue-${DateTime.now().millisecondsSinceEpoch}-${_queue.length}',
@@ -74,9 +113,16 @@ class OfflineSyncQueue with ChangeNotifier {
       timestamp: DateTime.now(),
     );
     _queue.add(op);
+    _persistToDisk();
     notifyListeners();
+
+    // If online, attempt immediate sync in the background
+    if (ApiService.hasActiveSession && !_isSyncing) {
+      processSyncQueue();
+    }
   }
 
+  /// Flushes all pending offline transactions to the live PostgreSQL backend
   Future<int> processSyncQueue() async {
     if (_isSyncing || _queue.isEmpty) return 0;
     _isSyncing = true;
@@ -95,7 +141,7 @@ class OfflineSyncQueue with ChangeNotifier {
               custodianUserId: (op.payload['custodianUserId'] as String?) ?? '11111111-1111-1111-1111-111111111111',
               purpose: (op.payload['purpose'] as int?) ?? 0,
               projectName: op.payload['projectName'] as String?,
-              quantity: op.payload['quantity'] as int? ?? 1,
+              quantity: (op.payload['quantity'] as int?) ?? 1,
               dispatchNotes: op.payload['dispatchNotes'] as String?,
             );
             success = res != null;
@@ -105,8 +151,8 @@ class OfflineSyncQueue with ChangeNotifier {
             final res = await ApiService.checkInAsset(
               assetTagOrCode: op.payload['assetTagOrCode'] as String,
               storeKeeperUserId: (op.payload['storeKeeperUserId'] as String?) ?? '11111111-1111-1111-1111-111111111111',
-              quantityReturned: op.payload['quantityReturned'] as int? ?? 1,
-              isDamaged: op.payload['isDamaged'] as bool? ?? false,
+              quantityReturned: (op.payload['quantityReturned'] as int?) ?? 1,
+              isDamaged: (op.payload['isDamaged'] as bool?) ?? false,
               damageNotes: op.payload['damageNotes'] as String?,
               estimatedCostTzs: (op.payload['estimatedCostTzs'] as num?)?.toDouble() ?? 0,
             );
@@ -114,7 +160,55 @@ class OfflineSyncQueue with ChangeNotifier {
             break;
 
           case OfflineActionType.quickRegister:
-            success = true;
+            final res = await ApiService.quickRegisterAsset(
+              businessUnitId: op.payload['businessUnitId']?.toString() ?? '11111111-1111-1111-1111-111111111111',
+              name: op.payload['name'] as String,
+              serialNumber: op.payload['serialNumber'] as String?,
+              category: op.payload['category'] as String,
+              valueTzs: (op.payload['valueTzs'] as num?)?.toDouble() ?? 0.0,
+              officeLocation: op.payload['officeLocation']?.toString() ?? 'Masaki Creative Hub',
+              trackingType: op.payload['trackingType']?.toString() ?? 'serialized',
+              storageLocationNote: op.payload['location']?.toString(),
+            );
+            success = res != null;
+            break;
+
+          case OfflineActionType.transferBarStock:
+            final res = await ApiService.transferBarStock(
+              barProductId: op.payload['barProductId'] as String,
+              units: (op.payload['units'] as int?) ?? 1,
+              pin: op.payload['pin'] as String?,
+            );
+            success = res;
+            break;
+
+          case OfflineActionType.createAssetRequest:
+            final sDate = op.payload['startDate'] != null
+                ? DateTime.tryParse(op.payload['startDate'] as String) ?? DateTime.now()
+                : DateTime.now();
+            final eDate = op.payload['endDate'] != null
+                ? DateTime.tryParse(op.payload['endDate'] as String) ?? DateTime.now().add(const Duration(days: 1))
+                : DateTime.now().add(const Duration(days: 1));
+            final res = await ApiService.createAssetRequest(
+              assetId: op.payload['assetId'] as String,
+              requesterUserId: op.payload['requesterUserId'] as String?,
+              startDate: sDate,
+              endDate: eDate,
+              businessPurpose: (op.payload['businessPurpose'] as String?) ?? 'Official Requisition',
+            );
+            success = res != null;
+            break;
+
+          case OfflineActionType.settleRepair:
+            final res = await ApiService.settleRepairInvoice(
+              tagOrCode: op.payload['tagOrCode'] as String,
+              actualRepairCostTzs: (op.payload['actualRepairCostTzs'] as num?)?.toDouble() ??
+                  (op.payload['settledCostTzs'] as num?)?.toDouble() ??
+                  0.0,
+              invoiceRef: (op.payload['invoiceRef'] as String?) ?? 'INV-OFFLINE-${op.id}',
+              notes: op.payload['notes'] as String?,
+            );
+            success = res != null;
             break;
         }
 
@@ -133,6 +227,7 @@ class OfflineSyncQueue with ChangeNotifier {
 
     _queue.clear();
     _queue.addAll(remaining);
+    await _persistToDisk();
     _isSyncing = false;
     notifyListeners();
 

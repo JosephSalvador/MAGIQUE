@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/api_service.dart';
+import '../services/local_first_storage_service.dart';
 import '../services/notification_stream_service.dart';
+import '../services/offline_sync_queue.dart';
 import '../services/workstation_storage_native.dart'
     if (dart.library.html) '../services/workstation_storage_stub.dart';
 
@@ -27,6 +29,7 @@ class AppState extends ChangeNotifier {
       }
     };
     unawaited(_loadPersistedRequisitionStatuses());
+    unawaited(restoreFromLocalDiskCache());
   }
 
   final Set<String> _locallyApprovedRequestIds = {};
@@ -958,12 +961,209 @@ class AppState extends ChangeNotifier {
 
       _hasSyncedLiveData = true;
       _lastSyncedAt = DateTime.now();
+
+      // Persist to local disk cache for instant offline retrieval
+      if (liveBusinessUnits != null && liveBusinessUnits.isNotEmpty) {
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyBusinessUnits, liveBusinessUnits));
+      }
+      if (liveUsers != null) {
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyEmployees, liveUsers));
+      }
+      if (liveAssets != null) {
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyAssets, liveAssets));
+      }
+      if (liveBarProducts != null) {
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyBarProducts, liveBarProducts));
+      }
+      if (liveAssetRequests != null) {
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyAssetRequests, liveAssetRequests));
+      }
+      unawaited(LocalFirstStorageService.saveLastSyncTime(_lastSyncedAt!));
+
+      // Flush and sync any pending offline outbox mutations to backend PostgreSQL
+      unawaited(OfflineSyncQueue().processSyncQueue());
     } finally {
       _isSyncingLiveData = false;
       notifyListeners();
     }
 
     await syncNotificationsFromApi();
+  }
+
+  /// Local-First Restoration: Loads persisted disk cache from SharedPreferences
+  /// so that the user immediately has full data access in 0ms, even when completely offline.
+  Future<void> restoreFromLocalDiskCache() async {
+    try {
+      final cachedBu = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyBusinessUnits);
+      if (cachedBu != null && cachedBu.isNotEmpty) {
+        final existingById = {for (final b in _businessUnits) b.id: b};
+        _businessUnits
+          ..clear()
+          ..addAll(cachedBu.map((b) {
+            final id = (b['id'] ?? '').toString();
+            final prev = existingById[id];
+            return BusinessUnit(
+              id: id,
+              code: (b['code'] ?? '').toString(),
+              name: (b['name'] ?? '').toString(),
+              businessType: (b['businessType'] ?? 'Enterprise').toString(),
+              officeLocation: (b['officeLocation'] ?? '').toString(),
+              tinNumber: (b['taxIdentificationNumber'] ?? b['tinNumber'] ?? prev?.tinNumber)?.toString(),
+              vrnNumber: (b['vrnNumber'] ?? prev?.vrnNumber)?.toString(),
+              currency: (b['currency'] ?? 'TZS').toString(),
+              isActive: b['isActive'] != false,
+              totalAssetsCount: (b['totalAssetsCount'] as num?)?.toInt() ?? 0,
+              totalAssetValueTzs: (b['totalAssetValueTzs'] as num?)?.toDouble() ?? 0.0,
+            );
+          }));
+      }
+
+      final cachedUsers = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyEmployees);
+      if (cachedUsers != null && cachedUsers.isNotEmpty) {
+        employees
+          ..clear()
+          ..addAll(cachedUsers.map((u) {
+            final rawStatus = (u['accountStatusName'] ?? u['accountStatus'] ?? 'Active').toString();
+            final statusLower = rawStatus.toLowerCase();
+            final isLocked = u['isLocked'] == true || statusLower == 'locked' || rawStatus == '2';
+            final AccountStatus acctStatus = isLocked ? AccountStatus.locked : AccountStatus.active;
+            final rawScope = (u['scopeName'] ?? u['scope'] ?? 'BusinessUnit').toString();
+            final scope = (rawScope.toLowerCase() == 'global' || rawScope == '0')
+                ? UserScope.global
+                : UserScope.businessUnit;
+
+            return EmployeeAccount(
+              id: (u['id'] ?? '').toString(),
+              code: (u['employeeCode'] ?? u['code'] ?? 'EMP-000').toString(),
+              name: (u['fullName'] ?? u['name'] ?? 'Staff Member').toString(),
+              email: (u['email'] ?? '').toString(),
+              roleTitle: (u['roleName'] ?? u['roleTitle'] ?? 'Staff').toString(),
+              department: (u['department'] ?? 'Operations').toString(),
+              lastLogin: (u['lastLogin'] ?? 'Offline cached').toString(),
+              status: isLocked ? 'Locked' : 'Active',
+              accountStatus: acctStatus,
+              scope: scope,
+              businessUnitId: u['businessUnitId']?.toString(),
+              businessUnitName: u['businessUnitName']?.toString(),
+              officeLocation: u['officeLocation']?.toString(),
+            );
+          }));
+      }
+
+      final cachedAssets = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyAssets);
+      if (cachedAssets != null && cachedAssets.isNotEmpty) {
+        assets
+          ..clear()
+          ..addAll(cachedAssets.map((a) {
+            final rawTracking = (a['trackingTypeName'] ?? a['trackingType'] ?? 'Serialized').toString().toLowerCase();
+            final trackingType = (rawTracking.contains('bulk') || rawTracking == '1')
+                ? AssetTrackingType.bulkQuantity
+                : AssetTrackingType.serialized;
+            final rawStatus = (a['statusName'] ?? a['status'] ?? 'Available').toString();
+            final formattedStatus = _formatAssetStatus(rawStatus);
+            final valueTzs = (a['valueTzs'] as num?)?.toDouble() ?? 0.0;
+            final assignedUser = a['currentAssignedUserName']?.toString();
+            final isDamaged = a['damagePendingAssessment'] == true;
+            int parsedAvail = (a['availableQuantity'] as num?)?.toInt() ?? 1;
+
+            if (trackingType == AssetTrackingType.serialized) {
+              final isUnderRepairOrAssigned = (assignedUser != null && assignedUser.trim().isNotEmpty) ||
+                  formattedStatus == 'Workshop Repair' ||
+                  formattedStatus == 'Maintenance' ||
+                  formattedStatus == 'Personal Custody' ||
+                  formattedStatus == 'In Use' ||
+                  formattedStatus == 'On Location (Gig)' ||
+                  formattedStatus == 'Damaged' ||
+                  isDamaged;
+              if (isUnderRepairOrAssigned) {
+                parsedAvail = 0;
+              }
+            }
+
+            return AssetItem(
+              id: (a['id'] ?? '').toString(),
+              businessUnitId: (a['businessUnitId'] ?? '').toString(),
+              businessUnitName: (a['businessUnitName'] ?? '').toString(),
+              officeLocation: (a['officeLocation'] ?? '').toString(),
+              code: (a['code'] ?? '').toString(),
+              shortTag: (a['shortTag'] ?? a['code'] ?? '').toString(),
+              trackingType: trackingType,
+              name: (a['name'] ?? '').toString(),
+              serialNumber: (a['serialNumber'] ?? '').toString(),
+              category: (a['category'] ?? 'General').toString(),
+              status: formattedStatus,
+              valueTzs: valueTzs,
+              totalQuantity: (a['totalQuantity'] as num?)?.toInt() ?? 1,
+              availableQuantity: parsedAvail,
+              storageLocationNote: a['storageLocationNote']?.toString(),
+              assignedTo: assignedUser,
+              currentPurpose: a['currentPurpose']?.toString(),
+              currentProjectName: a['currentProjectName']?.toString(),
+              conditionNotes: a['conditionNotes']?.toString(),
+              damagePendingAssessment: isDamaged,
+              pendingRepairNotes: a['pendingRepairNotes']?.toString(),
+              lastRepairCostTzs: (a['lastRepairCostTzs'] as num?)?.toDouble(),
+              lastRepairInvoiceRef: a['lastRepairInvoiceRef']?.toString(),
+            );
+          }));
+      }
+
+      final cachedBar = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyBarProducts);
+      if (cachedBar != null && cachedBar.isNotEmpty) {
+        barProducts
+          ..clear()
+          ..addAll(cachedBar.map((p) {
+            final unitType = (p['unitType'] ?? 'Bottle').toString();
+            final volumeMl = (p['volumeMl'] as num?)?.toInt() ?? 0;
+            final unitLabel = volumeMl > 0 ? '$unitType (${volumeMl}ml)' : unitType;
+            return BarProduct(
+              id: (p['id'] ?? '').toString(),
+              name: (p['name'] ?? '').toString(),
+              category: (p['category'] ?? 'Beverage').toString(),
+              unit: unitLabel,
+              priceTzs: (p['priceTzs'] as num?)?.toDouble() ?? 0.0,
+              mainStoreUnits: (p['mainStoreUnits'] as num?)?.toInt() ?? 0,
+              frontBarUnits: (p['frontBarUnits'] as num?)?.toInt() ?? 0,
+              minReorderPoint: (p['minReorderPoint'] as num?)?.toInt() ?? 12,
+            );
+          }));
+      }
+
+      final cachedRequests = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyAssetRequests);
+      if (cachedRequests != null && cachedRequests.isNotEmpty) {
+        assetRequests
+          ..clear()
+          ..addAll(cachedRequests.map((r) {
+            final id = (r['id'] ?? '').toString();
+            final requestCode = (r['requestCode'] ?? 'AR-2026-000').toString();
+            final rawStatus = (r['statusName'] ?? r['status'] ?? 'Pending').toString();
+            final assetValue = (r['assetValueTzs'] as num?)?.toDouble() ?? 0.0;
+            final resolvedStatus = _formatRequestStatus(rawStatus);
+
+            return AssetRequest(
+              id: id,
+              requestCode: requestCode,
+              assetId: (r['assetId'] ?? '').toString(),
+              businessUnitId: (r['businessUnitId'] ?? '').toString(),
+              businessUnitName: (r['businessUnitName'] ?? '').toString(),
+              officeLocation: (r['officeLocation'] ?? '').toString(),
+              requesterName: (r['requesterName'] ?? '').toString(),
+              requesterInitials: (r['requesterInitials'] ?? 'ST').toString(),
+              department: (r['department'] ?? 'General').toString(),
+              assetName: (r['assetName'] ?? '').toString(),
+              dates: (r['dateRangeText'] ?? '').toString(),
+              startDate: DateTime.tryParse((r['startDate'] ?? '').toString()),
+              endDate: DateTime.tryParse((r['endDate'] ?? '').toString()),
+              businessPurpose: (r['businessPurpose'] ?? '').toString(),
+              assetValue: assetValue,
+              valueTier: (r['valueTier'] ?? 'Medium value').toString(),
+              status: resolvedStatus,
+            );
+          }));
+      }
+
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> syncNotificationsFromApi({int limit = 30}) async {
@@ -1653,32 +1853,55 @@ class AppState extends ChangeNotifier {
 
     notifyListeners();
 
-    // Call live backend API (POST /api/v1/assets/dispatch) to persist to PostgreSQL database
+    // Local-First: Persist to PostgreSQL if online, or queue into disk outbox if offline/failing
+    int purposeCode = 0;
+    if (purpose == 'PersonalWorkTool') purposeCode = 1;
+    if (purpose == 'FacilityArea') purposeCode = 2;
+    if (purpose == 'InterCompanyLending') purposeCode = 3;
+
+    final custodian = employees.firstWhere(
+      (e) => e.name.toLowerCase().contains(custodianName.toLowerCase().split(' ').first),
+      orElse: () => employees.isNotEmpty
+          ? employees.first
+          : EmployeeAccount(
+              id: '11111111-1111-1111-1111-111111111111',
+              code: 'EMP-GEN',
+              name: 'Staff',
+              roleTitle: 'Staff',
+              department: 'General',
+              lastLogin: 'Never',
+              status: 'Active',
+            ),
+    );
+
+    final dispatchPayload = {
+      'assetTagOrCode': asset.displayTag,
+      'custodianUserId': custodian.id,
+      'purpose': purposeCode,
+      'projectName': projectName,
+      'quantity': qty,
+      'dispatchNotes': notes,
+    };
+
     if (ApiService.hasActiveSession) {
-      try {
-        int purposeCode = 0;
-        if (purpose == 'PersonalWorkTool') purposeCode = 1;
-        if (purpose == 'FacilityArea') purposeCode = 2;
-        if (purpose == 'InterCompanyLending') purposeCode = 3;
-
-        final custodian = employees.firstWhere(
-          (e) => e.name.toLowerCase().contains(custodianName.toLowerCase().split(' ').first),
-          orElse: () => employees.first,
-        );
-
-        unawaited(ApiService.dispatchAsset(
-          assetTagOrCode: asset.displayTag,
-          custodianUserId: custodian.id,
-          purpose: purposeCode,
-          projectName: projectName,
-          quantity: qty,
-          dispatchNotes: notes,
-        ).then((res) {
-          if (res != null) {
-            syncAllLiveDataFromApi();
-          }
-        }));
-      } catch (_) {}
+      unawaited(ApiService.dispatchAsset(
+        assetTagOrCode: asset.displayTag,
+        custodianUserId: custodian.id,
+        purpose: purposeCode,
+        projectName: projectName,
+        quantity: qty,
+        dispatchNotes: notes,
+      ).then((res) {
+        if (res != null) {
+          syncAllLiveDataFromApi();
+        } else {
+          OfflineSyncQueue().enqueue(OfflineActionType.dispatch, dispatchPayload);
+        }
+      }).catchError((_) {
+        OfflineSyncQueue().enqueue(OfflineActionType.dispatch, dispatchPayload);
+      }));
+    } else {
+      OfflineSyncQueue().enqueue(OfflineActionType.dispatch, dispatchPayload);
     }
 
     return true;
@@ -1818,22 +2041,35 @@ class AppState extends ChangeNotifier {
 
     notifyListeners();
 
-    // Call live backend API (POST /api/v1/assets/pragmatic-checkin) to persist to PostgreSQL database
+    // Local-First: Persist to PostgreSQL if online, or queue into disk outbox if offline/failing
+    final checkinPayload = {
+      'assetTagOrCode': asset.displayTag,
+      'storeKeeperUserId': ApiService.currentUserId ?? '00000000-0000-0000-0000-000000000000',
+      'quantityReturned': qty,
+      'isDamaged': isDamaged,
+      'damageNotes': damageNotes,
+      'estimatedCostTzs': estimatedRepairCostTzs ?? 0.0,
+    };
+
     if (ApiService.hasActiveSession) {
-      try {
-        unawaited(ApiService.checkInAsset(
-          assetTagOrCode: asset.displayTag,
-          storeKeeperUserId: ApiService.currentUserId ?? '00000000-0000-0000-0000-000000000000',
-          quantityReturned: qty,
-          isDamaged: isDamaged,
-          damageNotes: damageNotes,
-          estimatedCostTzs: estimatedRepairCostTzs,
-        ).then((res) {
-          if (res != null) {
-            syncAllLiveDataFromApi();
-          }
-        }));
-      } catch (_) {}
+      unawaited(ApiService.checkInAsset(
+        assetTagOrCode: asset.displayTag,
+        storeKeeperUserId: ApiService.currentUserId ?? '00000000-0000-0000-0000-000000000000',
+        quantityReturned: qty,
+        isDamaged: isDamaged,
+        damageNotes: damageNotes,
+        estimatedCostTzs: estimatedRepairCostTzs,
+      ).then((res) {
+        if (res != null) {
+          syncAllLiveDataFromApi();
+        } else {
+          OfflineSyncQueue().enqueue(OfflineActionType.checkin, checkinPayload);
+        }
+      }).catchError((_) {
+        OfflineSyncQueue().enqueue(OfflineActionType.checkin, checkinPayload);
+      }));
+    } else {
+      OfflineSyncQueue().enqueue(OfflineActionType.checkin, checkinPayload);
     }
 
     return true;

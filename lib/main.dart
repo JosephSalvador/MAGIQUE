@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'core/models/app_models.dart';
 import 'core/services/hardware_scanner_service.dart';
+import 'core/services/local_first_storage_service.dart';
+import 'core/services/offline_sync_queue.dart';
 import 'core/services/workstation_hardware_store.dart';
 import 'core/state/app_state.dart';
 import 'core/theme/app_theme.dart';
@@ -9,7 +12,10 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/pending_activation_screen.dart';
 import 'features/shell/main_shell.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await LocalFirstStorageService.initialize();
+  unawaited(OfflineSyncQueue().initializeAutoSync());
   runApp(const MagiqueBusinessOsApp());
 }
 
