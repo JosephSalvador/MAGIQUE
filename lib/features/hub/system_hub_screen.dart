@@ -138,7 +138,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           title: s.menuUsersAccess,
           liveMetric: isSwahili ? '$activeUsersCount Wafanyakazi' : '$activeUsersCount Accounts',
           color: AppColors.successGreen,
-          icon: Icons.admin_panel_settings_rounded,
+          icon: Icons.manage_accounts_rounded,
           gradient: const [Color(0xFF059669), Color(0xFF047857)],
         ),
       if (authorizedModules.contains(AppModule.settings))
@@ -148,7 +148,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           title: s.menuSettings,
           liveMetric: isSwahili ? 'Mipangilio ya Mfumo' : 'Preferences',
           color: AppColors.sidebarBg,
-          icon: Icons.tune_rounded,
+          icon: Icons.settings_rounded,
           gradient: const [Color(0xFF334155), Color(0xFF1E293B)],
         ),
     ];

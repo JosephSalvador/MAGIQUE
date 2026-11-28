@@ -40,7 +40,7 @@ jobs:
 
       - name: Build Flutter Web (Release)
         run: |
-          flutter build web --release \
+          flutter build web --release --no-tree-shake-icons \
             --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
 
       - name: Deploy to Cloudflare Pages
