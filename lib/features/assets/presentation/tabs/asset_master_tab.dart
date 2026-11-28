@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/csv_export_service.dart';
 import '../../../../core/services/hardware_scanner_service.dart';
 import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
@@ -284,47 +285,19 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
 
         const SizedBox(height: 14),
 
-        // 5. Adaptive Catalog View: Enterprise Table or Responsive Card Grid
-        if (isTableView)
+        // 5. Adaptive Catalog View: Amazon-style Clean Table or Responsive Card Grid
+        if (filteredList.isEmpty)
+          _buildEmptyState(
+            isSwahili: isSwahili,
+            hasActiveFilters: hasActiveFilters,
+            totalCount: totalCount,
+          )
+        else if (isTableView)
           AssetDataTable(
             assets: filteredList,
             language: widget.state.currentLanguage,
-            trailingToolbarWidget: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  onPressed: () => OpticalScannerModal.show(context, widget.state, (asset) {
-                    AssetDetailDrawer.show(
-                      context,
-                      asset: asset,
-                      language: widget.state.currentLanguage,
-                      onPrintLabel: () => widget.onPrintLabel(asset),
-                      onQuickDispatch:
-                          widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(asset) : null,
-                      onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(asset) : null,
-                    );
-                  }),
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18, color: AppColors.primaryBlue),
-                  tooltip: s.btnScanCamera,
-                  visualDensity: VisualDensity.compact,
-                ),
-                if (widget.state.currentPersona.hasCapability(UserCapability.viewSecurityAuditLogs) ||
-                    widget.state.currentPersona.hasCapability(UserCapability.createAssets) ||
-                    widget.state.currentRole == UserRole.inventoryAuditor)
-                  TextButton.icon(
-                    onPressed: () => AssetCycleCountDialog.show(context, widget.state),
-                    icon: const Icon(Icons.fact_check_rounded, size: 15, color: AppColors.tealAccent),
-                    label: Text(
-                      isSwahili ? 'Audit' : 'Audit Stock',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textPrimary),
-                    ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-              ],
-            ),
+            showHeader: false,
+            showSearch: false,
             onPrintLabel: widget.state.currentPersona.hasCapability(UserCapability.printLabels)
                 ? widget.onPrintLabel
                 : (_) {},
@@ -350,8 +323,6 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                 : null,
             onClearFilters: hasActiveFilters ? _resetAllFilters : null,
           )
-        else if (filteredList.isEmpty)
-          _buildEmptyState(isSwahili: isSwahili, hasActiveFilters: hasActiveFilters)
         else
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -842,6 +813,112 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       ),
     );
 
+    final exportMenu = PopupMenuButton<String>(
+      tooltip: isSwahili ? 'Hamisha' : 'Export',
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppColors.borderLight),
+      ),
+      color: Colors.white,
+      elevation: 4,
+      onSelected: (val) {
+        if (val == 'csv') {
+          final timestamp = DateTime.now().toIso8601String().split('T').first;
+          CsvExportService.downloadAssetsCsv(
+            widget.state.visibleAssets,
+            'Magique_Assets_Registry_$timestamp.csv',
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                isSwahili
+                    ? 'Faili la CSV la vifaa limepakuliwa.'
+                    : 'Exported assets to CSV.',
+              ),
+              backgroundColor: AppColors.successGreen,
+            ),
+          );
+        } else if (val == 'excel') {
+          final timestamp = DateTime.now().toIso8601String().split('T').first;
+          CsvExportService.downloadFixedAssetRegisterCsv(
+            widget.state.visibleAssets,
+            'Magique_Asset_Inventory_Register_$timestamp.csv',
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Exported Company Asset Inventory List!'),
+              backgroundColor: AppColors.successGreen,
+            ),
+          );
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: 'excel',
+          child: Row(
+            children: [
+              Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
+              SizedBox(width: 8),
+              Text('Export Excel / Spreadsheet'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'csv',
+          child: Row(
+            children: [
+              const Icon(Icons.download_rounded, size: 16, color: AppColors.textSecondary),
+              const SizedBox(width: 8),
+              Text(isSwahili ? 'Pakua CSV (Audit)' : 'Download CSV'),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.borderLight),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.ios_share_rounded, size: 15, color: AppColors.textSecondary),
+            const SizedBox(width: 6),
+            Text(
+              isSwahili ? 'Hamisha' : 'Export',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: AppColors.textSecondary),
+          ],
+        ),
+      ),
+    );
+
+    final auditButton = Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: TextButton.icon(
+        onPressed: () => AssetCycleCountDialog.show(context, widget.state),
+        icon: const Icon(Icons.fact_check_rounded, size: 15, color: AppColors.tealAccent),
+        label: Text(
+          isSwahili ? 'Audit' : 'Audit Stock',
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textPrimary),
+        ),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          visualDensity: VisualDensity.compact,
+        ),
+      ),
+    );
+
     if (isMobile) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -873,6 +950,10 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             Expanded(child: searchField),
             const SizedBox(width: 8),
             cameraScanButton,
+            const SizedBox(width: 8),
+            exportMenu,
+            const SizedBox(width: 8),
+            auditButton,
             const SizedBox(width: 8),
             viewToggle,
           ],
@@ -943,13 +1024,115 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
     );
   }
 
-  /// 5. Empty State
+  /// 5. Empty State (Amazon Minimalist Style with 1-Click Demo Seed)
   Widget _buildEmptyState({
     required bool isSwahili,
     required bool hasActiveFilters,
+    required int totalCount,
   }) {
+    if (totalCount == 0 && !hasActiveFilters) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.borderLight),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: AppColors.primaryBlue.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.inventory_2_outlined,
+                size: 26,
+                color: AppColors.primaryBlue,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Text(
+                isSwahili
+                    ? 'Stoo kuu haina vifaa bado. Unaweza kusajili vifaa vipya au kuweka vifaa vya mfano (Demo) ili kujaribu mfumo mara moja.'
+                    : 'Your asset directory is currently empty. Register new items or load sample inventory to preview warehouse and custody workflows.',
+                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    widget.state.seedDemoAssets();
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Row(
+                          children: [
+                            const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isSwahili
+                                    ? 'Vifaa 7 vya mfano (Kamera, Taa, Sauti, Laptops) vimewekwa stoo!'
+                                    : 'Loaded 7 realistic demo assets (Cameras, Lighting, Audio, MacBook) into catalog!',
+                              ),
+                            ),
+                          ],
+                        ),
+                        backgroundColor: AppColors.successGreen,
+                        duration: const Duration(seconds: 3),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 17, color: AppColors.purpleAccent),
+                  label: Text(
+                    isSwahili ? 'Weka Vifaa vya Mfano (Demo)' : 'Load Demo Inventory',
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary, fontSize: 13),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    side: const BorderSide(color: AppColors.borderLight),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.xxl),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Colors.white,
@@ -957,14 +1140,15 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
         border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.inventory_2_outlined, size: 48, color: AppColors.textMuted),
-          const SizedBox(height: AppSpacing.base),
+          const Icon(Icons.inventory_2_outlined, size: 40, color: AppColors.textMuted),
+          const SizedBox(height: 14),
           Text(
             isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.textPrimary),
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: 6),
           Text(
             isSwahili
                 ? 'Rekebisha maneno ya utafutaji au futa vichujio vya sasa.'
@@ -973,11 +1157,14 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             textAlign: TextAlign.center,
           ),
           if (hasActiveFilters) ...[
-            const SizedBox(height: AppSpacing.base),
+            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: _resetAllFilters,
               icon: const Icon(Icons.clear_all_rounded, size: 16),
               label: Text(isSwahili ? 'Futa Vichujio Vyote' : 'Reset All Filters'),
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
             ),
           ],
         ],

@@ -22,6 +22,8 @@ class AssetDataTable extends StatelessWidget {
   final List<Widget>? extraToolbarActions;
   final Widget? trailingToolbarWidget;
   final AppLanguage language;
+  final bool showHeader;
+  final bool showSearch;
 
   const AssetDataTable({
     super.key,
@@ -36,6 +38,8 @@ class AssetDataTable extends StatelessWidget {
     this.extraToolbarActions,
     this.trailingToolbarWidget,
     this.language = AppLanguage.english,
+    this.showHeader = true,
+    this.showSearch = true,
   });
 
   void _exportCsv(BuildContext context, List<AssetItem> exportList, AppStrings s) {
@@ -63,25 +67,32 @@ class AssetDataTable extends StatelessWidget {
     return MagiqueDataTable<AssetItem>(
       items: assets,
       itemId: (a) => a.id,
-      title: s.isSwahili ? 'Orodha ya Vifaa' : 'Asset Registry',
-      subtitle: s.isSwahili
-          ? 'Bonyeza safu kuona maelezo kamili na historia ya kifaa'
-          : 'Click any row to inspect full specifications, depreciation, and custody trail',
+      title: showHeader ? (s.isSwahili ? 'Orodha ya Vifaa' : 'Asset Registry') : null,
+      subtitle: showHeader
+          ? (s.isSwahili
+              ? 'Bonyeza safu kuona maelezo kamili na historia ya kifaa'
+              : 'Click any row to inspect full specifications, depreciation, and custody trail')
+          : null,
       selectable: true,
       availablePageSizes: const [10, 20, 50],
       initialPageSize: 10,
       initialSortColumnIndex: 0,
       initialSortAscending: true,
       isSwahili: s.isSwahili,
-      searchHint: s.isSwahili ? 'Tafuta kifaa, modeli, stika, serial...' : 'Search equipment by name, model, tag, serial...',
-      searchMatcher: (a, q) =>
-          a.displayTag.toLowerCase().contains(q) ||
-          a.code.toLowerCase().contains(q) ||
-          a.name.toLowerCase().contains(q) ||
-          a.serialNumber.toLowerCase().contains(q) ||
-          a.category.toLowerCase().contains(q) ||
-          (a.assignedTo != null && a.assignedTo!.toLowerCase().contains(q)) ||
-          (a.currentProjectName != null && a.currentProjectName!.toLowerCase().contains(q)),
+      searchHint: showSearch
+          ? (s.isSwahili ? 'Tafuta kifaa, modeli, stika, serial...' : 'Search equipment by name, model, tag, serial...')
+          : null,
+      searchMatcher: showSearch
+          ? (a, q) =>
+              a.displayTag.toLowerCase().contains(q) ||
+              a.code.toLowerCase().contains(q) ||
+              a.name.toLowerCase().contains(q) ||
+              a.serialNumber.toLowerCase().contains(q) ||
+              a.category.toLowerCase().contains(q) ||
+              (a.assignedTo != null && a.assignedTo!.toLowerCase().contains(q)) ||
+              (a.currentProjectName != null && a.currentProjectName!.toLowerCase().contains(q))
+          : null,
+      showDensityToggle: showHeader,
       onClearExternalFilters: onClearFilters,
       emptyTitle: s.isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
       emptySubtitle: s.isSwahili
@@ -95,8 +106,9 @@ class AssetDataTable extends StatelessWidget {
         onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
         onRequest: onRequest != null ? () => onRequest!(asset) : null,
       ),
-      toolbarActions: [
-        // Consolidated Export & Print Options (Single clean dropdown instead of 4 cluttered buttons)
+      toolbarActions: showHeader
+          ? [
+              // Consolidated Export & Print Options (Single clean dropdown instead of 4 cluttered buttons)
         PopupMenuButton<String>(
           tooltip: s.isSwahili ? 'Chaguzi za Hamisha / Print' : 'Export & Print Registry',
           shape: RoundedRectangleBorder(
@@ -195,7 +207,8 @@ class AssetDataTable extends StatelessWidget {
         ),
         if (extraToolbarActions != null) ...extraToolbarActions!,
         if (trailingToolbarWidget != null) trailingToolbarWidget!,
-      ],
+      ]
+    : extraToolbarActions,
       bulkActionsBuilder: (context, selected, clearSelection) => [
         if (onBatchPrint != null)
           ElevatedButton.icon(
