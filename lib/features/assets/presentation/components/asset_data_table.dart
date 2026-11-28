@@ -68,11 +68,7 @@ class AssetDataTable extends StatelessWidget {
       items: assets,
       itemId: (a) => a.id,
       title: showHeader ? (s.isSwahili ? 'Orodha ya Vifaa' : 'Asset Registry') : null,
-      subtitle: showHeader
-          ? (s.isSwahili
-              ? 'Bonyeza safu kuona maelezo kamili na historia ya kifaa'
-              : 'Click any row to inspect full specifications, depreciation, and custody trail')
-          : null,
+      subtitle: null,
       selectable: true,
       availablePageSizes: const [10, 20, 50],
       initialPageSize: 10,
@@ -95,9 +91,7 @@ class AssetDataTable extends StatelessWidget {
       showDensityToggle: showHeader,
       onClearExternalFilters: onClearFilters,
       emptyTitle: s.isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
-      emptySubtitle: s.isSwahili
-          ? 'Sajili kifaa kipya au rekebisha vigezo vya utafutaji.'
-          : 'Register new assets or adjust search filters.',
+      emptySubtitle: null,
       onRowTap: (asset) => AssetDetailDrawer.show(
         context,
         asset: asset,
