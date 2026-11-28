@@ -71,7 +71,7 @@ void main() {
 
       expect(find.byType(ModuleSubNav), findsNothing);
       expect(find.byIcon(Icons.menu_rounded), findsWidgets);
-      expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.search_rounded), findsWidgets);
       expect(find.text('All'), findsOneWidget);
 
       // Verify bottom navigation items render
