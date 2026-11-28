@@ -240,25 +240,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 20),
 
-                  // Bottom Enterprise Trust Footer
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.textMuted),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          '256-bit TLS · Magique Business OS',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                  // Bottom Enterprise Footer
+                  const Text(
+                    '© 2026 Magique Business OS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
@@ -534,25 +524,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
         const SizedBox(height: 32),
 
-        // Bottom Trust Seal
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.textMuted),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                '256-bit TLS · Magique Business OS',
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.textMuted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+        // Bottom Enterprise Footer
+        const Text(
+          '© 2026 Magique Business OS',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: AppColors.textMuted,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ],
     );
