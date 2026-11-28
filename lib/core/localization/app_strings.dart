@@ -40,6 +40,13 @@ class AppStrings {
   String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • NYUMBANI' : 'MAGIQUE BUSINESS OS • HOME';
   String get hubTitle => isSwahili ? 'Mifumo ya Kazi' : 'Workspace Apps';
   String get hubSubtitle => isSwahili ? 'Chagua sehemu ya kazi kuanza' : 'Select an authorized workspace to launch';
+
+  // Screen 3.1: Master Asset Inventory Hub
+  String get assetMasterEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • USIMAMIZI WA VIFAA' : 'MAGIQUE BUSINESS OS • ASSET OPERATIONS';
+  String get assetMasterTitle => isSwahili ? 'Katalogi Kuu ya Vifaa' : 'Master Equipment Registry';
+  String get assetMasterSubtitle => isSwahili
+      ? 'Daftari la vifaa vyote, stoo, na umiliki'
+      : 'Comprehensive directory of assets, real-time custody, and warehouse availability';
   String greetingTimeOfDay(String name, {DateTime? now}) {
     final hour = (now ?? DateTime.now()).hour;
     if (hour < 12) {

@@ -309,8 +309,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
               ),
             ),
           ] else ...[
-            // LAYER 1: CLEAN WORKFLOW ACTIONS STRIP (Directly above active view)
-            if (actionButtons.isNotEmpty) ...[
+            // LAYER 1: CLEAN WORKFLOW ACTIONS STRIP (Directly above active view for other tabs)
+            if (actionButtons.isNotEmpty && _currentScreen != AssetSubScreen.masterList) ...[
               Align(
                 alignment: Alignment.centerRight,
                 child: Wrap(
@@ -325,13 +325,13 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
           ],
 
           // LAYER 2: ACTIVE WORKSPACE
-          _buildActiveView(_currentScreen),
+          _buildActiveView(_currentScreen, actionButtons),
         ],
       ),
     );
   }
 
-  Widget _buildActiveView(AssetSubScreen screen) {
+  Widget _buildActiveView(AssetSubScreen screen, List<Widget> actionButtons) {
     final isSwahili = widget.state.isSwahili;
     switch (screen) {
       case AssetSubScreen.requisitions:
@@ -349,6 +349,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
       case AssetSubScreen.masterList:
         return AssetMasterTab(
           state: widget.state,
+          actionButtons: actionButtons,
           onPrintLabel: (asset) {
             setState(() => _inspectedAssetForLabel = asset);
             _navigateTo(AssetSubScreen.labels);
