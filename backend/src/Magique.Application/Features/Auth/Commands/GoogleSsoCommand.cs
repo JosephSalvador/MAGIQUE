@@ -48,7 +48,7 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
         string targetEmail = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
         string? googleSubjectId = request.GoogleSubjectId;
 
-        // 1. Cryptographic Validation of Google ID Token (OIDC / OAuth 2.0)
+        // 1. Cryptographic Validation of Google Token (OIDC ID Token JWT or OAuth 2.0 Access Token)
         if (!string.IsNullOrWhiteSpace(request.IdToken) &&
             !request.IdToken.StartsWith("MOCK_") &&
             !request.IdToken.StartsWith("TEST_"))
@@ -57,28 +57,65 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
                 ?? _configuration?["GoogleAuth:ClientId"]
                 ?? "95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com";
 
-            var settings = new GoogleJsonWebSignature.ValidationSettings
+            bool tokenVerified = false;
+
+            // Step 1A: Attempt OIDC ID Token validation (JWT format)
+            if (request.IdToken.Count(c => c == '.') == 2)
             {
-                Audience = new[] { configuredClientId }
-            };
-
-            try
-            {
-                var payload = await GoogleJsonWebSignature.ValidateAsync(request.IdToken, settings);
-                if (payload == null || string.IsNullOrWhiteSpace(payload.Email))
+                try
                 {
-                    throw new UnauthorizedAccessException("Google cryptographic payload could not be verified.");
+                    var settings = new GoogleJsonWebSignature.ValidationSettings
+                    {
+                        Audience = new[] { configuredClientId }
+                    };
+                    var payload = await GoogleJsonWebSignature.ValidateAsync(request.IdToken, settings);
+                    if (payload != null && !string.IsNullOrWhiteSpace(payload.Email) && payload.EmailVerified == true)
+                    {
+                        targetEmail = payload.Email.Trim().ToLowerInvariant();
+                        googleSubjectId = payload.Subject;
+                        tokenVerified = true;
+                    }
                 }
-
-                if (payload.EmailVerified != true)
+                catch
                 {
-                    throw new UnauthorizedAccessException("Google account email is not verified by Google.");
+                    // Fallthrough to tokeninfo validation if JWT parse failed
                 }
-
-                targetEmail = payload.Email.Trim().ToLowerInvariant();
-                googleSubjectId = payload.Subject;
             }
-            catch (Exception ex) when (ex is not UnauthorizedAccessException)
+
+            // Step 1B: Attempt OAuth2 Access Token validation via Google tokeninfo endpoint
+            if (!tokenVerified)
+            {
+                try
+                {
+                    using var httpClient = new System.Net.Http.HttpClient();
+                    var tokenInfoUrl = $"https://www.googleapis.com/oauth2/v3/tokeninfo?access_token={Uri.EscapeDataString(request.IdToken)}";
+                    var tokenResponse = await httpClient.GetAsync(tokenInfoUrl, cancellationToken);
+                    if (tokenResponse.IsSuccessStatusCode)
+                    {
+                        var content = await tokenResponse.Content.ReadAsStringAsync(cancellationToken);
+                        using var doc = System.Text.Json.JsonDocument.Parse(content);
+                        var root = doc.RootElement;
+                        var aud = root.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
+                        var email = root.TryGetProperty("email", out var emailProp) ? emailProp.GetString() : null;
+                        var emailVerifiedStr = root.TryGetProperty("email_verified", out var evProp) ? evProp.GetString() : null;
+                        var emailVerified = emailVerifiedStr == "true" || (root.TryGetProperty("email_verified", out var evBool) && evBool.ValueKind == System.Text.Json.JsonValueKind.True);
+                        var sub = root.TryGetProperty("sub", out var subProp) ? subProp.GetString() : null;
+
+                        if (aud == configuredClientId && !string.IsNullOrWhiteSpace(email) && emailVerified)
+                        {
+                            targetEmail = email.Trim().ToLowerInvariant();
+                            googleSubjectId = sub;
+                            tokenVerified = true;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Token verification failed
+                }
+            }
+
+            if (!tokenVerified)
             {
                 await _auditService.LogAsync(
                     action: "GOOGLE_SSO_TOKEN_INVALID",
@@ -86,12 +123,12 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
                     resource: "User",
                     resourceId: null,
                     isSuccess: false,
-                    failureReason: $"Google ID Token validation failed: {ex.Message}",
+                    failureReason: "Google cryptographic token validation failed (neither valid ID token nor verified access token).",
                     metadataJson: JsonSerializer.Serialize(new { Ip = request.ClientIp ?? "Unknown", Device = request.DeviceName }),
                     cancellationToken: cancellationToken
                 );
 
-                throw new UnauthorizedAccessException("Google authentication failed: ID token is invalid, expired, or audience mismatch.");
+                throw new UnauthorizedAccessException("Google authentication failed: Token is invalid, expired, or audience mismatch.");
             }
         }
 

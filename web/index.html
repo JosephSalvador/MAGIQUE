@@ -38,37 +38,34 @@
   <script>
     window.magiqueGoogleSignIn = function(clientId) {
       return new Promise(function(resolve, reject) {
-        if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+          console.warn("Google Identity Services script not yet initialized");
           reject(new Error("GIS_NOT_LOADED"));
           return;
         }
-        var resolved = false;
-        try {
-          window.google.accounts.id.initialize({
-            client_id: clientId,
-            callback: function(response) {
-              if (!resolved && response && response.credential) {
-                resolved = true;
-                resolve(response.credential);
-              }
-            },
-            auto_select: false,
-            cancel_on_tap_outside: false
-          });
 
-          window.google.accounts.id.prompt(function(notification) {
-            if (!resolved && notification.isNotDisplayed()) {
-              var reason = notification.getNotDisplayedReason();
-              console.warn("Google One Tap prompt suppressed:", reason);
-              reject(new Error("PROMPT_SUPPRESSED:" + reason));
-            } else if (!resolved && notification.isDismissedMoment()) {
-              var dismissReason = notification.getDismissedReason();
-              if (dismissReason !== "credential_returned") {
-                reject(new Error("USER_DISMISSED"));
+        try {
+          var client = google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: 'openid email profile',
+            prompt: 'select_account',
+            callback: function(tokenResponse) {
+              if (tokenResponse.error) {
+                console.warn("Google popup dismissed or error:", tokenResponse.error);
+                reject(new Error(tokenResponse.error));
+                return;
+              }
+              if (tokenResponse.access_token) {
+                resolve(tokenResponse.access_token);
+              } else {
+                reject(new Error("NO_TOKEN_RETURNED"));
               }
             }
           });
+          // Opens authentic Google Account Chooser popup window
+          client.requestAccessToken({ prompt: 'select_account' });
         } catch (err) {
+          console.error("Google SSO trigger error:", err);
           reject(err);
         }
       });
