@@ -24,7 +24,7 @@ class AppStrings {
   String get switchDemoRole => isSwahili ? 'BADILI NAFASI YA MTUMIAJI' : 'SWITCH DEMO ROLE';
   String get previewPermissions => isSwahili ? 'Angalia uwezo na kurasa' : 'Preview permissions and screens';
   String get mainMenuHeader => isSwahili ? 'MENYU KUU' : 'MAIN MENU';
-  String get menuSystemHub => isSwahili ? 'Ukurasa Mkuu' : 'System Hub';
+  String get menuSystemHub => isSwahili ? 'Mwanzo' : 'Home';
   String get menuExecutiveDashboard => isSwahili ? 'Uongozi & Mapato' : 'Executive Dashboard';
   String get menuAssetManagement => isSwahili ? 'Usimamizi wa Vifaa' : 'Asset Management';
   String get menuBarStock => isSwahili ? 'Vinywaji & Baa (Inakuja)' : 'Bar Stock (Soon)';
@@ -36,10 +36,10 @@ class AppStrings {
   String get securityStatusSub => isSwahili ? 'Mifumo yote imelindwa' : 'All systems protected';
   String get signOutTooltip => isSwahili ? 'Toka kwenye Mfumo' : 'Sign Out';
 
-  // System Hub Screen
-  String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • UKURASA MKUU' : 'MAGIQUE BUSINESS OS • MAIN HUB';
-  String get hubTitle => isSwahili ? 'Chumba Kikuu cha Mfumo' : 'Main System Hub';
-  String get hubSubtitle => isSwahili ? 'Chagua sehemu unayotaka kuendesha kazi' : 'Choose an authorized workspace to continue';
+  // System Hub / Home Screen
+  String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • MWANZO' : 'MAGIQUE BUSINESS OS • HOME';
+  String get hubTitle => isSwahili ? 'Mifumo ya Kazi' : 'Workspace Apps';
+  String get hubSubtitle => isSwahili ? 'Chagua sehemu ya kazi kuanza' : 'Select an authorized workspace to launch';
   String greetingTimeOfDay(String name, {DateTime? now}) {
     final hour = (now ?? DateTime.now()).hour;
     if (hour < 12) {

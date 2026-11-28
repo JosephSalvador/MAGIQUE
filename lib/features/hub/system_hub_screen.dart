@@ -6,8 +6,9 @@ import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 
-/// Minimalist Enterprise System Hub Screen — Odoo-Class App Launcher.
-/// Strictly bound to real backend PostgreSQL API data with zero mock/seeded fallbacks.
+/// Intelligent Minimalist Workspace Screen — Adaptive Role-Aware App Launcher.
+/// Intelligently displays only the apps, metrics, and permissions relevant to the logged-in user role,
+/// strictly bound to real backend PostgreSQL API data with zero mock/seeded fallbacks.
 class SystemHubScreen extends StatefulWidget {
   final AppState state;
 
@@ -45,26 +46,43 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
     final persona = widget.state.currentPersona;
     final firstName = persona.name.split(' ').first;
 
-    // 100% Real Live Metrics from AppState (backed by PostgreSQL)
+    // Real Live Metrics from AppState (backed by PostgreSQL)
     final paidRevenue = widget.state.invoices
         .where((inv) => inv.status.toLowerCase() == 'paid')
         .fold(0.0, (sum, inv) => sum + inv.totalAmount);
+    final pendingInvoicesCount = widget.state.invoices
+        .where((inv) => inv.status.toLowerCase() == 'sent' || inv.status.toLowerCase() == 'overdue')
+        .length;
     final activeUsersCount = widget.state.employees.length;
     final totalAssetsCount = widget.state.visibleAssets.length;
+    final availableAssetsCount = widget.state.visibleAssets
+        .where((a) => a.status.toLowerCase() == 'available')
+        .length;
     final inHandAssetsCount = widget.state.visibleAssets
         .where((a) => a.status.toLowerCase() == 'in_use' || a.status.toLowerCase() == 'deployed')
         .length;
+    final underRepairCount = widget.state.visibleAssets
+        .where((a) => a.status.toLowerCase().contains('repair') || a.status.toLowerCase().contains('damage') || a.status.toLowerCase().contains('maintenance'))
+        .length;
+    final pendingRequestsCount = widget.state.assetRequests
+        .where((r) => r.status.toLowerCase() == 'pending')
+        .length;
     final barProductsCount = widget.state.barProducts.length;
+    final totalBottlesCount = widget.state.barProducts
+        .fold(0, (sum, p) => sum + (p.mainStoreUnits + p.frontBarUnits));
+    final lowStockCount = widget.state.barProducts
+        .where((p) => (p.mainStoreUnits + p.frontBarUnits) <= p.minReorderPoint)
+        .length;
     final invoicesCount = widget.state.invoices.length;
 
-    // Authorized Workspace Modules
+    // Authorized Workspace Modules for this specific Persona
     final authorizedModules = persona.authorizedModules
         .where((m) => m != AppModule.systemHub)
         .toList();
 
     final searchQuery = _searchCtrl.text.trim().toLowerCase();
 
-    // Minimalist App Launcher Definitions
+    // App Launcher Definitions
     final allApps = <_MinimalAppModel>[
       if (authorizedModules.contains(AppModule.executiveDashboard))
         _MinimalAppModel(
@@ -139,6 +157,9 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
       return true;
     }).toList();
 
+    // Check which categories the user actually has access to
+    final availableCategories = allApps.map((a) => a.category).toSet();
+
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
@@ -146,7 +167,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Sleek Minimalist Top Header
+              // 1. Sleek Minimalist Top Header with Role Context
               _buildMinimalHeader(
                 s: s,
                 isSwahili: isSwahili,
@@ -156,22 +177,31 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
               const SizedBox(height: 16),
 
-              // 2. Minimalist Real KPI Bar (Connected to live DB)
-              _buildMinimalKpiBar(
+              // 2. Intelligent Role-Aware KPI Bar
+              _buildIntelligentKpiBar(
                 isSwahili: isSwahili,
+                persona: persona,
                 totalAssets: totalAssetsCount,
+                availableAssets: availableAssetsCount,
                 inHandAssets: inHandAssetsCount,
+                underRepair: underRepairCount,
+                pendingRequests: pendingRequestsCount,
                 barProducts: barProductsCount,
+                totalBottles: totalBottlesCount,
+                lowStock: lowStockCount,
                 activeUsers: activeUsersCount,
                 invoicesCount: invoicesCount,
+                pendingInvoices: pendingInvoicesCount,
+                paidRevenue: paidRevenue,
               ),
 
               const SizedBox(height: 18),
 
-              // 3. Compact Search & Category Command Bar
+              // 3. Compact Search & Category Command Bar (filtered by user permissions)
               _buildSearchFilterBar(
                 isSwahili: isSwahili,
                 totalCount: allApps.length,
+                availableCategories: availableCategories,
               ),
 
               const SizedBox(height: 20),
@@ -193,7 +223,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
     );
   }
 
-  /// Clean, lightweight header with live backend connection status
+  /// Clean, lightweight header with live backend connection status and role identity
   Widget _buildMinimalHeader({
     required AppStrings s,
     required bool isSwahili,
@@ -313,55 +343,248 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
         const SizedBox(height: 10),
 
-        // Minimalist Persona Greeting Pill
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: AppColors.subtleSurface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryBlue,
-                  shape: BoxShape.circle,
-                ),
+        // Intelligent Persona Context Pill with Time-of-Day Greeting and Branch Scope
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            // Time-of-Day Salutation
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.subtleSurface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.borderLight),
               ),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  s.greetingTimeOfDay(firstName.toUpperCase()),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primaryBlue,
-                    letterSpacing: 0.8,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryBlue,
+                      shape: BoxShape.circle,
+                    ),
                   ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      s.greetingTimeOfDay(firstName.toUpperCase()),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryBlue,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Role Title & Department
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Text(
+                '${persona.title} · ${persona.department}',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
                 ),
               ),
-            ],
-          ),
+            ),
+
+            // Scope Tag (Global vs Branch)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: persona.isGroupOwner
+                    ? AppColors.primaryBlue.withValues(alpha: 0.08)
+                    : AppColors.purpleAccent.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                persona.isGroupOwner
+                    ? (isSwahili ? 'Upeo: Kampuni Zote (Holding)' : 'Consolidated Global Scope')
+                    : (persona.businessUnitName ?? (isSwahili ? 'Tawi la Kazi' : 'Branch Scope')),
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: persona.isGroupOwner ? AppColors.primaryBlue : AppColors.purpleAccent,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  /// Minimalist live metrics strip based strictly on real backend data
-  Widget _buildMinimalKpiBar({
+  /// Intelligently displays role-specific metrics tailored to what each kind of user manages
+  Widget _buildIntelligentKpiBar({
     required bool isSwahili,
+    required RolePersona persona,
     required int totalAssets,
+    required int availableAssets,
     required int inHandAssets,
+    required int underRepair,
+    required int pendingRequests,
     required int barProducts,
+    required int totalBottles,
+    required int lowStock,
     required int activeUsers,
     required int invoicesCount,
+    required int pendingInvoices,
+    required double paidRevenue,
   }) {
+    final role = persona.role;
+
+    // 1. Bar & Hospitality Team (Bar Manager, Waiter, Bartender, Inventory Auditor)
+    final isBarRole = role == UserRole.barOperationsManager ||
+        role == UserRole.waiterFloorStaff ||
+        role == UserRole.frontBarBartender ||
+        role == UserRole.inventoryAuditor;
+
+    if (isBarRole) {
+      return ResponsiveGrid(
+        desktopColumns: 4,
+        tabletColumns: 2,
+        mobileColumns: 2,
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          _buildStatChip(
+            icon: Icons.local_bar_outlined,
+            color: AppColors.tealAccent,
+            label: isSwahili ? 'Katalogi ya Vinywaji' : 'Active Bar SKUs',
+            value: '$barProducts items',
+            onTap: () => widget.state.navigateToModule(AppModule.barInventory),
+          ),
+          _buildStatChip(
+            icon: Icons.liquor_outlined,
+            color: AppColors.primaryBlue,
+            label: isSwahili ? 'Chupa Stoo & Kaunta' : 'Bottles in Stock',
+            value: '$totalBottles bottles',
+            onTap: () => widget.state.navigateToModule(AppModule.barInventory),
+          ),
+          _buildStatChip(
+            icon: Icons.warning_amber_rounded,
+            color: lowStock > 0 ? AppColors.warningAmber : AppColors.successGreen,
+            label: isSwahili ? 'Upungufu wa Stoo' : 'Low Stock Reorder',
+            value: lowStock > 0 ? (isSwahili ? '$lowStock Zinahitajika' : '$lowStock Alert') : (isSwahili ? 'Hakuna' : 'Optimal'),
+            onTap: () => widget.state.navigateToModule(AppModule.barInventory),
+          ),
+          _buildStatChip(
+            icon: Icons.table_bar_outlined,
+            color: AppColors.purpleAccent,
+            label: isSwahili ? 'Kituo cha Zamu' : 'Shift Station',
+            value: isSwahili ? 'Kazi Inaendelea' : 'Station Active',
+            onTap: () => widget.state.navigateToModule(AppModule.barInventory),
+          ),
+        ],
+      );
+    }
+
+    // 2. Asset & Warehouse Logistics Team (Storekeeper, Logistics Manager, Requester, Dept Head)
+    final isAssetRole = role == UserRole.assetStoreKeeper ||
+        role == UserRole.mainStoreManager ||
+        role == UserRole.employeeRequester ||
+        role == UserRole.departmentHead;
+
+    if (isAssetRole) {
+      return ResponsiveGrid(
+        desktopColumns: 4,
+        tabletColumns: 2,
+        mobileColumns: 2,
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          _buildStatChip(
+            icon: Icons.warehouse_outlined,
+            color: AppColors.purpleAccent,
+            label: isSwahili ? 'Vifaa Vilivyopo Stoo' : 'Warehouse Available',
+            value: '$availableAssets assets',
+            onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
+          ),
+          _buildStatChip(
+            icon: Icons.assignment_turned_in_outlined,
+            color: AppColors.primaryBlue,
+            label: isSwahili ? 'Vifaa Kazini / Gigs' : 'Deployed in Use',
+            value: '$inHandAssets deployed',
+            onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
+          ),
+          _buildStatChip(
+            icon: Icons.move_to_inbox_outlined,
+            color: pendingRequests > 0 ? AppColors.warningAmber : AppColors.successGreen,
+            label: isSwahili ? 'Maombi ya Vifaa' : 'Pending Requisitions',
+            value: pendingRequests > 0 ? '$pendingRequests pending' : (isSwahili ? 'Yote Yametolewa' : 'All Cleared'),
+            onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
+          ),
+          _buildStatChip(
+            icon: Icons.build_circle_outlined,
+            color: underRepair > 0 ? AppColors.dangerRed : AppColors.tealAccent,
+            label: isSwahili ? 'Matengenezo / Repair' : 'Workshop Repair',
+            value: underRepair > 0 ? '$underRepair repair' : (isSwahili ? 'Vyote Vizima' : 'All Healthy'),
+            onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
+          ),
+        ],
+      );
+    }
+
+    // 3. Finance & Billing Team (Accountant)
+    final isFinanceRole = role == UserRole.accountantBilling;
+
+    if (isFinanceRole) {
+      return ResponsiveGrid(
+        desktopColumns: 4,
+        tabletColumns: 2,
+        mobileColumns: 2,
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          _buildStatChip(
+            icon: Icons.payments_outlined,
+            color: AppColors.successGreen,
+            label: isSwahili ? 'Mapato Yaliyolipwa' : 'Collected Settlements',
+            value: paidRevenue > 0 ? formatTzs(paidRevenue) : 'TZS 0',
+            onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
+          ),
+          _buildStatChip(
+            icon: Icons.pending_actions_outlined,
+            color: pendingInvoices > 0 ? AppColors.warningAmber : AppColors.primaryBlue,
+            label: isSwahili ? 'Ankara Zinasubiri' : 'Pending Invoices',
+            value: '$pendingInvoices due',
+            onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
+          ),
+          _buildStatChip(
+            icon: Icons.receipt_long_outlined,
+            color: AppColors.primaryBlue,
+            label: isSwahili ? 'Jumla ya Ankara' : 'Total Invoices',
+            value: '$invoicesCount records',
+            onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
+          ),
+          _buildStatChip(
+            icon: Icons.verified_user_outlined,
+            color: AppColors.tealAccent,
+            label: isSwahili ? 'Hali ya Hesabu' : 'Ledger Status',
+            value: isSwahili ? 'Salama (18% VAT)' : '18% VAT Compliant',
+            onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
+          ),
+        ],
+      );
+    }
+
+    // 4. Default: Executive Governance & Managing Director / System Admin (Consolidated Overview)
     return ResponsiveGrid(
       desktopColumns: 4,
       tabletColumns: 2,
@@ -372,7 +595,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
         _buildStatChip(
           icon: Icons.inventory_2_outlined,
           color: AppColors.purpleAccent,
-          label: isSwahili ? 'Vifaa Stoo / Kazini' : 'Assets Stored / Out',
+          label: isSwahili ? 'Vifaa Vyote (Holding)' : 'Group Assets (Total)',
           value: '$totalAssets ($inHandAssets out)',
           onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
         ),
@@ -386,8 +609,8 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
         _buildStatChip(
           icon: Icons.receipt_long_outlined,
           color: AppColors.warningAmber,
-          label: isSwahili ? 'Ankara Zilizopo' : 'Invoice Records',
-          value: '$invoicesCount records',
+          label: isSwahili ? 'Ankara Zilizokusanywa' : 'Collected Revenue',
+          value: paidRevenue > 0 ? formatTzs(paidRevenue) : 'TZS 0',
           onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
         ),
         _buildStatChip(
@@ -468,10 +691,11 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
     );
   }
 
-  /// Minimal search field and category pills
+  /// Minimal search field and category pills filtered strictly to the user's authorized modules
   Widget _buildSearchFilterBar({
     required bool isSwahili,
     required int totalCount,
+    required Set<String> availableCategories,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -511,21 +735,26 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           ),
         ),
 
-        const SizedBox(height: 8),
-
-        // Clean Category Filter Pills
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _buildCategoryPill('all', isSwahili ? 'Yote ($totalCount)' : 'All ($totalCount)'),
-              _buildCategoryPill('operations', isSwahili ? 'Vifaa & Stoo' : 'Operations'),
-              _buildCategoryPill('hospitality', isSwahili ? 'Baa & POS' : 'Hospitality'),
-              _buildCategoryPill('finance', isSwahili ? 'Fedha & Ripoti' : 'Finance'),
-              _buildCategoryPill('admin', isSwahili ? 'Utawala & IAM' : 'Governance'),
-            ],
+        // Only render category filter chips if the user has access to more than 1 category
+        if (availableCategories.length > 1) ...[
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildCategoryPill('all', isSwahili ? 'Yote ($totalCount)' : 'All ($totalCount)'),
+                if (availableCategories.contains('operations'))
+                  _buildCategoryPill('operations', isSwahili ? 'Vifaa & Stoo' : 'Operations'),
+                if (availableCategories.contains('hospitality'))
+                  _buildCategoryPill('hospitality', isSwahili ? 'Baa & POS' : 'Hospitality'),
+                if (availableCategories.contains('finance'))
+                  _buildCategoryPill('finance', isSwahili ? 'Fedha & Ripoti' : 'Finance'),
+                if (availableCategories.contains('admin'))
+                  _buildCategoryPill('admin', isSwahili ? 'Utawala & IAM' : 'Governance'),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

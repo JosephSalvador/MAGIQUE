@@ -39,7 +39,7 @@ void main() {
     final s = AppStrings.of(state.currentLanguage);
 
     // Verify Main System Hub is rendered for Managing Director
-    expect(find.text('Main System Hub'), findsOneWidget);
+    expect(find.text(s.hubTitle), findsOneWidget);
     expect(find.text(s.greetingTimeOfDay('JOSEPH')), findsOneWidget);
     expect(find.text('Asset Management'), findsWidgets);
     expect(find.textContaining('Bar Stock'), findsWidgets);
@@ -56,7 +56,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: MainShell(state: state)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Main System Hub'), findsOneWidget);
+    expect(find.text(s.hubTitle), findsOneWidget);
     expect(find.text(s.greetingTimeOfDay('JOSEPH')), findsOneWidget);
   });
 
