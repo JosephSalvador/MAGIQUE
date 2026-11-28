@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:magique_business_os/core/localization/app_strings.dart';
 import 'package:magique_business_os/core/models/app_models.dart';
 import 'package:magique_business_os/core/state/app_state.dart';
 import 'package:magique_business_os/features/auth/login_screen.dart';
@@ -35,9 +36,11 @@ void main() {
     expect(find.text('MAGIQUE'), findsWidgets);
     expect(find.text('BUSINESS OS'), findsWidgets);
 
+    final s = AppStrings.of(state.currentLanguage);
+
     // Verify Main System Hub is rendered for Managing Director
     expect(find.text('Main System Hub'), findsOneWidget);
-    expect(find.text('GOOD MORNING, JOSEPH'), findsOneWidget);
+    expect(find.text(s.greetingTimeOfDay('JOSEPH')), findsOneWidget);
     expect(find.text('Asset Management'), findsWidgets);
     expect(find.textContaining('Bar Stock'), findsWidgets);
   });
@@ -49,11 +52,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState(initialLoggedIn: true);
+    final s = AppStrings.of(state.currentLanguage);
     await tester.pumpWidget(MaterialApp(home: MainShell(state: state)));
     await tester.pumpAndSettle();
 
     expect(find.text('Main System Hub'), findsOneWidget);
-    expect(find.text('GOOD MORNING, JOSEPH'), findsOneWidget);
+    expect(find.text(s.greetingTimeOfDay('JOSEPH')), findsOneWidget);
   });
 
   test('AppState defaults to unauthenticated and persona switching works across all 11 roles', () {

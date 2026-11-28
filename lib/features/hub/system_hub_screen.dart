@@ -335,7 +335,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
-                  s.greetingGoodMorning(firstName.toUpperCase()),
+                  s.greetingTimeOfDay(firstName.toUpperCase()),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

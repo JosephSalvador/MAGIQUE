@@ -40,7 +40,20 @@ class AppStrings {
   String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • UKURASA MKUU' : 'MAGIQUE BUSINESS OS • MAIN HUB';
   String get hubTitle => isSwahili ? 'Chumba Kikuu cha Mfumo' : 'Main System Hub';
   String get hubSubtitle => isSwahili ? 'Chagua sehemu unayotaka kuendesha kazi' : 'Choose an authorized workspace to continue';
+  String greetingTimeOfDay(String name, {DateTime? now}) {
+    final hour = (now ?? DateTime.now()).hour;
+    if (hour < 12) {
+      return isSwahili ? 'HABARI ZA ASUBUHI, $name' : 'GOOD MORNING, $name';
+    } else if (hour < 17) {
+      return isSwahili ? 'HABARI ZA MCHANA, $name' : 'GOOD AFTERNOON, $name';
+    } else {
+      return isSwahili ? 'HABARI ZA JIONI, $name' : 'GOOD EVENING, $name';
+    }
+  }
+
   String greetingGoodMorning(String name) => isSwahili ? 'HABARI ZA ASUBUHI, $name' : 'GOOD MORNING, $name';
+  String greetingGoodAfternoon(String name) => isSwahili ? 'HABARI ZA MCHANA, $name' : 'GOOD AFTERNOON, $name';
+  String greetingGoodEvening(String name) => isSwahili ? 'HABARI ZA JIONI, $name' : 'GOOD EVENING, $name';
   String get hubQuestion => isSwahili ? 'Ungependa kusimamia nini leo?' : 'What would you like to manage today?';
   String get hubAuthorizedNote => isSwahili
       ? 'Unaona tu sehemu ulizoruhusiwa kulingana na cheo chako.'
