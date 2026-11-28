@@ -10,7 +10,6 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../core/utils/responsive.dart';
 import '../components/asset_card_item.dart';
-import '../components/asset_cycle_count_dialog.dart';
 import '../components/asset_data_table.dart';
 import '../components/asset_detail_drawer.dart';
 import '../components/audit_timeline_dialog.dart';
@@ -694,25 +693,45 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       ),
     );
 
-    final cameraScanButton = IconButton.filledTonal(
-      style: IconButton.styleFrom(
-        backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.1),
-        foregroundColor: AppColors.primaryBlue,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    final isTablet = Responsive.isTablet(context);
+
+    final cameraScanButton = Container(
+      height: 38,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderLight),
       ),
-      icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-      tooltip: s.btnScanCamera,
-      onPressed: () => OpticalScannerModal.show(context, widget.state, (asset) {
-        AssetDetailDrawer.show(
-          context,
-          asset: asset,
-          language: widget.state.currentLanguage,
-          onPrintLabel: () => widget.onPrintLabel(asset),
-          onQuickDispatch:
-              widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(asset) : null,
-          onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(asset) : null,
-        );
-      }),
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 12),
+          visualDensity: VisualDensity.compact,
+          foregroundColor: AppColors.primaryBlue,
+        ),
+        icon: Icon(
+          (isMobile || isTablet) ? Icons.qr_code_scanner_rounded : Icons.barcode_reader,
+          size: 17,
+        ),
+        label: Text(
+          isMobile
+              ? (isSwahili ? 'Scan' : 'Scan')
+              : (isTablet
+                  ? (isSwahili ? 'Scan QR (Tablet)' : 'Scan Camera (Tablet)')
+                  : (isSwahili ? 'Scanner ya Barcode' : 'Barcode Scanner')),
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+        ),
+        onPressed: () => OpticalScannerModal.show(context, widget.state, (asset) {
+          AssetDetailDrawer.show(
+            context,
+            asset: asset,
+            language: widget.state.currentLanguage,
+            onPrintLabel: () => widget.onPrintLabel(asset),
+            onQuickDispatch:
+                widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(asset) : null,
+            onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(asset) : null,
+          );
+        }),
+      ),
     );
 
     final viewToggle = Container(
@@ -888,27 +907,6 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       ),
     );
 
-    final auditButton = Container(
-      height: 38,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: TextButton.icon(
-        onPressed: () => AssetCycleCountDialog.show(context, widget.state),
-        icon: const Icon(Icons.fact_check_rounded, size: 15, color: AppColors.tealAccent),
-        label: Text(
-          isSwahili ? 'Audit' : 'Audit Stock',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textPrimary),
-        ),
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          visualDensity: VisualDensity.compact,
-        ),
-      ),
-    );
-
     if (isMobile) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -942,8 +940,6 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             cameraScanButton,
             const SizedBox(width: 8),
             exportMenu,
-            const SizedBox(width: 8),
-            auditButton,
             const SizedBox(width: 8),
             viewToggle,
           ],

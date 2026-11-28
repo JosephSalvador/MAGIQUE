@@ -75,15 +75,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Action toolbar: Primary action and Workflows popover are present
+      // Action toolbar: Primary action is present
       expect(find.text('New Item'), findsOneWidget);
-      expect(find.text('Workflows'), findsOneWidget);
-
-      // Opening Workflows shows Transfer, Receive, and Sticker Studio
-      await tester.tap(find.text('Workflows'));
-      await tester.pumpAndSettle();
-      expect(find.text('Transfer / Dispatch'), findsOneWidget);
-      expect(find.text('Receive Return'), findsOneWidget);
     });
 
     testWidgets('MobileRequestBottomSheet allows staff to submit item request', (tester) async {

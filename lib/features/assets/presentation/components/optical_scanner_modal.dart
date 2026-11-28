@@ -36,6 +36,8 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
   AssetItem? _matchedAsset;
   bool _isSearching = false;
   String? _statusMessage;
+  bool _isTorchOn = false;
+  bool _isFrontCamera = false;
 
   @override
   void initState() {
@@ -120,26 +122,90 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
     final matched = _matchedAsset;
+    final isMobile = Responsive.isMobile(context);
+    final isTablet = Responsive.isTablet(context);
+    final isHandheld = isMobile || isTablet;
+    final isSwahili = widget.state.isSwahili;
+
+    final String deviceBadge;
+    final IconData deviceIcon;
+    final Color deviceColor;
+
+    if (isTablet) {
+      deviceBadge = isSwahili ? 'Tablet ya Stoo (Kamera ya Nyuma)' : 'Warehouse Tablet (Camera Sensor)';
+      deviceIcon = Icons.tablet_android_rounded;
+      deviceColor = AppColors.tealAccent;
+    } else if (isMobile) {
+      deviceBadge = isSwahili ? 'Simu ya Mkononi (Kamera)' : 'Handheld Mobile (Camera Lens)';
+      deviceIcon = Icons.phone_android_rounded;
+      deviceColor = AppColors.successGreen;
+    } else {
+      deviceBadge = isSwahili ? 'Kompyuta (USB / Bluetooth Barcode Gun)' : 'Desktop Workstation (Barcode Gun)';
+      deviceIcon = Icons.desktop_windows_rounded;
+      deviceColor = AppColors.primaryBlue;
+    }
+
+    // Sample tags for instant 1-tap testing
+    final quickTestTags = widget.state.visibleAssets.isNotEmpty
+        ? widget.state.visibleAssets.take(4).map((a) => a.displayTag).toList()
+        : ['MQ-CAM-01', 'MQ-LNS-01', 'MQ-MIC-01', 'MQ-MAC-01'];
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       title: Row(
         children: [
           Container(
-            padding: AppSpacing.paddingSm,
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.primaryBlueTint,
-              borderRadius: AppRadius.radiusMd,
+              color: deviceColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.primaryBlue),
+            child: Icon(deviceIcon, color: deviceColor, size: 22),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(s.scannerTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                Text(s.scannerSubtitle, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        isSwahili ? 'Kigunduzi cha Vifaa' : 'Asset Barcode Scanner',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: deviceColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: deviceColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: deviceColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        deviceBadge,
+                        style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: deviceColor),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -150,49 +216,182 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Live USB/Bluetooth Hardware Scanner Listener Banner
-            Container(
-              height: 150,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: AppRadius.radiusLg,
-                border: Border.all(color: AppColors.primaryBlue, width: 2),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  const Icon(Icons.qr_code_scanner_rounded, size: 64, color: Colors.white24),
-                  Container(
-                    width: 120,
-                    height: 120,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.cyanAccent, width: 2),
-                      borderRadius: AppRadius.radiusMd,
-                    ),
-                  ),
-                  Container(
-                    width: 120,
-                    height: 2,
-                    color: AppColors.dangerRed.withValues(alpha: 0.8),
-                  ),
-                  Positioned(
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
+            // Live Handheld Camera Viewfinder OR Workstation Barcode Gun View
+            if (isHandheld)
+              Container(
+                height: 150,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: deviceColor, width: 1.5),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(Icons.videocam_rounded, size: 48, color: Colors.white12),
+                    Container(
+                      width: 120,
+                      height: 120,
                       decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: AppRadius.radiusXs,
-                      ),
-                      child: const Text(
-                        'HARDWARE USB / BLUETOOTH SCANNER ACTIVE — PULL TRIGGER OR ENTER TAG',
-                        style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                        border: Border.all(color: AppColors.cyanAccent, width: 2),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                  ),
-                ],
+                    Container(
+                      width: 120,
+                      height: 2,
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerRed,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.dangerRed.withValues(alpha: 0.8),
+                            blurRadius: 4,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      right: 8,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.successGreen,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _isFrontCamera ? 'FRONT LENS' : 'OPTICAL SENSOR',
+                                  style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: () => setState(() => _isTorchOn = !_isTorchOn),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: _isTorchOn ? AppColors.warningAmber : Colors.black54,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Icon(
+                                    _isTorchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                                    size: 13,
+                                    color: _isTorchOn ? Colors.black : Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              InkWell(
+                                onTap: () => setState(() => _isFrontCamera = !_isFrontCamera),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Icon(Icons.flip_camera_ios_rounded, size: 13, color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          isSwahili
+                              ? 'ELEKEZA KAMERA KWENYE STIKA YA QR'
+                              : 'ALIGN EQUIPMENT QR CODE IN FRAME',
+                          style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.4),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                height: 140,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.6), width: 1.5),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(Icons.barcode_reader, size: 50, color: Colors.white12),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBlue.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.4)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.successGreen,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'USB / BLUETOOTH SCANNER GUN READY',
+                                style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          isSwahili
+                              ? 'Bonyeza mtutu wa scanner ya USB kusoma stika'
+                              : 'Pull trigger on physical scanner gun to capture tag',
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: AppSpacing.base),
 
             // Manual Tag / Barcode Lookup Field
@@ -204,10 +403,10 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
                     autofocus: true,
                     textInputAction: TextInputAction.search,
                     onSubmitted: _handleIncomingBarcode,
-                    decoration: const InputDecoration(
-                      labelText: 'Barcode / Short Tag / Serial',
-                      hintText: 'e.g. MQ-CAM-001',
-                      prefixIcon: Icon(Icons.barcode_reader, size: 18),
+                    decoration: InputDecoration(
+                      labelText: isSwahili ? 'Stika / Barcode / Serial' : 'Barcode / Short Tag / Serial',
+                      hintText: 'e.g. MQ-CAM-01',
+                      prefixIcon: const Icon(Icons.barcode_reader, size: 18),
                       isDense: true,
                     ),
                   ),
@@ -221,29 +420,29 @@ class _OpticalScannerModalState extends State<OpticalScannerModal> {
                           height: 14,
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Lookup'),
+                      : Text(isSwahili ? 'Tafuta' : 'Lookup'),
                 ),
               ],
             ),
 
             if (AppState.enableDemoMode) ...[
-              const SizedBox(height: AppSpacing.base),
+              const SizedBox(height: AppSpacing.md),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  s.scannerDemoPrompt,
-                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textSecondary),
+                  isSwahili ? 'Jaribu Barcode za Haraka (Bonyeza kupima):' : 'Quick Test Barcodes (Click to test):',
+                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.xs),
               Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: widget.state.assets.take(4).map((a) {
+                spacing: 6,
+                runSpacing: 6,
+                children: quickTestTags.map((tag) {
                   return ActionChip(
-                    avatar: const Icon(Icons.qr_code, size: 14),
-                    label: Text(a.displayTag, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
-                    onPressed: () => _handleIncomingBarcode(a.displayTag),
+                    avatar: const Icon(Icons.qr_code_2_rounded, size: 14),
+                    label: Text(tag, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+                    onPressed: () => _handleIncomingBarcode(tag),
                   );
                 }).toList(),
               ),
