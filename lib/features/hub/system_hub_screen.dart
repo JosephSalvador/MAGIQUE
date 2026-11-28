@@ -50,19 +50,26 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
     final paidRevenue = widget.state.invoices
         .where((inv) => inv.status.toLowerCase() == 'paid')
         .fold(0.0, (sum, inv) => sum + inv.totalAmount);
-    final pendingInvoicesCount = widget.state.invoices
-        .where((inv) => inv.status.toLowerCase() == 'sent' || inv.status.toLowerCase() == 'overdue')
-        .length;
+    final pendingInvoicesCount = widget.state.invoices.where((inv) {
+      final st = inv.status.toLowerCase();
+      return st == 'sent' || st == 'pending' || st == 'overdue' || st == 'issued';
+    }).length;
     final activeUsersCount = widget.state.employees.length;
     final totalAssetsCount = widget.state.visibleAssets.length;
     final availableAssetsCount = widget.state.visibleAssets
-        .where((a) => a.status.toLowerCase() == 'available')
+        .where((a) => a.status.toLowerCase() == 'available' || a.availableQuantity > 0)
         .length;
-    final inHandAssetsCount = widget.state.visibleAssets
-        .where((a) => a.status.toLowerCase() == 'in_use' || a.status.toLowerCase() == 'deployed')
-        .length;
+    final inHandAssetsCount = widget.state.visibleAssets.where((a) {
+      final s = a.status.toLowerCase();
+      return s == 'in use' ||
+          s == 'in_use' ||
+          s == 'deployed' ||
+          s.contains('location') ||
+          s.contains('custody') ||
+          s.contains('loan');
+    }).length;
     final underRepairCount = widget.state.visibleAssets
-        .where((a) => a.status.toLowerCase().contains('repair') || a.status.toLowerCase().contains('damage') || a.status.toLowerCase().contains('maintenance'))
+        .where((a) => a.isUnderRepair || a.status.toLowerCase().contains('repair') || a.status.toLowerCase().contains('damage') || a.status.toLowerCase().contains('maintenance'))
         .length;
     final pendingRequestsCount = widget.state.assetRequests
         .where((r) => r.status.toLowerCase() == 'pending')
@@ -109,7 +116,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.barInventory,
           category: 'hospitality',
           title: s.menuBarStock,
-          liveMetric: isSwahili ? '$barProductsCount Vinywaji' : '$barProductsCount Items',
+          liveMetric: isSwahili ? '$barProductsCount Vinywaji ($totalBottlesCount Chupa)' : '$barProductsCount Items ($totalBottlesCount Bottles)',
           color: AppColors.tealAccent,
           icon: Icons.local_bar_rounded,
           gradient: const [Color(0xFF0D9488), Color(0xFF115E59)],
@@ -119,7 +126,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.invoiceManagement,
           category: 'finance',
           title: s.menuInvoices,
-          liveMetric: isSwahili ? '$invoicesCount Ankara' : '$invoicesCount Invoices',
+          liveMetric: isSwahili ? '$invoicesCount Ankara ($pendingInvoicesCount Zinasubiri)' : '$invoicesCount Invoices ($pendingInvoicesCount Due)',
           color: AppColors.warningAmber,
           icon: Icons.receipt_long_rounded,
           gradient: const [Color(0xFFD97706), Color(0xFFB45309)],
@@ -279,11 +286,25 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
                 onTap: isSyncing
                     ? null
                     : () async {
+                        if (!ApiService.hasActiveSession) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(isSwahili
+                                  ? 'Hali ya nje ya mtandao (Offline) — data imehifadhiwa ndani ya kifaa'
+                                  : 'Offline mode — local device storage active'),
+                              duration: const Duration(seconds: 2),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
                         await widget.state.syncAllLiveDataFromApi();
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(isSwahili ? 'Data ya moja kwa moja imesasishwa kutoka seva' : 'Live data synced with backend'),
+                              content: Text(isSwahili
+                                  ? 'Data ya moja kwa moja imesasishwa kutoka seva ya PostgreSQL'
+                                  : 'Live data synced with PostgreSQL backend'),
                               duration: const Duration(seconds: 2),
                               behavior: SnackBarBehavior.floating,
                             ),

@@ -111,5 +111,18 @@ void main() {
       expect(find.text('Invoices (Soon)'), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
     });
+
+    testWidgets('Swahili mode displays Nyumbani and Mifumo ya Kazi', (tester) async {
+      final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.swahili);
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SystemHubScreen(state: state))));
+      await tester.pumpAndSettle();
+
+      final s = AppStrings.of(state.currentLanguage);
+      expect(s.menuSystemHub, 'Nyumbani');
+      expect(s.hubEyebrow, contains('NYUMBANI'));
+      expect(find.text(s.hubTitle), findsOneWidget); // Mifumo ya Kazi
+    });
   });
 }

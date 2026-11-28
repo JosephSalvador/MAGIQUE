@@ -24,7 +24,7 @@ class AppStrings {
   String get switchDemoRole => isSwahili ? 'BADILI NAFASI YA MTUMIAJI' : 'SWITCH DEMO ROLE';
   String get previewPermissions => isSwahili ? 'Angalia uwezo na kurasa' : 'Preview permissions and screens';
   String get mainMenuHeader => isSwahili ? 'MENYU KUU' : 'MAIN MENU';
-  String get menuSystemHub => isSwahili ? 'Mwanzo' : 'Home';
+  String get menuSystemHub => isSwahili ? 'Nyumbani' : 'Home';
   String get menuExecutiveDashboard => isSwahili ? 'Uongozi & Mapato' : 'Executive Dashboard';
   String get menuAssetManagement => isSwahili ? 'Usimamizi wa Vifaa' : 'Asset Management';
   String get menuBarStock => isSwahili ? 'Vinywaji & Baa (Inakuja)' : 'Bar Stock (Soon)';
@@ -37,7 +37,7 @@ class AppStrings {
   String get signOutTooltip => isSwahili ? 'Toka kwenye Mfumo' : 'Sign Out';
 
   // System Hub / Home Screen
-  String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • MWANZO' : 'MAGIQUE BUSINESS OS • HOME';
+  String get hubEyebrow => isSwahili ? 'MAGIQUE BUSINESS OS • NYUMBANI' : 'MAGIQUE BUSINESS OS • HOME';
   String get hubTitle => isSwahili ? 'Mifumo ya Kazi' : 'Workspace Apps';
   String get hubSubtitle => isSwahili ? 'Chagua sehemu ya kazi kuanza' : 'Select an authorized workspace to launch';
   String greetingTimeOfDay(String name, {DateTime? now}) {

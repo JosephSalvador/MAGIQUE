@@ -700,6 +700,7 @@ class AppState extends ChangeNotifier {
         ApiService.fetchAssets(),
         ApiService.fetchBarProducts(),
         ApiService.fetchAssetRequests(),
+        ApiService.fetchInvoices(),
       ]);
 
       final liveBusinessUnits = results[0];
@@ -708,6 +709,7 @@ class AppState extends ChangeNotifier {
       final liveAssets = results[3];
       final liveBarProducts = results[4];
       final liveAssetRequests = results[5];
+      final liveInvoices = results[6];
 
       if (liveBusinessUnits != null && liveBusinessUnits.isNotEmpty) {
         final existingById = {for (final b in _businessUnits) b.id: b};
@@ -959,6 +961,29 @@ class AppState extends ChangeNotifier {
         }
       }
 
+      if (liveInvoices != null) {
+        invoices
+          ..clear()
+          ..addAll(liveInvoices.map((inv) {
+            final rawStatus = (inv['status'] ?? 'Pending').toString();
+            final grandTotal = (inv['grandTotal'] as num?)?.toDouble() ?? 0.0;
+            final subtotal = (inv['subtotal'] as num?)?.toDouble() ?? grandTotal;
+            final vat = (inv['vatAmount'] as num?)?.toDouble() ?? (grandTotal - subtotal);
+            return InvoiceRecord(
+              id: (inv['id'] ?? '').toString(),
+              invoiceNumber: (inv['invoiceNumber'] ?? 'INV-000').toString(),
+              clientName: (inv['clientDisplayName'] ?? inv['clientName'] ?? 'Client').toString(),
+              issueDate: (inv['issueDate'] ?? '').toString().split('T').first,
+              dueDate: (inv['dueDate'] ?? '').toString().split('T').first,
+              subtotal: subtotal,
+              vat: vat,
+              totalAmount: grandTotal,
+              status: rawStatus,
+              items: const [],
+            );
+          }));
+      }
+
       _hasSyncedLiveData = true;
       _lastSyncedAt = DateTime.now();
 
@@ -977,6 +1002,9 @@ class AppState extends ChangeNotifier {
       }
       if (liveAssetRequests != null) {
         unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyAssetRequests, liveAssetRequests));
+      }
+      if (liveInvoices != null) {
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyInvoices, liveInvoices));
       }
       unawaited(LocalFirstStorageService.saveLastSyncTime(_lastSyncedAt!));
 
@@ -1158,6 +1186,30 @@ class AppState extends ChangeNotifier {
               assetValue: assetValue,
               valueTier: (r['valueTier'] ?? 'Medium value').toString(),
               status: resolvedStatus,
+            );
+          }));
+      }
+
+      final cachedInvoices = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyInvoices);
+      if (cachedInvoices != null && cachedInvoices.isNotEmpty) {
+        invoices
+          ..clear()
+          ..addAll(cachedInvoices.map((inv) {
+            final rawStatus = (inv['status'] ?? 'Pending').toString();
+            final grandTotal = (inv['grandTotal'] as num?)?.toDouble() ?? 0.0;
+            final subtotal = (inv['subtotal'] as num?)?.toDouble() ?? grandTotal;
+            final vat = (inv['vatAmount'] as num?)?.toDouble() ?? (grandTotal - subtotal);
+            return InvoiceRecord(
+              id: (inv['id'] ?? '').toString(),
+              invoiceNumber: (inv['invoiceNumber'] ?? 'INV-000').toString(),
+              clientName: (inv['clientDisplayName'] ?? inv['clientName'] ?? 'Client').toString(),
+              issueDate: (inv['issueDate'] ?? '').toString().split('T').first,
+              dueDate: (inv['dueDate'] ?? '').toString().split('T').first,
+              subtotal: subtotal,
+              vat: vat,
+              totalAmount: grandTotal,
+              status: rawStatus,
+              items: const [],
             );
           }));
       }
