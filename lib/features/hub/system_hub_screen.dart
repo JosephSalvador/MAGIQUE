@@ -231,6 +231,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
     required RolePersona persona,
   }) {
     final isSyncing = widget.state.isSyncingLiveData;
+    final isOnline = ApiService.hasActiveSession;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,16 +310,16 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
                     children: [
                       if (isSyncing)
                         const SizedBox(
-                          width: 10,
-                          height: 10,
+                          width: 9,
+                          height: 9,
                           child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
                         )
                       else
                         Container(
                           width: 7,
                           height: 7,
-                          decoration: const BoxDecoration(
-                            color: AppColors.successGreen,
+                          decoration: BoxDecoration(
+                            color: isOnline ? AppColors.successGreen : AppColors.textMuted,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -326,11 +327,13 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
                       Text(
                         isSyncing
                             ? (isSwahili ? 'Inasawazisha...' : 'Syncing...')
-                            : (isSwahili ? 'Seva ya Moja kwa Moja' : 'Live Backend'),
+                            : (isOnline ? 'Online' : 'Offline'),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
-                          color: isSyncing ? AppColors.primaryBlue : AppColors.textPrimary,
+                          color: isSyncing
+                              ? AppColors.primaryBlue
+                              : (isOnline ? AppColors.textPrimary : AppColors.textMuted),
                         ),
                       ),
                     ],
