@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/google_sso_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -448,9 +449,35 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// Google Enterprise Single Sign-On prompt (100% unpinned, no hardcoded accounts)
+  /// Google Enterprise Single Sign-On prompt (100% unpinned, real OIDC / OAuth 2.0 with fallback)
   Future<void> _handleGoogleSignInPrompt() async {
     final isSwahili = widget.state.isSwahili;
+
+    setState(() {
+      _isGoogleLoading = true;
+    });
+
+    // 1. Attempt Official Google Identity Services (OIDC / OAuth 2.0 Web Prompt)
+    String? googleIdToken;
+    try {
+      googleIdToken = await GoogleSsoService.requestGoogleIdToken(ApiService.googleClientId);
+    } catch (_) {
+      googleIdToken = null;
+    }
+
+    if (!mounted) return;
+
+    if (googleIdToken != null && googleIdToken.isNotEmpty) {
+      // Authenticated with cryptographic Google proof!
+      await _processGoogleSso(idToken: googleIdToken);
+      return;
+    }
+
+    setState(() {
+      _isGoogleLoading = false;
+    });
+
+    // 2. Fallback dialog if Google GIS popup was closed, suppressed, or in test environment
     final emailCtrl = TextEditingController();
 
     final selectedEmail = await showDialog<String>(
@@ -554,11 +581,11 @@ class _LoginScreenState extends State<LoginScreen> {
     );
 
     if (selectedEmail != null && selectedEmail.isNotEmpty) {
-      await _processGoogleSso(selectedEmail);
+      await _processGoogleSso(email: selectedEmail);
     }
   }
 
-  Future<void> _processGoogleSso(String email) async {
+  Future<void> _processGoogleSso({String? email, String? idToken}) async {
     setState(() {
       _isLoading = true;
       _isGoogleLoading = true;
@@ -567,6 +594,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final res = await ApiService.googleSsoLogin(
         email: email,
+        idToken: idToken,
         deviceName: 'Magique Workstation Client',
       );
 
@@ -645,7 +673,6 @@ class _LoginScreenState extends State<LoginScreen> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
                 labelText: '4-Digit PIN',
-                hintText: 'e.g. 1234',
                 counterText: '',
                 border: OutlineInputBorder(),
               ),

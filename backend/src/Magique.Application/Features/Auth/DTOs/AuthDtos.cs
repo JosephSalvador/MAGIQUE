@@ -90,7 +90,7 @@ public record UnlockUserRequest(string AdminPin = "");
 
 // Intelligent Federated Identity (Google SSO) & Terminal Authentication
 public record GoogleSsoRequest(
-    string Email,
+    string? Email = null,
     string? IdToken = null,
     string? GoogleSubjectId = null,
     string? DeviceName = null,

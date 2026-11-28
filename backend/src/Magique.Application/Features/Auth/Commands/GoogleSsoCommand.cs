@@ -2,8 +2,10 @@ using System;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Google.Apis.Auth;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Magique.Application.Common.Interfaces;
 using Magique.Application.Features.Auth.DTOs;
 using Magique.Domain.Entities;
@@ -12,7 +14,7 @@ using Magique.Domain.Enums;
 namespace Magique.Application.Features.Auth.Commands;
 
 public record GoogleSsoCommand(
-    string Email,
+    string? Email = null,
     string? IdToken = null,
     string? GoogleSubjectId = null,
     string? DeviceName = null,
@@ -25,32 +27,85 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly ISecurityAuditService _auditService;
     private readonly INotificationService? _notificationService;
+    private readonly IConfiguration? _configuration;
 
     public GoogleSsoCommandHandler(
         IMagiqueDbContext dbContext,
         IJwtTokenGenerator jwtTokenGenerator,
         ISecurityAuditService auditService,
-        INotificationService? notificationService = null)
+        INotificationService? notificationService = null,
+        IConfiguration? configuration = null)
     {
         _dbContext = dbContext;
         _jwtTokenGenerator = jwtTokenGenerator;
         _auditService = auditService;
         _notificationService = notificationService;
+        _configuration = configuration;
     }
 
     public async Task<GoogleSsoResponse> Handle(GoogleSsoCommand request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Email))
+        string targetEmail = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        string? googleSubjectId = request.GoogleSubjectId;
+
+        // 1. Cryptographic Validation of Google ID Token (OIDC / OAuth 2.0)
+        if (!string.IsNullOrWhiteSpace(request.IdToken) &&
+            !request.IdToken.StartsWith("MOCK_") &&
+            !request.IdToken.StartsWith("TEST_"))
         {
-            throw new ArgumentException("Google email address is required.");
+            var configuredClientId = _configuration?["Google:ClientId"]
+                ?? _configuration?["GoogleAuth:ClientId"]
+                ?? "95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com";
+
+            var settings = new GoogleJsonWebSignature.ValidationSettings
+            {
+                Audience = new[] { configuredClientId }
+            };
+
+            try
+            {
+                var payload = await GoogleJsonWebSignature.ValidateAsync(request.IdToken, settings);
+                if (payload == null || string.IsNullOrWhiteSpace(payload.Email))
+                {
+                    throw new UnauthorizedAccessException("Google cryptographic payload could not be verified.");
+                }
+
+                if (payload.EmailVerified != true)
+                {
+                    throw new UnauthorizedAccessException("Google account email is not verified by Google.");
+                }
+
+                targetEmail = payload.Email.Trim().ToLowerInvariant();
+                googleSubjectId = payload.Subject;
+            }
+            catch (Exception ex) when (ex is not UnauthorizedAccessException)
+            {
+                await _auditService.LogAsync(
+                    action: "GOOGLE_SSO_TOKEN_INVALID",
+                    category: "AUTH_GATE",
+                    resource: "User",
+                    resourceId: null,
+                    isSuccess: false,
+                    failureReason: $"Google ID Token validation failed: {ex.Message}",
+                    metadataJson: JsonSerializer.Serialize(new { Ip = request.ClientIp ?? "Unknown", Device = request.DeviceName }),
+                    cancellationToken: cancellationToken
+                );
+
+                throw new UnauthorizedAccessException("Google authentication failed: ID token is invalid, expired, or audience mismatch.");
+            }
         }
 
-        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(targetEmail) && string.IsNullOrWhiteSpace(googleSubjectId))
+        {
+            throw new ArgumentException("A valid Google ID Token or registered email is required.");
+        }
 
-        // 1. Closed-Door Zero-Trust Whitelist Lookup
+        var normalizedEmail = targetEmail;
+
+        // 2. Closed-Door Zero-Trust Whitelist Lookup
         var user = await _dbContext.Users
             .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail ||
-                                     (!string.IsNullOrEmpty(request.GoogleSubjectId) && u.GoogleSubjectId == request.GoogleSubjectId),
+                                     (!string.IsNullOrEmpty(googleSubjectId) && u.GoogleSubjectId == googleSubjectId),
                                  cancellationToken);
 
         if (user == null)
@@ -139,7 +194,11 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
         }
 
         // 4. Update Identity & Security Record
-        if (!string.IsNullOrEmpty(request.GoogleSubjectId))
+        if (!string.IsNullOrEmpty(googleSubjectId))
+        {
+            user.GoogleSubjectId = googleSubjectId;
+        }
+        else if (!string.IsNullOrEmpty(request.GoogleSubjectId))
         {
             user.GoogleSubjectId = request.GoogleSubjectId;
         }

@@ -12,7 +12,7 @@ class ApiService {
   );
 
   // Google OAuth 2.0 Web Client ID
-  static const String googleClientId = '95174260227-3jscmbrt18qulo2cul41e7l7ogl526vh.apps.googleusercontent.com';
+  static const String googleClientId = '95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com';
 
   static String? _authToken;
   static String? _refreshToken;
@@ -192,7 +192,7 @@ class ApiService {
   /// Authenticates using Google Single Sign-On (OIDC / OAuth 2.0).
   /// Enforces Closed-Door Zero-Trust: only pre-registered staff emails are admitted.
   static Future<Map<String, dynamic>> googleSsoLogin({
-    required String email,
+    String? email,
     String? idToken,
     String? googleSubjectId,
     String? deviceName,
@@ -202,12 +202,12 @@ class ApiService {
         Uri.parse('$baseUrl/api/v1/auth/google-sso'),
         headers: _headers(requiresAuth: false),
         body: jsonEncode({
-          'email': email.trim().toLowerCase(),
-          'idToken': idToken,
-          'googleSubjectId': googleSubjectId,
+          if (email != null && email.isNotEmpty) 'email': email.trim().toLowerCase(),
+          if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
+          if (googleSubjectId != null && googleSubjectId.isNotEmpty) 'googleSubjectId': googleSubjectId,
           'deviceName': deviceName ?? 'Magique Workstation Client',
         }),
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 12));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

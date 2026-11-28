@@ -54,6 +54,9 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
   @override
   void initState() {
     super.initState();
+    if (!widget.state.isLoggedIn || widget.state.employees.isEmpty) {
+      _isManualCodeEntry = true;
+    }
     _startAutoLockTimer();
   }
 
@@ -223,6 +226,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
   Widget build(BuildContext context) {
     final isSwahili = widget.state.isSwahili;
     final s = AppStrings.of(widget.state.currentLanguage);
+    final canShowStaffDirectory = widget.state.isLoggedIn && widget.state.employees.isNotEmpty;
     final employees = widget.state.employees;
 
     return Dialog(
@@ -291,8 +295,8 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
               ),
               const SizedBox(height: 18),
 
-              // Staff Selector (Modern Avatar Cards)
-              if (employees.isNotEmpty && !_isManualCodeEntry) ...[
+              // Staff Selector (Modern Avatar Cards) - Only available when authenticated
+              if (canShowStaffDirectory && !_isManualCodeEntry) ...[
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
@@ -405,7 +409,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                   ),
                 ),
               ] else ...[
-                // Manual Staff ID Input Mode
+                // Manual Staff ID Input Mode (Secure, zero leaked placeholders)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
@@ -416,22 +420,25 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                   child: Row(
                     children: [
                       const Icon(Icons.badge_outlined, size: 18, color: AppColors.primaryBlue),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
+                      Text(
+                        isSwahili ? 'Namba ya Staff:' : 'Staff ID:',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: _staffCodeCtrl,
                           autofocus: true,
-                          decoration: InputDecoration(
-                            hintText: isSwahili ? 'Namba ya Staff (mfano EMP-000)' : 'Staff ID / Scan Badge (e.g. EMP-000)',
+                          decoration: const InputDecoration(
                             border: InputBorder.none,
                             isDense: true,
-                            hintStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                           ),
                           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
                           onChanged: (_) => _resetTimer(),
                         ),
                       ),
-                      if (employees.isNotEmpty)
+                      if (canShowStaffDirectory)
                         IconButton(
                           icon: const Icon(Icons.list_alt_rounded, size: 18, color: AppColors.primaryBlue),
                           tooltip: 'Orodha ya Staff',
