@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/app_version.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/models/app_models.dart';
 import '../../core/state/app_state.dart';
@@ -55,6 +56,32 @@ class AppSidebar extends StatelessWidget {
     RolePersona persona,
     bool collapsed,
   ) {
+    // Dynamic permission & capability resolution for sub-items
+    final canDispatch = persona.hasCapability(UserCapability.dispatchAssets) || persona.isGroupOwner;
+    final canCheckIn = persona.hasCapability(UserCapability.checkInAssets) || persona.isGroupOwner;
+    final canRepair = persona.hasCapability(UserCapability.sendToRepair) || persona.isGroupOwner;
+    final canPrintLabels = persona.hasCapability(UserCapability.printLabels) || persona.isGroupOwner;
+    final canViewValuation = persona.hasCapability(UserCapability.viewAssetFinancials) || persona.isGroupOwner;
+    final canManageRequisitions = persona.role == UserRole.assetStoreKeeper ||
+        persona.role == UserRole.departmentHead ||
+        persona.isGroupOwner ||
+        canDispatch;
+
+    // Bar Inventory privileges
+    final isBarManagerOrStore = persona.role == UserRole.mainStoreManager ||
+        persona.role == UserRole.barOperationsManager ||
+        persona.isGroupOwner;
+    final canViewBarVariance = isBarManagerOrStore || persona.role == UserRole.inventoryAuditor;
+    final canConductBarAudit = isBarManagerOrStore || persona.role == UserRole.inventoryAuditor;
+
+    // Users & Access privileges
+    final canViewUsers = persona.hasCapability(UserCapability.viewStaffList) || persona.isGroupOwner;
+    final canActivateUsers = persona.hasCapability(UserCapability.activateStaff) ||
+        persona.hasCapability(UserCapability.provisionStaff) ||
+        persona.isGroupOwner;
+    final canUnlockUsers = persona.hasCapability(UserCapability.lockUnlockStaff) || persona.isGroupOwner;
+    final canViewAuditLogs = persona.hasCapability(UserCapability.viewSecurityAuditLogs) || persona.isGroupOwner;
+
     return SafeArea(
         right: false,
         child: Column(
@@ -189,24 +216,170 @@ class AppSidebar extends StatelessWidget {
                     icon: Icons.inventory_2_outlined,
                     label: s.menuAssetManagement,
                     collapsed: collapsed,
+                    subItems: state.currentRole == UserRole.employeeRequester
+                        ? [
+                            _SidebarSubItem(
+                              index: 0,
+                              label: state.isSwahili ? 'Vifaa Vyangu' : 'My Equipment',
+                            ),
+                            _SidebarSubItem(
+                              index: 1,
+                              label: state.isSwahili ? 'Katalogi ya Stoo' : 'Store Catalog',
+                            ),
+                          ]
+                        : [
+                            _SidebarSubItem(
+                              index: 0,
+                              label: state.isSwahili ? 'Katalogi ya Vifaa' : 'Asset Directory',
+                              isVisible: persona.hasCapability(UserCapability.viewAssets) || persona.isGroupOwner,
+                            ),
+                            _SidebarSubItem(
+                              index: 1,
+                              label: state.isSwahili ? 'Maombi ya Vifaa' : 'Requisitions',
+                              badgeText: state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').isNotEmpty
+                                  ? '${state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').length} New'
+                                  : null,
+                              badgeColor: AppColors.warningAmber,
+                              isVisible: canManageRequisitions,
+                            ),
+                            _SidebarSubItem(
+                              index: 2,
+                              label: state.isSwahili ? 'Kutoa (Dispatch)' : 'Dispatch & Waybill',
+                              isVisible: canDispatch,
+                            ),
+                            _SidebarSubItem(
+                              index: 3,
+                              label: state.isSwahili ? 'Kupokea (Returns)' : 'Receive Returns',
+                              isVisible: canCheckIn,
+                            ),
+                            _SidebarSubItem(
+                              index: 4,
+                              label: state.isSwahili ? 'Matengenezo (Fundi)' : 'Workshop Repairs',
+                              badgeText: state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair || a.isServiceDue).isNotEmpty
+                                  ? '${state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair || a.isServiceDue).length} ATTN'
+                                  : null,
+                              badgeColor: AppColors.dangerRed,
+                              isVisible: canRepair,
+                            ),
+                            _SidebarSubItem(
+                              index: 5,
+                              label: state.isSwahili ? 'Stika Studio' : 'Sticker Studio',
+                              isVisible: canPrintLabels,
+                            ),
+                            _SidebarSubItem(
+                              index: 6,
+                              label: state.isSwahili ? 'Thamani ya Vifaa' : 'Portfolio Valuation',
+                              isVisible: canViewValuation,
+                            ),
+                          ],
                   ),
                   _buildNavItem(
                     module: AppModule.barInventory,
                     icon: Icons.local_bar_outlined,
                     label: s.menuBarStock,
                     collapsed: collapsed,
+                    subItems: [
+                      _SidebarSubItem(
+                        index: 0,
+                        label: state.isSwahili ? 'POS & Counters' : 'POS & Counters',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 1,
+                        label: state.isSwahili ? 'Stoo & Restock' : 'Stock & Restock',
+                        isVisible: isBarManagerOrStore,
+                      ),
+                      _SidebarSubItem(
+                        index: 2,
+                        label: state.isSwahili ? 'Shift & Breakage' : 'Shift & Breakage',
+                        isVisible: canConductBarAudit,
+                      ),
+                      _SidebarSubItem(
+                        index: 3,
+                        label: state.isSwahili ? 'Z-Report & Hesabu' : 'Z-Report & Variance',
+                        isVisible: canViewBarVariance,
+                      ),
+                    ],
                   ),
                   _buildNavItem(
                     module: AppModule.invoiceManagement,
                     icon: Icons.receipt_long_outlined,
                     label: s.menuInvoices,
                     collapsed: collapsed,
+                    subItems: [
+                      _SidebarSubItem(
+                        index: 0,
+                        label: state.isSwahili ? 'Ankara Zote' : 'All Invoices',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 1,
+                        label: state.isSwahili ? 'Zinazosubiri Malipo' : 'Awaiting Payment',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 2,
+                        label: state.isSwahili ? 'Zilizochelewa' : 'Overdue Invoices',
+                        badgeText: state.invoices.where((i) => i.status.toLowerCase() == 'overdue').isNotEmpty
+                            ? '${state.invoices.where((i) => i.status.toLowerCase() == 'overdue').length} Late'
+                            : null,
+                        badgeColor: AppColors.dangerRed,
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 3,
+                        label: state.isSwahili ? 'Mapato Yaliyolipwa' : 'Collected Revenue',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 4,
+                        label: state.isSwahili ? 'Orodha ya Wateja' : 'Client Directory',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 5,
+                        label: state.isSwahili ? 'Uchambuzi wa Fedha' : 'Financial Analytics',
+                        isVisible: persona.isGroupOwner ||
+                            persona.hasCapability(UserCapability.viewAssetFinancials) ||
+                            persona.role == UserRole.accountantBilling,
+                      ),
+                    ],
                   ),
                   _buildNavItem(
                     module: AppModule.usersAccess,
                     icon: Icons.admin_panel_settings_outlined,
                     label: s.menuUsersAccess,
                     collapsed: collapsed,
+                    subItems: [
+                      _SidebarSubItem(
+                        index: 0,
+                        label: state.isSwahili ? 'Wafanyakazi Hai' : 'Active Directory',
+                        isVisible: canViewUsers,
+                      ),
+                      _SidebarSubItem(
+                        index: 1,
+                        label: state.isSwahili ? 'Kusubiri Idhini' : 'Pending Activation',
+                        badgeText: state.employees.where((e) => e.status == 'PendingActivation').isNotEmpty
+                            ? '${state.employees.where((e) => e.status == 'PendingActivation').length} Queued'
+                            : null,
+                        badgeColor: AppColors.warningAmber,
+                        isVisible: canActivateUsers,
+                      ),
+                      _SidebarSubItem(
+                        index: 2,
+                        label: state.isSwahili ? 'Akaunti Zilizofungwa' : 'Locked Accounts',
+                        badgeText: state.employees.where((e) => e.status == 'Locked').isNotEmpty
+                            ? '${state.employees.where((e) => e.status == 'Locked').length} Locked'
+                            : null,
+                        badgeColor: AppColors.dangerRed,
+                        isVisible: canUnlockUsers,
+                      ),
+                      _SidebarSubItem(
+                        index: 3,
+                        label: state.isSwahili ? 'Kumbukumbu za Usalama' : 'Security Audit Log',
+                        isVisible: canViewAuditLogs,
+                      ),
+                    ],
                   ),
                   _buildNavItem(
                     module: AppModule.settings,
@@ -308,6 +481,57 @@ class AppSidebar extends StatelessWidget {
                       ),
                     ),
             ),
+
+            // 4. Enterprise Edition & Version Footer
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                collapsed ? 6 : 14,
+                0,
+                collapsed ? 6 : 14,
+                10,
+              ),
+              child: collapsed
+                  ? Center(
+                      child: Tooltip(
+                        message: 'Magique Business OS • ${AppVersion.fullDisplay}',
+                        child: Text(
+                          'v${AppVersion.version}',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.sidebarTextMuted.withValues(alpha: 0.65),
+                          ),
+                        ),
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'MBOS Enterprise',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.sidebarTextMuted.withValues(alpha: 0.65),
+                              letterSpacing: 0.3,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'v${AppVersion.version}',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.sidebarTextMuted.withValues(alpha: 0.8),
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ],
         ),
       );
@@ -318,12 +542,15 @@ class AppSidebar extends StatelessWidget {
     required IconData icon,
     required String label,
     required bool collapsed,
+    List<_SidebarSubItem>? subItems,
   }) {
     if (!state.currentPersona.authorizedModules.contains(module)) {
       return const SizedBox.shrink();
     }
 
+    final visibleSubItems = (subItems ?? const []).where((s) => s.isVisible).toList();
     final isSelected = state.activeModule == module;
+    final hasSubItems = !collapsed && visibleSubItems.isNotEmpty;
 
     if (collapsed) {
       return Padding(
@@ -336,7 +563,10 @@ class AppSidebar extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
               onTap: () {
-                state.navigateToModule(module);
+                final targetSubIndex = visibleSubItems.any((s) => s.index == state.subScreenIndex)
+                    ? state.subScreenIndex
+                    : (visibleSubItems.isNotEmpty ? visibleSubItems.first.index : 0);
+                state.navigateToModule(module, subScreenIndex: targetSubIndex);
                 onCloseDrawer?.call();
               },
               borderRadius: BorderRadius.circular(10),
@@ -365,59 +595,162 @@ class AppSidebar extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 3),
-      child: Material(
-        color: isSelected ? AppColors.primaryBlue.withValues(alpha: 0.22) : Colors.transparent,
-        borderRadius: BorderRadius.circular(9),
-        child: InkWell(
-          onTap: () {
-            state.navigateToModule(module);
-            onCloseDrawer?.call();
-          },
-          borderRadius: BorderRadius.circular(9),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: isSelected
-                    ? AppColors.cyanAccent.withValues(alpha: 0.25)
-                    : Colors.transparent,
-                width: 1,
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: isSelected ? AppColors.primaryBlue.withValues(alpha: 0.22) : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            child: InkWell(
+              onTap: () {
+                final targetSubIndex = visibleSubItems.any((s) => s.index == state.subScreenIndex)
+                    ? state.subScreenIndex
+                    : (visibleSubItems.isNotEmpty ? visibleSubItems.first.index : 0);
+                state.navigateToModule(module, subScreenIndex: targetSubIndex);
+                if (!hasSubItems) {
+                  onCloseDrawer?.call();
+                }
+              },
               borderRadius: BorderRadius.circular(9),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 3,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppColors.cyanAccent : Colors.transparent,
-                    borderRadius: BorderRadius.circular(2),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.cyanAccent.withValues(alpha: 0.25)
+                        : Colors.transparent,
+                    width: 1,
                   ),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                const SizedBox(width: 10),
-                Icon(
-                  icon,
-                  color: isSelected ? AppColors.cyanAccent : AppColors.sidebarTextMuted,
-                  size: 18,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : AppColors.sidebarTextMuted,
-                      fontSize: 12.8,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: isSelected ? AppColors.cyanAccent : Colors.transparent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    const SizedBox(width: 10),
+                    Icon(
+                      icon,
+                      color: isSelected ? AppColors.cyanAccent : AppColors.sidebarTextMuted,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : AppColors.sidebarTextMuted,
+                          fontSize: 12.8,
+                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (hasSubItems)
+                      Icon(
+                        isSelected ? Icons.keyboard_arrow_down_rounded : Icons.chevron_right_rounded,
+                        size: 16,
+                        color: isSelected ? Colors.white70 : AppColors.sidebarTextMuted,
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+
+          // Cloudflare-Style Nested Sub-Items with Left Indicator Guide Line
+          if (isSelected && hasSubItems)
+            Padding(
+              padding: const EdgeInsets.only(left: 24, top: 4, bottom: 4),
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+                padding: const EdgeInsets.only(left: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: visibleSubItems.map((sub) {
+                    final isSubSelected = state.subScreenIndex == sub.index;
+                    return InkWell(
+                      onTap: () {
+                        state.setSubScreen(sub.index);
+                        onCloseDrawer?.call();
+                      },
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        margin: const EdgeInsets.only(bottom: 2),
+                        decoration: BoxDecoration(
+                          color: isSubSelected ? Colors.white.withValues(alpha: 0.1) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                sub.label,
+                                style: TextStyle(
+                                  color: isSubSelected ? Colors.white : AppColors.sidebarTextMuted,
+                                  fontSize: 12,
+                                  fontWeight: isSubSelected ? FontWeight.w700 : FontWeight.w500,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (sub.badgeText != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: sub.badgeColor ?? AppColors.primaryBlue,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  sub.badgeText!,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
+}
+
+class _SidebarSubItem {
+  final int index;
+  final String label;
+  final String? badgeText;
+  final Color? badgeColor;
+  final bool isVisible;
+
+  const _SidebarSubItem({
+    required this.index,
+    required this.label,
+    this.badgeText,
+    this.badgeColor,
+    this.isVisible = true,
+  });
 }

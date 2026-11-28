@@ -31,7 +31,7 @@ public class AssetsController : ControllerBase
     /// Accessible by ManagingDirector (Owner), SystemAdministrator, and InventoryAuditor.
     /// </summary>
     [HttpGet("owner-summary")]
-    [Authorize(Roles = "ManagingDirector,SystemAdministrator,InventoryAuditor")]
+    [HasPermission(Permissions.AssetsReadAll)]
     [ProducesResponseType(typeof(OwnerConsolidatedAssetsSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOwnerSummary()
     {
@@ -43,6 +43,7 @@ public class AssetsController : ControllerBase
     /// Retrieves assets with optional filtering by business unit, category, status, or search term.
     /// </summary>
     [HttpGet]
+    [HasPermission(Permissions.AssetsRead)]
     [ProducesResponseType(typeof(List<AssetItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAssets(
         [FromQuery] Guid? businessUnitId,
@@ -58,6 +59,7 @@ public class AssetsController : ControllerBase
     /// Looks up an asset by its 2D barcode / QR code (e.g. "AST-CAM-0048"). Used by Store Keeper scanner terminals.
     /// </summary>
     [HttpGet("{code}")]
+    [HasPermission(Permissions.AssetsRead)]
     [ProducesResponseType(typeof(AssetItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAssetByCode(string code)
@@ -74,7 +76,7 @@ public class AssetsController : ControllerBase
     /// Registers a new high-value asset into the inventory database scoped to a specific business unit.
     /// </summary>
     [HttpPost]
-    [Authorize(Roles = "AssetStoreKeeper,SystemAdministrator,ManagingDirector")]
+    [HasPermission(Permissions.AssetsCreate)]
     [ProducesResponseType(typeof(AssetItemDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> RegisterAsset([FromBody] RegisterAssetRequest request)
@@ -99,10 +101,28 @@ public class AssetsController : ControllerBase
         }
     }
 
+    private static readonly HashSet<string> AllowedPhotoFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "master-photos",
+        "damage-photos",
+        "repair-invoices",
+        "receipts"
+    };
+
+    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".pdf"
+    };
+
+    private const long MaxUploadSizeBytes = 10 * 1024 * 1024; // 10 MB
+
     /// <summary>
     /// Uploads a high-resolution Master Photo or Incident Damage Photo, storing it and returning its URL and SHA-256 hash.
+    /// Validates subfolder allowlist, file size (<= 10 MB), extension, and binary magic bytes.
     /// </summary>
     [HttpPost("upload-photo")]
+    [HasPermission(Permissions.AssetsCreate)]
+    [RequestSizeLimit(MaxUploadSizeBytes)]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> UploadPhoto(IFormFile file, [FromQuery] string subFolder = "master-photos")
@@ -112,16 +132,56 @@ public class AssetsController : ControllerBase
             return BadRequest(new { message = "No image file provided." });
         }
 
-        using var stream = file.OpenReadStream();
-        var (fileUrl, sha256) = await _fileStorage.SaveFileAsync(stream, file.FileName, subFolder);
+        if (file.Length > MaxUploadSizeBytes)
+        {
+            return BadRequest(new { message = "File exceeds maximum allowed size of 10 MB." });
+        }
+
+        var normalizedFolder = (subFolder ?? "master-photos").Trim().ToLowerInvariant();
+        if (!AllowedPhotoFolders.Contains(normalizedFolder))
+        {
+            return BadRequest(new { message = "Invalid upload folder. Allowed folders: master-photos, damage-photos, repair-invoices, receipts." });
+        }
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (!AllowedExtensions.Contains(extension))
+        {
+            return BadRequest(new { message = "Unsupported file type. Allowed formats: JPG, PNG, WEBP, PDF." });
+        }
+
+        using var memoryStream = new MemoryStream();
+        await file.CopyToAsync(memoryStream);
+        var header = memoryStream.ToArray();
+        if (!IsValidFileSignature(extension, header))
+        {
+            return BadRequest(new { message = "File content does not match its declared image or PDF format." });
+        }
+
+        memoryStream.Position = 0;
+        var (fileUrl, sha256) = await _fileStorage.SaveFileAsync(memoryStream, file.FileName, normalizedFolder);
 
         return Ok(new
         {
             fileUrl,
             sha256Hash = sha256,
-            originalFileName = file.FileName,
+            originalFileName = Path.GetFileName(file.FileName),
             sizeBytes = file.Length
         });
+    }
+
+    private static bool IsValidFileSignature(string extension, byte[] bytes)
+    {
+        if (bytes.Length < 4) return false;
+
+        return extension switch
+        {
+            ".jpg" or ".jpeg" => bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF,
+            ".png" => bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47,
+            ".webp" => bytes.Length >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+                       bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50,
+            ".pdf" => bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46,
+            _ => false
+        };
     }
 
     /// <summary>
@@ -130,14 +190,16 @@ public class AssetsController : ControllerBase
     /// Validates PIN with Argon2id, verifies company isolation, establishes legal liability, and changes asset status to InUse.
     /// </summary>
     [HttpPost("checkout")]
+    [HasPermission(Permissions.AssetsCheckout)]
     [ProducesResponseType(typeof(CheckoutHandshakeResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Checkout([FromBody] CheckoutHandshakeRequest request)
     {
+        var storeKeeperId = GetCurrentUserId() ?? request.StoreKeeperUserId;
         var response = await _mediator.Send(new CheckoutHandshakeCommand(
             request.AssetCode,
             request.BorrowerUserId,
-            request.StoreKeeperUserId,
+            storeKeeperId,
             request.BorrowerPin,
             request.RequestId
         ));
@@ -156,13 +218,15 @@ public class AssetsController : ControllerBase
     /// - Flagged Damage: Requires damage photo & description; automatically logs an incident claim and charges repair cost to borrower.
     /// </summary>
     [HttpPost("checkin")]
+    [HasPermission(Permissions.AssetsCheckin)]
     [ProducesResponseType(typeof(CheckinAssetResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Checkin([FromBody] CheckinAssetRequest request)
     {
+        var storeKeeperId = GetCurrentUserId() ?? request.StoreKeeperUserId;
         var response = await _mediator.Send(new CheckinAssetCommand(
             request.AssetCode,
-            request.StoreKeeperUserId,
+            storeKeeperId,
             request.IsDamaged,
             request.DamageDescription,
             request.EstimatedRepairCostTzs
@@ -180,6 +244,7 @@ public class AssetsController : ControllerBase
     /// Lists booking requisitions submitted by employees.
     /// </summary>
     [HttpGet("requests")]
+    [HasPermission(Permissions.AssetsRead)]
     [ProducesResponseType(typeof(List<AssetRequestDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRequests([FromQuery] AssetRequestStatus? status)
     {
@@ -191,12 +256,14 @@ public class AssetsController : ControllerBase
     /// Submits a new booking request for an asset.
     /// </summary>
     [HttpPost("requests")]
+    [HasPermission(Permissions.AssetsRequest)]
     [ProducesResponseType(typeof(AssetRequestDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateRequest([FromBody] CreateAssetBookingRequest request)
     {
+        var requesterId = GetCurrentUserId() ?? request.RequesterUserId;
         var result = await _mediator.Send(new CreateAssetRequestCommand(
             request.AssetId,
-            request.RequesterUserId,
+            requesterId,
             request.StartDate,
             request.EndDate,
             request.BusinessPurpose
@@ -205,15 +272,17 @@ public class AssetsController : ControllerBase
     }
 
     /// <summary>
-    /// Approves a pending asset booking request (Department Head / Managing Director).
+    /// Approves a pending asset booking request (Department Head / Managing Director / Store Keeper).
+    /// Supports both Guid Id and human-readable RequestCode (e.g. AR-2026-041).
     /// </summary>
-    [HttpPost("requests/{id:guid}/approve")]
-    [Authorize(Roles = "DepartmentHead,ManagingDirector,SystemAdministrator")]
+    [HttpPost("requests/{id}/approve")]
+    [HasPermission(Permissions.AssetsApprove)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> ApproveRequest(Guid id, [FromBody] ApproveAssetBookingRequest request)
+    public async Task<IActionResult> ApproveRequest(string id, [FromBody] ApproveAssetBookingRequest request)
     {
-        var success = await _mediator.Send(new ApproveAssetRequestCommand(id, request.ReviewerUserId, request.Notes));
+        var reviewerId = GetCurrentUserId() ?? request.ReviewerUserId;
+        var success = await _mediator.Send(new ApproveAssetRequestCommand(id, reviewerId, request.Pin, request.Notes));
         if (!success)
         {
             return BadRequest(new { message = "Request not found or not in Pending status." });
@@ -223,14 +292,16 @@ public class AssetsController : ControllerBase
 
     /// <summary>
     /// Rejects a pending asset booking request.
+    /// Supports both Guid Id and human-readable RequestCode (e.g. AR-2026-041).
     /// </summary>
-    [HttpPost("requests/{id:guid}/reject")]
-    [Authorize(Roles = "DepartmentHead,ManagingDirector,SystemAdministrator")]
+    [HttpPost("requests/{id}/reject")]
+    [HasPermission(Permissions.AssetsApprove)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> RejectRequest(Guid id, [FromBody] RejectAssetBookingRequest request)
+    public async Task<IActionResult> RejectRequest(string id, [FromBody] RejectAssetBookingRequest request)
     {
-        var success = await _mediator.Send(new RejectAssetRequestCommand(id, request.ReviewerUserId, request.Reason));
+        var reviewerId = GetCurrentUserId() ?? request.ReviewerUserId;
+        var success = await _mediator.Send(new RejectAssetRequestCommand(id, reviewerId, request.Reason, request.Pin));
         if (!success)
         {
             return BadRequest(new { message = "Request not found or not in Pending status." });
@@ -239,9 +310,46 @@ public class AssetsController : ControllerBase
     }
 
     /// <summary>
+    /// Updates an asset request status to CheckedOut when equipment is handed over and Gate Pass is issued.
+    /// Supports both Guid Id and human-readable RequestCode (e.g. AR-2026-041).
+    /// </summary>
+    [HttpPost("requests/{id}/checkout")]
+    [HasPermission(Permissions.AssetsCheckout)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CheckoutRequest(string id, [FromBody] CheckoutAssetBookingRequest? request)
+    {
+        var success = await _mediator.Send(new CheckoutAssetRequestCommand(id, request?.WaybillNumber, request?.Notes));
+        if (!success)
+        {
+            return BadRequest(new { message = "Request not found." });
+        }
+        return Ok(new { message = "Asset request marked CheckedOut successfully." });
+    }
+
+    /// <summary>
+    /// Updates an asset request status to Returned when equipment is checked back into store.
+    /// Supports both Guid Id and human-readable RequestCode (e.g. AR-2026-041).
+    /// </summary>
+    [HttpPost("requests/{id}/checkin")]
+    [HasPermission(Permissions.AssetsCheckin)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CheckinRequest(string id)
+    {
+        var success = await _mediator.Send(new CheckinAssetRequestStatusCommand(id));
+        if (!success)
+        {
+            return BadRequest(new { message = "Request not found." });
+        }
+        return Ok(new { message = "Asset request marked Returned successfully." });
+    }
+
+    /// <summary>
     /// Retrieves historical custody and checkout logs for audit and dispute verification.
     /// </summary>
     [HttpGet("checkout-logs")]
+    [HasPermission(Permissions.AssetsRead)]
     [ProducesResponseType(typeof(List<AssetCheckoutLogDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCheckoutLogs([FromQuery] Guid? assetId)
     {
@@ -380,7 +488,8 @@ public class AssetsController : ControllerBase
             request.InvoiceRef,
             request.Notes,
             userId,
-            userName
+            userName,
+            request.Pin
         ));
 
         if (!response.IsSuccess)

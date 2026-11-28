@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../../../../core/utils/responsive.dart';
+import '../components/asset_sticker_preview.dart';
 import '../components/direct_network_print_dialog.dart';
 
 class IndustrialLabelTab extends StatefulWidget {
@@ -25,6 +28,8 @@ class IndustrialLabelTab extends StatefulWidget {
 class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   AssetItem? _selectedAsset;
   IndustrialLabelFormat _selectedFormat = IndustrialLabelFormat.square50;
+  AssetStickerOptions _options = const AssetStickerOptions();
+  final TextEditingController _contactController = TextEditingController();
 
   @override
   void initState() {
@@ -41,15 +46,33 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   }
 
   @override
+  void dispose() {
+    _contactController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _printVectorPdf(AssetItem asset) async {
+    await Printing.layoutPdf(
+      name: '${asset.displayTag}_${_selectedFormat.name}.pdf',
+      onLayout: (_) => IndustrialLabelService.generateStickerPdfBytes(
+        [asset],
+        _selectedFormat,
+        options: _options,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
+    final isSwahili = widget.state.isSwahili;
     final asset = _selectedAsset ?? widget.state.assets.first;
-    final zplCode = IndustrialLabelService.generateZpl(asset, _selectedFormat);
-    final tsplCode = IndustrialLabelService.generateTspl(asset, _selectedFormat);
+    final zplCode = IndustrialLabelService.generateZpl(asset, _selectedFormat, options: _options);
+    final tsplCode = IndustrialLabelService.generateTspl(asset, _selectedFormat, options: _options);
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
+        constraints: const BoxConstraints(maxWidth: 880),
         child: Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -70,7 +93,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         color: AppColors.primaryBlueTint,
                         borderRadius: AppRadius.radiusMd,
                       ),
-                      child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 24),
+                      child: const Icon(Icons.qr_code_2_rounded, color: AppColors.primaryBlue, size: 24),
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
@@ -93,7 +116,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Controls
+                // Controls Panel
                 Container(
                   padding: AppSpacing.paddingBase,
                   decoration: BoxDecoration(
@@ -106,7 +129,12 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                     children: [
                       Text(
                         s.selectAssetForSticker,
-                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textMuted, letterSpacing: 0.8),
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textMuted,
+                          letterSpacing: 0.8,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       DropdownButtonFormField<String>(
@@ -136,6 +164,8 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         },
                       ),
                       const SizedBox(height: AppSpacing.md),
+
+                      // Format Chips
                       Wrap(
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.sm,
@@ -144,18 +174,20 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                           return ChoiceChip(
                             selected: isSelected,
                             avatar: Icon(
-                              fmt == IndustrialLabelFormat.flightCaseMaster
-                                  ? Icons.luggage_rounded
-                                  : fmt == IndustrialLabelFormat.cableWrap
-                                      ? Icons.cable_rounded
-                                      : fmt == IndustrialLabelFormat.gatePassReceipt
-                                          ? Icons.receipt_long_rounded
-                                          : Icons.label_important_outline,
+                              fmt == IndustrialLabelFormat.square50
+                                  ? Icons.crop_square_rounded
+                                  : fmt == IndustrialLabelFormat.flightCaseMaster
+                                      ? Icons.luggage_rounded
+                                      : fmt == IndustrialLabelFormat.cableWrap
+                                          ? Icons.cable_rounded
+                                          : fmt == IndustrialLabelFormat.gatePassReceipt
+                                              ? Icons.receipt_long_rounded
+                                              : Icons.label_important_outline,
                               size: 16,
                               color: isSelected ? Colors.white : AppColors.primaryBlue,
                             ),
                             label: Text(
-                              '${fmt.label} (${fmt.dimensions})',
+                              '${fmt.label} (${fmt.widthMm.toInt()}×${fmt.heightMm.toInt()}mm)',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
@@ -165,162 +197,110 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                           );
                         }).toList(),
                       ),
+
+                      // 50mm x 50mm Layout Mode Toggle (Hybrid vs QR Hero)
+                      if (_selectedFormat == IndustrialLabelFormat.square50) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          isSwahili ? 'MUUNDO WA STIKA 50×50MM' : '50MM × 50MM LAYOUT STYLE',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textMuted,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          children: Square50LayoutMode.values.map((mode) {
+                            final isSelected = _options.square50Mode == mode;
+                            return ChoiceChip(
+                              selected: isSelected,
+                              avatar: Icon(
+                                mode == Square50LayoutMode.hybrid
+                                    ? Icons.view_agenda_outlined
+                                    : Icons.qr_code_scanner_rounded,
+                                size: 15,
+                                color: isSelected ? Colors.white : AppColors.primaryBlue,
+                              ),
+                              label: Text(
+                                '${mode.label} — ${mode.subtitle}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                ),
+                              ),
+                              onSelected: (_) => setState(() {
+                                _options = _options.copyWith(square50Mode: mode);
+                              }),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+
+                      const SizedBox(height: AppSpacing.md),
+                      // Field Toggles & Optional Return Contact
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilterChip(
+                            selected: _options.showItemName,
+                            label: Text(isSwahili ? 'Jina la Kifaa' : 'Item Name', style: const TextStyle(fontSize: 11.5)),
+                            onSelected: (v) => setState(() => _options = _options.copyWith(showItemName: v)),
+                          ),
+                          FilterChip(
+                            selected: _options.showSerialNumber,
+                            label: const Text('Serial No.', style: TextStyle(fontSize: 11.5)),
+                            onSelected: (v) => setState(() => _options = _options.copyWith(showSerialNumber: v)),
+                          ),
+                          if (_selectedFormat != IndustrialLabelFormat.square50 ||
+                              _options.square50Mode == Square50LayoutMode.hybrid)
+                            FilterChip(
+                              selected: _options.showCategory,
+                              label: Text(isSwahili ? 'Kundi' : 'Category', style: const TextStyle(fontSize: 11.5)),
+                              onSelected: (v) => setState(() => _options = _options.copyWith(showCategory: v)),
+                            ),
+                          SizedBox(
+                            width: 240,
+                            child: TextField(
+                              controller: _contactController,
+                              onChanged: (val) => setState(() {
+                                _options = _options.copyWith(returnContact: val);
+                              }),
+                              style: const TextStyle(fontSize: 12),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                labelText: isSwahili ? 'Mawasiliano (Hiari)' : 'Return Hotline / Web (Optional)',
+                                hintText: '+255 7XX XXX XXX',
+                                prefixIcon: const Icon(Icons.phone_outlined, size: 16),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
 
-                // Physical Sticker Box Canvas
-                Center(
-                  child: Container(
-                    width: _selectedFormat == IndustrialLabelFormat.flightCaseMaster ? 460 : 380,
-                    padding: AppSpacing.paddingBase,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: AppRadius.radiusMd,
-                      border: Border.all(color: Colors.black87, width: 2),
-                      boxShadow: AppShadows.modal,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Zone 1: Branding
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                asset.businessUnitName.toUpperCase(),
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.black87,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.0,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: Colors.black12,
-                                borderRadius: AppRadius.radiusXs,
-                              ),
-                              child: Text(
-                                _selectedFormat.dimensions,
-                                style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: Colors.black87),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(color: Colors.black87, height: 14, thickness: 1.5),
-
-                        // Zone 2 & 3: Short Tag + QR Matrix
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    asset.displayTag,
-                                    style: TextStyle(
-                                      color: Colors.black,
-                                      fontSize: _selectedFormat == IndustrialLabelFormat.flightCaseMaster ? 36 : 28,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 2,
-                                      height: 1,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    asset.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'S/N: ${asset.serialNumber} • ${asset.category.toUpperCase()}',
-                                    style: const TextStyle(color: Colors.black87, fontSize: 9.5, fontWeight: FontWeight.w600),
-                                  ),
-                                  Text(
-                                    'STOO: ${asset.officeLocation.toUpperCase()} • ${asset.storageLocationNote ?? "Shelf A-1"}',
-                                    style: const TextStyle(color: Colors.black54, fontSize: 8.5, fontWeight: FontWeight.w600),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                border: Border.all(color: Colors.black, width: 1.5),
-                              ),
-                              child: QrMatrixWidget(
-                                data: asset.code,
-                                size: _selectedFormat == IndustrialLabelFormat.flightCaseMaster ? 96 : 74,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Zone 4: Code-128
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            border: Border.all(color: Colors.black26),
-                          ),
-                          child: Column(
-                            children: [
-                              SizedBox(
-                                height: _selectedFormat == IndustrialLabelFormat.flightCaseMaster ? 44 : 32,
-                                width: double.infinity,
-                                child: CustomPaint(
-                                  painter: Code128Painter(text: asset.code),
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                asset.code,
-                                style: AppTheme.monospace.copyWith(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.5,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Anti-Theft Footer
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          color: Colors.black,
-                          child: const Text(
-                            'MALI YA MAGIQUE GROUP • HAIRUHUSIWI KUIBA AU KUBADILISHA • +255 700 000 000',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 7.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
+                // Physical Die-Cut Sticker Preview Mat (True Aspect Ratio & Real Scannable Codes)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
+                  decoration: BoxDecoration(
+                    color: AppColors.subtleSurface,
+                    borderRadius: AppRadius.radiusLg,
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Center(
+                    child: AssetStickerPreview.fromAsset(
+                      asset: asset,
+                      format: _selectedFormat,
+                      options: _options,
                     ),
                   ),
                 ),
@@ -339,6 +319,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                           assets: [asset],
                           format: _selectedFormat,
                           language: widget.state.currentLanguage,
+                          options: _options,
                         );
                       },
                       style: ElevatedButton.styleFrom(
@@ -348,6 +329,11 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                       ),
                       icon: const Icon(Icons.print_rounded, size: 18),
                       label: Text(s.btnPrintStickerDirect, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _printVectorPdf(asset),
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                      label: Text(isSwahili ? 'Chapa PDF (Vector)' : 'Print / Save PDF'),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => _showZplModal(context, asset, zplCode),
@@ -377,11 +363,11 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
           children: [
             const Icon(Icons.precision_manufacturing_rounded, color: AppColors.primaryBlue),
             const SizedBox(width: 8),
-            Text('Zebra ZPL II: ${asset.displayTag}'),
+            Expanded(child: Text('Zebra ZPL II: ${asset.displayTag}')),
           ],
         ),
         content: SizedBox(
-          width: 500,
+          width: Responsive.dialogWidth(ctx, maxWidth: 500),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,7 +379,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
-                height: 180,
+                height: 200,
                 decoration: BoxDecoration(
                   color: AppColors.sidebarBg,
                   borderRadius: AppRadius.radiusMd,
@@ -441,23 +427,23 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
           children: [
             const Icon(Icons.receipt_long_rounded, color: AppColors.primaryBlue),
             const SizedBox(width: 8),
-            Text('TSPL Stream: ${asset.displayTag}'),
+            Expanded(child: Text('TSPL Stream: ${asset.displayTag}')),
           ],
         ),
         content: SizedBox(
-          width: 500,
+          width: Responsive.dialogWidth(ctx, maxWidth: 500),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Raw TSPL printer commands for Xprinter, TSC, and Gprinter desktop label printers:',
+                'Raw TSPL printer commands for MHT-P18L, Xprinter, TSC, and KD582 desktop/portable thermal label printers:',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
-                height: 180,
+                height: 200,
                 decoration: BoxDecoration(
                   color: AppColors.sidebarBg,
                   borderRadius: AppRadius.radiusMd,

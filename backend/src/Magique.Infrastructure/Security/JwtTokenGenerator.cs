@@ -20,7 +20,16 @@ public class JwtTokenGenerator : IJwtTokenGenerator
 
     public string GenerateToken(EmployeeUser user, IReadOnlyList<AppModule> authorizedModules)
     {
-        var secret = _configuration["JwtSettings:Secret"] ?? "MagiqueGroupSuperSecretKey2026EnterpriseLengthMustBeLongerThan32Chars!";
+        var secret = _configuration["JwtSettings:Secret"];
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
+        {
+            var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+            if (string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("JwtSettings:Secret must be configured with at least 32 characters in Production.");
+            }
+            secret = "DevOnlyMagiqueBusinessOsJwtSigningKey_ChangeInProduction_AtLeast64Chars!";
+        }
         var issuer = _configuration["JwtSettings:Issuer"] ?? "MagiqueBusinessOS";
         var audience = _configuration["JwtSettings:Audience"] ?? "MagiqueClients";
         // Enterprise Short-Lived Token: 15 minutes default

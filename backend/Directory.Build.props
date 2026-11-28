@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <InformationalVersion>2.0.0-ENTERPRISE+20261128.1</InformationalVersion>
+    <Company>Magique Group</Company>
+    <Product>Magique Business Operating System (MBOS)</Product>
+    <Copyright>Copyright © 2026 Magique Group. All rights reserved.</Copyright>
+    <PackageLicenseExpression>Proprietary</PackageLicenseExpression>
+  </PropertyGroup>
+</Project>

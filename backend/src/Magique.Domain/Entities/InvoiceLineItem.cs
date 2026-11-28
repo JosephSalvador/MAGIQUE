@@ -15,6 +15,10 @@ public class InvoiceLineItem
     public decimal DiscountPercentage { get; set; } = 0m;
     public bool IsDiscountPercentage { get; set; } = false;
 
+    // Optional cross-module origin (Manual, BarOrder, AssetRental, DamageClaim)
+    public string? SourceType { get; set; }
+    public Guid? SourceEntityId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     // Derived calculations

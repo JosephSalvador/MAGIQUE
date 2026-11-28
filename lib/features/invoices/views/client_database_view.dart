@@ -4,6 +4,7 @@ import '../../../core/models/invoice_models.dart';
 import '../../../core/state/invoice_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens/design_tokens.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../shared/design_system/magique_ui_components.dart';
 import '../services/pdf_invoice_service.dart';
 
@@ -161,17 +162,23 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
           id: 'actions',
           label: 'ACTIONS',
           isActionColumn: true,
-          cellBuilder: (context, client) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _showClientStatement(client),
-                icon: const Icon(Icons.picture_as_pdf, size: 14),
-                label: const Text('Statement', style: TextStyle(fontSize: 11.5)),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  visualDensity: VisualDensity.compact,
-                ),
+          cellBuilder: (context, client) => MagiqueRowActionMenu<ClientProfile>(
+            item: client,
+            primaryAction: OutlinedButton.icon(
+              onPressed: () => _showClientStatement(client),
+              icon: const Icon(Icons.picture_as_pdf, size: 13),
+              label: const Text('Statement', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            actions: [
+              MagiqueRowAction<ClientProfile>(
+                label: 'Generate Statement PDF',
+                icon: Icons.picture_as_pdf_outlined,
+                color: AppColors.primaryBlue,
+                onTap: (c) => _showClientStatement(c),
               ),
             ],
           ),
@@ -208,10 +215,12 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
+        insetPadding: Responsive.dialogInsetPadding(ctx),
         title: const Text('Register Corporate Client', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         content: SizedBox(
-          width: 440,
-          child: Column(
+          width: Responsive.dialogWidth(ctx, maxWidth: 440),
+          child: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
@@ -240,6 +249,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
               ),
             ],
           ),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -254,7 +264,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                   contactPerson: contactCtrl.text.trim().isEmpty ? null : contactCtrl.text.trim(),
                   email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
                 );
-                widget.state.clients.add(newClient);
+                widget.state.addClient(newClient);
                 Navigator.pop(ctx);
                 setState(() {});
               }

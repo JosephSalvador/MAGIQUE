@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../services/api_service.dart';
+import '../services/notification_stream_service.dart';
+import '../services/workstation_storage_native.dart'
+    if (dart.library.html) '../services/workstation_storage_stub.dart';
 
 enum AppLanguage {
   english,
@@ -7,8 +13,146 @@ enum AppLanguage {
 }
 
 class AppState extends ChangeNotifier {
-  bool _isLoggedIn = true;
+  /// Explicit build-time flag for demo/QA conveniences (`--dart-define=ENABLE_DEMO_MODE=true`).
+  /// Always false in production builds.
+  static const bool enableDemoMode = bool.fromEnvironment(
+    'ENABLE_DEMO_MODE',
+    defaultValue: false,
+  );
+
+  AppState({bool initialLoggedIn = false}) : _isLoggedIn = initialLoggedIn {
+    ApiService.onSessionExpired = () {
+      if (_isLoggedIn) {
+        logout();
+      }
+    };
+    unawaited(_loadPersistedRequisitionStatuses());
+  }
+
+  final Set<String> _locallyApprovedRequestIds = {};
+  final Set<String> _locallyRejectedRequestIds = {};
+  final Set<String> _locallyCheckedOutRequestIds = {};
+  final Set<String> _locallyReturnedRequestIds = {};
+
+  Set<String> get locallyApprovedRequestIds => Set.unmodifiable(_locallyApprovedRequestIds);
+  Set<String> get locallyRejectedRequestIds => Set.unmodifiable(_locallyRejectedRequestIds);
+  Set<String> get locallyCheckedOutRequestIds => Set.unmodifiable(_locallyCheckedOutRequestIds);
+  Set<String> get locallyReturnedRequestIds => Set.unmodifiable(_locallyReturnedRequestIds);
+
+  Future<void> _loadPersistedRequisitionStatuses() async {
+    try {
+      final jsonStr = await platformReadRequisitionStatusJson();
+      if (jsonStr == null || jsonStr.trim().isEmpty) return;
+      final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+      bool changed = false;
+      map.forEach((key, val) {
+        final status = val.toString().toLowerCase();
+        if (status == 'approved') {
+          _locallyApprovedRequestIds.add(key);
+        } else if (status == 'rejected') {
+          _locallyRejectedRequestIds.add(key);
+        } else if (status == 'checked out' || status == 'checkedout') {
+          _locallyCheckedOutRequestIds.add(key);
+        } else if (status == 'returned') {
+          _locallyReturnedRequestIds.add(key);
+        }
+      });
+
+      for (final req in assetRequests) {
+        if (_locallyReturnedRequestIds.contains(req.id) || _locallyReturnedRequestIds.contains(req.requestCode)) {
+          if (req.status != 'Returned') {
+            req.status = 'Returned';
+            changed = true;
+          }
+        } else if (_locallyCheckedOutRequestIds.contains(req.id) || _locallyCheckedOutRequestIds.contains(req.requestCode)) {
+          if (req.status != 'Checked Out') {
+            req.status = 'Checked Out';
+            changed = true;
+          }
+        } else if (req.status == 'Pending') {
+          if (_locallyApprovedRequestIds.contains(req.id) || _locallyApprovedRequestIds.contains(req.requestCode)) {
+            req.status = 'Approved';
+            changed = true;
+          } else if (_locallyRejectedRequestIds.contains(req.id) || _locallyRejectedRequestIds.contains(req.requestCode)) {
+            req.status = 'Rejected';
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        notifyListeners();
+      }
+    } catch (_) {
+      // Non-fatal
+    }
+  }
+
+  Future<void> _persistRequisitionStatuses() async {
+    try {
+      final map = <String, String>{};
+      for (final id in _locallyApprovedRequestIds) {
+        map[id] = 'Approved';
+      }
+      for (final id in _locallyRejectedRequestIds) {
+        map[id] = 'Rejected';
+      }
+      for (final id in _locallyCheckedOutRequestIds) {
+        map[id] = 'Checked Out';
+      }
+      for (final id in _locallyReturnedRequestIds) {
+        map[id] = 'Returned';
+      }
+      await platformWriteRequisitionStatusJson(jsonEncode(map));
+    } catch (_) {
+      // Non-fatal
+    }
+  }
+
+  bool _isLoggedIn;
   bool get isLoggedIn => _isLoggedIn;
+
+  String? _currentUserId;
+  String? get currentUserId => _currentUserId;
+
+  bool _hasPin = true;
+  bool get hasPin => _hasPin;
+
+  bool _requiresPinSetup = false;
+  bool get requiresPinSetup => _requiresPinSetup;
+
+  bool _isSyncingLiveData = false;
+  bool get isSyncingLiveData => _isSyncingLiveData;
+
+  bool _hasSyncedLiveData = false;
+  bool get hasSyncedLiveData => _hasSyncedLiveData;
+
+  DateTime? _lastSyncedAt;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+
+  // Real-Time PostgreSQL Notifications (Phase 1 DB Feed + Phase 2 Live SSE Stream)
+  final NotificationStreamService _notificationStream = NotificationStreamService();
+  final List<AppNotification> _notifications = [];
+  bool _isNotificationStreamConnected = false;
+  bool _hasLoadedNotificationsFromApi = false;
+  String? _pendingNavigationTab;
+  void Function(AppNotification notification)? onRealtimeNotificationReceived;
+
+  List<AppNotification> get notifications => List.unmodifiable(_notifications);
+  int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
+  bool get isNotificationStreamConnected => _isNotificationStreamConnected;
+  bool get hasLoadedNotificationsFromApi => _hasLoadedNotificationsFromApi;
+
+  String? consumePendingNavigationTab() {
+    final tab = _pendingNavigationTab;
+    _pendingNavigationTab = null;
+    return tab;
+  }
+
+  void markPinSetupComplete() {
+    _hasPin = true;
+    _requiresPinSetup = false;
+    notifyListeners();
+  }
 
   UserRole _currentRole = UserRole.managingDirector;
   UserRole get currentRole => _currentRole;
@@ -45,6 +189,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  BusinessUnit get currentBusinessUnit => businessUnits.firstWhere(
+        (b) => b.id == _selectedBusinessUnitId,
+        orElse: () => businessUnits.first,
+      );
+
   // Registered Companies / Offices (Mutable to allow registering new companies)
   final List<BusinessUnit> _businessUnits = [
     const BusinessUnit(
@@ -55,8 +204,16 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Masaki Creative Hub, Dar es Salaam',
       tinNumber: '145-882-901',
       vrnNumber: '40-228193-X',
-      totalAssetsCount: 5,
-      totalAssetValueTzs: 90400000,
+      totalAssetsCount: 0,
+      totalAssetValueTzs: 0.0,
+      departments: [
+        'Production & Media',
+        'Camera & Lighting',
+        'Audio Post-Production',
+        'Equipment Store',
+        'Finance & Billing',
+        'Executive Governance',
+      ],
     ),
     const BusinessUnit(
       id: '22222222-2222-2222-2222-222222222222',
@@ -66,8 +223,16 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Oysterbay Promenade, Dar es Salaam',
       tinNumber: '145-882-902',
       vrnNumber: '40-228194-Y',
-      totalAssetsCount: 3,
-      totalAssetValueTzs: 56600000,
+      totalAssetsCount: 0,
+      totalAssetValueTzs: 0.0,
+      departments: [
+        'Bar Dispensing',
+        'Floor Service',
+        'Kitchen & Catering',
+        'Hospitality Management',
+        'Main Store',
+        'Finance & Billing',
+      ],
     ),
     const BusinessUnit(
       id: '33333333-3333-3333-3333-333333333333',
@@ -77,8 +242,16 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
       tinNumber: '145-882-903',
       vrnNumber: '40-228195-Z',
-      totalAssetsCount: 2,
-      totalAssetValueTzs: 45200000,
+      totalAssetsCount: 0,
+      totalAssetValueTzs: 0.0,
+      departments: [
+        'Stage & Rigging',
+        'Sound & Acoustics',
+        'Intelligent Lighting',
+        'Operations & Logistics',
+        'Equipment Store',
+        'Finance & Billing',
+      ],
     ),
   ];
 
@@ -91,7 +264,12 @@ class AppState extends ChangeNotifier {
     required String officeLocation,
     String? tinNumber,
     String? vrnNumber,
+    List<String> departments = const [],
   }) {
+    final defaultDepts = departments.isNotEmpty
+        ? departments
+        : ['Operations', 'Finance & Billing', 'General Administration'];
+
     final newUnit = BusinessUnit(
       id: 'bu-${DateTime.now().millisecondsSinceEpoch}',
       code: code.trim().toUpperCase(),
@@ -102,6 +280,7 @@ class AppState extends ChangeNotifier {
       vrnNumber: vrnNumber?.trim(),
       totalAssetsCount: 0,
       totalAssetValueTzs: 0.0,
+      departments: defaultDepts,
     );
     _businessUnits.add(newUnit);
 
@@ -131,9 +310,9 @@ class AppState extends ChangeNotifier {
     UserRole.managingDirector: const RolePersona(
       role: UserRole.managingDirector,
       title: 'Managing Director / Owner',
-      name: 'Amara Mushi',
-      initials: 'AM',
-      email: 'amara@magicalnetwork.co.tz',
+      name: 'Joseph Mutayoba',
+      initials: 'JM',
+      email: 'josephmutayoba662@gmail.com',
       department: 'Executive Governance',
       scope: UserScope.global,
       businessUnitName: 'Magique Group Holding',
@@ -331,6 +510,7 @@ class AppState extends ChangeNotifier {
 
   void loginWithUserData(Map<String, dynamic> userData) {
     _isLoggedIn = true;
+    _currentUserId = userData['id']?.toString();
 
     // Map backend UserRole enum (0 = ManagingDirector, 1 = EmployeeRequester, etc.)
     final rawRole = userData['role'];
@@ -374,9 +554,10 @@ class AppState extends ChangeNotifier {
 
     // Set custom persona for this authenticated session
     _currentRole = mappedRole;
+    final rawRoleTitle = (userData['roleTitle'] ?? userData['role'] ?? mappedRole.name).toString();
     _customPersona = RolePersona(
       role: mappedRole,
-      title: userData['roleTitle'] ?? 'Enterprise Staff',
+      title: _formatRoleTitle(rawRoleTitle),
       name: userData['fullName'] ?? 'Enterprise User',
       initials: userData['initials'] ?? 'EU',
       email: userData['email'] ?? '',
@@ -389,6 +570,11 @@ class AppState extends ChangeNotifier {
       officeLocation: userData['officeLocation'] ?? 'Masaki Creative Hub',
     );
 
+    // Post-login PIN setup: prompt active staff who haven't set a PIN yet (or need PIN rotation)
+    _hasPin = userData['hasPin'] != false;
+    _requiresPinSetup = mappedStatus == AccountStatus.active &&
+        (!_hasPin || userData['pinResetDue'] == true);
+
     // If active module is not in authorized list, select first available
     if (!_customPersona!.authorizedModules.contains(_activeModule)) {
       _activeModule = _customPersona!.authorizedModules.isNotEmpty
@@ -397,6 +583,487 @@ class AppState extends ChangeNotifier {
     }
 
     notifyListeners();
+
+    // Hydrate live PostgreSQL records + open Phase 2 SSE live notification stream
+    if (mappedStatus == AccountStatus.active && ApiService.hasActiveSession) {
+      unawaited(syncAllLiveDataFromApi());
+      startRealtimeNotificationStream();
+    }
+  }
+
+  static String _formatRoleTitle(String raw) {
+    switch (raw.trim()) {
+      case 'ManagingDirector':
+        return 'Managing Director / Owner';
+      case 'EmployeeRequester':
+        return 'Employee / Requester';
+      case 'DepartmentHead':
+        return 'Department Head';
+      case 'AssetStoreKeeper':
+        return 'Asset Store Keeper';
+      case 'MainStoreManager':
+        return 'Main Store Manager';
+      case 'BarOperationsManager':
+        return 'Bar Operations Manager';
+      case 'WaiterFloorStaff':
+        return 'Waiter / Floor Staff';
+      case 'FrontBarBartender':
+        return 'Front Bar Bartender';
+      case 'AccountantBilling':
+        return 'Accountant / Billing';
+      case 'InventoryAuditor':
+        return 'Inventory Auditor';
+      case 'SystemAdministrator':
+        return 'System Administrator';
+      default:
+        return raw.isEmpty ? 'Staff' : raw;
+    }
+  }
+
+  static String _formatAssetStatus(String raw) {
+    final normalized = raw.trim().toLowerCase();
+    switch (normalized) {
+      case '0':
+      case 'available':
+        return 'Available';
+      case '1':
+      case 'inuse':
+      case 'in use':
+        return 'In Use';
+      case '2':
+      case 'onlocation':
+      case 'on location (gig)':
+        return 'On Location (Gig)';
+      case '3':
+      case 'personalcustody':
+      case 'personal custody':
+        return 'Personal Custody';
+      case '4':
+      case 'damaged':
+        return 'Damaged';
+      case '5':
+      case 'inrepair':
+      case 'atworkshoprepair':
+      case 'at_workshop_repair':
+      case 'workshoprepair':
+      case 'workshop repair':
+        return 'Workshop Repair';
+      case '6':
+      case 'maintenance':
+        return 'Maintenance';
+      case '7':
+      case 'retired':
+        return 'Retired';
+      default:
+        return raw.isEmpty ? 'Available' : raw;
+    }
+  }
+
+  String _formatRequestStatus(String raw) {
+    switch (raw.toLowerCase()) {
+      case '0':
+      case 'pending':
+        return 'Pending';
+      case '1':
+      case 'approved':
+        return 'Approved';
+      case '2':
+      case 'rejected':
+        return 'Rejected';
+      case '3':
+      case 'checkedout':
+        return 'Checked Out';
+      case '4':
+      case 'returned':
+        return 'Returned';
+      default:
+        return raw.isEmpty ? 'Pending' : raw;
+    }
+  }
+
+  /// Hydrates Business Units, Staff/Holding Queue, Security Audit Trail, Assets, and Bar Products
+  /// directly from the live backend API (PostgreSQL), replacing static fallback arrays.
+  Future<void> syncAllLiveDataFromApi() async {
+    if (!ApiService.hasActiveSession || _isSyncingLiveData) return;
+
+    _isSyncingLiveData = true;
+    notifyListeners();
+
+    try {
+      final results = await Future.wait<List<Map<String, dynamic>>?>([
+        ApiService.fetchBusinessUnits(),
+        ApiService.fetchUsers(),
+        ApiService.fetchAuditLogs(limit: 100),
+        ApiService.fetchAssets(),
+        ApiService.fetchBarProducts(),
+        ApiService.fetchAssetRequests(),
+      ]);
+
+      final liveBusinessUnits = results[0];
+      final liveUsers = results[1];
+      final liveAuditLogs = results[2];
+      final liveAssets = results[3];
+      final liveBarProducts = results[4];
+      final liveAssetRequests = results[5];
+
+      if (liveBusinessUnits != null && liveBusinessUnits.isNotEmpty) {
+        final existingById = {for (final b in _businessUnits) b.id: b};
+        _businessUnits
+          ..clear()
+          ..addAll(liveBusinessUnits.map((b) {
+            final id = (b['id'] ?? '').toString();
+            final prev = existingById[id];
+            return BusinessUnit(
+              id: id,
+              code: (b['code'] ?? '').toString(),
+              name: (b['name'] ?? '').toString(),
+              businessType: (b['businessType'] ?? 'Enterprise').toString(),
+              officeLocation: (b['officeLocation'] ?? '').toString(),
+              tinNumber: (b['taxIdentificationNumber'] ?? b['tinNumber'] ?? prev?.tinNumber)?.toString(),
+              vrnNumber: (b['vrnNumber'] ?? prev?.vrnNumber)?.toString(),
+              currency: (b['currency'] ?? 'TZS').toString(),
+              isActive: b['isActive'] != false,
+              totalAssetsCount: (b['totalAssetsCount'] as num?)?.toInt() ?? 0,
+              totalAssetValueTzs: (b['totalAssetValueTzs'] as num?)?.toDouble() ?? 0.0,
+            );
+          }));
+      }
+
+      if (liveUsers != null) {
+        employees
+          ..clear()
+          ..addAll(liveUsers.map((u) {
+            final rawStatus = (u['accountStatusName'] ?? u['accountStatus'] ?? 'Active').toString();
+            final statusLower = rawStatus.toLowerCase();
+            final isLocked = u['isLocked'] == true || statusLower == 'locked' || rawStatus == '2';
+
+            final String statusStr;
+            final AccountStatus acctStatus;
+            if (isLocked) {
+              statusStr = 'Locked';
+              acctStatus = AccountStatus.locked;
+            } else if (statusLower.contains('pending') || rawStatus == '0') {
+              statusStr = 'PendingActivation';
+              acctStatus = AccountStatus.pendingActivation;
+            } else if (statusLower.contains('reject') || rawStatus == '3') {
+              statusStr = 'Rejected';
+              acctStatus = AccountStatus.rejected;
+            } else if (statusLower.contains('deactivat') || rawStatus == '4') {
+              statusStr = 'Deactivated';
+              acctStatus = AccountStatus.deactivated;
+            } else {
+              statusStr = 'Active';
+              acctStatus = AccountStatus.active;
+            }
+
+            final rawScope = (u['scopeName'] ?? u['scope'] ?? 'BusinessUnit').toString();
+            final scope = (rawScope.toLowerCase() == 'global' || rawScope == '0')
+                ? UserScope.global
+                : UserScope.businessUnit;
+
+            final rawRoleTitle = (u['roleTitle'] ?? u['role'] ?? 'Staff').toString();
+            final displayRole = statusStr == 'PendingActivation'
+                ? 'Staff Applicant'
+                : _formatRoleTitle(rawRoleTitle);
+
+            return EmployeeAccount(
+              id: (u['id'] ?? '').toString(),
+              code: (u['employeeCode'] ?? 'REG-PENDING').toString(),
+              name: (u['fullName'] ?? 'Staff').toString(),
+              roleTitle: displayRole,
+              department: (u['department'] ?? 'Unassigned').toString(),
+              lastLogin: u['lastLoginAt'] != null
+                  ? u['lastLoginAt'].toString().split('.').first.replaceFirst('T', ' ')
+                  : (statusStr == 'PendingActivation' ? 'Never (Provisional Registration)' : 'Never'),
+              status: statusStr,
+              pinResetDue: u['pinResetDue'] == true,
+              scope: scope,
+              accountStatus: acctStatus,
+              businessUnitId: u['businessUnitId']?.toString(),
+              businessUnitName: u['businessUnitName']?.toString(),
+              officeLocation: u['officeLocation']?.toString(),
+            );
+          }));
+      }
+
+      if (liveAuditLogs != null) {
+        securityAuditLogs
+          ..clear()
+          ..addAll(liveAuditLogs.map((log) {
+            return SecurityAuditEntry(
+              id: (log['id'] ?? '').toString(),
+              timestamp: DateTime.tryParse((log['timestamp'] ?? '').toString()) ?? DateTime.now(),
+              actorName: (log['actorName'] ?? 'System').toString(),
+              actorEmployeeCode: (log['actorEmployeeCode'] ?? 'SYS').toString(),
+              action: (log['action'] ?? 'EVENT').toString(),
+              category: (log['category'] ?? 'SECURITY').toString(),
+              resource: (log['resource'] ?? '').toString(),
+              resourceId: log['resourceId']?.toString(),
+              businessUnitName: (log['businessUnitName'] ?? 'Group HQ').toString(),
+              ipAddress: (log['ipAddress'] ?? '127.0.0.1').toString(),
+              isSuccess: log['isSuccess'] != false,
+              failureReason: log['failureReason']?.toString(),
+            );
+          }));
+      }
+
+      if (liveAssets != null) {
+        assets
+          ..clear()
+          ..addAll(liveAssets.map((a) {
+            final rawTracking = (a['trackingTypeName'] ?? a['trackingType'] ?? 'Serialized').toString().toLowerCase();
+            final trackingType = (rawTracking.contains('bulk') || rawTracking == '1')
+                ? AssetTrackingType.bulkQuantity
+                : AssetTrackingType.serialized;
+            final rawStatus = (a['statusName'] ?? a['status'] ?? 'Available').toString();
+            final formattedStatus = _formatAssetStatus(rawStatus);
+            final valueTzs = (a['valueTzs'] as num?)?.toDouble() ?? 0.0;
+            final assignedUser = a['currentAssignedUserName']?.toString();
+            final isDamaged = a['damagePendingAssessment'] == true;
+            int parsedAvail = (a['availableQuantity'] as num?)?.toInt() ?? 1;
+
+            // Strict consistency rule: If serialized and assigned or in repair, available in store is strictly 0
+            if (trackingType == AssetTrackingType.serialized) {
+              final isUnderRepairOrAssigned = (assignedUser != null && assignedUser.trim().isNotEmpty) ||
+                  formattedStatus == 'Workshop Repair' ||
+                  formattedStatus == 'Maintenance' ||
+                  formattedStatus == 'Personal Custody' ||
+                  formattedStatus == 'In Use' ||
+                  formattedStatus == 'On Location (Gig)' ||
+                  formattedStatus == 'Damaged' ||
+                  isDamaged;
+              if (isUnderRepairOrAssigned) {
+                parsedAvail = 0;
+              }
+            }
+
+            return AssetItem(
+              id: (a['id'] ?? '').toString(),
+              businessUnitId: (a['businessUnitId'] ?? '').toString(),
+              businessUnitName: (a['businessUnitName'] ?? '').toString(),
+              officeLocation: (a['officeLocation'] ?? '').toString(),
+              code: (a['code'] ?? '').toString(),
+              shortTag: (a['shortTag'] ?? a['code'] ?? '').toString(),
+              trackingType: trackingType,
+              name: (a['name'] ?? '').toString(),
+              serialNumber: (a['serialNumber'] ?? '').toString(),
+              category: (a['category'] ?? 'General').toString(),
+              status: formattedStatus,
+              valueTzs: valueTzs,
+              totalQuantity: (a['totalQuantity'] as num?)?.toInt() ?? 1,
+              availableQuantity: parsedAvail,
+              storageLocationNote: a['storageLocationNote']?.toString(),
+              assignedTo: assignedUser,
+              currentPurpose: a['currentPurpose']?.toString(),
+              currentProjectName: a['currentProjectName']?.toString(),
+              conditionNotes: a['conditionNotes']?.toString(),
+              damagePendingAssessment: isDamaged,
+              pendingRepairNotes: a['pendingRepairNotes']?.toString(),
+              lastRepairCostTzs: (a['lastRepairCostTzs'] as num?)?.toDouble(),
+              lastRepairInvoiceRef: a['lastRepairInvoiceRef']?.toString(),
+            );
+          }));
+      }
+
+      if (liveBarProducts != null) {
+        barProducts
+          ..clear()
+          ..addAll(liveBarProducts.map((p) {
+            final unitType = (p['unitType'] ?? 'Bottle').toString();
+            final volumeMl = (p['volumeMl'] as num?)?.toInt() ?? 0;
+            final unitLabel = volumeMl > 0 ? '$unitType (${volumeMl}ml)' : unitType;
+            return BarProduct(
+              id: (p['id'] ?? '').toString(),
+              name: (p['name'] ?? '').toString(),
+              category: (p['category'] ?? 'Beverage').toString(),
+              unit: unitLabel,
+              priceTzs: (p['priceTzs'] as num?)?.toDouble() ?? 0.0,
+              mainStoreUnits: (p['mainStoreUnits'] as num?)?.toInt() ?? 0,
+              frontBarUnits: (p['frontBarUnits'] as num?)?.toInt() ?? 0,
+              minReorderPoint: (p['minReorderPoint'] as num?)?.toInt() ?? 12,
+            );
+          }));
+      }
+
+      if (liveAssetRequests != null) {
+        if (liveAssetRequests.isEmpty) {
+          assetRequests.clear();
+          _locallyApprovedRequestIds.clear();
+          _locallyRejectedRequestIds.clear();
+          _locallyCheckedOutRequestIds.clear();
+          _locallyReturnedRequestIds.clear();
+          unawaited(_persistRequisitionStatuses());
+        } else {
+          // Collect any local requests that were created locally and are not yet on the backend
+          final remoteCodes = liveAssetRequests
+              .map((r) => (r['requestCode'] ?? '').toString())
+              .where((c) => c.isNotEmpty)
+              .toSet();
+          final remoteIds = liveAssetRequests
+              .map((r) => (r['id'] ?? '').toString())
+              .where((id) => id.isNotEmpty)
+              .toSet();
+
+          final preservedLocal = assetRequests.where((r) {
+            return !remoteCodes.contains(r.requestCode) && !remoteIds.contains(r.id);
+          }).toList();
+
+          final mappedRemote = liveAssetRequests.map((r) {
+            final id = (r['id'] ?? '').toString();
+            final requestCode = (r['requestCode'] ?? 'AR-2026-000').toString();
+            final rawStatus = (r['statusName'] ?? r['status'] ?? 'Pending').toString();
+            final assetValue = (r['assetValueTzs'] as num?)?.toDouble() ?? 0.0;
+
+            // Reconcile with local sticky statuses (Returned > Checked Out > Approved/Rejected)
+            String resolvedStatus = _formatRequestStatus(rawStatus);
+            if (_locallyReturnedRequestIds.contains(id) || _locallyReturnedRequestIds.contains(requestCode)) {
+              resolvedStatus = 'Returned';
+            } else if (_locallyCheckedOutRequestIds.contains(id) || _locallyCheckedOutRequestIds.contains(requestCode)) {
+              resolvedStatus = 'Checked Out';
+            } else if (resolvedStatus.toLowerCase() == 'pending') {
+              if (_locallyApprovedRequestIds.contains(id) || _locallyApprovedRequestIds.contains(requestCode)) {
+                resolvedStatus = 'Approved';
+              } else if (_locallyRejectedRequestIds.contains(id) || _locallyRejectedRequestIds.contains(requestCode)) {
+                resolvedStatus = 'Rejected';
+              }
+            }
+
+            return AssetRequest(
+              id: id,
+              requestCode: requestCode,
+              assetId: (r['assetId'] ?? '').toString(),
+              businessUnitId: (r['businessUnitId'] ?? '').toString(),
+              businessUnitName: (r['businessUnitName'] ?? '').toString(),
+              officeLocation: (r['officeLocation'] ?? '').toString(),
+              requesterName: (r['requesterName'] ?? '').toString(),
+              requesterInitials: (r['requesterInitials'] ?? 'ST').toString(),
+              department: (r['department'] ?? 'General').toString(),
+              assetName: (r['assetName'] ?? '').toString(),
+              dates: (r['dateRangeText'] ?? '').toString(),
+              startDate: DateTime.tryParse((r['startDate'] ?? '').toString()),
+              endDate: DateTime.tryParse((r['endDate'] ?? '').toString()),
+              businessPurpose: (r['businessPurpose'] ?? '').toString(),
+              assetValue: assetValue,
+              valueTier: (r['valueTier'] ?? 'Medium value').toString(),
+              status: resolvedStatus,
+            );
+          }).toList();
+
+          assetRequests
+            ..clear()
+            ..addAll(preservedLocal)
+            ..addAll(mappedRemote);
+        }
+      }
+
+      _hasSyncedLiveData = true;
+      _lastSyncedAt = DateTime.now();
+    } finally {
+      _isSyncingLiveData = false;
+      notifyListeners();
+    }
+
+    await syncNotificationsFromApi();
+  }
+
+  Future<void> syncNotificationsFromApi({int limit = 30}) async {
+    if (!ApiService.hasActiveSession) return;
+    final feed = await ApiService.fetchNotifications(limit: limit);
+    if (feed == null) return;
+
+    final rawItems = (feed['items'] as List<dynamic>? ?? const []);
+    _notifications
+      ..clear()
+      ..addAll(rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(AppNotification.fromJson));
+    _hasLoadedNotificationsFromApi = true;
+    notifyListeners();
+  }
+
+  void startRealtimeNotificationStream() {
+    if (!ApiService.hasActiveSession) return;
+    _notificationStream.start(
+      onNotification: _handleIncomingRealtimeNotification,
+      onConnectionChanged: (connected) {
+        if (_isNotificationStreamConnected != connected) {
+          _isNotificationStreamConnected = connected;
+          notifyListeners();
+        }
+      },
+    );
+  }
+
+  void stopRealtimeNotificationStream() {
+    _notificationStream.stop();
+    _isNotificationStreamConnected = false;
+  }
+
+  void _handleIncomingRealtimeNotification(AppNotification item) {
+    final exists = _notifications.any((n) => n.id == item.id);
+    if (!exists) {
+      _notifications.insert(0, item);
+      if (_notifications.length > 100) {
+        _notifications.removeRange(100, _notifications.length);
+      }
+      _hasLoadedNotificationsFromApi = true;
+      notifyListeners();
+      onRealtimeNotificationReceived?.call(item);
+
+      // Automatically refresh underlying tables when key operational triggers arrive
+      if (item.type == 'STAFF_REGISTERED' ||
+          item.type == 'ACCOUNT_LOCKED' ||
+          item.type == 'ASSET_DAMAGED' ||
+          item.type == 'BAR_LOW_STOCK') {
+        unawaited(syncAllLiveDataFromApi());
+      }
+    }
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    final idx = _notifications.indexWhere((n) => n.id == notificationId);
+    if (idx != -1 && !_notifications[idx].isRead) {
+      _notifications[idx] = _notifications[idx].copyWith(isRead: true, readAt: DateTime.now());
+      notifyListeners();
+    }
+    if (ApiService.hasActiveSession) {
+      await ApiService.markNotificationRead(notificationId);
+    }
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    final now = DateTime.now();
+    bool changed = false;
+    for (int i = 0; i < _notifications.length; i++) {
+      if (!_notifications[i].isRead) {
+        _notifications[i] = _notifications[i].copyWith(isRead: true, readAt: now);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+    if (ApiService.hasActiveSession) {
+      await ApiService.markAllNotificationsRead();
+    }
+  }
+
+  Future<void> openNotification(AppNotification item) async {
+    unawaited(markNotificationRead(item.id));
+    if (item.targetTab != null && item.targetTab!.isNotEmpty) {
+      _pendingNavigationTab = item.targetTab;
+    }
+    int subIndex = 0;
+    if (item.targetTab == 'requisitions' || item.type == 'ASSET_REQUEST') {
+      subIndex = 1;
+    } else if (item.targetTab == 'holding_queue' || item.type == 'STAFF_REGISTERED') {
+      subIndex = 1;
+    } else if (item.targetTab == 'locked_accounts' || item.type == 'ACCOUNT_LOCKED') {
+      subIndex = 2;
+    }
+    if (currentPersona.authorizedModules.contains(item.targetModule)) {
+      navigateToModule(item.targetModule, subScreenIndex: subIndex);
+    } else {
+      notifyListeners();
+    }
   }
 
   void login() {
@@ -490,13 +1157,24 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    stopRealtimeNotificationStream();
+    _notifications.clear();
+    _hasLoadedNotificationsFromApi = false;
+    _pendingNavigationTab = null;
     _isLoggedIn = false;
     _customPersona = null;
+    _currentUserId = null;
+    _hasPin = true;
+    _requiresPinSetup = false;
+    _hasSyncedLiveData = false;
+    _lastSyncedAt = null;
+    ApiService.logoutAndRevoke();
     notifyListeners();
   }
 
   void switchRole(UserRole role) {
     _currentRole = role;
+    _customPersona = null;
     if (!currentPersona.authorizedModules.contains(_activeModule)) {
       _activeModule = currentPersona.authorizedModules.contains(AppModule.systemHub)
           ? AppModule.systemHub
@@ -506,479 +1184,83 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void navigateToModule(AppModule module) {
+  void switchPersonaByName(String name) {
+    final clean = name.trim().toLowerCase();
+    for (final entry in personas.entries) {
+      if (entry.value.name.toLowerCase() == clean ||
+          entry.value.title.toLowerCase() == clean ||
+          entry.key.name.toLowerCase() == clean.replaceAll(' ', '')) {
+        switchRole(entry.key);
+        return;
+      }
+    }
+    final matchedRole = UserRole.values.where(
+      (r) => r.name.toLowerCase() == clean.replaceAll(' ', ''),
+    ).firstOrNull ?? UserRole.managingDirector;
+    switchRole(matchedRole);
+  }
+
+  void navigateToModule(AppModule module, {int subScreenIndex = 0}) {
     if (currentPersona.authorizedModules.contains(module)) {
       _activeModule = module;
-      _subScreenIndex = 0;
+      _subScreenIndex = subScreenIndex;
       notifyListeners();
     }
   }
 
-  void setActiveModule(AppModule module) => navigateToModule(module);
+  void setActiveModule(AppModule module, {int subScreenIndex = 0}) =>
+      navigateToModule(module, subScreenIndex: subScreenIndex);
 
   void setSubScreen(int index) {
     _subScreenIndex = index;
     notifyListeners();
   }
 
-  // --- Seed Data & State for Modules ---
+  // --- State for Modules (Clean Real State) ---
 
   // Preventive Maintenance & Service Ledger
-  final List<PreventiveMaintenanceLog> _preventiveMaintenanceLogs = [
-    PreventiveMaintenanceLog(
-      id: 'PM-2026-001',
-      assetId: '1',
-      assetName: 'Sony Alpha A7 IV Camera',
-      assetTag: 'MQ-0001',
-      scheduledDate: DateTime.now().add(const Duration(days: 12)),
-      taskDescription: 'Quarterly Sensor Clean & Firmware 3.01 Update',
-      technicianName: 'Juma Fundi Tech',
-      status: 'Scheduled',
-    ),
-    PreventiveMaintenanceLog(
-      id: 'PM-2026-002',
-      assetId: '4',
-      assetName: 'Aputure LS 600d Pro LED Light',
-      assetTag: 'MQ-0004',
-      scheduledDate: DateTime.now().subtract(const Duration(days: 3)),
-      taskDescription: 'Cooling Fan Bearing Lubrication & Lumen Benchmark',
-      technicianName: 'ElectroSound Ltd',
-      status: 'Overdue',
-    ),
-    PreventiveMaintenanceLog(
-      id: 'PM-2026-003',
-      assetId: '7',
-      assetName: 'Shure Axient Digital Quad Receiver',
-      assetTag: 'MQ-0007',
-      scheduledDate: DateTime.now().subtract(const Duration(days: 45)),
-      completedDate: DateTime.now().subtract(const Duration(days: 45)),
-      taskDescription: 'RF Spectrum Frequency Recalibration',
-      technicianName: 'Tanzania Audio Labs',
-      costTzs: 350000,
-      status: 'Completed',
-      invoiceRef: 'INV-TAL-9912',
-    ),
-  ];
+  final List<PreventiveMaintenanceLog> _preventiveMaintenanceLogs = [];
 
   List<PreventiveMaintenanceLog> get preventiveMaintenanceLogs => List.unmodifiable(_preventiveMaintenanceLogs);
 
   // Assets across Multiple Businesses (Serialized & Bulk Quantity with Compact Short Tags)
-  final List<AssetItem> assets = [
-    // --- 1. MEDIA & PRODUCTION ASSETS (Cheqroom / Rentman Model) ---
-    AssetItem(
-      id: '1',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-CAM-0048',
-      shortTag: 'MQ-0001',
-      assetClass: AssetClass.mediaAndProduction,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Sony Alpha A7 IV Camera',
-      serialNumber: 'S01-7483926-KT',
-      category: 'Cameras',
-      status: 'Available',
-      valueTzs: 9800000,
-      currentBookValueTzs: 7840000,
-      salvageValueTzs: 1000000,
-      usefulLifeMonths: 48,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {'lensMount': 'Sony E-Mount', 'flightCase': 'Vault-A1'},
-      totalQuantity: 1,
-      availableQuantity: 1,
-      storageLocationNote: 'Cabinet A-1 (Camera Vault)',
-      conditionNotes: 'Sensor clean, includes 2x battery & cage',
-      serviceIntervalDays: 90,
-      nextServiceDueDate: DateTime.now().add(const Duration(days: 12)),
-    ),
-    AssetItem(
-      id: '3',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-LNS-0031',
-      shortTag: 'MQ-0003',
-      assetClass: AssetClass.mediaAndProduction,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Sony FE 24–70mm f/2.8 GM II',
-      serialNumber: 'SEL-774930-L',
-      category: 'Cameras',
-      status: 'Workshop Repair',
-      valueTzs: 5400000,
-      currentBookValueTzs: 4320000,
-      salvageValueTzs: 600000,
-      usefulLifeMonths: 48,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: const {'lensMount': 'Sony E-Mount', 'flightCase': 'Lens-Kit-B'},
-      totalQuantity: 1,
-      availableQuantity: 0,
-      damagePendingAssessment: true,
-      pendingRepairNotes: 'Front element scratched on location - awaiting fundi assessment',
-      conditionNotes: 'Front element scratched on location',
-      totalLifetimeRepairCostTzs: 1850000,
-    ),
-    AssetItem(
-      id: '4',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-GMB-0007',
-      shortTag: 'MQ-0004',
-      assetClass: AssetClass.mediaAndProduction,
-      trackingType: AssetTrackingType.serialized,
-      name: 'DJI Ronin RS 3 Pro Gimbal',
-      serialNumber: 'DJI-204845-RS',
-      category: 'Cameras',
-      status: 'Maintenance',
-      valueTzs: 2800000,
-      currentBookValueTzs: 1960000,
-      salvageValueTzs: 300000,
-      usefulLifeMonths: 36,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: const {'flightCase': 'Gimbal-Box-1'},
-      totalQuantity: 1,
-      availableQuantity: 0,
-      conditionNotes: 'Axis motor recalibration scheduled',
-      serviceIntervalDays: 60,
-      nextServiceDueDate: DateTime.now().subtract(const Duration(days: 3)),
-    ),
-    const AssetItem(
-      id: '8',
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      code: 'AST-LNG-0003',
-      shortTag: 'MQ-0008',
-      assetClass: AssetClass.mediaAndProduction,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Pioneer DJ DJM-A9 Club Mixer & CDJ Rig',
-      serialNumber: 'PIO-7731-DJ',
-      category: 'Instruments',
-      status: 'Available',
-      valueTzs: 18900000,
-      currentBookValueTzs: 15120000,
-      salvageValueTzs: 2500000,
-      usefulLifeMonths: 48,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {'flightCase': 'DJ-Roadcase-01'},
-      totalQuantity: 1,
-      availableQuantity: 1,
-      storageLocationNote: 'DJ Booth Flight Case Rig',
-      conditionNotes: 'Touring flight case, firmware v1.12',
-    ),
-    const AssetItem(
-      id: '9',
-      businessUnitId: '33333333-3333-3333-3333-333333333333',
-      businessUnitName: 'Magique Events & Sound Ltd',
-      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
-      code: 'AST-EVT-0001',
-      shortTag: 'MQ-0009',
-      assetClass: AssetClass.mediaAndProduction,
-      trackingType: AssetTrackingType.serialized,
-      name: 'JBL VTX A8 Dual 8-inch Line Array System',
-      serialNumber: 'JBL-88019-VTX',
-      category: 'Instruments',
-      status: 'Available',
-      valueTzs: 42000000,
-      currentBookValueTzs: 33600000,
-      salvageValueTzs: 6000000,
-      usefulLifeMonths: 60,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {'flightCase': 'Array-Cradle-A'},
-      totalQuantity: 1,
-      availableQuantity: 1,
-      storageLocationNote: 'Sound Bay Staging Area',
-      conditionNotes: 'Crown I-Tech amplification rack included',
-    ),
-    const AssetItem(
-      id: '10',
-      businessUnitId: '33333333-3333-3333-3333-333333333333',
-      businessUnitName: 'Magique Events & Sound Ltd',
-      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
-      code: 'AST-GTR-0012',
-      shortTag: 'MQ-0010',
-      assetClass: AssetClass.mediaAndProduction,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Fender Player Stratocaster',
-      serialNumber: 'FMX-881240-A',
-      category: 'Instruments',
-      status: 'Available',
-      valueTzs: 3200000,
-      currentBookValueTzs: 2560000,
-      salvageValueTzs: 400000,
-      usefulLifeMonths: 48,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {'flightCase': 'Guitar-Hardcase-F1'},
-      totalQuantity: 1,
-      availableQuantity: 1,
-      conditionNotes: 'Hard case included, fresh strings',
-    ),
-
-    // --- 2. IT & HARDWARE ASSETS (Snipe-IT / EZOfficeInventory Model) ---
-    const AssetItem(
-      id: '2',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-CPU-0019',
-      shortTag: 'MQ-0002',
-      assetClass: AssetClass.itAndOffice,
-      trackingType: AssetTrackingType.serialized,
-      name: 'MacBook Pro 16-inch M3 Max',
-      serialNumber: 'C02-2291848-MP',
-      category: 'Computers',
-      status: 'Personal Custody',
-      valueTzs: 7400000,
-      currentBookValueTzs: 5920000,
-      salvageValueTzs: 800000,
-      usefulLifeMonths: 36,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'processor': 'Apple M3 Max (16-core)',
-        'ram': '64 GB Unified',
-        'storage': '1 TB SSD',
-      },
-      totalQuantity: 1,
-      availableQuantity: 0,
-      assignedTo: 'Baraka Peter',
-      currentPurpose: 'PersonalWorkTool',
-      conditionNotes: 'Assigned as primary editor workstation',
-    ),
-    const AssetItem(
-      id: '7',
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      code: 'AST-LNG-0002',
-      shortTag: 'MQ-0007',
-      assetClass: AssetClass.itAndOffice,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Dual-Screen Touch POS Terminal',
-      serialNumber: 'POS-44021-TZ',
-      category: 'Computers',
-      status: 'In Use',
-      valueTzs: 3200000,
-      currentBookValueTzs: 2400000,
-      salvageValueTzs: 300000,
-      usefulLifeMonths: 36,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'processor': 'Intel Celeron J1900',
-        'ram': '8 GB DDR3',
-        'storage': '128 GB SSD',
-      },
-      totalQuantity: 1,
-      availableQuantity: 0,
-      assignedTo: 'Front Bar',
-      currentPurpose: 'FacilityArea',
-    ),
-
-    // --- 3. MACHINERY, HOSPITALITY & CMMS ASSETS (UpKeep / Hexagon EAM Model) ---
-    const AssetItem(
-      id: '6',
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      code: 'AST-LNG-0001',
-      shortTag: 'MQ-0006',
-      assetClass: AssetClass.hospitalityAndMachinery,
-      trackingType: AssetTrackingType.serialized,
-      name: 'La Marzocco Linea PB Espresso Machine',
-      serialNumber: 'LM-99201-IT',
-      category: 'Hospitality Equipment',
-      status: 'Available',
-      valueTzs: 34500000,
-      currentBookValueTzs: 27600000,
-      salvageValueTzs: 5000000,
-      usefulLifeMonths: 72,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'voltage': '240V / 50Hz',
-        'powerWatts': '4600W',
-        'boilerCapacity': '11 Liters',
-      },
-      totalQuantity: 1,
-      availableQuantity: 1,
-      storageLocationNote: 'Main Bar Counter Bay 1',
-      conditionNotes: 'Calibrated boiler pressure, fully descaled',
-    ),
-    const AssetItem(
-      id: '13',
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      code: 'AST-LNG-0004',
-      shortTag: 'MQ-0011',
-      assetClass: AssetClass.hospitalityAndMachinery,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Scotsman Prodigy Plus Commercial Ice Maker',
-      serialNumber: 'SCT-991204-TZ',
-      category: 'Hospitality Equipment',
-      status: 'Available',
-      valueTzs: 14500000,
-      currentBookValueTzs: 11600000,
-      salvageValueTzs: 2000000,
-      usefulLifeMonths: 60,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'voltage': '230V / 50Hz',
-        'refrigerant': 'R404A',
-        'dailyCapacityKg': 180,
-      },
-      totalQuantity: 1,
-      availableQuantity: 1,
-      storageLocationNote: 'Beverage Prep Vault',
-      conditionNotes: 'Water filtration cartridge replaced Jan 2026',
-    ),
-
-    // --- 4. VEHICLES & FLEET ASSETS (Fleetio / EAM Model) ---
-    const AssetItem(
-      id: '5',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      code: 'AST-VEH-0002',
-      shortTag: 'MQ-0005',
-      assetClass: AssetClass.vehiclesAndFleet,
-      trackingType: AssetTrackingType.serialized,
-      name: 'Toyota Hilux Production Vehicle',
-      serialNumber: 'AHT-88321-CH',
-      category: 'Vehicles',
-      status: 'On Location (Gig)',
-      valueTzs: 65000000,
-      currentBookValueTzs: 52000000,
-      salvageValueTzs: 15000000,
-      usefulLifeMonths: 60,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'plateNumber': 'T 482 DXC',
-        'mileageKm': 84200,
-        'serviceIntervalKm': 5000,
-        'fuelType': 'Diesel',
-      },
-      totalQuantity: 1,
-      availableQuantity: 0,
-      assignedTo: 'Peter John',
-      currentPurpose: 'GigOrProject',
-      currentProjectName: 'Mlimani City Concert',
-    ),
-
-    // --- 5. BULK, CABLES & STAGING ASSETS (Rentman / Cheqroom Model) ---
-    const AssetItem(
-      id: '11',
-      businessUnitId: '33333333-3333-3333-3333-333333333333',
-      businessUnitName: 'Magique Events & Sound Ltd',
-      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
-      code: 'AST-CBL-0001',
-      shortTag: 'MQ-CBL-01',
-      assetClass: AssetClass.bulkAndConsumables,
-      trackingType: AssetTrackingType.bulkQuantity,
-      name: '10m Heavy-Duty Neutrik XLR Cables (Batch of 50)',
-      serialNumber: 'BULK-NEU-XLR10',
-      category: 'Cables & Staging',
-      status: 'Available',
-      valueTzs: 2500000,
-      currentBookValueTzs: 2000000,
-      salvageValueTzs: 200000,
-      usefulLifeMonths: 24,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'batchNumber': 'BATCH-2025-Q4',
-        'connectorType': 'Neutrik NC3MXX / NC3FXX',
-      },
-      totalQuantity: 50,
-      availableQuantity: 40,
-      storageLocationNote: 'Flight Case Cable Trunk #1',
-      conditionNotes: '10x checked out to Mlimani City Concert truck',
-    ),
-    const AssetItem(
-      id: '12',
-      businessUnitId: '33333333-3333-3333-3333-333333333333',
-      businessUnitName: 'Magique Events & Sound Ltd',
-      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
-      code: 'AST-STD-0001',
-      shortTag: 'MQ-STD-01',
-      assetClass: AssetClass.bulkAndConsumables,
-      trackingType: AssetTrackingType.bulkQuantity,
-      name: 'K&M Heavy Duty Boom Microphone Stands',
-      serialNumber: 'BULK-KM-21020',
-      category: 'Cables & Staging',
-      status: 'Available',
-      valueTzs: 1800000,
-      currentBookValueTzs: 1440000,
-      salvageValueTzs: 150000,
-      usefulLifeMonths: 36,
-      depreciationMethod: DepreciationMethod.straightLine,
-      classAttributes: {
-        'batchNumber': 'BATCH-KM-01',
-      },
-      totalQuantity: 20,
-      availableQuantity: 16,
-      storageLocationNote: 'Stand Bag Rack Mikocheni',
-      conditionNotes: '4x loaded onto production van',
-    ),
-  ];
+  final List<AssetItem> assets = [];
 
   // Dispatch & Custody Checkout Logs
-  final List<AssetCheckoutRecord> assetCheckoutHistory = [
-    AssetCheckoutRecord(
-      id: 'LOG-001',
-      assetCode: 'AST-VEH-0002',
-      shortTag: 'MQ-0005',
-      assetName: 'Toyota Hilux Production Vehicle',
-      quantity: 1,
-      purpose: 'GigOrProject',
-      projectName: 'Mlimani City Concert',
-      custodianName: 'Peter John',
-      dispatchedAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-    AssetCheckoutRecord(
-      id: 'LOG-002',
-      assetCode: 'AST-CBL-0001',
-      shortTag: 'MQ-CBL-01',
-      assetName: '10m Heavy-Duty Neutrik XLR Cables (Batch of 50)',
-      quantity: 10,
-      purpose: 'GigOrProject',
-      projectName: 'Mlimani City Concert',
-      custodianName: 'Asha Daniel',
-      dispatchedAt: DateTime.now().subtract(const Duration(hours: 14)),
-    ),
-    AssetCheckoutRecord(
-      id: 'LOG-003',
-      assetCode: 'AST-CPU-0019',
-      shortTag: 'MQ-0002',
-      assetName: 'MacBook Pro 16-inch M3 Max',
-      quantity: 1,
-      purpose: 'PersonalWorkTool',
-      custodianName: 'Baraka Peter',
-      dispatchedAt: DateTime.now().subtract(const Duration(days: 4)),
-    ),
-    AssetCheckoutRecord(
-      id: 'LOG-004',
-      assetCode: 'AST-LNS-0031',
-      shortTag: 'MQ-0003',
-      assetName: 'Sony FE 24–70mm f/2.8 GM II',
-      quantity: 1,
-      purpose: 'GigOrProject',
-      projectName: 'Vodacom 5G Shoot',
-      custodianName: 'Joel Mrema',
-      dispatchedAt: DateTime.now().subtract(const Duration(days: 6)),
-      returnedAt: DateTime.now().subtract(const Duration(days: 2)),
-      isDamaged: true,
-      damageNotes: 'Front element scratched on location during beach shoot',
-    ),
-  ];
+  final List<AssetCheckoutRecord> assetCheckoutHistory = [];
+
+  /// Returns the active approved booking for an asset (if approved but not yet dispatched/checked out)
+  AssetRequest? getApprovedBookingForAsset(String assetIdOrCode) {
+    return assetRequests.where((r) {
+      final isApproved = r.status.toLowerCase() == 'approved';
+      if (!isApproved) return false;
+      if (r.assetId != null && r.assetId == assetIdOrCode) return true;
+      final matchedAsset = assets.where((a) => a.id == assetIdOrCode || a.code == assetIdOrCode || a.shortTag == assetIdOrCode).firstOrNull;
+      if (matchedAsset != null) {
+        return r.assetName.toLowerCase().contains(matchedAsset.name.toLowerCase()) ||
+            matchedAsset.name.toLowerCase().contains(r.assetName.toLowerCase());
+      }
+      return false;
+    }).firstOrNull;
+  }
 
   // Filtered Assets based on Owner selection or employee company
   List<AssetItem> get visibleAssets {
-    if (currentPersona.isGroupOwner) {
-      if (_selectedBusinessUnitId == null) {
-        return assets;
+    final rawList = (currentPersona.isGroupOwner || currentPersona.scope == UserScope.global)
+        ? (_selectedBusinessUnitId == null
+            ? assets
+            : assets.where((a) => a.businessUnitId == _selectedBusinessUnitId).toList())
+        : assets.where((a) => a.businessUnitId == currentPersona.businessUnitId).toList();
+
+    return rawList.map((a) {
+      if (a.status == 'Available' && !a.isAssigned && !a.isUnderRepair) {
+        final booking = getApprovedBookingForAsset(a.id);
+        if (booking != null) {
+          return a.copyWith(status: 'Reserved');
+        }
       }
-      return assets.where((a) => a.businessUnitId == _selectedBusinessUnitId).toList();
-    }
-    // Staff view: strictly their own business unit
-    return assets.where((a) => a.businessUnitId == currentPersona.businessUnitId).toList();
+      return a;
+    }).toList();
   }
 
   // Universal Asset Class Filter (Cheqroom / Snipe-IT / UpKeep / SAP EAM)
@@ -988,73 +1270,126 @@ class AppState extends ChangeNotifier {
     return list.where((a) => a.assetClass == filterClass).toList();
   }
 
-  final List<AssetRequest> assetRequests = [
-    AssetRequest(
-      id: '1',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      requestCode: 'AR-2026-041',
-      requesterName: 'Joel Mrema',
-      requesterInitials: 'JM',
-      department: 'Production & Media',
-      assetName: 'Sony Alpha A7 IV Camera',
-      dates: '20–23 Mar 2026',
-      businessPurpose: 'Kibo Financial corporate film shoot',
-      assetValue: 9800000,
-      valueTier: 'High value',
-    ),
-    AssetRequest(
-      id: '2',
-      businessUnitId: '33333333-3333-3333-3333-333333333333',
-      businessUnitName: 'Magique Events & Sound Ltd',
-      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
-      requestCode: 'AR-2026-044',
-      requesterName: 'Asha Daniel',
-      requesterInitials: 'AD',
-      department: 'Production & Media',
-      assetName: 'Fender Player Stratocaster',
-      dates: '21 Mar 2026',
-      businessPurpose: 'Live studio session recording',
-      assetValue: 3200000,
-      valueTier: 'Medium value',
-    ),
-    AssetRequest(
-      id: '3',
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      requestCode: 'AR-2026-045',
-      requesterName: 'Baraka Peter',
-      requesterInitials: 'BP',
-      department: 'Production & Media',
-      assetName: 'MacBook Pro 16-inch M3 Max',
-      dates: '22–26 Mar 2026',
-      businessPurpose: 'On-location editing & grading',
-      assetValue: 7400000,
-      valueTier: 'High value',
-    ),
-  ];
+  final List<AssetRequest> assetRequests = [];
 
-  void approveAssetRequest(String id) {
-    final req = assetRequests.firstWhere((r) => r.id == id);
-    req.status = 'Approved';
-    notifyListeners();
+  void approveAssetRequest(String id, {String? pin, String? notes}) {
+    final reqIndex = assetRequests.indexWhere((r) => r.id == id || r.requestCode == id);
+    if (reqIndex != -1) {
+      final req = assetRequests[reqIndex];
+      req.status = 'Approved';
+      _locallyApprovedRequestIds.add(req.id);
+      _locallyApprovedRequestIds.add(req.requestCode);
+      _locallyRejectedRequestIds.remove(req.id);
+      _locallyRejectedRequestIds.remove(req.requestCode);
+      unawaited(_persistRequisitionStatuses());
+
+      securityAuditLogs.insert(
+        0,
+        SecurityAuditEntry(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          timestamp: DateTime.now(),
+          actorName: currentPersona.name,
+          actorEmployeeCode: currentPersona.initials,
+          action: 'APPROVE_ASSET_REQUEST',
+          category: 'ASSETS',
+          resource: 'AssetRequest',
+          resourceId: req.requestCode,
+          businessUnitName: currentBusinessUnit.name,
+          ipAddress: '127.0.0.1',
+          isSuccess: true,
+        ),
+      );
+
+      if (ApiService.hasActiveSession) {
+        unawaited(ApiService.approveAssetRequest(
+          requestId: req.id,
+          pin: pin ?? '1234',
+          notes: notes ?? 'Approved by storekeeper/manager',
+        ));
+      }
+
+      notifyListeners();
+    }
   }
 
-  void rejectAssetRequest(String id) {
-    final req = assetRequests.firstWhere((r) => r.id == id);
-    req.status = 'Rejected';
-    notifyListeners();
+  void rejectAssetRequest(String id, {String? pin, String? reason}) {
+    final reqIndex = assetRequests.indexWhere((r) => r.id == id || r.requestCode == id);
+    if (reqIndex != -1) {
+      final req = assetRequests[reqIndex];
+      req.status = 'Rejected';
+      _locallyRejectedRequestIds.add(req.id);
+      _locallyRejectedRequestIds.add(req.requestCode);
+      _locallyApprovedRequestIds.remove(req.id);
+      _locallyApprovedRequestIds.remove(req.requestCode);
+      unawaited(_persistRequisitionStatuses());
+
+      securityAuditLogs.insert(
+        0,
+        SecurityAuditEntry(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          timestamp: DateTime.now(),
+          actorName: currentPersona.name,
+          actorEmployeeCode: currentPersona.initials,
+          action: 'REJECT_ASSET_REQUEST',
+          category: 'ASSETS',
+          resource: 'AssetRequest',
+          resourceId: req.requestCode,
+          businessUnitName: currentBusinessUnit.name,
+          ipAddress: '127.0.0.1',
+          isSuccess: true,
+        ),
+      );
+
+      if (ApiService.hasActiveSession) {
+        unawaited(ApiService.rejectAssetRequest(
+          requestId: req.id,
+          pin: pin ?? '1234',
+          reason: reason ?? 'Decline requested by storekeeper',
+        ));
+      }
+
+      notifyListeners();
+    }
   }
 
-  void submitAssetRequest({
+  void checkoutAssetRequest(String id, {String? waybillNumber, String? notes}) {
+    final reqIndex = assetRequests.indexWhere((r) => r.id == id || r.requestCode == id);
+    if (reqIndex != -1) {
+      final req = assetRequests[reqIndex];
+      req.status = 'Checked Out';
+      if (waybillNumber != null && waybillNumber.isNotEmpty) {
+        req.waybillNumber = waybillNumber;
+      }
+      _locallyCheckedOutRequestIds.add(req.id);
+      _locallyCheckedOutRequestIds.add(req.requestCode);
+      _locallyApprovedRequestIds.remove(req.id);
+      _locallyApprovedRequestIds.remove(req.requestCode);
+      _locallyRejectedRequestIds.remove(req.id);
+      _locallyRejectedRequestIds.remove(req.requestCode);
+      unawaited(_persistRequisitionStatuses());
+
+      if (ApiService.hasActiveSession) {
+        unawaited(ApiService.checkoutAssetRequest(
+          requestId: req.id,
+          waybillNumber: waybillNumber,
+          notes: notes,
+        ));
+      }
+
+      notifyListeners();
+    }
+  }
+
+  Future<AssetRequest> submitAssetRequest({
+    String? assetId,
     required String assetName,
     required String businessPurpose,
     required String department,
     required String dates,
     required double assetValue,
-  }) {
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
     final newId = '${assetRequests.length + 1}';
     final bu = businessUnits.firstWhere(
       (b) => b.id == selectedBusinessUnitId,
@@ -1062,6 +1397,7 @@ class AppState extends ChangeNotifier {
     );
     final req = AssetRequest(
       id: newId,
+      assetId: assetId,
       businessUnitId: bu.id,
       businessUnitName: bu.name,
       officeLocation: bu.officeLocation,
@@ -1071,17 +1407,59 @@ class AppState extends ChangeNotifier {
       department: department,
       assetName: assetName,
       dates: dates,
+      startDate: startDate ?? DateTime.now(),
+      endDate: endDate ?? DateTime.now().add(const Duration(days: 3)),
       businessPurpose: businessPurpose,
       assetValue: assetValue,
       valueTier: assetValue >= 5000000 ? 'High value' : 'Medium value',
     );
     assetRequests.insert(0, req);
     notifyListeners();
+
+    // Call live backend API (POST /api/v1/assets/requests) to persist to PostgreSQL / SQLite database table AssetRequests
+    if (ApiService.hasActiveSession && assetId != null && assetId.isNotEmpty) {
+      try {
+        final start = startDate ?? DateTime.now();
+        final end = endDate ?? DateTime.now().add(const Duration(days: 3));
+        final created = await ApiService.createAssetRequest(
+          assetId: assetId,
+          startDate: start,
+          endDate: end,
+          businessPurpose: businessPurpose,
+        );
+        if (created != null && created['id'] != null) {
+          final index = assetRequests.indexOf(req);
+          if (index != -1) {
+            assetRequests[index] = AssetRequest(
+              id: created['id'].toString(),
+              requestCode: (created['requestCode'] ?? req.requestCode).toString(),
+              businessUnitId: req.businessUnitId,
+              businessUnitName: req.businessUnitName,
+              officeLocation: req.officeLocation,
+              requesterName: req.requesterName,
+              requesterInitials: req.requesterInitials,
+              department: req.department,
+              assetName: req.assetName,
+              dates: req.dates,
+              businessPurpose: req.businessPurpose,
+              assetValue: req.assetValue,
+              valueTier: req.valueTier,
+              status: (created['statusName'] ?? 'Pending').toString(),
+            );
+          }
+          unawaited(syncAllLiveDataFromApi());
+        }
+      } catch (_) {
+        // Fallback gracefully to offline mode
+      }
+    }
+
+    return req;
   }
 
   // --- Pragmatic Asset Management Operations ---
 
-  void quickRegisterAsset({
+  Future<AssetItem> quickRegisterAsset({
     required String name,
     String? serialNumber,
     required String category,
@@ -1099,7 +1477,7 @@ class AppState extends ChangeNotifier {
     String? conditionNotes,
     String? businessUnitId,
     String? businessUnitName,
-  }) {
+  }) async {
     final buId = businessUnitId ?? currentPersona.businessUnitId ?? '11111111-1111-1111-1111-111111111111';
     final buName = businessUnitName ?? currentPersona.businessUnitName ?? 'Magique Media & Film Studios Ltd';
 
@@ -1146,6 +1524,35 @@ class AppState extends ChangeNotifier {
 
     assets.add(newAsset);
     notifyListeners();
+
+    // Call live backend API to persist to PostgreSQL / SQLite database table AssetItems
+    if (ApiService.hasActiveSession) {
+      try {
+        final res = await ApiService.quickRegisterAsset(
+          businessUnitId: buId,
+          name: name,
+          serialNumber: serialNumber,
+          category: category,
+          valueTzs: valueTzs,
+          officeLocation: officeLocation,
+          trackingType: trackingType == AssetTrackingType.bulkQuantity ? 'bulkQuantity' : 'serialized',
+          assetClass: assetClass.index,
+          salvageValueTzs: salvageValueTzs ?? 0.0,
+          usefulLifeMonths: usefulLifeMonths,
+          depreciationMethod: depreciationMethod.index,
+          classAttributes: classAttributes,
+          totalQuantity: trackingType == AssetTrackingType.bulkQuantity ? qty : 1,
+          storageLocationNote: storageLocationNote,
+          customShortTag: customShortTag,
+          conditionNotes: conditionNotes,
+        );
+        if (res != null) {
+          unawaited(syncAllLiveDataFromApi());
+        }
+      } catch (_) {}
+    }
+
+    return newAsset;
   }
 
   bool dispatchAsset({
@@ -1158,6 +1565,7 @@ class AppState extends ChangeNotifier {
     String? borrowingBusinessUnitId,
     String? borrowingBusinessUnitName,
     DateTime? expectedReturnDate,
+    String? waybillNumber,
   }) {
     final idx = assets.indexWhere((a) => a.id == assetId || a.shortTag.toUpperCase() == assetId.toUpperCase() || a.code.toUpperCase() == assetId.toUpperCase());
     if (idx == -1) return false;
@@ -1194,6 +1602,8 @@ class AppState extends ChangeNotifier {
       );
     }
 
+    final passNum = waybillNumber ?? 'WB-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+
     assetCheckoutHistory.insert(
       0,
       AssetCheckoutRecord(
@@ -1209,10 +1619,68 @@ class AppState extends ChangeNotifier {
         borrowingBusinessUnitId: borrowingBusinessUnitId,
         borrowingBusinessUnitName: borrowingBusinessUnitName,
         expectedReturnDate: expectedReturnDate,
+        waybillNumber: passNum,
       ),
     );
 
+    // Reconcile and link matching approved asset request for this custodian and asset
+    final reqIdx = assetRequests.indexWhere((r) =>
+        (r.assetId == asset.id || r.assetName.toLowerCase() == asset.name.toLowerCase()) &&
+        r.status.toLowerCase() == 'approved');
+    if (reqIdx != -1) {
+      final oldReq = assetRequests[reqIdx];
+      assetRequests[reqIdx] = AssetRequest(
+        id: oldReq.id,
+        requestCode: oldReq.requestCode,
+        assetId: oldReq.assetId,
+        businessUnitId: oldReq.businessUnitId,
+        businessUnitName: oldReq.businessUnitName,
+        officeLocation: oldReq.officeLocation,
+        requesterName: oldReq.requesterName,
+        requesterInitials: oldReq.requesterInitials,
+        department: oldReq.department,
+        assetName: oldReq.assetName,
+        dates: oldReq.dates,
+        startDate: oldReq.startDate,
+        endDate: oldReq.endDate,
+        businessPurpose: oldReq.businessPurpose,
+        assetValue: oldReq.assetValue,
+        valueTier: oldReq.valueTier,
+        status: 'Checked Out',
+        waybillNumber: passNum,
+      );
+    }
+
     notifyListeners();
+
+    // Call live backend API (POST /api/v1/assets/dispatch) to persist to PostgreSQL database
+    if (ApiService.hasActiveSession) {
+      try {
+        int purposeCode = 0;
+        if (purpose == 'PersonalWorkTool') purposeCode = 1;
+        if (purpose == 'FacilityArea') purposeCode = 2;
+        if (purpose == 'InterCompanyLending') purposeCode = 3;
+
+        final custodian = employees.firstWhere(
+          (e) => e.name.toLowerCase().contains(custodianName.toLowerCase().split(' ').first),
+          orElse: () => employees.first,
+        );
+
+        unawaited(ApiService.dispatchAsset(
+          assetTagOrCode: asset.displayTag,
+          custodianUserId: custodian.id,
+          purpose: purposeCode,
+          projectName: projectName,
+          quantity: qty,
+          dispatchNotes: notes,
+        ).then((res) {
+          if (res != null) {
+            syncAllLiveDataFromApi();
+          }
+        }));
+      } catch (_) {}
+    }
+
     return true;
   }
 
@@ -1225,8 +1693,10 @@ class AppState extends ChangeNotifier {
     String? borrowingBusinessUnitId,
     String? borrowingBusinessUnitName,
     DateTime? expectedReturnDate,
+    String? waybillNumber,
   }) {
     int dispatchedCount = 0;
+    final passNum = waybillNumber ?? 'WB-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
     for (final staged in items) {
       final success = dispatchAsset(
         assetId: staged.asset.id,
@@ -1238,6 +1708,7 @@ class AppState extends ChangeNotifier {
         borrowingBusinessUnitId: borrowingBusinessUnitId,
         borrowingBusinessUnitName: borrowingBusinessUnitName,
         expectedReturnDate: expectedReturnDate,
+        waybillNumber: passNum,
       );
       if (success) dispatchedCount++;
     }
@@ -1317,6 +1788,91 @@ class AppState extends ChangeNotifier {
       );
     }
 
+    // Reconcile and mark matching checked-out asset request as Returned
+    final reqIdx = assetRequests.indexWhere((r) =>
+        (r.assetId == asset.id || r.assetName.toLowerCase() == asset.name.toLowerCase()) &&
+        r.status.toLowerCase() == 'checked out');
+    if (reqIdx != -1) {
+      final oldReq = assetRequests[reqIdx];
+      assetRequests[reqIdx] = AssetRequest(
+        id: oldReq.id,
+        requestCode: oldReq.requestCode,
+        assetId: oldReq.assetId,
+        businessUnitId: oldReq.businessUnitId,
+        businessUnitName: oldReq.businessUnitName,
+        officeLocation: oldReq.officeLocation,
+        requesterName: oldReq.requesterName,
+        requesterInitials: oldReq.requesterInitials,
+        department: oldReq.department,
+        assetName: oldReq.assetName,
+        dates: oldReq.dates,
+        startDate: oldReq.startDate,
+        endDate: oldReq.endDate,
+        businessPurpose: oldReq.businessPurpose,
+        assetValue: oldReq.assetValue,
+        valueTier: oldReq.valueTier,
+        status: 'Returned',
+        waybillNumber: oldReq.waybillNumber,
+      );
+    }
+
+    notifyListeners();
+
+    // Call live backend API (POST /api/v1/assets/pragmatic-checkin) to persist to PostgreSQL database
+    if (ApiService.hasActiveSession) {
+      try {
+        unawaited(ApiService.checkInAsset(
+          assetTagOrCode: asset.displayTag,
+          storeKeeperUserId: ApiService.currentUserId ?? '00000000-0000-0000-0000-000000000000',
+          quantityReturned: qty,
+          isDamaged: isDamaged,
+          damageNotes: damageNotes,
+          estimatedCostTzs: estimatedRepairCostTzs,
+        ).then((res) {
+          if (res != null) {
+            syncAllLiveDataFromApi();
+          }
+        }));
+      } catch (_) {}
+    }
+
+    return true;
+  }
+
+  /// Directly checks in an individual AssetRequest and updates inventory
+  bool checkInAssetRequest(String requestId, {bool isDamaged = false, String? damageNotes, double? repairCost}) {
+    final idx = assetRequests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return false;
+    final req = assetRequests[idx];
+
+    final matchedAsset = assets.where((a) =>
+        (req.assetId != null && a.id == req.assetId) ||
+        a.name.toLowerCase().contains(req.assetName.toLowerCase()) ||
+        req.assetName.toLowerCase().contains(a.name.toLowerCase())).firstOrNull;
+
+    if (matchedAsset != null) {
+      checkInAsset(
+        assetId: matchedAsset.id,
+        quantityReturned: 1,
+        isDamaged: isDamaged,
+        damageNotes: damageNotes,
+        estimatedRepairCostTzs: repairCost,
+      );
+    }
+
+    req.status = 'Returned';
+    _locallyReturnedRequestIds.add(req.id);
+    _locallyReturnedRequestIds.add(req.requestCode);
+    _locallyCheckedOutRequestIds.remove(req.id);
+    _locallyCheckedOutRequestIds.remove(req.requestCode);
+    _locallyApprovedRequestIds.remove(req.id);
+    _locallyApprovedRequestIds.remove(req.requestCode);
+    unawaited(_persistRequisitionStatuses());
+
+    if (ApiService.hasActiveSession) {
+      unawaited(ApiService.checkinAssetRequest(requestId: req.id));
+    }
+
     notifyListeners();
     return true;
   }
@@ -1364,6 +1920,23 @@ class AppState extends ChangeNotifier {
     );
 
     notifyListeners();
+
+    // Call live backend API (POST /api/v1/assets/{tag}/settle-repair) to persist to PostgreSQL database
+    if (ApiService.hasActiveSession) {
+      try {
+        unawaited(ApiService.settleRepairInvoice(
+          tagOrCode: asset.displayTag,
+          actualRepairCostTzs: repairCostTzs,
+          invoiceRef: invoiceRef,
+          notes: notes,
+        ).then((res) {
+          if (res != null) {
+            syncAllLiveDataFromApi();
+          }
+        }));
+      } catch (_) {}
+    }
+
     return true;
   }
 
@@ -1448,87 +2021,9 @@ class AppState extends ChangeNotifier {
   }
 
   // Bar Stock & Dispensing
-  final List<BarProduct> barProducts = [
-    BarProduct(
-      id: '1',
-      name: 'Johnnie Walker Black Label 750ml',
-      category: 'Whisky',
-      unit: 'BTL',
-      priceTzs: 12000,
-      mainStoreUnits: 148,
-      frontBarUnits: 24,
-      minReorderPoint: 20,
-    ),
-    BarProduct(
-      id: '2',
-      name: 'Hennessy VS 700ml',
-      category: 'Cognac',
-      unit: 'BTL',
-      priceTzs: 18000,
-      mainStoreUnits: 11,
-      frontBarUnits: 6,
-      minReorderPoint: 12,
-    ),
-    BarProduct(
-      id: '3',
-      name: 'Kilimanjaro Premium Lager 500ml',
-      category: 'Beer',
-      unit: 'BTL',
-      priceTzs: 4000,
-      mainStoreUnits: 580,
-      frontBarUnits: 72,
-      minReorderPoint: 100,
-    ),
-    BarProduct(
-      id: '4',
-      name: 'Serengeti Lite 330ml',
-      category: 'Beer',
-      unit: 'BTL',
-      priceTzs: 4000,
-      mainStoreUnits: 420,
-      frontBarUnits: 48,
-      minReorderPoint: 80,
-    ),
-    BarProduct(
-      id: '5',
-      name: 'Castle Lite 330ml',
-      category: 'Beer',
-      unit: 'BTL',
-      priceTzs: 5000,
-      mainStoreUnits: 310,
-      frontBarUnits: 36,
-      minReorderPoint: 60,
-    ),
-    BarProduct(
-      id: '6',
-      name: 'K-Vant Premium Spirit 750ml',
-      category: 'Spirit',
-      unit: 'BTL',
-      priceTzs: 8000,
-      mainStoreUnits: 95,
-      frontBarUnits: 18,
-      minReorderPoint: 15,
-    ),
-  ];
+  final List<BarProduct> barProducts = [];
 
-  final List<BarOrderTicket> orderTickets = [
-    BarOrderTicket(
-      id: '1',
-      orderCode: 'ORD-1884',
-      tableNumber: 'Table 4',
-      waiterName: 'Amina Bakari',
-      timeAgo: '1 min',
-      items: ['2x Kilimanjaro Lager', '1x Hennessy VS (Tot)'],
-    ),
-    BarOrderTicket(
-      id: '2',
-      orderCode: 'ORD-1883',
-      tableNumber: 'Table 9 (VIP)',
-      waiterName: 'Peter John',
-      timeAgo: '6 min',
-      items: ['1x Johnnie Walker Black Bottle', '4x Tonic Water'],
-    ),
-  ];
+  final List<BarOrderTicket> orderTickets = [];
 
   void addOrderTicket(String table, List<String> items) {
     orderTickets.insert(
@@ -1558,24 +2053,7 @@ class AppState extends ChangeNotifier {
   }
 
   // GRN Approvals
-  final List<GrnRecord> grns = [
-    GrnRecord(
-      id: '1',
-      grnCode: 'GRN-2026-034',
-      supplier: 'Premium Beverages Tanzania',
-      units: 48,
-      totalValueTzs: 4800000,
-      submissionTime: 'Submitted today',
-    ),
-    GrnRecord(
-      id: '2',
-      grnCode: 'GRN-2026-033',
-      supplier: 'TBL Distribution',
-      units: 240,
-      totalValueTzs: 3900000,
-      submissionTime: 'Submitted today',
-    ),
-  ];
+  final List<GrnRecord> grns = [];
 
   void approveGrn(String id) {
     grns.firstWhere((g) => g.id == id).status = 'Approved';
@@ -1587,202 +2065,48 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Invoicing
-  final List<InvoiceRecord> invoices = [
-    InvoiceRecord(
-      id: '1',
-      invoiceNumber: 'INV-2026-088',
-      clientName: 'Kibo Financial Services Ltd.',
-      issueDate: '18 March 2026',
-      dueDate: '31 March 2026',
-      subtotal: 13250000,
-      vat: 2034000,
-      totalAmount: 15284000,
-      status: 'Draft',
-      items: [
-        InvoiceLineItem(
-          description: 'Corporate brand film production',
-          quantity: 1,
-          unitPriceTzs: 8500000,
-          applyVat: true,
-        ),
-        InvoiceLineItem(
-          description: 'Post-production & color grading',
-          quantity: 1,
-          unitPriceTzs: 2800000,
-          applyVat: true,
-        ),
-        InvoiceLineItem(
-          description: 'Studio equipment rental — 3 days',
-          quantity: 3,
-          unitPriceTzs: 650000,
-          applyVat: false,
-        ),
-      ],
-    ),
-    InvoiceRecord(
-      id: '2',
-      invoiceNumber: 'INV-2026-087',
-      clientName: 'Mlimani Holdings',
-      issueDate: '12 Mar 2026',
-      dueDate: '12 Apr 2026',
-      subtotal: 9000000,
-      vat: 1620000,
-      totalAmount: 10620000,
-      status: 'Partially Paid',
-      items: [],
-    ),
-    InvoiceRecord(
-      id: '3',
-      invoiceNumber: 'INV-2026-086',
-      clientName: 'Serengeti Creative',
-      issueDate: '08 Mar 2026',
-      dueDate: '23 Mar 2026',
-      subtotal: 4915000,
-      vat: 884700,
-      totalAmount: 5800000,
-      status: 'Sent',
-      items: [],
-    ),
-    InvoiceRecord(
-      id: '4',
-      invoiceNumber: 'INV-2026-085',
-      clientName: 'Bahari Logistics Ltd.',
-      issueDate: '04 Feb 2026',
-      dueDate: '04 Mar 2026',
-      subtotal: 5423000,
-      vat: 976000,
-      totalAmount: 6400000,
-      status: 'Overdue',
-      items: [],
-    ),
-    InvoiceRecord(
-      id: '5',
-      invoiceNumber: 'INV-2026-084',
-      clientName: 'Kibo Financial Services Ltd.',
-      issueDate: '01 Mar 2026',
-      dueDate: '15 Mar 2026',
-      subtotal: 7118000,
-      vat: 1281000,
-      totalAmount: 8400000,
-      status: 'Overdue',
-      items: [],
-    ),
-  ];
+  // Invoicing (Clean Real State)
+  final List<InvoiceRecord> invoices = [];
 
   // Users & Access with Multi-Business & Holding Queue
   final List<EmployeeAccount> employees = [
     EmployeeAccount(
-      id: '1',
-      code: 'EMP-001',
-      name: 'Amara Mushi',
+      id: '0b5f3394-3c11-447c-87d5-940555df472f',
+      code: 'EMP-000',
+      name: 'Joseph Mutayoba',
+      email: 'josephmutayoba662@gmail.com',
       roleTitle: 'Managing Director / Owner',
       department: 'Executive Governance',
-      lastLogin: 'Today, 08:30',
+      lastLogin: 'Active now',
       status: 'Active',
+      accountStatus: AccountStatus.active,
       scope: UserScope.global,
       businessUnitName: 'Magique Group Holding',
       officeLocation: 'Group HQ, Masaki',
-    ),
-    EmployeeAccount(
-      id: '2',
-      code: 'EMP-017',
-      name: 'Joel Mrema',
-      roleTitle: 'Employee / Requester',
-      department: 'Production & Media',
-      lastLogin: 'Today, 08:44',
-      status: 'Active',
-      scope: UserScope.businessUnit,
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-    ),
-    EmployeeAccount(
-      id: '3',
-      code: 'EMP-008',
-      name: 'Kelvin Lema',
-      roleTitle: 'Asset Store Keeper',
-      department: 'Operations',
-      lastLogin: 'Today, 09:12',
-      status: 'Active',
-      scope: UserScope.businessUnit,
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-    ),
-    EmployeeAccount(
-      id: '4',
-      code: 'EMP-010',
-      name: 'Rehema Salum',
-      roleTitle: 'Bar Operations Manager',
-      department: 'Hospitality',
-      lastLogin: 'Today, 11:20',
-      status: 'Active',
-      scope: UserScope.businessUnit,
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-    ),
-    EmployeeAccount(
-      id: '5',
-      code: 'EMP-024',
-      name: 'Joseph Mallya',
-      roleTitle: 'Front Bar Bartender',
-      department: 'Bar Dispensing',
-      lastLogin: 'Today, 14:01',
-      status: 'Active',
-      scope: UserScope.businessUnit,
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-    ),
-    EmployeeAccount(
-      id: '6',
-      code: 'EMP-005',
-      name: 'Neema Joseph',
-      roleTitle: 'Accountant / Billing',
-      department: 'Finance',
-      lastLogin: 'Yesterday, 17:42',
-      status: 'Active',
-      scope: UserScope.global,
-      businessUnitName: 'Magique Group Holding',
-      officeLocation: 'Group HQ, Masaki',
-    ),
-    EmployeeAccount(
-      id: '7',
-      code: 'EMP-031',
-      name: 'Peter Msuya',
-      roleTitle: 'Front Bar Bartender',
-      department: 'Bar Dispensing',
-      lastLogin: '12 Mar 2026',
-      status: 'Locked',
-      pinResetDue: true,
-      scope: UserScope.businessUnit,
-      accountStatus: AccountStatus.locked,
-      businessUnitId: '22222222-2222-2222-2222-222222222222',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-    ),
-    // Holding Queue: Self-Registered staff awaiting activation
-    EmployeeAccount(
-      id: '8',
-      code: 'REG-2026-001',
-      name: 'Rashid Ally',
-      roleTitle: 'Staff Applicant',
-      department: 'Production & Media',
-      lastLogin: 'Never (Provisional Registration)',
-      status: 'PendingActivation',
-      accountStatus: AccountStatus.pendingActivation,
-      scope: UserScope.businessUnit,
-      businessUnitId: '11111111-1111-1111-1111-111111111111',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
     ),
   ];
 
   void toggleEmployeeStatus(String id) {
     final emp = employees.firstWhere((e) => e.id == id);
     emp.status = emp.status == 'Active' ? 'Locked' : 'Active';
+
+    securityAuditLogs.insert(
+      0,
+      SecurityAuditEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+        actorName: currentPersona.name,
+        actorEmployeeCode: currentPersona.initials,
+        action: emp.status == 'Locked' ? 'ADMIN_LOCK_USER' : 'ADMIN_UNLOCK_USER',
+        category: 'IAM_ACCESS',
+        resource: 'EmployeeAccount',
+        resourceId: emp.code,
+        businessUnitName: currentBusinessUnit.name,
+        ipAddress: '127.0.0.1',
+        isSuccess: true,
+      ),
+    );
+
     notifyListeners();
   }
 
@@ -1804,6 +2128,24 @@ class AppState extends ChangeNotifier {
       businessUnitName: bu.name,
       officeLocation: bu.officeLocation,
     );
+
+    securityAuditLogs.insert(
+      0,
+      SecurityAuditEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+        actorName: currentPersona.name,
+        actorEmployeeCode: currentPersona.initials,
+        action: 'ACTIVATE_ACCOUNT',
+        category: 'IAM_ACCESS',
+        resource: 'EmployeeAccount',
+        resourceId: officialCode,
+        businessUnitName: bu.name,
+        ipAddress: '127.0.0.1',
+        isSuccess: true,
+      ),
+    );
+
     notifyListeners();
   }
 
@@ -1825,79 +2167,29 @@ class AppState extends ChangeNotifier {
       businessUnitName: emp.businessUnitName,
       officeLocation: emp.officeLocation,
     );
+
+    securityAuditLogs.insert(
+      0,
+      SecurityAuditEntry(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        timestamp: DateTime.now(),
+        actorName: currentPersona.name,
+        actorEmployeeCode: currentPersona.initials,
+        action: 'ADMIN_UNLOCK_USER',
+        category: 'IAM_ACCESS',
+        resource: 'EmployeeAccount',
+        resourceId: emp.code,
+        businessUnitName: currentBusinessUnit.name,
+        ipAddress: '127.0.0.1',
+        isSuccess: true,
+      ),
+    );
+
     notifyListeners();
   }
 
   // Live Forensic Security Audit Trail
-  final List<SecurityAuditEntry> securityAuditLogs = [
-    SecurityAuditEntry(
-      id: '1',
-      timestamp: DateTime.now().subtract(const Duration(minutes: 4)),
-      actorName: 'Amara Mushi',
-      actorEmployeeCode: 'EMP-001',
-      action: 'LOGIN_SUCCESS',
-      category: 'AUTH',
-      resource: 'User',
-      resourceId: '1',
-      businessUnitName: 'Magique Group Holding',
-      ipAddress: '192.168.1.10',
-      isSuccess: true,
-    ),
-    SecurityAuditEntry(
-      id: '2',
-      timestamp: DateTime.now().subtract(const Duration(minutes: 18)),
-      actorName: 'Peter Msuya',
-      actorEmployeeCode: 'EMP-031',
-      action: 'ACCOUNT_LOCKED',
-      category: 'SECURITY',
-      resource: 'User',
-      resourceId: '7',
-      businessUnitName: 'Magique Luxury Lounge Ltd',
-      ipAddress: '192.168.10.42',
-      isSuccess: false,
-      failureReason: '3 consecutive invalid Argon2id PIN attempts',
-    ),
-    SecurityAuditEntry(
-      id: '3',
-      timestamp: DateTime.now().subtract(const Duration(minutes: 35)),
-      actorName: 'Amina Bakari',
-      actorEmployeeCode: 'EMP-011',
-      action: 'CROSS_BUSINESS_CHECKOUT_BLOCKED',
-      category: 'SECURITY_VIOLATION',
-      resource: 'Asset',
-      resourceId: 'AST-CAM-0048',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      ipAddress: '192.168.10.15',
-      isSuccess: false,
-      failureReason: 'Cross-business checkout: Lounge staff attempted checkout of Media asset',
-    ),
-    SecurityAuditEntry(
-      id: '4',
-      timestamp: DateTime.now().subtract(const Duration(hours: 1, minutes: 12)),
-      actorName: 'Kelvin Lema',
-      actorEmployeeCode: 'EMP-008',
-      action: 'CHECKOUT_HANDSHAKE_COMPLETED',
-      category: 'ASSETS',
-      resource: 'Asset',
-      resourceId: 'AST-CPU-0019',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      ipAddress: '192.168.1.18',
-      isSuccess: true,
-    ),
-    SecurityAuditEntry(
-      id: '5',
-      timestamp: DateTime.now().subtract(const Duration(hours: 2, minutes: 5)),
-      actorName: 'Rashid Ally',
-      actorEmployeeCode: 'REG-2026-001',
-      action: 'STAFF_REGISTERED',
-      category: 'IAM',
-      resource: 'User',
-      resourceId: '8',
-      businessUnitName: 'Magique Media & Film Studios Ltd',
-      ipAddress: '102.214.88.19',
-      isSuccess: true,
-    ),
-  ];
+  final List<SecurityAuditEntry> securityAuditLogs = [];
 
   void updateEmployeeCapabilities(String id, Set<UserCapability> capabilities) {
     final emp = employees.firstWhere((e) => e.id == id);
@@ -1922,4 +2214,6 @@ class AppState extends ChangeNotifier {
 
     notifyListeners();
   }
+
+  void refresh() => notifyListeners();
 }

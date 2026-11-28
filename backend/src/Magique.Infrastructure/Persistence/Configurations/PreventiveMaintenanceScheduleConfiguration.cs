@@ -8,7 +8,7 @@ public class PreventiveMaintenanceScheduleConfiguration : IEntityTypeConfigurati
 {
     public void Configure(EntityTypeBuilder<PreventiveMaintenanceSchedule> builder)
     {
-        builder.ToTable("preventive_maintenance_schedules");
+        builder.ToTable("preventive_maintenance_schedules", DbSchemas.Assets);
 
         builder.HasKey(s => s.Id);
 
@@ -27,5 +27,10 @@ public class PreventiveMaintenanceScheduleConfiguration : IEntityTypeConfigurati
 
         builder.Property(s => s.AssignedFundiPhone)
             .HasMaxLength(64);
+
+        builder.HasOne<AssetItem>()
+            .WithMany()
+            .HasForeignKey(s => s.AssetItemId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

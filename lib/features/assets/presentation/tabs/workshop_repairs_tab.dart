@@ -5,6 +5,7 @@ import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../shared/widgets/common_widgets.dart';
 
 class WorkshopRepairsTab extends StatefulWidget {
   final AppState state;
@@ -44,8 +45,7 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
-    final damagedAssets = widget.state.assets.where((a) =>
-        a.status == 'Workshop Repair' || a.damagePendingAssessment || a.status == 'Damaged').toList();
+    final damagedAssets = widget.state.assets.where((a) => a.isUnderRepair).toList();
     final highDragAssets = widget.state.assets.where((a) => a.hasHighMaintenanceDrag).toList();
     final pmLogs = widget.state.preventiveMaintenanceLogs;
 
@@ -53,18 +53,31 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Sub-Tab Switcher
-        Container(
-          margin: const EdgeInsets.only(bottom: AppSpacing.base),
-          decoration: BoxDecoration(
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.base),
+          child: Material(
             color: AppColors.cardSurface,
-            borderRadius: AppRadius.radiusLg,
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Row(
-            children: [
-              _buildSubTab(0, 'Reactive Workshop Repairs (${damagedAssets.length})', Icons.build_circle_rounded, AppColors.primaryBlue),
-              _buildSubTab(1, 'Preventive Maintenance (PM) & Schedules (${pmLogs.length})', Icons.event_repeat_rounded, AppColors.tealAccent),
-            ],
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.radiusLg,
+              side: const BorderSide(color: AppColors.borderLight),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final expandTabs = constraints.maxWidth >= 660;
+                final tabs = [
+                  _buildSubTab(0, 'Reactive Workshop Repairs (${damagedAssets.length})', Icons.build_circle_rounded, AppColors.primaryBlue, expanded: expandTabs),
+                  _buildSubTab(1, 'Preventive Maintenance (PM) & Schedules (${pmLogs.length})', Icons.event_repeat_rounded, AppColors.tealAccent, expanded: expandTabs),
+                ];
+                if (expandTabs) {
+                  return Row(children: tabs);
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: tabs),
+                );
+              },
+            ),
           ),
         ),
 
@@ -111,28 +124,42 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
     );
   }
 
-  Widget _buildSubTab(int index, String label, IconData icon, Color color) {
+  Widget _buildSubTab(int index, String label, IconData icon, Color color, {bool expanded = true}) {
     final isSelected = _activeSubTab == index;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _activeSubTab = index),
-        borderRadius: AppRadius.radiusLg,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-          decoration: BoxDecoration(
-            color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
-            border: Border(
-              bottom: BorderSide(
-                color: isSelected ? color : Colors.transparent,
-                width: 3,
-              ),
+    final tab = InkWell(
+      onTap: () => setState(() => _activeSubTab = index),
+      borderRadius: AppRadius.radiusLg,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        decoration: BoxDecoration(
+          color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
+          border: Border(
+            bottom: BorderSide(
+              color: isSelected ? color : Colors.transparent,
+              width: 3,
             ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: isSelected ? color : AppColors.textMuted),
-              const SizedBox(width: 8),
+        ),
+        child: Row(
+          mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: isSelected ? color : AppColors.textMuted),
+            const SizedBox(width: 8),
+            if (expanded)
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
+                  ),
+                ),
+              )
+            else
               Text(
                 label,
                 style: TextStyle(
@@ -141,11 +168,11 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                   color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
+    return expanded ? Expanded(child: tab) : tab;
   }
 
   Widget _buildReactiveRepairsView(AppStrings s, List<AssetItem> damagedAssets) {
@@ -245,7 +272,14 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                     children: [
                       const Icon(Icons.task_alt_rounded, size: 18),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(s.btnSettleRepair, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Flexible(
+                        child: Text(
+                          s.btnSettleRepair,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -269,10 +303,14 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      s.repairsQueueTitle,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    Expanded(
+                      child: Text(
+                        s.repairsQueueTitle,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
                     ),
+                    const SizedBox(width: AppSpacing.sm),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: AppColors.dangerBg, borderRadius: AppRadius.radiusPill),
@@ -288,16 +326,57 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                 const SizedBox(height: AppSpacing.base),
 
                 if (damagedAssets.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Center(
-                      child: Column(
-                        children: [
-                          const Icon(Icons.check_circle_outline_rounded, size: 40, color: AppColors.successGreen),
-                          const SizedBox(height: 8),
-                          Text(s.zeroRepairsMsg, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                        ],
-                      ),
+                  Container(
+                    padding: const EdgeInsets.all(28),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius: AppRadius.radiusMd,
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.successBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
+                          ),
+                          child: const Icon(Icons.verified_outlined, size: 36, color: AppColors.successGreen),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          '100% Operational Fleet',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: AppColors.textPrimary),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'All company equipment is currently in healthy working condition. No assets are flagged for workshop repairs.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppColors.subtleSurface,
+                            borderRadius: AppRadius.radiusMd,
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Row(
+                            children: const [
+                              Icon(Icons.info_outline_rounded, size: 15, color: AppColors.primaryBlue),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Damaged items flagged during returns will appear here automatically.',
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 else
@@ -312,14 +391,7 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
-                            decoration: BoxDecoration(color: AppColors.dangerBg, borderRadius: AppRadius.radiusXs),
-                            child: Text(
-                              item.displayTag,
-                              style: const TextStyle(color: AppColors.dangerRed, fontSize: 11, fontWeight: FontWeight.w800),
-                            ),
-                          ),
+                          AssetTagBadge(tag: item.displayTag),
                           const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: Column(
@@ -585,22 +657,43 @@ class _WorkshopRepairsTabState extends State<WorkshopRepairsTab> {
     );
   }
 
-  void _handleSettleRepair(List<AssetItem> damagedAssets, AppStrings s) {
+  Future<void> _handleSettleRepair(List<AssetItem> damagedAssets, AppStrings s) async {
     final assetId = _repairAssetId ?? (damagedAssets.isNotEmpty ? damagedAssets.first.id : null);
     if (assetId == null) return;
 
+    final targetAsset = damagedAssets.firstWhere((a) => a.id == assetId, orElse: () => damagedAssets.first);
     final cost = double.tryParse(_costController.text.replaceAll(',', '')) ?? 0.0;
     final invoice = _invoiceController.text.trim();
     final notes = _notesController.text.trim();
 
-    final success = widget.state.settleRepairInvoice(
-      assetId: assetId,
-      repairCostTzs: cost,
-      invoiceRef: invoice,
-      notes: notes,
+    final settled = await MagiqueStepUpPinDialog.show<bool>(
+      context: context,
+      title: 'Authorize Repair Settlement',
+      subtitle: 'Enter your 4-digit PIN to confirm workshop settlement of ${formatTzs(cost)}',
+      authorizerLabel: widget.state.currentPersona.name,
+      accentColor: AppColors.primaryBlue,
+      icon: Icons.handyman_rounded,
+      summaryReceipt: {
+        'Asset': targetAsset.name,
+        'Tag': targetAsset.shortTag,
+        'Repair Cost': formatTzs(cost),
+        'Invoice Ref': invoice,
+      },
+      onAuthorize: (pin) async {
+        final success = widget.state.settleRepairInvoice(
+          assetId: assetId,
+          repairCostTzs: cost,
+          invoiceRef: invoice,
+          notes: notes,
+        );
+        if (success) {
+          return const StepUpAuthOutcome<bool>(success: true, data: true);
+        }
+        return const StepUpAuthOutcome<bool>(success: false, error: 'Failed to settle repair.');
+      },
     );
 
-    if (success) {
+    if (settled == true && mounted) {
       setState(() => _repairAssetId = null);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

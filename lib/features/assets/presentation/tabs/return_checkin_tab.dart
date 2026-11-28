@@ -6,6 +6,7 @@ import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../shared/widgets/common_widgets.dart';
 
 class ReturnCheckinTab extends StatefulWidget {
   final AppState state;
@@ -143,19 +144,32 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Mode Selector Bar
-        Container(
-          margin: const EdgeInsets.only(bottom: AppSpacing.base),
-          decoration: BoxDecoration(
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.base),
+          child: Material(
             color: AppColors.cardSurface,
-            borderRadius: AppRadius.radiusLg,
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Row(
-            children: [
-              _buildModeTab(0, 'Rapid Laser Ingest (Truck Unload)', Icons.flash_on_rounded, AppColors.tealAccent),
-              _buildModeTab(1, 'Bulk Return by Gig / Project (${activeGigs.length})', Icons.all_inbox_rounded, AppColors.primaryBlue),
-              _buildModeTab(2, 'Single Item Inspection', Icons.search_rounded, AppColors.purpleAccent),
-            ],
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.radiusLg,
+              side: const BorderSide(color: AppColors.borderLight),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final expandTabs = constraints.maxWidth >= 760;
+                final tabs = [
+                  _buildModeTab(0, 'Rapid Laser Ingest (Truck Unload)', Icons.flash_on_rounded, AppColors.tealAccent, expanded: expandTabs),
+                  _buildModeTab(1, 'Bulk Return by Gig / Project (${activeGigs.length})', Icons.all_inbox_rounded, AppColors.primaryBlue, expanded: expandTabs),
+                  _buildModeTab(2, 'Single Item Inspection', Icons.search_rounded, AppColors.purpleAccent, expanded: expandTabs),
+                ];
+                if (expandTabs) {
+                  return Row(children: tabs);
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: tabs),
+                );
+              },
+            ),
           ),
         ),
 
@@ -197,10 +211,14 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          _activeMode == 0 ? 'Live Check-In Activity Stream' : 'Currently Deployed in Field',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        Expanded(
+                          child: Text(
+                            _activeMode == 0 ? 'Live Check-In Activity Stream' : 'Currently Deployed in Field',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
                         ),
+                        const SizedBox(width: AppSpacing.sm),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(color: AppColors.primaryBlueTint, borderRadius: AppRadius.radiusPill),
@@ -259,9 +277,48 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                         ),
                     ] else ...[
                       if (activeItems.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: Text('All equipment is currently accounted for inside warehouse store.')),
+                        Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardSurface,
+                            borderRadius: AppRadius.radiusMd,
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Column(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.successBg,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
+                                ),
+                                child: const Icon(Icons.check_circle_outline_rounded, size: 32, color: AppColors.successGreen),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                s.isSwahili ? 'Vifaa Vyote Vipo Ghalani' : '100% In-Store Custody',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.textPrimary),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                s.isSwahili
+                                    ? 'Hakuna vifaa vilivyo nje kwa sasa. Vifaa vyote vya kampuni viko salama stoo.'
+                                    : 'Zero assets currently deployed in the field. All company equipment is safely accounted for in warehouse storage.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                              ),
+                              const SizedBox(height: 14),
+                              OutlinedButton.icon(
+                                onPressed: () {
+                                  // Switch to dispatch view or refresh
+                                  widget.state.syncAllLiveDataFromApi();
+                                },
+                                icon: const Icon(Icons.sync_rounded, size: 15),
+                                label: Text(s.isSwahili ? 'Sasisha Hali ya Stoo' : 'Refresh Inventory Status'),
+                              ),
+                            ],
+                          ),
                         )
                       else
                         for (final item in activeItems.take(7)) ...[
@@ -275,21 +332,7 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                             ),
                             child: Row(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
-                                  decoration: BoxDecoration(
-                                    color: item.status == 'Inter-Company Loan' ? AppColors.purpleTint : AppColors.primaryBlueTint,
-                                    borderRadius: AppRadius.radiusXs,
-                                  ),
-                                  child: Text(
-                                    item.displayTag,
-                                    style: TextStyle(
-                                      color: item.status == 'Inter-Company Loan' ? AppColors.purpleAccent : AppColors.primaryBlue,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
+                                AssetTagBadge(tag: item.displayTag),
                                 const SizedBox(width: AppSpacing.md),
                                 Expanded(
                                   child: Column(
@@ -327,28 +370,42 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
     );
   }
 
-  Widget _buildModeTab(int modeIndex, String label, IconData icon, Color color) {
+  Widget _buildModeTab(int modeIndex, String label, IconData icon, Color color, {bool expanded = true}) {
     final isSelected = _activeMode == modeIndex;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _activeMode = modeIndex),
-        borderRadius: AppRadius.radiusLg,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-          decoration: BoxDecoration(
-            color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
-            border: Border(
-              bottom: BorderSide(
-                color: isSelected ? color : Colors.transparent,
-                width: 3,
-              ),
+    final tabContent = InkWell(
+      onTap: () => setState(() => _activeMode = modeIndex),
+      borderRadius: AppRadius.radiusLg,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        decoration: BoxDecoration(
+          color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
+          border: Border(
+            bottom: BorderSide(
+              color: isSelected ? color : Colors.transparent,
+              width: 3,
             ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: isSelected ? color : AppColors.textMuted),
-              const SizedBox(width: 8),
+        ),
+        child: Row(
+          mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: isSelected ? color : AppColors.textMuted),
+            const SizedBox(width: 8),
+            if (expanded)
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
+                  ),
+                ),
+              )
+            else
               Text(
                 label,
                 style: TextStyle(
@@ -357,11 +414,11 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                   color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
+    return expanded ? Expanded(child: tabContent) : tabContent;
   }
 
   Widget _buildRapidIngestView(AppStrings s) {
@@ -423,21 +480,24 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
         ),
         const SizedBox(height: AppSpacing.lg),
 
-        // Quick Ingest Condition Switch
-        Container(
-          padding: AppSpacing.paddingMd,
-          decoration: BoxDecoration(
-            color: AppColors.subtleSurface,
+        // Quick Ingest Condition Switch (Material ancestor prevents ListTile splash assertion)
+        Material(
+          color: AppColors.subtleSurface,
+          shape: RoundedRectangleBorder(
             borderRadius: AppRadius.radiusMd,
-            border: Border.all(color: AppColors.borderLight),
+            side: const BorderSide(color: AppColors.borderLight),
           ),
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Flag Incoming Items as Damaged', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-            subtitle: const Text('Toggle ON if inspecting a drop/damage return from concert', style: TextStyle(fontSize: 11)),
-            value: _isDamaged,
-            activeColor: AppColors.warningAmber,
-            onChanged: (val) => setState(() => _isDamaged = val),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: AppSpacing.paddingMd,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Flag Incoming Items as Damaged', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              subtitle: const Text('Toggle ON if inspecting a drop/damage return from concert', style: TextStyle(fontSize: 11)),
+              value: _isDamaged,
+              activeColor: AppColors.warningAmber,
+              onChanged: (val) => setState(() => _isDamaged = val),
+            ),
           ),
         ),
       ],

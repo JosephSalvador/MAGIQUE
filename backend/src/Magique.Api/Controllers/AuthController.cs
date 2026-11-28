@@ -1,9 +1,12 @@
+using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Magique.Application.Features.Auth.Commands;
 using Magique.Application.Features.Auth.DTOs;
+using Magique.Domain.Constants;
+using Magique.Domain.Enums;
 
 namespace Magique.Api.Controllers;
 
@@ -17,6 +20,12 @@ public class AuthController : ControllerBase
     public AuthController(IMediator mediator)
     {
         _mediator = mediator;
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(sub, out var id) ? id : Guid.Empty;
     }
 
     /// <summary>
@@ -36,6 +45,93 @@ public class AuthController : ControllerBase
         catch (UnauthorizedAccessException ex)
         {
             return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Intelligent Federated Single Sign-On (Google SSO).
+    /// Enforces closed-door Zero-Trust whitelist: only pre-registered staff can sign in.
+    /// Performs intelligent anomaly detection on client IP and device.
+    /// </summary>
+    [HttpPost("google-sso")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(GoogleSsoResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> GoogleSso([FromBody] GoogleSsoRequest request)
+    {
+        try
+        {
+            var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? request.ClientIp;
+            var response = await _mediator.Send(new GoogleSsoCommand(
+                request.Email,
+                request.IdToken,
+                request.GoogleSubjectId,
+                request.DeviceName,
+                clientIp
+            ));
+            return Ok(response);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Intelligent Workstation & Bar/Stoo Terminal PIN Quick-Login.
+    /// Used for shared POS tablets and warehouse stations.
+    /// Enforces strict 3-strikes lockout defense and fires instant security alerts.
+    /// </summary>
+    [HttpPost("terminal-pin-login")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> TerminalPinLogin([FromBody] TerminalPinLoginRequest request)
+    {
+        try
+        {
+            var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? request.ClientIp;
+            var response = await _mediator.Send(new TerminalPinLoginCommand(
+                request.EmployeeCodeOrEmail,
+                request.Pin,
+                request.TerminalCode,
+                clientIp
+            ));
+            return Ok(response);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Enrolls initial 4-digit Security PIN for staff onboarding via Google SSO.
+    /// Requires active authentication.
+    /// </summary>
+    [HttpPost("set-initial-pin")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetInitialPin([FromBody] SetInitialPinRequest request)
+    {
+        try
+        {
+            var currentUserId = GetCurrentUserId();
+            var success = await _mediator.Send(new SetInitialPinCommand(currentUserId, request.Pin));
+            return Ok(new { success, message = "Security PIN successfully enrolled." });
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is KeyNotFoundException)
+        {
+            return BadRequest(new { message = ex.Message });
         }
     }
 
@@ -72,29 +168,58 @@ public class AuthController : ControllerBase
 
     /// <summary>
     /// Verifies an employee's 4-digit PIN for Digital Handshake asset checkout, stock count sign-off, or privileged approvals.
+    /// Requires authentication. Callers may verify their own PIN, or Store Keepers / Admins may verify another staff member's PIN during a handshake.
     /// Locks account on 3 consecutive failures.
     /// </summary>
     [HttpPost("verify-pin")]
-    [AllowAnonymous]
+    [Authorize]
     [ProducesResponseType(typeof(VerifyPinResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> VerifyPin([FromBody] VerifyPinRequest request)
     {
-        var response = await _mediator.Send(new VerifyPinCommand(request.UserId, request.Pin));
+        var currentUserId = GetCurrentUserId();
+        var targetUserId = request.UserId == Guid.Empty ? currentUserId : request.UserId;
+
+        if (targetUserId != currentUserId)
+        {
+            var role = User.FindFirstValue(ClaimTypes.Role);
+            bool canVerifyOthers =
+                role == UserRole.ManagingDirector.ToString() ||
+                role == UserRole.SystemAdministrator.ToString() ||
+                User.HasClaim("permission", Permissions.AssetsCheckout) ||
+                User.HasClaim("permission", Permissions.UsersActivate) ||
+                User.HasClaim("permission", Permissions.UsersUnlock);
+
+            if (!canVerifyOthers)
+            {
+                return Forbid();
+            }
+        }
+
+        var response = await _mediator.Send(new VerifyPinCommand(targetUserId, request.Pin));
         return Ok(response);
     }
 
     /// <summary>
-    /// Allows an authenticated employee to update their secret 4-digit PIN.
+    /// Allows an authenticated employee to update their own secret 4-digit PIN.
+    /// Actor identity is strictly derived from the authenticated JWT subject claim (prevents IDOR).
     /// </summary>
     [HttpPost("change-pin")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> ChangePin([FromBody] ChangePinRequest request)
     {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == Guid.Empty)
+        {
+            return Unauthorized(new { message = "Invalid authentication context." });
+        }
+
         try
         {
-            var success = await _mediator.Send(new ChangePinCommand(request.UserId, request.OldPin, request.NewPin));
+            var success = await _mediator.Send(new ChangePinCommand(currentUserId, request.OldPin, request.NewPin));
             if (!success)
             {
                 return BadRequest(new { message = "Failed to update PIN. Verify your old PIN and try again." });

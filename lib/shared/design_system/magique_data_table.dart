@@ -14,6 +14,115 @@ enum MagiqueTableDensity {
   comfortable,
 }
 
+/// Represents an interactive action item for a table row (used in compact 3-dots menus or drawers).
+class MagiqueRowAction<T> {
+  final String label;
+  final IconData icon;
+  final void Function(T item) onTap;
+  final Color? color;
+  final bool isDestructive;
+  final bool isPrimary;
+  final String? tooltip;
+
+  const MagiqueRowAction({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.color,
+    this.isDestructive = false,
+    this.isPrimary = false,
+    this.tooltip,
+  });
+}
+
+/// Compact 3-dots overflow popover menu widget for tabular rows.
+class MagiqueRowActionMenu<T> extends StatelessWidget {
+  final T item;
+  final List<MagiqueRowAction<T>> actions;
+  final Widget? primaryAction;
+
+  const MagiqueRowActionMenu({
+    super.key,
+    required this.item,
+    required this.actions,
+    this.primaryAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (actions.isEmpty && primaryAction == null) return const SizedBox.shrink();
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (primaryAction != null) ...[
+          primaryAction!,
+          const SizedBox(width: 4),
+        ],
+        if (actions.isNotEmpty)
+          Theme(
+            data: Theme.of(context).copyWith(
+              popupMenuTheme: PopupMenuThemeData(
+                color: AppColors.cardSurface,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.radiusMd,
+                  side: const BorderSide(color: AppColors.borderLight),
+                ),
+                elevation: 4,
+                textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+              ),
+            ),
+            child: PopupMenuButton<int>(
+              tooltip: 'More actions',
+              icon: const Icon(Icons.more_vert_rounded, size: 18, color: AppColors.textSecondary),
+              padding: EdgeInsets.zero,
+              splashRadius: 18,
+              position: PopupMenuPosition.under,
+              onSelected: (index) {
+                if (index >= 0 && index < actions.length) {
+                  actions[index].onTap(item);
+                }
+              },
+              itemBuilder: (ctx) {
+                return [
+                  for (int i = 0; i < actions.length; i++)
+                    PopupMenuItem<int>(
+                      value: i,
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(
+                            actions[i].icon,
+                            size: 16,
+                            color: actions[i].isDestructive
+                                ? AppColors.dangerRed
+                                : (actions[i].color ?? AppColors.textSecondary),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            actions[i].label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: actions[i].isDestructive
+                                  ? AppColors.dangerRed
+                                  : (actions[i].color ?? AppColors.textPrimary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ];
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class MagiqueTableColumn<T> {
   final String id;
   final String label;
@@ -103,6 +212,7 @@ class MagiqueDataTable<T> extends StatefulWidget {
 
 class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _horizontalScrollController = ScrollController();
   String _searchQuery = '';
   int? _sortColumnIndex;
   bool _sortAscending = true;
@@ -110,6 +220,8 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
   int _currentPage = 0;
   late MagiqueTableDensity _density;
   final Set<String> _selectedIds = <String>{};
+  bool _canScrollLeft = false;
+  bool _canScrollRight = false;
 
   @override
   void initState() {
@@ -120,6 +232,24 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
     _rowsPerPage = widget.availablePageSizes.contains(widget.initialPageSize)
         ? widget.initialPageSize
         : widget.availablePageSizes.first;
+
+    _horizontalScrollController.addListener(_updateScrollIndicators);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateScrollIndicators());
+  }
+
+  void _updateScrollIndicators() {
+    if (!_horizontalScrollController.hasClients) return;
+    final pos = _horizontalScrollController.position;
+    final canLeft = pos.pixels > 2;
+    final canRight = pos.pixels < (pos.maxScrollExtent - 2);
+    if (canLeft != _canScrollLeft || canRight != _canScrollRight) {
+      if (mounted) {
+        setState(() {
+          _canScrollLeft = canLeft;
+          _canScrollRight = canRight;
+        });
+      }
+    }
   }
 
   @override
@@ -135,10 +265,14 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
     if (_currentPage > maxPage) {
       _currentPage = maxPage;
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateScrollIndicators());
   }
 
   @override
   void dispose() {
+    _horizontalScrollController.removeListener(_updateScrollIndicators);
+    _horizontalScrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -260,7 +394,7 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
             // 4. Table Body or Responsive Mobile Card Fallback
             if (pageItems.isEmpty)
               _buildEmptyState(context)
-            else if (isMobile && widget.mobileCardBuilder != null)
+            else if (isMobile)
               _buildMobileCardList(context, pageItems)
             else
               _buildDesktopTable(context, pageItems),
@@ -374,69 +508,12 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
         color: AppColors.cardSurface,
         border: Border(bottom: BorderSide(color: AppColors.borderLight)),
       ),
-      child: Wrap(
-        spacing: AppSpacing.md,
-        runSpacing: AppSpacing.sm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          if (widget.title != null)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.title!,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.subtleSurface,
-                            borderRadius: AppRadius.radiusPill,
-                            border: Border.all(color: AppColors.borderLight),
-                          ),
-                          child: Text(
-                            '$totalCount',
-                            style: AppTypography.tabularStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (widget.subtitle != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.subtitle!,
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (widget.searchMatcher != null)
-                SizedBox(
-                  width: isMobile ? 220 : 250,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompactToolbar = isMobile || constraints.maxWidth < 560;
+          final searchField = widget.searchMatcher != null
+              ? SizedBox(
+                  width: isCompactToolbar ? constraints.maxWidth : 250,
                   height: 36,
                   child: TextField(
                     controller: _searchController,
@@ -475,61 +552,127 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
                       ),
                     ),
                   ),
-                ),
+                )
+              : null;
 
-              if (widget.toolbarActions != null) ...widget.toolbarActions!,
-
-              if (widget.showDensityToggle && !isMobile)
-                Tooltip(
-                  message: _density == MagiqueTableDensity.compact
-                      ? (widget.isSwahili ? 'Nafasi ya Kawaida (Comfortable)' : 'Switch to Comfortable Density')
-                      : (widget.isSwahili ? 'Nafasi Fupi (Compact)' : 'Switch to Compact Density'),
-                  child: InkWell(
-                    onTap: () {
-                      setState(() {
-                        _density = _density == MagiqueTableDensity.compact
-                            ? MagiqueTableDensity.comfortable
-                            : MagiqueTableDensity.compact;
-                      });
-                    },
-                    borderRadius: AppRadius.radiusMd,
-                    child: Container(
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: AppColors.subtleSurface,
-                        borderRadius: AppRadius.radiusMd,
-                        border: Border.all(color: AppColors.borderLight),
-                      ),
-                      child: Row(
+          return Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              if (widget.title != null)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            _density == MagiqueTableDensity.compact
-                                ? Icons.density_small_rounded
-                                : Icons.density_medium_rounded,
-                            size: 15,
-                            color: AppColors.textSecondary,
+                          Flexible(
+                            child: Text(
+                              widget.title!,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            _density == MagiqueTableDensity.compact
-                                ? (widget.isSwahili ? 'Fupi' : 'Compact')
-                                : (widget.isSwahili ? 'Wastani' : 'Standard'),
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
+                          const SizedBox(width: AppSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.subtleSurface,
+                              borderRadius: AppRadius.radiusPill,
+                              border: Border.all(color: AppColors.borderLight),
+                            ),
+                            child: Text(
+                              '$totalCount',
+                              style: AppTypography.tabularStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
+                      if (widget.subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle!,
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
+
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (searchField != null) searchField,
+
+                  if (widget.toolbarActions != null) ...widget.toolbarActions!,
+
+                  if (widget.showDensityToggle && !isMobile)
+                    Tooltip(
+                      message: _density == MagiqueTableDensity.compact
+                          ? (widget.isSwahili ? 'Nafasi ya Kawaida (Comfortable)' : 'Switch to Comfortable Density')
+                          : (widget.isSwahili ? 'Nafasi Fupi (Compact)' : 'Switch to Compact Density'),
+                      child: InkWell(
+                        onTap: () {
+                          setState(() {
+                            _density = _density == MagiqueTableDensity.compact
+                                ? MagiqueTableDensity.comfortable
+                                : MagiqueTableDensity.compact;
+                          });
+                        },
+                        borderRadius: AppRadius.radiusMd,
+                        child: Container(
+                          height: 34,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: AppColors.subtleSurface,
+                            borderRadius: AppRadius.radiusMd,
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _density == MagiqueTableDensity.compact
+                                    ? Icons.density_small_rounded
+                                    : Icons.density_medium_rounded,
+                                size: 15,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _density == MagiqueTableDensity.compact
+                                    ? (widget.isSwahili ? 'Fupi' : 'Compact')
+                                    : (widget.isSwahili ? 'Wastani' : 'Standard'),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -540,75 +683,164 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: DataTable(
-              showCheckboxColumn: widget.selectable,
-              sortColumnIndex: _sortColumnIndex,
-              sortAscending: _sortAscending,
-              headingRowHeight: 42,
-              dataRowMinHeight: _rowHeight,
-              dataRowMaxHeight: _rowHeight + 10,
-              horizontalMargin: horizontalPadding,
-              columnSpacing: colSpacing,
-              dividerThickness: 0.8,
-              headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
-              headingTextStyle: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-                color: AppColors.textSecondary,
-                letterSpacing: 0.45,
-              ),
-              onSelectAll: widget.selectable
-                  ? (checked) => _toggleSelectAllOnPage(pageItems, checked ?? false)
-                  : null,
-              columns: [
-                for (int i = 0; i < widget.columns.length; i++)
-                  DataColumn(
-                    numeric: widget.columns[i].numeric,
-                    label: Text(widget.columns[i].label),
-                    onSort: widget.columns[i].sortable && widget.columns[i].comparator != null
-                        ? (colIndex, ascending) {
-                            setState(() {
-                              _sortColumnIndex = colIndex;
-                              _sortAscending = ascending;
-                              _currentPage = 0;
-                            });
-                          }
+        return Stack(
+          children: [
+            Scrollbar(
+              controller: _horizontalScrollController,
+              thumbVisibility: true,
+              trackVisibility: true,
+              child: SingleChildScrollView(
+                controller: _horizontalScrollController,
+                scrollDirection: Axis.horizontal,
+                physics: const ClampingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: DataTable(
+                    showCheckboxColumn: widget.selectable,
+                    sortColumnIndex: _sortColumnIndex,
+                    sortAscending: _sortAscending,
+                    headingRowHeight: 42,
+                    dataRowMinHeight: _rowHeight,
+                    dataRowMaxHeight: _rowHeight + 10,
+                    horizontalMargin: horizontalPadding,
+                    columnSpacing: colSpacing,
+                    dividerThickness: 0.8,
+                    headingRowColor: WidgetStateProperty.all(AppColors.tableHeaderBg),
+                    headingTextStyle: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                      letterSpacing: 0.45,
+                    ),
+                    onSelectAll: widget.selectable
+                        ? (checked) => _toggleSelectAllOnPage(pageItems, checked ?? false)
                         : null,
-                  ),
-              ],
-              rows: pageItems.map((item) {
-                final id = widget.itemId(item);
-                final isSelected = _selectedIds.contains(id);
+                    columns: [
+                      for (int i = 0; i < widget.columns.length; i++)
+                        DataColumn(
+                          numeric: widget.columns[i].numeric,
+                          label: Text(widget.columns[i].label),
+                          onSort: widget.columns[i].sortable && widget.columns[i].comparator != null
+                              ? (colIndex, ascending) {
+                                  setState(() {
+                                    _sortColumnIndex = colIndex;
+                                    _sortAscending = ascending;
+                                    _currentPage = 0;
+                                  });
+                                }
+                              : null,
+                        ),
+                    ],
+                    rows: pageItems.map((item) {
+                      final id = widget.itemId(item);
+                      final isSelected = _selectedIds.contains(id);
 
-                return DataRow(
-                  selected: isSelected,
-                  color: WidgetStateProperty.resolveWith<Color?>((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return AppColors.primaryBlueTint.withValues(alpha: 0.65);
-                    }
-                    if (states.contains(WidgetState.hovered)) {
-                      return AppColors.primaryBlueTint.withValues(alpha: 0.30);
-                    }
-                    return null;
-                  }),
-                  onSelectChanged: widget.selectable
-                      ? (selected) => _toggleRowSelection(id, selected ?? false)
-                      : null,
-                  cells: widget.columns.map((col) {
-                    final canTapCell = widget.onRowTap != null && !col.isActionColumn;
-                    return DataCell(
-                      col.cellBuilder(context, item),
-                      onTap: canTapCell ? () => widget.onRowTap!(item) : null,
-                    );
-                  }).toList(),
-                );
-              }).toList(),
+                      return DataRow(
+                        selected: isSelected,
+                        color: WidgetStateProperty.resolveWith<Color?>((states) {
+                          if (states.contains(WidgetState.selected)) {
+                            return AppColors.primaryBlueTint.withValues(alpha: 0.65);
+                          }
+                          if (states.contains(WidgetState.hovered)) {
+                            return AppColors.primaryBlueTint.withValues(alpha: 0.30);
+                          }
+                          return null;
+                        }),
+                        onSelectChanged: widget.selectable
+                            ? (selected) => _toggleRowSelection(id, selected ?? false)
+                            : null,
+                        cells: widget.columns.map((col) {
+                          final canTapCell = widget.onRowTap != null && !col.isActionColumn;
+                          return DataCell(
+                            col.cellBuilder(context, item),
+                            onTap: canTapCell ? () => widget.onRowTap!(item) : null,
+                          );
+                        }).toList(),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
             ),
-          ),
+
+            // Left scroll hint gradient + indicator
+            if (_canScrollLeft)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 24,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.black.withValues(alpha: 0.08),
+                          Colors.transparent,
+                        ],
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Right scroll hint gradient + indicator (signals to user more columns exist)
+            if (_canScrollRight)
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IgnorePointer(
+                      child: Container(
+                        width: 32,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.08),
+                            ],
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                          ),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        if (_horizontalScrollController.hasClients) {
+                          _horizontalScrollController.animateTo(
+                            _horizontalScrollController.offset + 220,
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOutCubic,
+                          );
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryBlue.withValues(alpha: 0.12),
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(8),
+                            bottomLeft: Radius.circular(8),
+                          ),
+                          border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.25)),
+                        ),
+                        child: const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         );
       },
     );
@@ -624,7 +856,42 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
             if (i > 0) const SizedBox(height: AppSpacing.md),
             GestureDetector(
               onTap: widget.onRowTap != null ? () => widget.onRowTap!(pageItems[i]) : null,
-              child: widget.mobileCardBuilder!(context, pageItems[i]),
+              child: widget.mobileCardBuilder != null
+                  ? widget.mobileCardBuilder!(context, pageItems[i])
+                  : _buildDefaultMobileCard(context, pageItems[i]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDefaultMobileCard(BuildContext context, T item) {
+    return Container(
+      padding: AppSpacing.paddingBase,
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: AppRadius.radiusLg,
+        border: Border.all(color: AppColors.borderLight),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (int i = 0; i < widget.columns.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.columns[i].label,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                ),
+                Flexible(
+                  child: widget.columns[i].cellBuilder(context, item),
+                ),
+              ],
             ),
           ],
         ],

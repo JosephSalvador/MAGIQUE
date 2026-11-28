@@ -39,7 +39,9 @@ public class GetBusinessUnitsQueryHandler : IRequestHandler<GetBusinessUnitsQuer
                 b.Currency,
                 b.IsActive,
                 bAssets.Count,
-                bAssets.Sum(a => a.ValueTzs)
+                bAssets.Sum(a => a.ValueTzs),
+                b.TaxIdentificationNumber,
+                b.VrnNumber
             );
         }).ToList();
     }

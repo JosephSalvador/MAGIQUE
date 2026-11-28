@@ -1,0 +1,232 @@
+using System;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Magique.Application.Common.Interfaces;
+using Magique.Application.Features.Auth.DTOs;
+using Magique.Domain.Entities;
+using Magique.Domain.Enums;
+
+namespace Magique.Application.Features.Auth.Commands;
+
+public record TerminalPinLoginCommand(
+    string EmployeeCodeOrEmail,
+    string Pin,
+    string? TerminalCode = null,
+    string? ClientIp = null
+) : IRequest<LoginResponse>;
+
+public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCommand, LoginResponse>
+{
+    private readonly IMagiqueDbContext _dbContext;
+    private readonly IPinHasher _pinHasher;
+    private readonly IJwtTokenGenerator _jwtTokenGenerator;
+    private readonly ISecurityAuditService _auditService;
+    private readonly INotificationService? _notificationService;
+
+    public TerminalPinLoginCommandHandler(
+        IMagiqueDbContext dbContext,
+        IPinHasher pinHasher,
+        IJwtTokenGenerator jwtTokenGenerator,
+        ISecurityAuditService auditService,
+        INotificationService? notificationService = null)
+    {
+        _dbContext = dbContext;
+        _pinHasher = pinHasher;
+        _jwtTokenGenerator = jwtTokenGenerator;
+        _auditService = auditService;
+        _notificationService = notificationService;
+    }
+
+    public async Task<LoginResponse> Handle(TerminalPinLoginCommand request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.EmployeeCodeOrEmail))
+        {
+            throw new ArgumentException("Employee Code or Email is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Pin) || request.Pin.Trim().Length != 4)
+        {
+            throw new ArgumentException("4-digit Security PIN is required.");
+        }
+
+        var lookup = request.EmployeeCodeOrEmail.Trim().ToUpperInvariant();
+        var lookupEmail = request.EmployeeCodeOrEmail.Trim().ToLowerInvariant();
+
+        // 1. Flexible Staff Identification (Full Code: 'EMP-1004', or Suffix: '1004', or Email)
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u =>
+            u.EmployeeCode.ToUpper() == lookup ||
+            u.EmployeeCode.ToUpper() == $"EMP-{lookup}" ||
+            u.Email.ToLower() == lookupEmail,
+            cancellationToken);
+
+        if (user == null)
+        {
+            await _auditService.LogAsync(
+                action: "TERMINAL_LOGIN_UNKNOWN_STAFF",
+                category: "TERMINAL_SECURITY",
+                resource: "WorkstationTerminal",
+                resourceId: request.TerminalCode,
+                isSuccess: false,
+                failureReason: $"Attempted terminal PIN login for unknown staff identifier: '{lookup}'",
+                cancellationToken: cancellationToken
+            );
+
+            throw new UnauthorizedAccessException("Staff identifier not found. Please verify your Employee Code.");
+        }
+
+        if (user.AccountStatus != AccountStatus.Active)
+        {
+            throw new UnauthorizedAccessException($"Account is not active (Status: {user.AccountStatus}). Terminal access denied.");
+        }
+
+        // 2. Lockout Check
+        if (user.IsLocked)
+        {
+            await _auditService.LogAsync(
+                action: "TERMINAL_LOCKED_ACCOUNT_ATTEMPT",
+                category: "SECURITY_VIOLATION",
+                resource: "User",
+                resourceId: user.Id.ToString(),
+                actorUserId: user.Id,
+                actorEmployeeCode: user.EmployeeCode,
+                actorName: user.FullName,
+                isSuccess: false,
+                failureReason: "Attempted PIN unlock on locked account at workstation terminal.",
+                cancellationToken: cancellationToken
+            );
+
+            throw new UnauthorizedAccessException("Account is security-locked due to repeated invalid PIN attempts. Contact your Manager to unlock.");
+        }
+
+        if (string.IsNullOrWhiteSpace(user.PinHash) || string.IsNullOrWhiteSpace(user.PinSalt))
+        {
+            throw new UnauthorizedAccessException("Security PIN is not configured for your account. Please sign in via Google first to set up your PIN.");
+        }
+
+        // 3. Cryptographic Argon2 PIN Verification & 3-Strikes Enforcement
+        bool isValid = _pinHasher.VerifyPin(request.Pin.Trim(), user.PinSalt, user.PinHash);
+        const int maxAttempts = 3;
+
+        if (!isValid)
+        {
+            user.RecordFailedPinAttempt(maxAttempts);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            int remaining = Math.Max(0, maxAttempts - user.FailedPinAttempts);
+
+            if (user.IsLocked)
+            {
+                await _auditService.LogAsync(
+                    action: "TERMINAL_ACCOUNT_LOCKED_BRUTE_FORCE",
+                    category: "SECURITY_VIOLATION",
+                    resource: "User",
+                    resourceId: user.Id.ToString(),
+                    actorUserId: user.Id,
+                    actorEmployeeCode: user.EmployeeCode,
+                    actorName: user.FullName,
+                    businessUnitId: user.BusinessUnitId,
+                    businessUnitName: user.BusinessUnitName,
+                    isSuccess: false,
+                    failureReason: $"Account locked at workstation '{request.TerminalCode ?? "POS"}' after 3 failed PIN attempts.",
+                    cancellationToken: cancellationToken
+                );
+
+                if (_notificationService != null)
+                {
+                    await _notificationService.NotifyRolesAsync(
+                        roles: new[] { UserRole.ManagingDirector, UserRole.SystemAdministrator },
+                        businessUnitId: user.BusinessUnitId,
+                        type: "SECURITY_LOCKOUT",
+                        severity: NotificationSeverity.Critical,
+                        title: "Security Lockout: Repeated PIN Failures",
+                        message: $"Staff {user.FullName} ({user.EmployeeCode}) was locked out after 3 failed PIN attempts at terminal '{request.TerminalCode ?? "POS"}'.",
+                        targetModule: AppModule.UsersAccess,
+                        cancellationToken: cancellationToken
+                    );
+                }
+
+                throw new UnauthorizedAccessException("Account locked due to 3 consecutive failed PIN attempts. Please see your Manager to unlock.");
+            }
+
+            await _auditService.LogAsync(
+                action: "TERMINAL_PIN_FAILED",
+                category: "TERMINAL_SECURITY",
+                resource: "User",
+                resourceId: user.Id.ToString(),
+                actorUserId: user.Id,
+                actorEmployeeCode: user.EmployeeCode,
+                actorName: user.FullName,
+                businessUnitId: user.BusinessUnitId,
+                businessUnitName: user.BusinessUnitName,
+                isSuccess: false,
+                failureReason: $"Invalid PIN attempt {user.FailedPinAttempts} of {maxAttempts} at workstation '{request.TerminalCode ?? "POS"}'.",
+                cancellationToken: cancellationToken
+            );
+
+            throw new UnauthorizedAccessException($"Invalid Security PIN. {remaining} attempt(s) remaining before account lockout.");
+        }
+
+        // 4. Successful Verification
+        user.RecordSuccessfulPinVerification();
+        user.LastLoginAt = DateTime.UtcNow;
+        if (!string.IsNullOrEmpty(request.ClientIp))
+        {
+            user.LastKnownIp = request.ClientIp;
+        }
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        // 5. Generate Session Token
+        var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
+        var token = _jwtTokenGenerator.GenerateToken(user, authorizedModules);
+
+        await _auditService.LogAsync(
+            action: "TERMINAL_LOGIN_SUCCESS",
+            category: "AUTH",
+            resource: "WorkstationTerminal",
+            resourceId: request.TerminalCode ?? "POS-SHARED",
+            actorUserId: user.Id,
+            actorEmployeeCode: user.EmployeeCode,
+            actorName: user.FullName,
+            businessUnitId: user.BusinessUnitId,
+            businessUnitName: user.BusinessUnitName,
+            isSuccess: true,
+            metadataJson: JsonSerializer.Serialize(new
+            {
+                Terminal = request.TerminalCode ?? "POS-SHARED",
+                Ip = request.ClientIp ?? "127.0.0.1",
+                Timestamp = DateTime.UtcNow
+            }),
+            cancellationToken: cancellationToken
+        );
+
+        var personaDto = new UserPersonaDto(
+            user.Id,
+            user.EmployeeCode,
+            user.FullName,
+            user.Initials,
+            user.Email,
+            user.PhoneNumber,
+            user.Department,
+            user.Role,
+            user.Role.ToString(),
+            user.Scope,
+            user.Scope.ToString(),
+            user.BusinessUnitId,
+            user.BusinessUnitName,
+            user.OfficeLocation,
+            user.AccountStatus,
+            user.AccountStatus.ToString(),
+            authorizedModules,
+            user.IsLocked,
+            user.PinResetDue,
+            user.LastLoginAt,
+            user.CreatedAt,
+            HasPin: true
+        );
+
+        return new LoginResponse(token, personaDto);
+    }
+}

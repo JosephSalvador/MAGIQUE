@@ -47,6 +47,7 @@ class EscPosReceiptService {
   /// Builds a complete ESC/POS thermal receipt for an Invoice.
   static List<int> buildInvoiceReceiptBytes(
     Invoice invoice, {
+    BusinessUnit? businessUnit,
     ReceiptPaperWidth width = ReceiptPaperWidth.width80mm,
     bool kickCashDrawer = false,
     AppLanguage language = AppLanguage.english,
@@ -91,12 +92,27 @@ class EscPosReceiptService {
     // 1. Initialize
     bytes.addAll(cmdInit);
 
-    // 2. Header
-    addLine('MAGIQUE GROUP', align: cmdAlignCenter, bold: true, size: cmdTextDoubleSize);
-    addLine('PREMIUM EVENT PRODUCTION & ASSET MANAGEMENT', align: cmdAlignCenter, bold: true);
-    addLine('Dar es Salaam, Tanzania', align: cmdAlignCenter);
-    addLine('Tel: +255 700 000 000 | info@magique.co.tz', align: cmdAlignCenter);
-    addLine('TIN: 100-200-300 | VRN: 40012345', align: cmdAlignCenter);
+    // 2. Header (dynamically bound to BusinessUnit when provided)
+    final companyTitle = (businessUnit != null && businessUnit.name.trim().isNotEmpty)
+        ? businessUnit.name.trim().toUpperCase()
+        : 'MAGIQUE GROUP';
+    final companySubtitle = (businessUnit != null && businessUnit.businessType.trim().isNotEmpty)
+        ? '${businessUnit.businessType.trim().toUpperCase()} (${businessUnit.code})'
+        : 'PREMIUM EVENT PRODUCTION & ASSET MANAGEMENT';
+    final locationLine = (businessUnit != null && businessUnit.officeLocation.trim().isNotEmpty)
+        ? '${businessUnit.officeLocation.trim()}, Dar es Salaam, Tanzania'
+        : 'Dar es Salaam, Tanzania';
+    final tinValue = (businessUnit?.tinNumber != null && businessUnit!.tinNumber!.trim().isNotEmpty)
+        ? businessUnit.tinNumber!.trim()
+        : '100-200-300';
+    final vrnValue = (businessUnit?.vrnNumber != null && businessUnit!.vrnNumber!.trim().isNotEmpty)
+        ? businessUnit.vrnNumber!.trim()
+        : '40012345';
+
+    addLine(companyTitle, align: cmdAlignCenter, bold: true, size: cmdTextDoubleSize);
+    addLine(companySubtitle, align: cmdAlignCenter, bold: true);
+    addLine(locationLine, align: cmdAlignCenter);
+    addLine('TIN: $tinValue | VRN: $vrnValue', align: cmdAlignCenter);
     addDivider(char: '=');
 
     // 3. Receipt / Document Title
@@ -276,25 +292,59 @@ class EscPosReceiptService {
 
   /// Self-test pattern for thermal printers and cash drawer triggers.
   static List<int> buildSelfTestBytes({bool is80mm = true, bool kickDrawer = true}) {
+    return buildTestReceiptBytes(
+      companyName: 'MAGIQUE GROUP',
+      stationName: 'Workstation Self-Test',
+      printerName: is80mm ? '80mm Thermal Printer' : '58mm Thermal Printer',
+      width: is80mm ? ReceiptPaperWidth.width80mm : ReceiptPaperWidth.width58mm,
+      kickDrawer: kickDrawer,
+      autoCut: true,
+    );
+  }
+
+  /// Rich workstation test receipt with company, station, printer target, paper width, and optional drawer pulse.
+  static List<int> buildTestReceiptBytes({
+    required String companyName,
+    required String stationName,
+    required String printerName,
+    ReceiptPaperWidth width = ReceiptPaperWidth.width80mm,
+    bool kickDrawer = false,
+    bool autoCut = true,
+  }) {
     final bytes = <int>[];
+    final cols = width.columns;
+    final divider = '${'-' * cols}\n';
+
     bytes.addAll(cmdInit);
     bytes.addAll(cmdAlignCenter);
     bytes.addAll(cmdBoldOn);
-    bytes.addAll(cmdTextDoubleSize);
-    bytes.addAll(utf8.encode('MAGIQUE THERMAL TEST\n'));
+    bytes.addAll(cmdTextDoubleHeight);
+    bytes.addAll(utf8.encode('${companyName.trim().isEmpty ? "MAGIQUE GROUP" : companyName.trim().toUpperCase()}\n'));
     bytes.addAll(cmdTextNormal);
+    bytes.addAll(utf8.encode('HARDWARE DIAGNOSTIC RECEIPT\n'));
     bytes.addAll(cmdBoldOff);
-    bytes.addAll(utf8.encode('Thermal Printer: OK (Port 9100)\n'));
-    bytes.addAll(utf8.encode('Paper Width: ${is80mm ? "80mm (48 col)" : "58mm (32 col)"}\n'));
-    bytes.addAll(utf8.encode('Date: ${DateTime.now().toString().split(".")[0]}\n'));
-    bytes.addAll(utf8.encode('--------------------------------\n'));
+    bytes.addAll(utf8.encode(divider));
+
+    bytes.addAll(cmdAlignLeft);
+    bytes.addAll(utf8.encode('Station : $stationName\n'));
+    bytes.addAll(utf8.encode('Printer : $printerName\n'));
+    bytes.addAll(utf8.encode('Paper   : ${width == ReceiptPaperWidth.width80mm ? "80mm (48 cols)" : "58mm (32 cols)"}\n'));
+    bytes.addAll(utf8.encode('Time    : ${DateTime.now().toString().split(".")[0]}\n'));
+    bytes.addAll(utf8.encode(divider));
+
     bytes.addAll(cmdAlignCenter);
-    bytes.addAll(utf8.encode('Hardware Link Tested Successfully!\n'));
+    bytes.addAll(cmdBoldOn);
+    bytes.addAll(utf8.encode('PRINTER LINK OK\n'));
+    bytes.addAll(cmdBoldOff);
+    bytes.addAll(utf8.encode('Magique Business OS\n'));
     bytes.addAll(cmdFeed3Lines);
+
     if (kickDrawer) {
       bytes.addAll(cmdKickDrawerPin2);
     }
-    bytes.addAll(cmdFeedAndCut);
+    if (autoCut) {
+      bytes.addAll(cmdFeedAndCut);
+    }
     return bytes;
   }
 }

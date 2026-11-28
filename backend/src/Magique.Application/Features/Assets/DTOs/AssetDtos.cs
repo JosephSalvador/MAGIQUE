@@ -12,7 +12,9 @@ public record BusinessUnitDto(
     string Currency,
     bool IsActive,
     int TotalAssetsCount,
-    decimal TotalAssetValueTzs
+    decimal TotalAssetValueTzs,
+    string? TaxIdentificationNumber = null,
+    string? VrnNumber = null
 );
 
 public record CreateBusinessUnitRequest(
@@ -118,7 +120,8 @@ public record PragmaticCheckInResponse(
 public record SettleRepairInvoiceRequest(
     decimal ActualRepairCostTzs,
     string InvoiceRef,
-    string? Notes = null
+    string? Notes = null,
+    string? Pin = null
 );
 
 public record SettleRepairInvoiceResponse(
@@ -180,12 +183,19 @@ public record CreateAssetBookingRequest(
 
 public record ApproveAssetBookingRequest(
     Guid ReviewerUserId,
-    string? Notes
+    string? Notes = null,
+    string? Pin = null
 );
 
 public record RejectAssetBookingRequest(
     Guid ReviewerUserId,
-    string Reason
+    string Reason,
+    string? Pin = null
+);
+
+public record CheckoutAssetBookingRequest(
+    string? WaybillNumber = null,
+    string? Notes = null
 );
 
 public record CheckoutHandshakeRequest(
@@ -279,7 +289,7 @@ public static class AssetMappingExtensions
         a.Status.ToString(),
         a.ValueTzs,
         a.TotalQuantity,
-        a.AvailableQuantity,
+        (a.TrackingType == AssetTrackingType.Serialized && (a.Status != AssetStatus.Available || a.CurrentAssignedUserId != null || !string.IsNullOrWhiteSpace(a.CurrentAssignedUserName))) ? 0 : a.AvailableQuantity,
         a.MasterPhotoUrl,
         a.MasterPhotoSha256,
         a.StorageLocationNote,

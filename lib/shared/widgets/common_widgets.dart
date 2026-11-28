@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/design_tokens.dart';
 import '../../core/utils/responsive.dart';
+export 'app_toast.dart';
+export 'step_up_pin_dialog.dart';
 
 class MagiqueLogo extends StatelessWidget {
   final double size;
@@ -25,27 +27,33 @@ class MagiqueLogo extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(size * 0.25),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF0F2038), Color(0xFF1E3A8A)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(size * 0.28),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.18),
+              width: 1.2,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+              BoxShadow(
+                color: const Color(0xFF00E5FF).withValues(alpha: 0.15),
+                blurRadius: 6,
+                offset: const Offset(0, 1),
               ),
             ],
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Image.asset(
-            'assets/images/magical_logo.png',
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) {
-              return Icon(
-                Icons.insights_rounded,
-                color: AppColors.primaryBlue,
-                size: size * 0.6,
-              );
-            },
+          padding: EdgeInsets.all(size * 0.18),
+          child: CustomPaint(
+            size: Size(size * 0.64, size * 0.64),
+            painter: _MagiqueNetworkMarkPainter(),
           ),
         ),
         if (showText) ...[
@@ -58,18 +66,20 @@ class MagiqueLogo extends StatelessWidget {
                 'MAGIQUE',
                 style: TextStyle(
                   color: isDark ? Colors.white : AppColors.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
+                  fontSize: size * 0.44,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                  height: 1.1,
                 ),
               ),
               Text(
                 'BUSINESS OS',
                 style: TextStyle(
-                  color: isDark ? AppColors.cyanAccent : AppColors.textSecondary,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.8,
+                  color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                  fontSize: size * 0.26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 2.0,
+                  height: 1.1,
                 ),
               ),
             ],
@@ -78,6 +88,63 @@ class MagiqueLogo extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Crisp vector emblem for Magique Group: Interconnected 5-node network forming the iconic 'M'
+class _MagiqueNetworkMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // 5 Key Nodes of the 'M'
+    final p1 = Offset(w * 0.12, h * 0.76); // bottom-left
+    final p2 = Offset(w * 0.26, h * 0.22); // top-left peak
+    final p3 = Offset(w * 0.50, h * 0.58); // center valley
+    final p4 = Offset(w * 0.74, h * 0.22); // top-right peak
+    final p5 = Offset(w * 0.88, h * 0.76); // bottom-right
+
+    // Connecting Bridge Lines with vibrant cyan-to-sapphire gradient
+    final strokePaint = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFF00E5FF), Color(0xFF3B82F6), Color(0xFF60A5FA)],
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+      ).createShader(Rect.fromLTWH(0, 0, w, h))
+      ..strokeWidth = w * 0.15
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    final path = Path()
+      ..moveTo(p1.dx, p1.dy)
+      ..lineTo(p2.dx, p2.dy)
+      ..lineTo(p3.dx, p3.dy)
+      ..lineTo(p4.dx, p4.dy)
+      ..lineTo(p5.dx, p5.dy);
+
+    canvas.drawPath(path, strokePaint);
+
+    // Node circles with white center accents
+    final nodePaint = Paint()
+      ..color = const Color(0xFF00E5FF)
+      ..style = PaintingStyle.fill;
+
+    final innerDotPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+
+    final radius = w * 0.13;
+    final innerRadius = w * 0.05;
+
+    for (final p in [p1, p2, p3, p4, p5]) {
+      canvas.drawCircle(p, radius, nodePaint);
+      canvas.drawCircle(p, innerRadius, innerDotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Logo badge alias for legacy usages
@@ -168,66 +235,63 @@ class ModulePageHeader extends StatelessWidget {
       ],
     );
 
-    // If mobile: Stack title, trailing, and actions cleanly in a vertical Column
-    if (isMobile) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            titleColumn,
-            if (trailing != null) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: trailing!,
-              ),
-            ],
-            if (actions != null && actions!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                alignment: WrapAlignment.start,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: actions!,
-              ),
-            ],
-          ],
-        ),
-      );
-    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 740 || isMobile;
 
-    // On Desktop & Tablet: Header row with optional trailing, and actions aligned to the right
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        // Mobile & narrow tablet/desktop: Stack title, trailing, and actions cleanly
+        if (isCompact) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: titleColumn),
-                if (trailing != null) ...[
-                  const SizedBox(width: 16),
-                  trailing!,
+                titleColumn,
+                if (trailing != null || (actions != null && actions!.isNotEmpty)) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    alignment: WrapAlignment.start,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (trailing != null) trailing!,
+                      if (actions != null) ...actions!,
+                    ],
+                  ),
                 ],
               ],
             ),
+          );
+        }
+
+        // Wide Desktop & Tablet: Header row with title on left, trailing + actions wrapped cleanly on right
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: titleColumn),
+              if (trailing != null || (actions != null && actions!.isNotEmpty)) ...[
+                const SizedBox(width: 20),
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (trailing != null) trailing!,
+                      if (actions != null) ...actions!,
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (actions != null && actions!.isNotEmpty) ...[
-            const SizedBox(width: 20),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: actions!,
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -364,23 +428,60 @@ class StatusBadge extends StatelessWidget {
     this.backgroundColor,
   });
 
+  static String formatStatusText(String raw) {
+    final lower = raw.trim().toLowerCase();
+    if (lower == 'atworkshoprepair' || lower == 'workshoprepair' || lower == 'workshop repair' || lower == 'inrepair') {
+      return 'Workshop Repair';
+    }
+    if (lower == 'personalcustody' || lower == 'personal custody') {
+      return 'Personal Custody';
+    }
+    if (lower == 'inuse' || lower == 'in use') {
+      return 'In Use';
+    }
+    if (lower == 'onlocation' || lower == 'on location (gig)' || lower == 'onlocationgig') {
+      return 'On Location (Gig)';
+    }
+    if (lower == 'maintenance') {
+      return 'Maintenance';
+    }
+    if (lower == 'damaged') {
+      return 'Damaged';
+    }
+    if (lower == 'reserved' || lower == 'booked') {
+      return 'Reserved';
+    }
+    if (lower == 'available') {
+      return 'Available';
+    }
+    if (lower == 'retired') {
+      return 'Retired';
+    }
+    // Clean up generic PascalCase
+    return raw.replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (m) => ' ');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final text = label ?? status ?? '';
+    final raw = label ?? status ?? '';
+    final text = formatStatusText(raw);
     Color textColor;
     Color bgColor;
 
-    final lower = text.toLowerCase();
+    final lower = raw.toLowerCase();
     if (color != null) {
       textColor = color!;
       bgColor = backgroundColor ?? color!.withValues(alpha: 0.12);
+    } else if (lower.contains('reserved') || lower.contains('booked')) {
+      textColor = const Color(0xFFD97706); // Amber/Orange
+      bgColor = const Color(0xFFFEF3C7);
     } else if (lower.contains('active') || lower.contains('available') || lower.contains('paid') || lower.contains('verified')) {
       textColor = AppColors.successGreen;
       bgColor = AppColors.successGreen.withValues(alpha: 0.12);
-    } else if (lower.contains('pending') || lower.contains('sent') || lower.contains('transit') || lower.contains('custody')) {
+    } else if (lower.contains('pending') || lower.contains('sent') || lower.contains('transit') || lower.contains('custody') || lower.contains('maintenance')) {
       textColor = AppColors.warningAmber;
       bgColor = AppColors.warningAmber.withValues(alpha: 0.12);
-    } else if (lower.contains('locked') || lower.contains('overdue') || lower.contains('repair') || lower.contains('rejected')) {
+    } else if (lower.contains('locked') || lower.contains('overdue') || lower.contains('repair') || lower.contains('rejected') || lower.contains('damaged')) {
       textColor = AppColors.dangerRed;
       bgColor = AppColors.dangerRed.withValues(alpha: 0.12);
     } else {
@@ -402,6 +503,39 @@ class StatusBadge extends StatelessWidget {
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified, standard enterprise tag badge used across all screens
+class AssetTagBadge extends StatelessWidget {
+  final String tag;
+  final double fontSize;
+
+  const AssetTagBadge({
+    super.key,
+    required this.tag,
+    this.fontSize = 11,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: AppColors.primaryBlueTint,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        tag,
+        style: TextStyle(
+          color: AppColors.primaryBlue,
+          fontWeight: FontWeight.w800,
+          fontSize: fontSize,
+          letterSpacing: 0.3,
         ),
       ),
     );

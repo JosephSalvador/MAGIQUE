@@ -8,7 +8,7 @@ public class BusinessUnitConfiguration : IEntityTypeConfiguration<BusinessUnit>
 {
     public void Configure(EntityTypeBuilder<BusinessUnit> builder)
     {
-        builder.ToTable("business_units");
+        builder.ToTable("business_units", DbSchemas.Org);
 
         builder.HasKey(b => b.Id);
 
@@ -32,6 +32,9 @@ public class BusinessUnitConfiguration : IEntityTypeConfiguration<BusinessUnit>
             .HasMaxLength(128);
 
         builder.Property(b => b.TaxIdentificationNumber)
+            .HasMaxLength(64);
+
+        builder.Property(b => b.VrnNumber)
             .HasMaxLength(64);
 
         builder.Property(b => b.Currency)

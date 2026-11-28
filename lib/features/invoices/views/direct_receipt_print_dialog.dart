@@ -1,30 +1,36 @@
 import 'package:flutter/material.dart';
+import '../../../core/models/app_models.dart' hide InvoiceLineItem;
 import '../../../core/models/invoice_models.dart';
 import '../../../core/services/esc_pos_receipt_service.dart';
 import '../../../core/services/network_printer_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens/design_tokens.dart';
 import '../../../core/state/app_state.dart';
+import '../../../core/utils/responsive.dart';
 
 class DirectReceiptPrintDialog extends StatefulWidget {
   final Invoice invoice;
+  final BusinessUnit? businessUnit;
   final AppLanguage language;
 
   const DirectReceiptPrintDialog({
     super.key,
     required this.invoice,
+    this.businessUnit,
     this.language = AppLanguage.english,
   });
 
   static void show(
     BuildContext context, {
     required Invoice invoice,
+    BusinessUnit? businessUnit,
     AppLanguage language = AppLanguage.english,
   }) {
     showDialog(
       context: context,
       builder: (ctx) => DirectReceiptPrintDialog(
         invoice: invoice,
+        businessUnit: businessUnit,
         language: language,
       ),
     );
@@ -87,6 +93,7 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
 
     final receiptBytes = EscPosReceiptService.buildInvoiceReceiptBytes(
       widget.invoice,
+      businessUnit: widget.businessUnit,
       width: _paperWidth,
       kickCashDrawer: _kickCashDrawer,
       language: widget.language,
@@ -145,7 +152,7 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
         ],
       ),
       content: SizedBox(
-        width: 480,
+        width: Responsive.dialogWidth(context, maxWidth: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

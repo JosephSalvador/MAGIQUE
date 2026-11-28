@@ -29,11 +29,12 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-magique_business_os};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-magique_business_os};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD};SSL Mode=${POSTGRES_SSL_MODE:-Prefer}
       JwtSettings__Secret: ${JWT_SECRET:?JWT_SECRET is required}
       JwtSettings__Issuer: ${JWT_ISSUER:-MagiqueBusinessOS}
       JwtSettings__Audience: ${JWT_AUDIENCE:-MagiqueClients}
-      JwtSettings__ExpiryHours: ${JWT_EXPIRY_HOURS:-24}
+      JwtSettings__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-15}
+      Seed__EnableInitialSeed: ${ENABLE_INITIAL_SEED:-false}
       Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-https://magique.joberthix.xyz}
       Storage__Provider: ${STORAGE_PROVIDER:-R2}
       Storage__R2__Endpoint: ${R2_ENDPOINT:-}

@@ -10,27 +10,77 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     {
     }
 
+    // Organization & HR (org)
     public DbSet<BusinessUnit> BusinessUnits => Set<BusinessUnit>();
+    public DbSet<Location> Locations => Set<Location>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<EmployeeProfile> EmployeeProfiles => Set<EmployeeProfile>();
+    public DbSet<IdentityCodeSequence> IdentityCodeSequences => Set<IdentityCodeSequence>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<HardwareDevice> HardwareDevices => Set<HardwareDevice>();
+
+    // Identity & Access Management (iam)
     public DbSet<EmployeeUser> Users => Set<EmployeeUser>();
+    public DbSet<RoleDefinition> Roles => Set<RoleDefinition>();
+    public DbSet<PermissionDefinition> Permissions => Set<PermissionDefinition>();
+    public DbSet<RolePermissionGrant> RolePermissions => Set<RolePermissionGrant>();
+    public DbSet<UserBusinessUnitRole> UserBusinessUnitRoles => Set<UserBusinessUnitRole>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    // Fixed Assets & Maintenance (assets)
+    public DbSet<AssetCategory> AssetCategories => Set<AssetCategory>();
     public DbSet<AssetItem> Assets => Set<AssetItem>();
     public DbSet<AssetRequest> AssetRequests => Set<AssetRequest>();
     public DbSet<AssetCheckoutLog> AssetCheckoutLogs => Set<AssetCheckoutLog>();
-    public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
-    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
-
-    // Universal Asset Extensions (Depreciation & CMMS)
+    public DbSet<AssetMaintenanceIncident> AssetMaintenanceIncidents => Set<AssetMaintenanceIncident>();
     public DbSet<AssetDepreciationLedger> AssetDepreciationLedgers => Set<AssetDepreciationLedger>();
     public DbSet<PreventiveMaintenanceSchedule> PreventiveMaintenanceSchedules => Set<PreventiveMaintenanceSchedule>();
 
+    // Finance, Clients & Vendors (finance)
     public DbSet<ClientProfile> ClientProfiles => Set<ClientProfile>();
+    public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceLineItem> InvoiceLineItems => Set<InvoiceLineItem>();
     public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
     public DbSet<InvoiceSequence> InvoiceSequences => Set<InvoiceSequence>();
 
+    // Hospitality, Bar POS & Stock Ledger (hospitality)
+    public DbSet<BarStation> BarStations => Set<BarStation>();
+    public DbSet<VenueZone> VenueZones => Set<VenueZone>();
+    public DbSet<VenueTable> VenueTables => Set<VenueTable>();
+    public DbSet<BarProduct> BarProducts => Set<BarProduct>();
+    public DbSet<StationStockBalance> StationStockBalances => Set<StationStockBalance>();
+    public DbSet<BarGrnReceipt> BarGrnReceipts => Set<BarGrnReceipt>();
+    public DbSet<BarRestockTransfer> BarRestockTransfers => Set<BarRestockTransfer>();
+    public DbSet<BarStockMovement> BarStockMovements => Set<BarStockMovement>();
+    public DbSet<BarOrder> BarOrders => Set<BarOrder>();
+    public DbSet<BarOrderItem> BarOrderItems => Set<BarOrderItem>();
+    public DbSet<BarStationTicket> BarStationTickets => Set<BarStationTicket>();
+    public DbSet<BarOrderPayment> BarOrderPayments => Set<BarOrderPayment>();
+    public DbSet<BarBreakageRecord> BarBreakageRecords => Set<BarBreakageRecord>();
+    public DbSet<BarShift> BarShifts => Set<BarShift>();
+    public DbSet<BarShiftCountLine> BarShiftCountLines => Set<BarShiftCountLine>();
+    public DbSet<DrinkRecipe> DrinkRecipes => Set<DrinkRecipe>();
+    public DbSet<DrinkRecipeIngredient> DrinkRecipeIngredients => Set<DrinkRecipeIngredient>();
+
+    // Security Audit & Notifications (audit)
+    public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MagiqueDbContext).Assembly);
+
+        // PostgreSQL native optimistic concurrency (xmin system column) on high-contention tables
+        if (Database.IsNpgsql())
+        {
+            modelBuilder.Entity<AssetItem>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<BarProduct>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<StationStockBalance>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<Invoice>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<IdentityCodeSequence>().Property<uint>("xmin").IsRowVersion();
+        }
     }
 }

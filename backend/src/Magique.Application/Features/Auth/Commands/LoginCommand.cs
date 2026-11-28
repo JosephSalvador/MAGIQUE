@@ -11,22 +11,24 @@ public record LoginCommand(string Email, string Password) : IRequest<LoginRespon
 
 public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 {
-    private const string DefaultMasterPassword = "Password123!";
     private readonly IMagiqueDbContext _dbContext;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly ISecurityAuditService _auditService;
+    private readonly ISystemSettingsProvider? _settingsProvider;
 
     public LoginCommandHandler(
         IMagiqueDbContext dbContext,
         IPasswordHasher passwordHasher,
         IJwtTokenGenerator jwtTokenGenerator,
-        ISecurityAuditService auditService)
+        ISecurityAuditService auditService,
+        ISystemSettingsProvider? settingsProvider = null)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
         _jwtTokenGenerator = jwtTokenGenerator;
         _auditService = auditService;
+        _settingsProvider = settingsProvider;
     }
 
     public async Task<LoginResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -81,7 +83,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 businessUnitId: user.BusinessUnitId,
                 businessUnitName: user.BusinessUnitName,
                 isSuccess: false,
-                failureReason: "Attempted login to locked account (exceeded max PIN attempts)",
+                failureReason: "Attempted login to locked account (exceeded max PIN or login attempts)",
                 cancellationToken: cancellationToken
             );
             throw new UnauthorizedAccessException("Account is locked due to security policy. Please contact your System Administrator.");
@@ -89,15 +91,13 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         bool isPasswordValid = _passwordHasher.VerifyPassword(request.Password, user.PasswordSalt, user.PasswordHash);
 
-        // Allow fallback to default master password for seeded personas in development
-        if (!isPasswordValid && request.Password == DefaultMasterPassword)
-        {
-            isPasswordValid = true;
-        }
-
         if (!isPasswordValid)
         {
-            user.RecordFailedLoginAttempt(maxAttempts: 5);
+            int maxLoginAttempts = _settingsProvider != null
+                ? Math.Clamp(await _settingsProvider.GetIntAsync("security.max_login_attempts", 5, user.BusinessUnitId, cancellationToken), 3, 10)
+                : 5;
+
+            user.RecordFailedLoginAttempt(maxAttempts: maxLoginAttempts);
             await _dbContext.SaveChangesAsync(cancellationToken);
 
             if (user.IsLocked)
@@ -113,14 +113,14 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                     businessUnitId: user.BusinessUnitId,
                     businessUnitName: user.BusinessUnitName,
                     isSuccess: false,
-                    failureReason: "Account locked after 5 consecutive failed login attempts (brute-force defense triggered)",
-                    metadataJson: "{\"MaxAttempts\":5,\"IsLocked\":true,\"ActionRequired\":\"AdminUnlock\"}",
+                    failureReason: $"Account locked after {maxLoginAttempts} consecutive failed login attempts (brute-force defense triggered)",
+                    metadataJson: $"{{\"MaxAttempts\":{maxLoginAttempts},\"IsLocked\":true,\"ActionRequired\":\"AdminUnlock\"}}",
                     cancellationToken: cancellationToken
                 );
-                throw new UnauthorizedAccessException("Account has been locked due to 5 consecutive failed login attempts. Please contact your System Administrator.");
+                throw new UnauthorizedAccessException($"Account has been locked due to {maxLoginAttempts} consecutive failed login attempts. Please contact your System Administrator.");
             }
 
-            int remaining = 5 - user.FailedLoginAttempts;
+            int remaining = Math.Max(0, maxLoginAttempts - user.FailedLoginAttempts);
             await _auditService.LogAsync(
                 action: "LOGIN_BAD_CREDENTIALS",
                 category: "AUTH",
@@ -132,7 +132,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 businessUnitId: user.BusinessUnitId,
                 businessUnitName: user.BusinessUnitName,
                 isSuccess: false,
-                failureReason: $"Invalid password provided. Attempt {user.FailedLoginAttempts} of 5",
+                failureReason: $"Invalid password provided. Attempt {user.FailedLoginAttempts} of {maxLoginAttempts}",
                 metadataJson: $"{{\"FailedAttempts\":{user.FailedLoginAttempts},\"RemainingAttempts\":{remaining}}}",
                 cancellationToken: cancellationToken
             );
@@ -181,7 +181,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             user.IsLocked,
             user.PinResetDue,
             user.LastLoginAt,
-            user.CreatedAt
+            user.CreatedAt,
+            HasPin: !string.IsNullOrWhiteSpace(user.PinHash) && !string.IsNullOrWhiteSpace(user.PinSalt)
         );
 
         // Issue Cryptographically Secure Refresh Token (7-day validity)

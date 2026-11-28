@@ -8,7 +8,7 @@ public class EmployeeUserConfiguration : IEntityTypeConfiguration<EmployeeUser>
 {
     public void Configure(EntityTypeBuilder<EmployeeUser> builder)
     {
-        builder.ToTable("employee_users");
+        builder.ToTable("users", DbSchemas.Iam);
 
         builder.HasKey(u => u.Id);
 
@@ -71,7 +71,26 @@ public class EmployeeUserConfiguration : IEntityTypeConfiguration<EmployeeUser>
         builder.Property(u => u.PinSalt)
             .HasMaxLength(128);
 
+        builder.Property(u => u.GoogleSubjectId)
+            .HasMaxLength(128);
+
+        builder.Property(u => u.LastKnownIp)
+            .HasMaxLength(64);
+
+        builder.Property(u => u.LastKnownDeviceName)
+            .HasMaxLength(128);
+
         builder.Property(u => u.RejectionReason)
             .HasMaxLength(512);
+
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(u => u.BusinessUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Department>()
+            .WithMany()
+            .HasForeignKey(u => u.DepartmentId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

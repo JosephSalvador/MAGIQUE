@@ -14,6 +14,51 @@ void main() {
     setUp(() {
       appState = AppState();
       state = InvoiceState(appState);
+
+      final client = const ClientProfile(
+        id: 'client-1',
+        name: 'Vodacom Tanzania PLC',
+        tinNumber: '100-890-123',
+        billingAddress: 'Vodacom Tower, Ursino Estate, Dar es Salaam',
+      );
+      state.addClient(client);
+
+      final testInvoice = Invoice(
+        id: 'inv-101',
+        invoiceNumber: 'INV-PROD-2026-001',
+        businessUnitId: state.activeBusinessUnitId,
+        businessUnitName: state.activeBusinessUnitName,
+        registeredClient: client,
+        currencyCode: 'TZS',
+        exchangeRate: 1.0,
+        documentType: DocumentType.taxInvoice,
+        status: InvoiceStatus.partiallyPaid,
+        issueDate: DateTime(2026, 3, 1),
+        dueDate: DateTime(2026, 3, 20),
+        items: const [
+          InvoiceLineItem(
+            id: 'li-1',
+            description: 'Stage Lighting Rigging',
+            quantity: 1,
+            unitPrice: 12000000,
+            applyVat: true,
+          ),
+        ],
+        payments: [
+          PaymentRecord(
+            id: 'pay-1',
+            invoiceId: 'inv-101',
+            amount: 5000000,
+            date: DateTime(2026, 3, 5),
+            paymentMethod: 'Bank Wire',
+          ),
+        ],
+      );
+      state.createInvoice(
+        registeredClient: client,
+        items: testInvoice.items,
+        type: DocumentType.taxInvoice,
+      );
     });
 
     testWidgets('Renders MagiqueDataTable with pagination, filters, and records', (tester) async {
@@ -42,8 +87,8 @@ void main() {
       expect(find.text('Rows per page:'), findsOneWidget);
       expect(find.byType(DropdownButton<int>), findsOneWidget);
 
-      // Seeded invoices render
-      expect(find.text('INV-PROD-2026-001'), findsOneWidget);
+      // Invoices render
+      expect(find.text('Vodacom Tanzania PLC'), findsOneWidget);
     });
 
     testWidgets('Tapping invoice row opens InvoiceDetailDrawer', (tester) async {
@@ -66,7 +111,7 @@ void main() {
       // Slide-over drawer opens showing invoice details
       expect(find.text('INVOICE DETAILS'), findsOneWidget);
       expect(find.text('GRAND TOTAL'), findsOneWidget);
-      expect(find.text('INV-PROD-2026-001'), findsWidgets);
+      expect(find.text('Vodacom Tanzania PLC'), findsWidgets);
     });
   });
 }

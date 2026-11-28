@@ -39,9 +39,11 @@ void main() {
       }
     });
 
-    testWidgets('Clicking Security Audit Log KPI card renders Audit MagiqueDataTable and CSV export', (tester) async {
+    testWidgets('Navigating to Security Audit Log subscreen renders Audit MagiqueDataTable and CSV export', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      state.setSubScreen(3);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -50,12 +52,6 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
-
-      // Tap on Security Audit Log KPI card
-      final auditCardFinder = find.text('Security Audit Log');
-      expect(auditCardFinder, findsOneWidget);
-      await tester.tap(auditCardFinder);
       await tester.pumpAndSettle();
 
       // Audit table renders

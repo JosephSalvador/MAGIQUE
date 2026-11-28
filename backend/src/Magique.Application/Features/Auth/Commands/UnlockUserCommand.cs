@@ -37,40 +37,17 @@ public class UnlockUserCommandHandler : IRequestHandler<UnlockUserCommand, bool>
             admin = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.AdminUserId.Value, cancellationToken);
         }
 
-        // Step-Up PIN Verification for Admin
-        if (_pinHasher != null && !string.IsNullOrWhiteSpace(request.AdminPin) && admin != null && !string.IsNullOrWhiteSpace(admin.PinHash))
-        {
-            bool isPinValid = _pinHasher.VerifyPin(request.AdminPin, admin.PinSalt, admin.PinHash);
-            if (!isPinValid)
-            {
-                admin.RecordFailedPinAttempt(maxAttempts: 3);
-                await _dbContext.SaveChangesAsync(cancellationToken);
-
-                await _auditService.LogAsync(
-                    action: "STEP_UP_PIN_FAILED",
-                    category: "SECURITY_VIOLATION",
-                    resource: "User",
-                    resourceId: user.Id.ToString(),
-                    actorUserId: admin.Id,
-                    actorEmployeeCode: admin.EmployeeCode,
-                    actorName: admin.FullName,
-                    businessUnitId: admin.BusinessUnitId,
-                    businessUnitName: admin.BusinessUnitName,
-                    isSuccess: false,
-                    failureReason: $"Invalid Admin Security PIN submitted during account unlock. Failed attempt {admin.FailedPinAttempts} of 3.",
-                    cancellationToken: cancellationToken
-                );
-
-                if (admin.IsLocked)
-                {
-                    throw new UnauthorizedAccessException("Admin account has been locked due to 3 consecutive invalid PIN entries.");
-                }
-
-                throw new UnauthorizedAccessException($"Invalid Admin Security PIN. Operation blocked. {3 - admin.FailedPinAttempts} attempt(s) remaining before admin account is locked.");
-            }
-
-            admin.RecordSuccessfulPinVerification();
-        }
+        // Mandatory Step-Up PIN Verification for Admin
+        await StepUpPinEnforcer.VerifyAdminStepUpPinAsync(
+            _dbContext,
+            _auditService,
+            _pinHasher,
+            admin,
+            request.AdminPin,
+            user.Id.ToString(),
+            "account unlock",
+            cancellationToken
+        );
 
         user.UnlockUser();
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -86,7 +63,7 @@ public class UnlockUserCommandHandler : IRequestHandler<UnlockUserCommand, bool>
             businessUnitId: user.BusinessUnitId,
             businessUnitName: user.BusinessUnitName,
             isSuccess: true,
-            metadataJson: $"{{\"UnlockedUser\":\"{user.FullName}\",\"Code\":\"{user.EmployeeCode}\",\"ResetFailedAttempts\":true,\"StepUpVerified\":{(!string.IsNullOrWhiteSpace(request.AdminPin)).ToString().ToLowerInvariant()}}}",
+            metadataJson: $"{{\"UnlockedUser\":\"{user.FullName}\",\"Code\":\"{user.EmployeeCode}\",\"ResetFailedAttempts\":true,\"StepUpVerified\":{(_pinHasher != null).ToString().ToLowerInvariant()}}}",
             cancellationToken: cancellationToken
         );
 

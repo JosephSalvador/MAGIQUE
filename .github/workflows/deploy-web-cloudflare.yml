@@ -33,6 +33,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Run Flutter Static Analysis & Tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
       - name: Build Flutter Web (Release)
         run: |
           flutter build web --release \

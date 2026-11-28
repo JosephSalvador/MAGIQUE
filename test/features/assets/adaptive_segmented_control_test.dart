@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:magique_business_os/core/models/app_models.dart';
 import 'package:magique_business_os/core/state/app_state.dart';
 import 'package:magique_business_os/features/assets/asset_management_screen.dart';
 import 'package:magique_business_os/features/assets/presentation/components/mobile_request_bottom_sheet.dart';
@@ -11,6 +12,18 @@ void main() {
 
     setUp(() {
       state = AppState();
+      state.assets.add(
+        const AssetItem(
+          id: '1',
+          code: 'AST-001',
+          shortTag: 'MQ-0042',
+          name: 'Sony Alpha A7 IV Camera',
+          serialNumber: 'SN-100200',
+          category: 'Camera Gear',
+          status: 'Available',
+          valueTzs: 9800000,
+        ),
+      );
     });
 
     testWidgets('MagiqueSegmentedControl renders items and triggers onSelected', (tester) async {
@@ -49,7 +62,7 @@ void main() {
       expect(selectedIdx, 1);
     });
 
-    testWidgets('AssetManagementScreen renders interactive KPI strip instead of old tabs', (tester) async {
+    testWidgets('AssetManagementScreen renders streamlined master workspace with action buttons', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -62,14 +75,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Interactive KPI strip is present
-      expect(find.byType(MagiqueInteractiveKpiStrip), findsOneWidget);
-      expect(find.text('All Registered Items'), findsOneWidget);
-
-      // Action toolbar buttons are present
+      // Action toolbar: Primary action and Workflows popover are present
       expect(find.text('New Item'), findsOneWidget);
-      expect(find.text('Transfer'), findsOneWidget);
-      expect(find.text('Receive'), findsOneWidget);
+      expect(find.text('Workflows'), findsOneWidget);
+
+      // Opening Workflows shows Transfer, Receive, and Sticker Studio
+      await tester.tap(find.text('Workflows'));
+      await tester.pumpAndSettle();
+      expect(find.text('Transfer / Dispatch'), findsOneWidget);
+      expect(find.text('Receive Return'), findsOneWidget);
     });
 
     testWidgets('MobileRequestBottomSheet allows staff to submit item request', (tester) async {
@@ -96,11 +110,9 @@ void main() {
       await tester.tap(find.text('Open Request'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Request Equipment for Work'), findsOneWidget);
-      expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+      expect(find.text('Request Equipment'), findsOneWidget);
       expect(find.text('Submit Item Request'), findsOneWidget);
 
-      // Tap submit
       await tester.tap(find.text('Submit Item Request'));
       await tester.pumpAndSettle();
 

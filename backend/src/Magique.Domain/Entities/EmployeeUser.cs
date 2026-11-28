@@ -10,9 +10,12 @@ public class EmployeeUser
     public string Initials { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? PhoneNumber { get; set; }
+    public UserType UserType { get; set; } = UserType.Employee;
+    public Guid? DepartmentId { get; set; }
     public string Department { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.EmployeeRequester;
     public AccountStatus AccountStatus { get; set; } = AccountStatus.PendingActivation;
+    public EmployeeProfile? EmployeeProfile { get; set; }
 
     // Multi-Business Scope: Global (Owner / Group MD) vs BusinessUnit (branch/company staff)
     public UserScope Scope { get; set; } = UserScope.BusinessUnit;
@@ -32,6 +35,12 @@ public class EmployeeUser
     public int FailedPinAttempts { get; set; } = 0;
     public bool IsLocked { get; set; } = false;
     public bool PinResetDue { get; set; } = false;
+
+    // Intelligent Federated Identity & Anomaly Detection
+    public string? GoogleSubjectId { get; set; }
+    public string? LastKnownIp { get; set; }
+    public string? LastKnownDeviceName { get; set; }
+    public bool HasPin => !string.IsNullOrWhiteSpace(PinHash);
 
     // Security stamp for instant session revocation
     public Guid SecurityStamp { get; set; } = Guid.NewGuid();

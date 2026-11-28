@@ -25,6 +25,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run Backend Unit & Security Tests
+        run: dotnet test backend/Magique.Backend.slnx --configuration Release --verbosity normal
+
       - name: Compute lowercase image name
         id: meta
         run: |

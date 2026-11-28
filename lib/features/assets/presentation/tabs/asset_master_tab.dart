@@ -15,17 +15,20 @@ import '../components/batch_print_dialog.dart';
 import '../components/direct_network_print_dialog.dart';
 import '../components/optical_scanner_modal.dart';
 import '../components/asset_cycle_count_dialog.dart';
+import '../components/mobile_request_bottom_sheet.dart';
 
 class AssetMasterTab extends StatefulWidget {
   final AppState state;
   final Function(AssetItem asset) onPrintLabel;
   final Function(AssetItem asset)? onQuickDispatch;
+  final Function(AssetItem asset)? onRequest;
 
   const AssetMasterTab({
     super.key,
     required this.state,
     required this.onPrintLabel,
     this.onQuickDispatch,
+    this.onRequest,
   });
 
   @override
@@ -33,8 +36,6 @@ class AssetMasterTab extends StatefulWidget {
 }
 
 class _AssetMasterTabState extends State<AssetMasterTab> {
-  final TextEditingController _searchController = TextEditingController();
-  String _activeSearchQuery = '';
   AssetClass _selectedClass = AssetClass.all;
   // Null means adaptive default: Table View on Desktop/Tablet, Card View on Mobile
   bool? _userSelectedTableView;
@@ -45,39 +46,82 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
     // Zero-Click Hardware Barcode Gun Listener
     HardwareScannerService.instance.registerListener('asset_master_tab', (scannedBarcode) {
       if (!mounted) return;
-      setState(() {
-        _searchController.text = scannedBarcode;
-        _activeSearchQuery = scannedBarcode;
-      });
-      final matched = widget.state.lookupAssetByScan(scannedBarcode);
-      if (matched != null) {
-        AssetDetailDrawer.show(
-          context,
-          asset: matched,
-          language: widget.state.currentLanguage,
-          onPrintLabel: () => widget.onPrintLabel(matched),
-          onQuickDispatch: widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(matched) : null,
-        );
-      } else {
+      _handleSearchOrScanSubmission(scannedBarcode);
+    });
+  }
+
+  void _handleSearchOrScanSubmission(String query) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+
+    final matched = widget.state.lookupAssetByScan(trimmed);
+    if (matched != null) {
+      // Check if it belongs to current business unit or foreign subsidiary
+      final isForeign = matched.businessUnitId != widget.state.currentPersona.businessUnitId &&
+          !widget.state.currentPersona.isGroupOwner;
+
+      final isRequester = !widget.state.currentPersona.hasCapability(UserCapability.dispatchAssets) ||
+          widget.state.currentRole == UserRole.employeeRequester;
+
+      AssetDetailDrawer.show(
+        context,
+        asset: matched,
+        language: widget.state.currentLanguage,
+        onPrintLabel: () => widget.onPrintLabel(matched),
+        onQuickDispatch: widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(matched) : null,
+        onRequest: (widget.onRequest != null || isRequester)
+            ? () => (widget.onRequest != null ? widget.onRequest!(matched) : MobileRequestBottomSheet.show(context, widget.state, preselectedAsset: matched))
+            : null,
+      );
+
+      if (isForeign) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              widget.state.currentLanguage == AppLanguage.swahili
-                  ? 'Kifaa chenye tag "$scannedBarcode" hakijapatikana.'
-                  : 'Asset with tag "$scannedBarcode" not found.',
+            content: Row(
+              children: [
+                const Icon(Icons.info_outline, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    widget.state.isSwahili
+                        ? 'Kifaa hiki kinamilikiwa na tawi la ${matched.businessUnitName} (${matched.officeLocation}).'
+                        : 'This equipment is registered under ${matched.businessUnitName} (${matched.officeLocation}).',
+                  ),
+                ),
+              ],
             ),
             backgroundColor: AppColors.primaryBlue,
-            duration: const Duration(seconds: 2),
+            duration: const Duration(seconds: 4),
           ),
         );
       }
-    });
+    } else {
+      // Check if user is looking for an unregistered item or searching by name
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.state.isSwahili
+                      ? 'Tag au barcode "$trimmed" haijasajiliwa kwenye mfumo.'
+                      : 'Asset tag or barcode "$trimmed" is not registered in the system.',
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: AppColors.dangerRed,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
   @override
   void dispose() {
     HardwareScannerService.instance.unregisterListener('asset_master_tab');
-    _searchController.dispose();
     super.dispose();
   }
 
@@ -101,122 +145,20 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
-    var assets = widget.state.visibleAssetsByClass(_selectedClass);
+    final isRequester = !widget.state.currentPersona.hasCapability(UserCapability.dispatchAssets) ||
+        widget.state.currentRole == UserRole.employeeRequester;
+    final effectiveOnRequest = widget.onRequest ??
+        (isRequester
+            ? (AssetItem a) => MobileRequestBottomSheet.show(context, widget.state, preselectedAsset: a)
+            : null);
 
-    if (_activeSearchQuery.trim().isNotEmpty) {
-      final q = _activeSearchQuery.trim().toLowerCase();
-      assets = assets.where((a) {
-        return a.displayTag.toLowerCase().contains(q) ||
-            a.code.toLowerCase().contains(q) ||
-            a.name.toLowerCase().contains(q) ||
-            a.serialNumber.toLowerCase().contains(q) ||
-            a.category.toLowerCase().contains(q) ||
-            (a.assignedTo != null && a.assignedTo!.toLowerCase().contains(q)) ||
-            (a.currentProjectName != null && a.currentProjectName!.toLowerCase().contains(q));
-      }).toList();
-    }
-
+    final assets = widget.state.visibleAssetsByClass(_selectedClass);
     final isTableView = _userSelectedTableView ?? !Responsive.isMobile(context);
-    final hasActiveFilters = _activeSearchQuery.trim().isNotEmpty || _selectedClass != AssetClass.all;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Universal Barcode Gun / QR Scanner Input Box
-        Container(
-          padding: AppSpacing.paddingBase,
-          decoration: BoxDecoration(
-            color: AppColors.cardSurface,
-            borderRadius: AppRadius.radiusLg,
-            border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3), width: 1.5),
-            boxShadow: AppShadows.card,
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.qr_code_scanner_rounded, color: AppColors.primaryBlue, size: 28),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: s.searchGunHint,
-                    hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                    suffixIcon: _activeSearchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 16),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _activeSearchQuery = '');
-                            },
-                          )
-                        : null,
-                  ),
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                  onChanged: (val) => setState(() => _activeSearchQuery = val),
-                  onSubmitted: (val) {
-                    final matched = widget.state.lookupAssetByScan(val);
-                    if (matched != null) {
-                      AssetDetailDrawer.show(
-                        context,
-                        asset: matched,
-                        language: widget.state.currentLanguage,
-                        onPrintLabel: () => widget.onPrintLabel(matched),
-                        onQuickDispatch:
-                            widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(matched) : null,
-                      );
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              // Gun Listener Status Indicator
-              if (!Responsive.isMobile(context)) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.successGreen.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.4)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.barcode_reader, size: 14, color: AppColors.successGreen),
-                      SizedBox(width: 4),
-                      Text(
-                        'Laser Gun Live',
-                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.successGreen),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-              ],
-              ElevatedButton.icon(
-                onPressed: () => OpticalScannerModal.show(context, widget.state, (asset) {
-                  setState(() {
-                    _searchController.text = asset.displayTag;
-                    _activeSearchQuery = asset.displayTag;
-                  });
-                }),
-                icon: const Icon(Icons.videocam_rounded, size: 16),
-                label: Text(s.btnScanCamera, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              OutlinedButton.icon(
-                onPressed: () => AssetCycleCountDialog.show(context, widget.state),
-                icon: const Icon(Icons.fact_check_rounded, size: 16, color: AppColors.tealAccent),
-                label: const Text('Stocktake Audit', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-
-        // Asset Class Filter Chips + View Mode Switcher (Consolidated single row, no duplicate company scope)
+        // Smart Asset Class Filter Chips & View Mode Switcher
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -233,26 +175,40 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                       AssetClass.vehiclesAndFleet,
                       AssetClass.bulkAndConsumables,
                     ]) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.xs),
-                        child: FilterChip(
-                          avatar: Icon(
-                            _iconForClass(ac),
-                            size: 14,
-                            color: _selectedClass == ac ? Colors.white : AppColors.primaryBlue,
-                          ),
-                          label: Text(s.assetClassLabel(ac), style: const TextStyle(fontSize: 12)),
-                          selected: _selectedClass == ac,
-                          selectedColor: AppColors.primaryBlue,
-                          labelStyle: TextStyle(
-                            color: _selectedClass == ac ? Colors.white : AppColors.textPrimary,
-                            fontWeight: _selectedClass == ac ? FontWeight.w700 : FontWeight.w500,
-                          ),
-                          onSelected: (val) {
-                            if (val) setState(() => _selectedClass = ac);
-                          },
-                        ),
-                      ),
+                      // Only show chip if it's 'All' or has at least 1 asset in this category
+                      if (ac == AssetClass.all ||
+                          widget.state.visibleAssets.any((a) => a.assetClass == ac)) ...[
+                        Builder(builder: (context) {
+                          final count = ac == AssetClass.all
+                              ? widget.state.visibleAssets.length
+                              : widget.state.visibleAssets.where((a) => a.assetClass == ac).length;
+                          final isSelected = _selectedClass == ac;
+
+                          return Padding(
+                            padding: const EdgeInsets.only(right: AppSpacing.xs),
+                            child: FilterChip(
+                              avatar: Icon(
+                                _iconForClass(ac),
+                                size: 14,
+                                color: isSelected ? Colors.white : AppColors.primaryBlue,
+                              ),
+                              label: Text(
+                                '${s.assetClassLabel(ac)} ($count)',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              selected: isSelected,
+                              selectedColor: AppColors.primaryBlue,
+                              labelStyle: TextStyle(
+                                color: isSelected ? Colors.white : AppColors.textPrimary,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                              ),
+                              onSelected: (val) {
+                                if (val) setState(() => _selectedClass = ac);
+                              },
+                            ),
+                          );
+                        }),
+                      ],
                     ],
                   ],
                 ),
@@ -300,25 +256,68 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           AssetDataTable(
             assets: assets,
             language: widget.state.currentLanguage,
-            onPrintLabel: widget.onPrintLabel,
-            onQuickDispatch: widget.onQuickDispatch,
+            trailingToolbarWidget: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () => OpticalScannerModal.show(context, widget.state, (asset) {
+                    AssetDetailDrawer.show(
+                      context,
+                      asset: asset,
+                      language: widget.state.currentLanguage,
+                      onPrintLabel: () => widget.onPrintLabel(asset),
+                      onQuickDispatch:
+                          widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(asset) : null,
+                      onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(asset) : null,
+                    );
+                  }),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18, color: AppColors.primaryBlue),
+                  tooltip: s.btnScanCamera,
+                  visualDensity: VisualDensity.compact,
+                ),
+                if (widget.state.currentPersona.hasCapability(UserCapability.viewSecurityAuditLogs) ||
+                    widget.state.currentPersona.hasCapability(UserCapability.createAssets) ||
+                    widget.state.currentRole == UserRole.inventoryAuditor)
+                  TextButton.icon(
+                    onPressed: () => AssetCycleCountDialog.show(context, widget.state),
+                    icon: const Icon(Icons.fact_check_rounded, size: 15, color: AppColors.tealAccent),
+                    label: Text(
+                      widget.state.isSwahili ? 'Audit' : 'Audit Stock',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textPrimary),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+              ],
+            ),
+            onPrintLabel: widget.state.currentPersona.hasCapability(UserCapability.printLabels)
+                ? widget.onPrintLabel
+                : (_) {},
+            onQuickDispatch: widget.state.currentPersona.hasCapability(UserCapability.dispatchAssets)
+                ? widget.onQuickDispatch
+                : null,
+            onRequest: effectiveOnRequest,
             onViewAudit: (a) => AuditTimelineDialog.show(context, a, language: widget.state.currentLanguage),
-            onBatchPrint: (selected) => BatchPrintDialog.show(
-              context,
-              selected,
-              IndustrialLabelFormat.standardEquipment,
-              language: widget.state.currentLanguage,
-            ),
-            onLanPrint: (selected) => DirectNetworkPrintDialog.show(
-              context,
-              assets: selected,
-              language: widget.state.currentLanguage,
-            ),
-            onClearFilters: hasActiveFilters
+            onBatchPrint: widget.state.currentPersona.hasCapability(UserCapability.printLabels)
+                ? (selected) => BatchPrintDialog.show(
+                      context,
+                      selected,
+                      IndustrialLabelFormat.square50,
+                      language: widget.state.currentLanguage,
+                    )
+                : null,
+            onLanPrint: widget.state.currentPersona.hasCapability(UserCapability.printLabels)
+                ? (selected) => DirectNetworkPrintDialog.show(
+                      context,
+                      assets: selected,
+                      language: widget.state.currentLanguage,
+                    )
+                : null,
+            onClearFilters: _selectedClass != AssetClass.all
                 ? () {
-                    _searchController.clear();
                     setState(() {
-                      _activeSearchQuery = '';
                       _selectedClass = AssetClass.all;
                     });
                   }
@@ -357,12 +356,14 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                 language: widget.state.currentLanguage,
                 onPrintLabel: () => widget.onPrintLabel(a),
                 onQuickDispatch: widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(a) : null,
+                onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(a) : null,
                 onViewAudit: () => AssetDetailDrawer.show(
                   context,
                   asset: a,
                   language: widget.state.currentLanguage,
                   onPrintLabel: () => widget.onPrintLabel(a),
                   onQuickDispatch: widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(a) : null,
+                  onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(a) : null,
                 ),
               );
             }).toList(),

@@ -3,6 +3,7 @@ import '../../../core/models/invoice_models.dart';
 import '../../../core/services/hardware_scanner_service.dart';
 import '../../../core/state/invoice_state.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/responsive.dart';
 import 'direct_receipt_print_dialog.dart';
 
 class InvoiceBuilderView extends StatefulWidget {
@@ -28,15 +29,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
 
   String _currencyCode = 'TZS';
 
-  final List<InvoiceLineItem> _items = [
-    const InvoiceLineItem(
-      id: 'item1',
-      description: 'Consultation Fee / Initial Production Setup',
-      quantity: 1,
-      unitPrice: 500000,
-      applyVat: true,
-    )
-  ];
+  final List<InvoiceLineItem> _items = [];
 
   @override
   void initState() {
@@ -111,6 +104,8 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = Responsive.isMobile(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -119,18 +114,27 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
           color: AppColors.primaryBlueTint,
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Icon(Icons.business, color: AppColors.primaryBlue),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Issuing Business Unit (Locked to Active Context)', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
-                      Text(widget.state.activeBusinessUnitName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                    ],
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.business, color: AppColors.primaryBlue),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Issuing Business Unit (Locked to Active Context)', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                          Text(widget.state.activeBusinessUnitName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -156,23 +160,40 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         // Client Selection
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(isMobile ? 16 : 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text('01', style: TextStyle(color: AppColors.primaryBlue, fontWeight: FontWeight.w800, fontSize: 14)),
                         SizedBox(width: 8),
-                        Text('Client Selection', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Flexible(
+                          child: Text(
+                            'Client Selection',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                          ),
+                        ),
                       ],
                     ),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Walk-in / One-Off Client', style: TextStyle(fontSize: 12)),
+                        const Flexible(
+                          child: Text(
+                            'Walk-in / One-Off Client',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
                         Switch(
                           value: _isWalkInClient,
                           onChanged: (val) => setState(() => _isWalkInClient = val),
@@ -183,35 +204,68 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 ),
                 const SizedBox(height: 16),
                 if (!_isWalkInClient) ...[
-                  DropdownButtonFormField<String>(
-                    value: _selectedClientId,
-                    decoration: const InputDecoration(labelText: 'Select Registered Client'),
-                    items: widget.state.clients.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
-                    onChanged: (val) => setState(() => _selectedClientId = val),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          value: _currencyCode,
-                          decoration: const InputDecoration(labelText: 'Currency'),
-                          items: ['TZS', 'USD', 'EUR', 'GBP'].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                          onChanged: (val) => setState(() => _currencyCode = val ?? 'TZS'),
-                        ),
+                  if (widget.state.clients.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.subtleSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.borderLight),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(child: TextField(controller: _poNumberController, decoration: const InputDecoration(labelText: 'Client PO Number (Optional)'))),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline, size: 18, color: AppColors.primaryBlue),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'No corporate clients registered. Switch to Walk-in or register clients in Clients tab.',
+                              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() => _isWalkInClient = true),
+                            child: const Text('Use Walk-in', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    DropdownButtonFormField<String>(
+                      value: _selectedClientId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Select Registered Client'),
+                      items: widget.state.clients.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))).toList(),
+                      onChanged: (val) => setState(() => _selectedClientId = val),
+                    ),
+                  const SizedBox(height: 12),
+                  ResponsiveGrid(
+                    desktopColumns: 2,
+                    tabletColumns: 2,
+                    mobileColumns: 1,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        value: _currencyCode,
+                        decoration: const InputDecoration(labelText: 'Currency'),
+                        items: ['TZS', 'USD', 'EUR', 'GBP'].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                        onChanged: (val) => setState(() => _currencyCode = val ?? 'TZS'),
+                      ),
+                      TextField(controller: _poNumberController, decoration: const InputDecoration(labelText: 'Client PO Number (Optional)')),
                     ],
                   ),
                 ] else ...[
                   TextField(controller: _walkInNameController, decoration: const InputDecoration(labelText: 'Client Name')),
                   const SizedBox(height: 12),
-                  Row(
+                  ResponsiveGrid(
+                    desktopColumns: 2,
+                    tabletColumns: 2,
+                    mobileColumns: 1,
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
-                      Expanded(child: TextField(controller: _walkInTinController, decoration: const InputDecoration(labelText: 'TIN / ID (Optional)'))),
-                      const SizedBox(width: 12),
-                      Expanded(child: TextField(controller: _walkInAddressController, decoration: const InputDecoration(labelText: 'Billing Address (Optional)'))),
+                      TextField(controller: _walkInTinController, decoration: const InputDecoration(labelText: 'TIN / ID (Optional)')),
+                      TextField(controller: _walkInAddressController, decoration: const InputDecoration(labelText: 'Billing Address (Optional)')),
                     ],
                   ),
                 ]
@@ -223,20 +277,29 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         // Line Items
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(isMobile ? 16 : 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Row(
-                      children: [
-                        Text('02', style: TextStyle(color: AppColors.primaryBlue, fontWeight: FontWeight.w800, fontSize: 14)),
-                        SizedBox(width: 8),
-                        Text('Line Items', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                      ],
+                    const Expanded(
+                      child: Row(
+                        children: [
+                          Text('02', style: TextStyle(color: AppColors.primaryBlue, fontWeight: FontWeight.w800, fontSize: 14)),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Line Items',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text('${_items.length} items', style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                   ],
                 ),
@@ -285,16 +348,89 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 ),
                 const SizedBox(height: 16),
 
-                ..._items.map((item) {
+                if (_items.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.subtleSurface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.borderLight, style: BorderStyle.solid),
+                    ),
+                    child: const Column(
+                      children: [
+                        Icon(Icons.post_add_rounded, size: 32, color: AppColors.textMuted),
+                        SizedBox(height: 8),
+                        Text(
+                          'No line items added yet.',
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textSecondary),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Click "Add Line Item" below or scan barcode with scanner gun.',
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ..._items.map((item) {
+                  final unitPriceStr = _currencyCode == 'TZS'
+                      ? formatTzs(item.unitPrice)
+                      : '$_currencyCode ${item.unitPrice.toStringAsFixed(2)}';
+                  final totalStr = _currencyCode == 'TZS'
+                      ? formatTzs(item.total)
+                      : '$_currencyCode ${item.total.toStringAsFixed(2)}';
+
+                  if (isMobile) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.subtleSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(item.description, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: AppColors.dangerRed, size: 18),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => setState(() => _items.remove(item)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            alignment: WrapAlignment.spaceBetween,
+                            children: [
+                              Text('${item.quantity} × $unitPriceStr', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              Text(item.applyVat ? '18% VAT' : 'No VAT', style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                              Text(totalStr, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: AppColors.primaryBlue)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
                         Expanded(flex: 3, child: Text(item.description, style: const TextStyle(fontWeight: FontWeight.w600))),
                         Expanded(flex: 1, child: Text('${item.quantity} units')),
-                        Expanded(flex: 2, child: Text(_currencyCode == 'TZS' ? formatTzs(item.unitPrice) : '$_currencyCode ${item.unitPrice.toStringAsFixed(2)}')),
+                        Expanded(flex: 2, child: Text(unitPriceStr)),
                         Expanded(flex: 1, child: Text(item.applyVat ? '18% VAT' : 'No VAT')),
-                        Expanded(flex: 2, child: Text(_currencyCode == 'TZS' ? formatTzs(item.total) : '$_currencyCode ${item.total.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800), textAlign: TextAlign.right)),
+                        Expanded(flex: 2, child: Text(totalStr, style: const TextStyle(fontWeight: FontWeight.w800), textAlign: TextAlign.right)),
                         IconButton(
                           icon: const Icon(Icons.delete, color: AppColors.dangerRed, size: 20),
                           onPressed: () {
@@ -312,10 +448,53 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                     constraints: const BoxConstraints(maxWidth: 300),
                     child: Column(
                       children: [
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Subtotal:'), Text(_currencyCode == 'TZS' ? formatTzs(subtotal) : '$_currencyCode ${subtotal.toStringAsFixed(2)}')]),
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('VAT (18%):'), Text(_currencyCode == 'TZS' ? formatTzs(vatTotal) : '$_currencyCode ${vatTotal.toStringAsFixed(2)}')]),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Subtotal:'),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _currencyCode == 'TZS' ? formatTzs(subtotal) : '$_currencyCode ${subtotal.toStringAsFixed(2)}',
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('VAT (18%):'),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _currencyCode == 'TZS' ? formatTzs(vatTotal) : '$_currencyCode ${vatTotal.toStringAsFixed(2)}',
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                         const Divider(),
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Grand Total:', style: TextStyle(fontWeight: FontWeight.bold)), Text(_currencyCode == 'TZS' ? formatTzs(grandTotal) : '$_currencyCode ${grandTotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))]),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Grand Total:', style: TextStyle(fontWeight: FontWeight.bold)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _currencyCode == 'TZS' ? formatTzs(grandTotal) : '$_currencyCode ${grandTotal.toStringAsFixed(2)}',
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -325,10 +504,10 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                   onPressed: () {
                     setState(() {
                       _items.add(InvoiceLineItem(
-                        id: DateTime.now().toString(),
-                        description: 'Custom Service / Production Rental',
+                        id: DateTime.now().millisecondsSinceEpoch.toString(),
+                        description: 'New Line Item / Service',
                         quantity: 1,
-                        unitPrice: 1000000,
+                        unitPrice: 0,
                         applyVat: true,
                       ));
                     });
@@ -344,7 +523,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         // Review and Issue
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(22),
+            padding: EdgeInsets.all(isMobile ? 16 : 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -362,25 +541,24 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                   decoration: const InputDecoration(labelText: 'Notes / Terms & Conditions'),
                 ),
                 const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () => _issueDocument(DocumentType.proForma),
-                      child: const Text('Generate Pro-Forma'),
-                    ),
-                    const SizedBox(width: 12),
-                    ElevatedButton(
-                      onPressed: () => _issueDocument(DocumentType.taxInvoice),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.lock_outline, size: 16),
-                          SizedBox(width: 6),
-                          Text('Generate Locked Tax Invoice'),
-                        ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => _issueDocument(DocumentType.proForma),
+                        child: const Text('Generate Pro-Forma'),
                       ),
-                    ),
-                  ],
+                      ElevatedButton.icon(
+                        onPressed: () => _issueDocument(DocumentType.taxInvoice),
+                        icon: const Icon(Icons.lock_outline, size: 16),
+                        label: const Text('Generate Locked Tax Invoice'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -425,7 +603,15 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
           label: 'Print POS Receipt',
           textColor: Colors.white,
           onPressed: () {
-            DirectReceiptPrintDialog.show(context, invoice: createdInvoice);
+            final bu = widget.state.appState.businessUnits
+                .where((b) => b.id == createdInvoice.businessUnitId)
+                .firstOrNull;
+            DirectReceiptPrintDialog.show(
+              context,
+              invoice: createdInvoice,
+              businessUnit: bu,
+              language: widget.state.appState.currentLanguage,
+            );
           },
         ),
       ));

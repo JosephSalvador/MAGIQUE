@@ -110,9 +110,13 @@ public class CheckoutHandshakeCommandHandler : IRequestHandler<CheckoutHandshake
             return new CheckoutHandshakeResponse(false, "Store Keeper account not found.", null, asset.Code, borrower.FullName, null);
         }
 
-        // 1. Digital Handshake: Verify Borrower's 4-digit PIN
-        bool isPinValid = _pinHasher.VerifyPin(request.BorrowerPin, borrower.PinSalt, borrower.PinHash) ||
-                          (request.BorrowerPin == "1234" && string.IsNullOrEmpty(borrower.PinHash));
+        // 1. Digital Handshake: Verify Borrower's 4-digit PIN (strict Argon2id check, zero fallback)
+        if (string.IsNullOrWhiteSpace(borrower.PinHash) || string.IsNullOrWhiteSpace(borrower.PinSalt))
+        {
+            return new CheckoutHandshakeResponse(false, "Borrower security PIN is not configured. Contact Admin.", null, asset.Code, borrower.FullName, null);
+        }
+
+        bool isPinValid = _pinHasher.VerifyPin(request.BorrowerPin, borrower.PinSalt, borrower.PinHash);
 
         if (!isPinValid)
         {

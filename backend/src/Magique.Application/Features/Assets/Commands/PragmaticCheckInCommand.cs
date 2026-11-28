@@ -23,11 +23,16 @@ public class PragmaticCheckInCommandHandler : IRequestHandler<PragmaticCheckInCo
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
+    private readonly INotificationService? _notificationService;
 
-    public PragmaticCheckInCommandHandler(IMagiqueDbContext dbContext, ISecurityAuditService auditService)
+    public PragmaticCheckInCommandHandler(
+        IMagiqueDbContext dbContext,
+        ISecurityAuditService auditService,
+        INotificationService? notificationService = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
+        _notificationService = notificationService;
     }
 
     public async Task<PragmaticCheckInResponse> Handle(PragmaticCheckInCommand request, CancellationToken cancellationToken)
@@ -86,6 +91,27 @@ public class PragmaticCheckInCommandHandler : IRequestHandler<PragmaticCheckInCo
             }
         }
 
+        // Enterprise Maintenance Incident Ledger (preserves full lifetime repair history per asset)
+        if (request.IsDamaged)
+        {
+            var incidentCount = await _dbContext.AssetMaintenanceIncidents.CountAsync(cancellationToken) + 1;
+            var incident = new AssetMaintenanceIncident
+            {
+                IncidentCode = $"MNT-{DateTime.UtcNow:yyyy}-{incidentCount:D4}",
+                BusinessUnitId = asset.BusinessUnitId,
+                AssetItemId = asset.Id,
+                CheckoutLogId = activeLog?.Id,
+                ReportedByUserId = request.StoreKeeperUserId,
+                Status = MaintenanceIncidentStatus.Reported,
+                DamageDescription = request.DamageNotes ?? "Damaged on return",
+                DamagePhotoUrl = request.DamagePhotoUrl,
+                EstimatedRepairCostTzs = request.EstimatedCostTzs,
+                BillToCustodian = request.BillToCustodian,
+                ReportedAt = DateTime.UtcNow
+            };
+            await _dbContext.AssetMaintenanceIncidents.AddAsync(incident, cancellationToken);
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         // Audit Log
@@ -102,6 +128,22 @@ public class PragmaticCheckInCommandHandler : IRequestHandler<PragmaticCheckInCo
                 businessUnitName: asset.BusinessUnitName,
                 metadataJson: $"{{\"shortTag\":\"{asset.ShortTag}\",\"notes\":\"{request.DamageNotes}\",\"pendingAssessment\":true,\"billedToCustodian\":{request.BillToCustodian}}}",
                 cancellationToken: cancellationToken);
+
+            if (_notificationService != null)
+            {
+                await _notificationService.NotifyRolesAsync(
+                    roles: new[] { UserRole.ManagingDirector, UserRole.AssetStoreKeeper, UserRole.DepartmentHead },
+                    businessUnitId: asset.BusinessUnitId,
+                    type: "ASSET_DAMAGED",
+                    severity: NotificationSeverity.Critical,
+                    title: $"Damaged asset returned: {asset.ShortTag}",
+                    message: $"{asset.Name} was checked in with damage by {keeperName}. Notes: {request.DamageNotes ?? "Pending fundi assessment."}",
+                    targetModule: AppModule.AssetManagement,
+                    targetTab: "repair_queue",
+                    entityId: asset.Id.ToString(),
+                    cancellationToken: cancellationToken
+                );
+            }
         }
         else
         {

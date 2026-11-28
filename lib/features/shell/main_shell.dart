@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_models.dart';
+import '../../core/services/api_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../shared/widgets/app_sidebar.dart';
 import '../../shared/widgets/top_header_bar.dart';
 import '../assets/asset_management_screen.dart';
@@ -24,6 +26,238 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isSidebarCollapsed = false;
+  bool _isPinSetupDialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_checkPinSetupPrompt);
+    widget.state.onRealtimeNotificationReceived = _onRealtimeNotification;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkPinSetupPrompt());
+  }
+
+  @override
+  void dispose() {
+    if (widget.state.onRealtimeNotificationReceived == _onRealtimeNotification) {
+      widget.state.onRealtimeNotificationReceived = null;
+    }
+    widget.state.removeListener(_checkPinSetupPrompt);
+    super.dispose();
+  }
+
+  void _onRealtimeNotification(AppNotification item) {
+    if (!mounted) return;
+    final bgColor = item.severity == NotificationSeverity.critical
+        ? AppColors.dangerRed
+        : (item.severity == NotificationSeverity.warning ? AppColors.warningAmber : AppColors.primaryBlue);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: bgColor,
+        duration: const Duration(seconds: 5),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              item.title,
+              style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 13),
+            ),
+            if (item.message.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                item.message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 11.5),
+              ),
+            ],
+          ],
+        ),
+        action: SnackBarAction(
+          label: widget.state.isSwahili ? 'Fungua' : 'Open',
+          textColor: Colors.white,
+          onPressed: () => widget.state.openNotification(item),
+        ),
+      ),
+    );
+  }
+
+  void _checkPinSetupPrompt() {
+    if (!mounted || _isPinSetupDialogOpen) return;
+    if (widget.state.isLoggedIn &&
+        widget.state.requiresPinSetup &&
+        widget.state.currentPersona.accountStatus == AccountStatus.active &&
+        ApiService.hasActiveSession) {
+      _isPinSetupDialogOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _showMandatoryPinSetupDialog();
+      });
+    }
+  }
+
+  void _showMandatoryPinSetupDialog() {
+    final isFirstTime = !widget.state.hasPin;
+    final oldPinCtrl = TextEditingController();
+    final newPinCtrl = TextEditingController();
+    final confirmPinCtrl = TextEditingController();
+    bool isSaving = false;
+    String? errorMsg;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            insetPadding: Responsive.dialogInsetPadding(ctx),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                const Icon(Icons.pin_rounded, color: AppColors.primaryBlue, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isFirstTime
+                        ? (widget.state.isSwahili ? 'Weka PIN Yako ya Usalama' : 'Set Your 4-Digit Security PIN')
+                        : (widget.state.isSwahili ? 'Badilisha PIN ya Awali' : 'Update Your Initial Security PIN'),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: Responsive.dialogWidth(ctx, maxWidth: 400),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                  Text(
+                    isFirstTime
+                        ? 'Welcome! Your account is active. Choose a private 4-digit Security PIN for asset handshakes and approvals (avoid 1234, 0000, or repeating digits).'
+                        : 'For security, please replace your initial PIN with your own private 4-digit PIN before continuing.',
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
+                  ),
+                  const SizedBox(height: 14),
+                  if (!isFirstTime) ...[
+                    TextField(
+                      controller: oldPinCtrl,
+                      obscureText: true,
+                      maxLength: 4,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Current / Initial 4-Digit PIN *',
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: newPinCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'New 4-Digit PIN *',
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmPinCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Confirm 4-Digit PIN *',
+                      counterText: '',
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: const TextStyle(
+                        color: AppColors.dangerRed,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+                ),
+              ),
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final oldPin = oldPinCtrl.text.trim();
+                        final newPin = newPinCtrl.text.trim();
+                        final confirmPin = confirmPinCtrl.text.trim();
+                        final pinRegex = RegExp(r'^[0-9]{4}$');
+
+                        if (!isFirstTime && !pinRegex.hasMatch(oldPin)) {
+                          setDlgState(() => errorMsg = 'Enter your current 4-digit PIN.');
+                          return;
+                        }
+                        if (!pinRegex.hasMatch(newPin)) {
+                          setDlgState(() => errorMsg = 'New PIN must be exactly 4 numeric digits.');
+                          return;
+                        }
+                        if (newPin != confirmPin) {
+                          setDlgState(() => errorMsg = 'PIN confirmation does not match.');
+                          return;
+                        }
+
+                        setDlgState(() {
+                          isSaving = true;
+                          errorMsg = null;
+                        });
+
+                        final res = await ApiService.changePin(
+                          oldPin: isFirstTime ? null : oldPin,
+                          newPin: newPin,
+                        );
+                        if (!ctx.mounted) return;
+
+                        if (res['success'] == true) {
+                          widget.state.markPinSetupComplete();
+                          _isPinSetupDialogOpen = false;
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Security PIN set successfully!'),
+                                backgroundColor: AppColors.successGreen,
+                              ),
+                            );
+                          }
+                        } else {
+                          setDlgState(() {
+                            isSaving = false;
+                            errorMsg = (res['error'] ?? 'Could not save Security PIN.').toString();
+                          });
+                        }
+                      },
+                child: isSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(isFirstTime ? 'Set Security PIN' : 'Update Security PIN'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(() => _isPinSetupDialogOpen = false);
+  }
 
   void _toggleSidebarCollapse() {
     setState(() => _isSidebarCollapsed = !_isSidebarCollapsed);
@@ -32,16 +266,15 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     // Persistent collapsible sidebar on Desktop (>= 1024px), slide-out drawer on Tablet & Mobile
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isDesktop = screenWidth >= 1024;
-    final isMobile = screenWidth < 768;
+    final isDesktop = Responsive.isDesktop(context);
+    final isMobile = Responsive.isMobile(context);
 
     return Scaffold(
       key: _scaffoldKey,
       drawer: isDesktop
           ? null
           : Drawer(
-              width: 276,
+              width: Responsive.dialogWidth(context, maxWidth: 276, horizontalInset: 48),
               child: AppSidebar(
                 state: widget.state,
                 onCloseDrawer: () => Navigator.of(context).pop(),
@@ -153,7 +386,10 @@ class _MainShellState extends State<MainShell> {
                     ),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
-                      child: _buildActiveModuleScreen(),
+                      child: ResponsiveContentContainer(
+                        key: ValueKey(widget.state.activeModule),
+                        child: _buildActiveModuleScreen(),
+                      ),
                     ),
                   ),
                 ),
@@ -219,6 +455,9 @@ class _MobileBarItem extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,

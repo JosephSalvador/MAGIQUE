@@ -8,7 +8,7 @@ public class AssetCheckoutLogConfiguration : IEntityTypeConfiguration<AssetCheck
 {
     public void Configure(EntityTypeBuilder<AssetCheckoutLog> builder)
     {
-        builder.ToTable("asset_checkout_logs");
+        builder.ToTable("asset_checkout_logs", DbSchemas.Assets);
 
         builder.HasKey(l => l.Id);
 
@@ -77,5 +77,20 @@ public class AssetCheckoutLogConfiguration : IEntityTypeConfiguration<AssetCheck
 
         builder.Property(l => l.RepairInvoiceRef)
             .HasMaxLength(128);
+
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(l => l.BusinessUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<AssetItem>()
+            .WithMany()
+            .HasForeignKey(l => l.AssetId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<AssetRequest>()
+            .WithMany()
+            .HasForeignKey(l => l.RequestId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

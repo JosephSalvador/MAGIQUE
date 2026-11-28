@@ -13,16 +13,19 @@ public record CheckinAssetCommand(
     string? DamageDescription = null,
     decimal? EstimatedRepairCostTzs = null,
     string? DamagePhotoUrl = null,
-    string? DamagePhotoSha256 = null
+    string? DamagePhotoSha256 = null,
+    string? Pin = null
 ) : IRequest<CheckinAssetResponse>;
 
 public class CheckinAssetCommandHandler : IRequestHandler<CheckinAssetCommand, CheckinAssetResponse>
 {
     private readonly IMagiqueDbContext _dbContext;
+    private readonly IStepUpPinVerifier? _pinVerifier;
 
-    public CheckinAssetCommandHandler(IMagiqueDbContext dbContext)
+    public CheckinAssetCommandHandler(IMagiqueDbContext dbContext, IStepUpPinVerifier? pinVerifier = null)
     {
         _dbContext = dbContext;
+        _pinVerifier = pinVerifier;
     }
 
     public async Task<CheckinAssetResponse> Handle(CheckinAssetCommand request, CancellationToken cancellationToken)
@@ -43,6 +46,26 @@ public class CheckinAssetCommandHandler : IRequestHandler<CheckinAssetCommand, C
         if (storeKeeper == null)
         {
             return new CheckinAssetResponse(false, "Store Keeper account not found.", asset.Code, asset.Status, false, null);
+        }
+
+        if (_pinVerifier != null && !string.IsNullOrWhiteSpace(request.Pin))
+        {
+            await _pinVerifier.VerifyAndAuditAsync(
+                actorUserId: request.StoreKeeperUserId,
+                pin: request.Pin,
+                actionName: request.IsDamaged ? "ASSET_CHECKIN_DAMAGED" : "ASSET_CHECKIN_CLEAN",
+                category: "ASSETS",
+                resource: "AssetItem",
+                resourceId: asset.Code,
+                notes: request.IsDamaged ? request.DamageDescription : "Clean return to store",
+                additionalMetadata: new Dictionary<string, object>
+                {
+                    ["AssetCode"] = asset.Code,
+                    ["AssetName"] = asset.Name,
+                    ["IsDamaged"] = request.IsDamaged,
+                    ["EstimatedRepairCostTzs"] = request.EstimatedRepairCostTzs ?? 0
+                },
+                cancellationToken: cancellationToken);
         }
 
         // Find active open checkout log

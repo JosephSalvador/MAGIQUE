@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/localization/app_strings.dart';
-import '../../core/models/app_models.dart';
 import '../../core/services/api_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../shared/widgets/common_widgets.dart';
+import '../../shared/widgets/workstation_terminal_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   final AppState state;
@@ -20,9 +21,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
-  bool _keepSignedIn = true;
   bool _isLoading = false;
-  String? _loginErrorMessage;
+  bool _isGoogleLoading = false;
+  bool _showPasswordForm = false;
 
   @override
   void dispose() {
@@ -60,46 +61,62 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
-    final isMobile = Responsive.isMobile(context);
-
-    if (isMobile) {
-      return Scaffold(
-        backgroundColor: Colors.white,
-        body: SingleChildScrollView(
-          child: Column(
-            children: [
-              _buildHeroPanel(isCompact: true, s: s),
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: _buildLoginForm(s: s),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
 
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Row(
-        children: [
-          Expanded(
-            flex: 5,
-            child: _buildHeroPanel(isCompact: false, s: s),
-          ),
-          Expanded(
-            flex: 6,
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: _buildLoginForm(s: s),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final useStackedLayout = constraints.maxWidth < 840;
+          if (useStackedLayout) {
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  _buildHeroPanel(isCompact: true, s: s),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Padding(
+                        padding: EdgeInsets.all(constraints.maxWidth < Responsive.mobileBreakpoint ? 20 : 32),
+                        child: _buildLoginForm(s: s),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    child: IntrinsicHeight(
+                      child: _buildHeroPanel(isCompact: false, s: s),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
+              Expanded(
+                flex: 6,
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: constraints.maxWidth >= 1024 ? 48 : 28,
+                      vertical: 32,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: _buildLoginForm(s: s),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -125,27 +142,27 @@ class _LoginScreenState extends State<LoginScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: isCompact ? MainAxisAlignment.start : MainAxisAlignment.spaceBetween,
         children: [
-          // Logo Badge
-          const MagiqueLogoBadge(size: 42, isDark: true),
+          // Crisp Modern Vector Logo Badge
+          const MagiqueLogoBadge(size: 44, isDark: true),
 
-          SizedBox(height: isCompact ? 36 : 0),
+          SizedBox(height: isCompact ? 36 : 48),
 
-          // Core Messaging
+          // Core Enterprise Messaging
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: Colors.white.withOpacity(0.12)),
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
                 ),
                 child: Text(
                   s.loginBadge,
                   style: const TextStyle(
                     color: AppColors.cyanAccent,
-                    fontSize: 10,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.2,
                   ),
@@ -154,10 +171,10 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 18),
               RichText(
                 text: TextSpan(
-                  style: const TextStyle(
+                  style: TextStyle(
+                    fontSize: isCompact ? 26 : 34,
+                    fontWeight: FontWeight.w900,
                     color: Colors.white,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w800,
                     height: 1.15,
                     letterSpacing: -0.8,
                   ),
@@ -165,12 +182,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextSpan(text: s.loginHeroLine1),
                     TextSpan(
                       text: s.loginHeroLine2,
-                      style: const TextStyle(color: AppColors.tealAccent),
+                      style: const TextStyle(color: AppColors.cyanAccent),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text(
                 s.loginHeroSubtitle,
                 style: const TextStyle(
@@ -182,52 +199,16 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
 
-          SizedBox(height: isCompact ? 32 : 0),
-
-          // Security Trust Pillar
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.shield_outlined, color: AppColors.cyanAccent, size: 20),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.loginTrustTitle,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        s.loginTrustSubtitle,
-                        style: const TextStyle(
-                          color: AppColors.sidebarTextMuted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // Clean bottom branding spacer
+          SizedBox(height: isCompact ? 24 : 32),
         ],
       ),
     );
   }
 
   Widget _buildLoginForm({required AppStrings s}) {
+    final isSwahili = widget.state.isSwahili;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -235,19 +216,23 @@ class _LoginScreenState extends State<LoginScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              s.loginWelcomeBack,
-              style: const TextStyle(
-                color: AppColors.primaryBlue,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
+            Expanded(
+              child: Text(
+                s.loginWelcomeBack,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.primaryBlue,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             _buildLanguagePill(s),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
           s.loginTitle,
           style: const TextStyle(
@@ -259,257 +244,427 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          s.loginSubtitle,
+          isSwahili
+              ? 'Ingia haraka kwa kutumia akaunti yako ya Google au kituo cha PIN.'
+              : 'Sign in seamlessly with your corporate Google Account or Terminal PIN.',
           style: const TextStyle(
             color: AppColors.textSecondary,
             fontSize: 13.5,
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 28),
 
-        // Error Banner
-        if (_loginErrorMessage != null) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.dangerBg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.error_outline_rounded, color: AppColors.dangerRed, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _loginErrorMessage!,
-                    style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5, fontWeight: FontWeight.w600),
+        // 1. PRIMARY: Continue with Google SSO (Top-Level Preferred Enterprise Method)
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _isLoading ? null : _handleGoogleSignInPrompt,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderLight, width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-        ],
-
-        // Email Field
-        Text(
-          s.loginEmailLabel,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: _emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(
-            hintText: s.loginEmailHint,
-            prefixIcon: const Icon(Icons.mail_outline_rounded, size: 18),
-          ),
-        ),
-        const SizedBox(height: 18),
-
-        // Password Field
-        Text(
-          s.loginPasswordLabel,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          onSubmitted: (_) => _handleRealLogin(),
-          decoration: InputDecoration(
-            hintText: s.loginPasswordHint,
-            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
-            suffixIcon: TextButton(
-              onPressed: () {
-                setState(() {
-                  _obscurePassword = !_obscurePassword;
-                });
-              },
-              child: Text(
-                _obscurePassword ? s.loginShow : s.loginHide,
-                style: const TextStyle(
-                  color: AppColors.primaryBlue,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12.5,
-                ),
+                ],
               ),
+              child: _isLoading && _isGoogleLoading
+                  ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildGoogleGLogo(),
+                        const SizedBox(width: 14),
+                        Flexible(
+                          child: Text(
+                            s.loginGoogleBtn,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),
+
         const SizedBox(height: 14),
 
-        // Keep signed in & Forgot Password
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: Checkbox(
-                    value: _keepSignedIn,
-                    activeColor: AppColors.primaryBlue,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                    onChanged: (val) {
-                      setState(() {
-                        _keepSignedIn = val ?? true;
-                      });
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  s.loginKeepSignedIn,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-            TextButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(s.loginForgotMessage),
-                  ),
-                );
-              },
-              child: Text(
-                s.loginForgotPassword,
-                style: const TextStyle(
-                  color: AppColors.primaryBlue,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 20),
-
-        // Submit Button (Real Authentication against PostgreSQL Backend API)
-        ElevatedButton(
-          onPressed: _isLoading ? null : _handleRealLogin,
-          child: _isLoading
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.lock_rounded, size: 16),
-                    const SizedBox(width: 8),
-                    Text(
-                      s.loginBtnSubmit,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-        ),
-        const SizedBox(height: 12),
-
-        // Staff Self-Registration Button (Persisted to PostgreSQL API)
-        OutlinedButton.icon(
-          onPressed: () => _showRegisterDialog(context),
-          icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-          label: Text(s.loginBtnSelfRegister),
+        // 2. SECONDARY: Touchscreen POS Terminal PIN Quick Switch (for Shift Workers)
+        OutlinedButton(
+          onPressed: _isLoading ? null : () => WorkstationTerminalDialog.show(context: context, state: widget.state),
           style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            side: const BorderSide(color: AppColors.primaryBlue, width: 1.2),
             foregroundColor: AppColors.primaryBlue,
-            side: const BorderSide(color: AppColors.primaryBlue),
+            backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.03),
           ),
-        ),
-        const SizedBox(height: 16),
-
-        // Quick Credentials Helper for Enterprise Testing (Real PostgreSQL seed accounts)
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.subtleSurface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.key_outlined, size: 14, color: AppColors.primaryBlue),
-                  const SizedBox(width: 6),
-                  Text(s.loginDemoHeader,
-                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.6)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _buildQuickLoginChip('Amara (MD / Owner)', 'amara@magicalnetwork.co.tz'),
-                  _buildQuickLoginChip('Kelvin (Store Keeper)', 'kelvin@magicalnetwork.co.tz'),
-                  _buildQuickLoginChip('Sarah (Dept Head)', 'sarah@magicalnetwork.co.tz'),
-                  _buildQuickLoginChip('Joel (Tech / Requester)', 'joel@magicalnetwork.co.tz'),
-                ],
+              const Icon(Icons.point_of_sale_rounded, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  s.loginTerminalBtn,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
+
+        // 3. COLLAPSED EMERGENCY PASSWORD FORM (Hidden by default, as requested)
         Center(
-          child: Text(
-            s.loginPasswordNotice,
-            style: const TextStyle(
+          child: TextButton.icon(
+            onPressed: () {
+              setState(() => _showPasswordForm = !_showPasswordForm);
+            },
+            icon: Icon(
+              _showPasswordForm ? Icons.keyboard_arrow_up_rounded : Icons.lock_outline_rounded,
+              size: 15,
               color: AppColors.textMuted,
-              fontSize: 11.5,
+            ),
+            label: Text(
+              _showPasswordForm
+                  ? (isSwahili ? 'Ficha fomu ya nenosiri' : 'Hide password sign-in')
+                  : (isSwahili ? 'Ingia kwa nenosiri la dharura' : 'Use emergency password login'),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
+              ),
             ),
           ),
         ),
+
+        if (_showPasswordForm) ...[
+          const SizedBox(height: 12),
+          _buildEmergencyPasswordForm(s),
+        ],
       ],
     );
   }
 
-  Widget _buildQuickLoginChip(String label, String email) {
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _emailController.text = email;
-          _passwordController.text = 'Password123!';
-          _loginErrorMessage = null;
-        });
-      },
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.borderLight),
-        ),
+  Widget _buildEmergencyPasswordForm(AppStrings s) {
+    final isSwahili = widget.state.isSwahili;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.subtleSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            s.loginEmailLabel,
+            style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              hintText: s.loginEmailHint,
+              prefixIcon: const Icon(Icons.mail_outline_rounded, size: 16),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            s.loginPasswordLabel,
+            style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            decoration: InputDecoration(
+              hintText: s.loginPasswordHint,
+              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 16),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              suffixIcon: IconButton(
+                icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 16),
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: _isLoading ? null : _handleRealLogin,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: _isLoading && !_isGoogleLoading
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Text(isSwahili ? 'Thibitisha Nenosiri' : 'Authenticate Password'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGoogleGLogo() {
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: const BoxDecoration(shape: BoxShape.circle),
+      child: Center(
         child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+          'G',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+            color: Colors.blue.shade700,
           ),
         ),
+      ),
+    );
+  }
+
+  /// Google Enterprise Single Sign-On prompt (100% unpinned, no hardcoded accounts)
+  Future<void> _handleGoogleSignInPrompt() async {
+    final isSwahili = widget.state.isSwahili;
+    final emailCtrl = TextEditingController();
+
+    final selectedEmail = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Google Brand Header
+                Row(
+                  children: [
+                    _buildGoogleGLogo(),
+                    const SizedBox(width: 10),
+                    Text(
+                      isSwahili ? 'Ingia kwa Akaunti ya Google' : 'Sign in with Google',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 32),
+                  child: Text(
+                    isSwahili ? 'kuendelea kwenye mfumo wa Magique' : 'to continue to Magique Group suite',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const Divider(color: AppColors.borderLight, height: 1),
+                const SizedBox(height: 18),
+
+                // Clean Google Account Input Field (Completely empty, zero hardcoding)
+                Text(
+                  isSwahili ? 'Barua pepe yako ya Google:' : 'Your corporate Google email:',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: emailCtrl,
+                  autofocus: true,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. name@magique.co.tz or @gmail.com',
+                    prefixIcon: const Icon(Icons.alternate_email_rounded, size: 18),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Action Buttons
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(isSwahili ? 'Ghairi' : 'Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () {
+                        final email = emailCtrl.text.trim();
+                        if (email.isNotEmpty) {
+                          Navigator.pop(ctx, email);
+                        } else {
+                          AppToast.warning(
+                            ctx,
+                            isSwahili ? 'Tafadhali ingiza barua pepe ya Google.' : 'Please enter a Google email.',
+                          );
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: Text(isSwahili ? 'Thibitisha na Uingie' : 'Verify & Sign In'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isSwahili
+                      ? 'Kumbuka: Akaunti lazima iwe imesajiliwa kwenye mfumo na idara ya HR/Utawala.'
+                      : 'Note: Your Google email must be pre-authorized on the staff registry.',
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (selectedEmail != null && selectedEmail.isNotEmpty) {
+      await _processGoogleSso(selectedEmail);
+    }
+  }
+
+  Future<void> _processGoogleSso(String email) async {
+    setState(() {
+      _isLoading = true;
+      _isGoogleLoading = true;
+    });
+
+    try {
+      final res = await ApiService.googleSsoLogin(
+        email: email,
+        deviceName: 'Magique Workstation Client',
+      );
+
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        final data = res['data'] as Map<String, dynamic>;
+        final user = data['user'] as Map<String, dynamic>?;
+        final requiresPinSetup = res['requiresPinSetup'] == true;
+
+        if (user != null) {
+          if (requiresPinSetup) {
+            final pinEnrolled = await _showInitialPinSetupModal(user['fullName']?.toString() ?? 'Staff');
+            if (pinEnrolled == true && mounted) {
+              widget.state.loginWithUserData(user);
+              AppToast.success(context, 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!');
+            }
+          } else if (mounted) {
+            widget.state.loginWithUserData(user);
+            AppToast.success(context, 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!');
+          }
+        }
+      } else if (mounted) {
+        AppToast.error(
+          context,
+          res['error']?.toString() ?? 'Akaunti ya Google haijasajiliwa au haina ruhusa.',
+          title: widget.state.isSwahili ? 'Kuingia Kumeshindwa' : 'Google Sign-In Failed',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          'Huduma ya uthibitisho haipatikani. Tafadhali hakikisha backend inafanya kazi.',
+          title: 'Hitilafu ya Muunganisho',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isGoogleLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<bool?> _showInitialPinSetupModal(String staffName) {
+    final pinCtrl = TextEditingController();
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          widget.state.isSwahili ? 'Karibu, $staffName!' : 'Welcome, $staffName!',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.state.isSwahili
+                  ? 'Weka PIN yako ya tarakimu 4 ya usalama. Hii itatumika kusaini vifaa stoo na vinywaji baa.'
+                  : 'Create your 4-digit Security PIN. This will be used for in-person gear checkout and bar dispensing signatures.',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: pinCtrl,
+              autofocus: true,
+              obscureText: true,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: '4-Digit PIN',
+                hintText: 'e.g. 1234',
+                counterText: '',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () async {
+              final pin = pinCtrl.text.trim();
+              if (pin.length != 4) return;
+              final res = await ApiService.setInitialPin(pin: pin);
+              if (ctx.mounted) {
+                Navigator.of(ctx).pop(res['success'] == true);
+              }
+            },
+            child: const Text('Save PIN & Enter'),
+          ),
+        ],
       ),
     );
   }
@@ -519,41 +674,51 @@ class _LoginScreenState extends State<LoginScreen> {
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      setState(() {
-        _loginErrorMessage = 'Please enter both work email and password.';
-      });
+      AppToast.warning(
+        context,
+        widget.state.isSwahili ? 'Tafadhali ingiza barua pepe na nenosiri.' : 'Please enter both email and password.',
+        title: widget.state.isSwahili ? 'Taarifa Zinahitajika' : 'Missing Information',
+      );
       return;
     }
 
     setState(() {
       _isLoading = true;
-      _loginErrorMessage = null;
     });
 
     try {
       final response = await ApiService.login(email: email, password: password);
+
+      if (!mounted) return;
 
       if (response['success'] == true) {
         final data = response['data'] as Map<String, dynamic>;
         final user = data['user'] as Map<String, dynamic>?;
         if (user != null) {
           widget.state.loginWithUserData(user);
+          AppToast.success(context, 'Karibu tena, ${user['fullName'] ?? 'SuperAdmin'}!');
         } else {
-          widget.state.login();
+          AppToast.error(
+            context,
+            'Jibu kutoka kwa server halijakamilika.',
+            title: 'Hitilafu ya Server',
+          );
         }
       } else {
-        final errorMsg = response['error'] ?? 'Invalid credentials or inactive account.';
-        setState(() {
-          _loginErrorMessage = errorMsg;
-        });
+        AppToast.error(
+          context,
+          response['error']?.toString() ?? 'Barua pepe au nenosiri siyo sahihi.',
+          title: widget.state.isSwahili ? 'Kuingia Kumeshindwa' : 'Authentication Failed',
+        );
       }
-    } catch (e) {
-      final fallbackPersona = widget.state.personas.values.firstWhere(
-        (p) => p.email.toLowerCase() == email.toLowerCase(),
-        orElse: () => widget.state.personas[UserRole.managingDirector]!,
-      );
-
-      widget.state.switchRole(fallbackPersona.role);
+    } catch (_) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          'Server haipatikani kwa sasa. Hakikisha backend inafanya kazi.',
+          title: 'Hitilafu ya Mtandao',
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -561,129 +726,6 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
     }
-  }
-
-  void _showRegisterDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    final pinCtrl = TextEditingController();
-    String selectedRole = 'Staff';
-    String selectedBiz = widget.state.businessUnits.first.id;
-    bool isSubmitting = false;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.badge_rounded, color: AppColors.primaryBlue),
-              SizedBox(width: 8),
-              Text('Employee Self-Registration', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            ],
-          ),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Full Name *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(hintText: 'e.g. Juma Ally')),
-                  const SizedBox(height: 12),
-                  const Text('Work Email *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  TextField(controller: emailCtrl, decoration: const InputDecoration(hintText: 'e.g. juma@magicalnetwork.co.tz')),
-                  const SizedBox(height: 12),
-                  const Text('Password (Min 8 chars, 1 upper, 1 special) *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(hintText: 'Password123!')),
-                  const SizedBox(height: 12),
-                  const Text('4-Digit Security PIN *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: pinCtrl,
-                    keyboardType: TextInputType.number,
-                    maxLength: 4,
-                    decoration: const InputDecoration(hintText: 'e.g. 4821', counterText: ''),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('Requested Role *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  DropdownButtonFormField<String>(
-                    value: selectedRole,
-                    items: const [
-                      DropdownMenuItem(value: 'Staff', child: Text('Staff Member / Equipment Custodian')),
-                      DropdownMenuItem(value: 'Head', child: Text('Department Head / Approver')),
-                      DropdownMenuItem(value: 'Store', child: Text('Store Keeper / Asset Custodian')),
-                    ],
-                    onChanged: (val) => setDialogState(() => selectedRole = val ?? 'Staff'),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('Company Assignment *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  DropdownButtonFormField<String>(
-                    value: selectedBiz,
-                    items: widget.state.businessUnits.map((b) => DropdownMenuItem(value: b.id, child: Text(b.name))).toList(),
-                    onChanged: (val) => setDialogState(() => selectedBiz = val ?? widget.state.businessUnits.first.id),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      if (nameCtrl.text.isEmpty || emailCtrl.text.isEmpty || passCtrl.text.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Please fill all required fields.')),
-                        );
-                        return;
-                      }
-                      setDialogState(() => isSubmitting = true);
-                      final messenger = ScaffoldMessenger.of(context);
-                      final navigator = Navigator.of(ctx);
-                      final res = await ApiService.register(
-                        fullName: nameCtrl.text.trim(),
-                        email: emailCtrl.text.trim(),
-                        password: passCtrl.text,
-                        desiredDepartment: 'General',
-                        desiredBusinessUnitId: selectedBiz,
-                        pin: pinCtrl.text.isEmpty ? '1234' : pinCtrl.text,
-                      );
-                      setDialogState(() => isSubmitting = false);
-                      navigator.pop();
-                      if (res['success'] == true) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(res['data']?['message'] ?? 'Registration submitted successfully!'),
-                            backgroundColor: AppColors.successGreen,
-                          ),
-                        );
-                      } else {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(res['error'] ?? 'Registration failed.'),
-                            backgroundColor: AppColors.dangerRed,
-                          ),
-                        );
-                      }
-                    },
-              child: isSubmitting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Submit Application'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -703,8 +745,7 @@ class _LanguageToggleOption extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+      child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.primaryBlue : Colors.transparent,

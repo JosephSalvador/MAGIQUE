@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../core/utils/responsive.dart';
+import '../components/asset_sticker_preview.dart';
 
 class QuickRegisterTab extends StatefulWidget {
   final AppState state;
@@ -472,7 +474,14 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                           children: [
                             const Icon(Icons.check_circle_outline_rounded, size: 18),
                             const SizedBox(width: AppSpacing.sm),
-                            Text(s.btnRegisterItem(suggestedTag), style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Flexible(
+                              child: Text(
+                                s.btnRegisterItem(suggestedTag),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
                           ],
                         ),
                 ),
@@ -504,35 +513,19 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
 
-                Container(
-                  width: double.infinity,
-                  padding: AppSpacing.paddingBase,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: AppRadius.radiusMd,
-                    border: Border.all(color: Colors.black87, width: 2),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        (widget.state.currentPersona.businessUnitName ?? 'MAGIQUE GROUP').toUpperCase(),
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2),
-                      ),
-                      const Divider(color: Colors.black87, height: 16),
-                      Text(
-                        suggestedTag,
-                        style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 2),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _nameController.text.isNotEmpty ? _nameController.text : 'Sony Cinema Camera Body',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '${widget.state.isSwahili ? "AINA" : "CATEGORY"}: ${_category.toUpperCase()} • ${widget.state.isSwahili ? "STOO" : "LOCATION"}: ${widget.state.currentPersona.officeLocation ?? "Masaki Hub"}',
-                        style: const TextStyle(fontSize: 9, color: Colors.black54),
-                      ),
-                    ],
+                Center(
+                  child: AssetStickerPreview(
+                    businessUnitName: widget.state.currentPersona.businessUnitName ?? 'MAGIQUE GROUP',
+                    displayTag: suggestedTag,
+                    scanPayload: suggestedTag,
+                    itemName: _nameController.text.trim().isNotEmpty
+                        ? _nameController.text.trim()
+                        : 'Sony Cinema Camera Body',
+                    serialNumber: _serialController.text.trim().isNotEmpty
+                        ? _serialController.text.trim()
+                        : 'SN-PENDING',
+                    category: _category,
+                    format: IndustrialLabelFormat.square50,
                   ),
                 ),
               ],

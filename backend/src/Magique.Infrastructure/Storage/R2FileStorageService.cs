@@ -62,9 +62,14 @@ public class R2FileStorageService : IFileStorageService
             hash = Convert.ToHexString(hashBytes).ToLowerInvariant();
         }
 
-        var safeFileName = Path.GetFileName(fileName).Replace(" ", "_");
-        var cleanSubFolder = subFolder.Trim('/');
-        var objectKey = $"{cleanSubFolder}/{Guid.NewGuid()}_{safeFileName}";
+        var extension = Path.GetExtension(Path.GetFileName(fileName)).ToLowerInvariant();
+        var cleanSubFolder = (subFolder ?? "master-photos").Trim('/');
+        if (!System.Text.RegularExpressions.Regex.IsMatch(cleanSubFolder, @"^[a-zA-Z0-9_-]{1,64}$"))
+        {
+            throw new ArgumentException("Invalid storage subfolder name.", nameof(subFolder));
+        }
+        var safeFileName = $"{Guid.NewGuid()}{extension}";
+        var objectKey = $"{cleanSubFolder}/{safeFileName}";
 
         memoryStream.Position = 0;
         var putRequest = new PutObjectRequest

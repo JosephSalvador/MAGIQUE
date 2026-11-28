@@ -8,8 +8,12 @@ public class AssetItem
 
     // Multi-Business Scoping: Which company/office owns this asset
     public Guid BusinessUnitId { get; set; }
+    public Guid? LocationId { get; set; }
+    public Guid? CategoryId { get; set; }
     public string BusinessUnitName { get; set; } = string.Empty;
     public string OfficeLocation { get; set; } = string.Empty; // e.g. "Masaki Studio A", "Dar Warehouse", "Arusha Branch"
+    public bool IsDeleted { get; set; } = false;
+    public DateTime? DeletedAt { get; set; }
 
     // Universal Asset Class (Media, IT/Office, Hospitality/Machinery, Vehicles/Fleet, Bulk)
     public AssetClass AssetClass { get; set; } = AssetClass.MediaAndProduction;

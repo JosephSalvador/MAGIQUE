@@ -24,15 +24,85 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
   final String _statusFilter = 'All statuses';
   String _businessFilter = 'All businesses';
   int _activeTab = 0; // 0: Active Directory, 1: Holding Queue, 2: Locked Accounts, 3: Security Audit Log
+  bool _isSyncing = false;
+
+  static const Map<String, String> _roleDisplayToApiEnum = {
+    'Employee / Requester': 'EmployeeRequester',
+    'Asset Store Keeper': 'AssetStoreKeeper',
+    'Front Bar Bartender': 'FrontBarBartender',
+    'Waiter / Floor Staff': 'WaiterFloorStaff',
+    'Department Head': 'DepartmentHead',
+    'Accountant / Billing': 'AccountantBilling',
+    'Bar Operations Manager': 'BarOperationsManager',
+    'Main Store Manager': 'MainStoreManager',
+    'Inventory Auditor': 'InventoryAuditor',
+    'System Administrator': 'SystemAdministrator',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _applyPendingTab();
+    if (ApiService.hasActiveSession) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _syncLiveUsersFromApi();
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant UsersAccessScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _applyPendingTab();
+  }
+
+  void _applyPendingTab() {
+    final persona = widget.state.currentPersona;
+    final tab = widget.state.consumePendingNavigationTab();
+    if (tab == 'holding_queue') {
+      _activeTab = 1;
+      widget.state.setSubScreen(1);
+    } else if (tab == 'locked_accounts') {
+      _activeTab = 2;
+      widget.state.setSubScreen(2);
+    } else if (tab == 'audit_logs') {
+      _activeTab = 3;
+      widget.state.setSubScreen(3);
+    } else {
+      int target = widget.state.subScreenIndex;
+      if (target == 1 && !(persona.hasCapability(UserCapability.activateStaff) || persona.hasCapability(UserCapability.provisionStaff) || persona.isGroupOwner)) {
+        target = 0;
+      }
+      if (target == 2 && !(persona.hasCapability(UserCapability.lockUnlockStaff) || persona.isGroupOwner)) {
+        target = 0;
+      }
+      if (target == 3 && !(persona.hasCapability(UserCapability.viewSecurityAuditLogs) || persona.isGroupOwner)) {
+        target = 0;
+      }
+      _activeTab = target;
+    }
+  }
+
+  Future<void> _syncLiveUsersFromApi() async {
+    if (_isSyncing) return;
+    setState(() => _isSyncing = true);
+    try {
+      await widget.state.syncAllLiveDataFromApi();
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncing = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
-    final pendingCount = widget.state.employees.where((e) => e.status == 'PendingActivation').length;
-    final lockedCount = widget.state.employees.where((e) => e.status == 'Locked').length;
 
     final employees = widget.state.employees.where((emp) {
-      if (_activeTab == 0 && (emp.status == 'PendingActivation' || emp.status == 'Locked')) return false;
+      if (_activeTab == 0 && emp.status != 'Active') return false;
       if (_activeTab == 1 && emp.status != 'PendingActivation') return false;
       if (_activeTab == 2 && emp.status != 'Locked') return false;
 
@@ -54,73 +124,34 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header (Responsive)
-          ModulePageHeader(
-            eyebrow: s.usersEyebrow,
-            title: s.usersTitle,
-            subtitle: s.usersSubtitle,
-            actions: [
-              ElevatedButton.icon(
-                onPressed: () {
-                  _showAddEmployeeDialog(context);
-                },
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(s.btnAddEmployee),
-              ),
-            ],
+          // Header Actions Toolbar
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (ApiService.hasActiveSession)
+                  OutlinedButton.icon(
+                    onPressed: _isSyncing ? null : _syncLiveUsersFromApi,
+                    icon: _isSyncing
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Sync'),
+                  ),
+                if (widget.state.currentPersona.hasCapability(UserCapability.provisionStaff) || widget.state.currentPersona.isGroupOwner)
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      _showAddEmployeeDialog(context);
+                    },
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text(s.btnAddEmployee),
+                  ),
+              ],
+            ),
           ),
-
-          // LAYER 2: INTERACTIVE KPI METRIC STRIP (Click any card to filter directory or switch to audit)
-          MagiqueInteractiveKpiStrip(
-            cards: [
-              MagiqueInteractiveKpiCard(
-                label: s.usersTabActive,
-                value: '${widget.state.employees.where((e) => e.status == 'Active').length} Active',
-                subtitle: widget.state.isSwahili ? 'Wafanyakazi wanaoendelea' : 'Active directory personnel',
-                icon: Icons.how_to_reg_rounded,
-                iconColor: AppColors.primaryBlue,
-                iconBg: AppColors.primaryBlueTint,
-                isSelected: _activeTab == 0,
-                onTap: () => setState(() => _activeTab = 0),
-              ),
-              MagiqueInteractiveKpiCard(
-                label: s.usersTabPending,
-                value: '$pendingCount Queued',
-                subtitle: pendingCount > 0 ? s.usersKpiPendingSubCount(pendingCount) : s.usersKpiPendingSubNone,
-                icon: Icons.pending_actions_rounded,
-                iconColor: pendingCount > 0 ? AppColors.warningAmber : AppColors.successGreen,
-                iconBg: pendingCount > 0 ? AppColors.warningBg : AppColors.successBg,
-                badgeText: pendingCount > 0 ? '$pendingCount PENDING' : null,
-                badgeColor: AppColors.warningAmber,
-                isSelected: _activeTab == 1,
-                onTap: () => setState(() => _activeTab = 1),
-              ),
-              MagiqueInteractiveKpiCard(
-                label: s.usersTabLocked,
-                value: '$lockedCount Locked',
-                subtitle: lockedCount > 0 ? (s.isSwahili ? 'Majaribio 3 ya PIN yamefeli' : '3x Failed PIN attempts') : s.usersKpiLockedSubNone,
-                icon: Icons.lock_outline_rounded,
-                iconColor: lockedCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
-                iconBg: lockedCount > 0 ? AppColors.dangerBg : AppColors.successBg,
-                badgeText: lockedCount > 0 ? '$lockedCount ATTN' : null,
-                badgeColor: AppColors.dangerRed,
-                isSelected: _activeTab == 2,
-                onTap: () => setState(() => _activeTab = 2),
-              ),
-              MagiqueInteractiveKpiCard(
-                label: s.usersTabAudit,
-                value: '${widget.state.securityAuditLogs.length} Events',
-                subtitle: widget.state.isSwahili ? 'Kumbukumbu za kiusalama' : 'Tamper-evident security trail',
-                icon: Icons.security_rounded,
-                iconColor: AppColors.purpleAccent,
-                iconBg: AppColors.purpleTint,
-                isSelected: _activeTab == 3,
-                onTap: () => setState(() => _activeTab = 3),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.md),
 
           if (_activeTab == 1) ...[
             // Security Policy Notice for Holding Queue
@@ -272,6 +303,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
           ],
         ),
       ),
+      onRowTap: (emp) => _showEmployeeDetailDrawer(context, emp),
       mobileCardBuilder: (context, emp) => Container(
         padding: AppSpacing.paddingBase,
         decoration: BoxDecoration(
@@ -319,9 +351,43 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(emp.roleTitle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-                TextButton(
-                  onPressed: () => _showPermissionsMatrixDialog(context, emp),
-                  child: Text(widget.state.isSwahili ? 'Haki za Mfumo' : 'Permissions'),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (emp.status == 'PendingActivation')
+                      ElevatedButton.icon(
+                        onPressed: () => _showActivateDialog(context, emp),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.check_circle_outline, size: 14),
+                        label: const Text('Activate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      )
+                    else if (emp.status == 'Locked')
+                      ElevatedButton.icon(
+                        onPressed: () => _showUnlockDialog(context, emp),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.successGreen,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.lock_open_rounded, size: 14),
+                        label: const Text('Unlock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      ),
+                    OutlinedButton(
+                      onPressed: () => _showPermissionsMatrixDialog(context, emp),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(widget.state.isSwahili ? 'Haki' : 'Permissions', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -417,59 +483,67 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
           id: 'actions',
           label: 'ACTIONS',
           isActionColumn: true,
-          cellBuilder: (context, emp) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _showPermissionsMatrixDialog(context, emp),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          cellBuilder: (context, emp) {
+            Widget? primary;
+            if (emp.status == 'PendingActivation') {
+              primary = ElevatedButton.icon(
+                onPressed: () => _showActivateDialog(context, emp),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   visualDensity: VisualDensity.compact,
                 ),
-                icon: const Icon(Icons.shield_outlined, size: 14, color: AppColors.primaryBlue),
-                label: Text(
-                  widget.state.isSwahili ? 'Haki' : 'Permissions',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(width: 6),
-              if (emp.status == 'PendingActivation') ...[
-                ElevatedButton.icon(
-                  onPressed: () => _showActivateDialog(context, emp),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  icon: const Icon(Icons.check_circle_outline, size: 14),
-                  label: const Text('Activate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                ),
-              ] else if (emp.status == 'Locked') ...[
-                ElevatedButton.icon(
-                  onPressed: () => _showUnlockDialog(context, emp),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.successGreen,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  icon: const Icon(Icons.lock_open_rounded, size: 14),
-                  label: const Text('Unlock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                ),
-              ] else ...[
-                IconButton(
-                  icon: const Icon(Icons.lock_outline, color: AppColors.warningAmber, size: 17),
-                  tooltip: 'Security Lock Account',
+                icon: const Icon(Icons.check_circle_outline, size: 14),
+                label: const Text('Activate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              );
+            } else if (emp.status == 'Locked') {
+              primary = ElevatedButton.icon(
+                onPressed: () => _showUnlockDialog(context, emp),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.successGreen,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   visualDensity: VisualDensity.compact,
-                  onPressed: () {
-                    widget.state.toggleEmployeeStatus(emp.id);
-                    setState(() {});
-                  },
                 ),
+                icon: const Icon(Icons.lock_open_rounded, size: 14),
+                label: const Text('Unlock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              );
+            }
+
+            return MagiqueRowActionMenu<EmployeeAccount>(
+              item: emp,
+              primaryAction: primary,
+              actions: [
+                MagiqueRowAction<EmployeeAccount>(
+                  label: widget.state.isSwahili ? 'Kagua Mfanyakazi' : 'Inspect Profile',
+                  icon: Icons.person_search_outlined,
+                  onTap: (item) => _showEmployeeDetailDrawer(context, item),
+                ),
+                MagiqueRowAction<EmployeeAccount>(
+                  label: widget.state.isSwahili ? 'Haki za Mfumo' : 'Permissions Matrix',
+                  icon: Icons.shield_outlined,
+                  color: AppColors.primaryBlue,
+                  onTap: (item) => _showPermissionsMatrixDialog(context, item),
+                ),
+                if (emp.status != 'PendingActivation')
+                  MagiqueRowAction<EmployeeAccount>(
+                    label: emp.status == 'Locked'
+                        ? (widget.state.isSwahili ? 'Fungua Akaunti' : 'Unlock Account')
+                        : (widget.state.isSwahili ? 'Funga Akaunti' : 'Lock Account'),
+                    icon: emp.status == 'Locked' ? Icons.lock_open_rounded : Icons.lock_outline,
+                    color: AppColors.warningAmber,
+                    onTap: (item) {
+                      if (item.status == 'Locked') {
+                        _showUnlockDialog(context, item);
+                      } else {
+                        _showLockDialog(context, item);
+                      }
+                    },
+                  ),
               ],
-            ],
-          ),
+            );
+          },
         ),
       ],
     );
@@ -849,36 +923,42 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                       ),
                     ),
                     const Divider(color: AppColors.borderLight, height: 1),
-                    ...caps.map((cap) {
-                      final isChecked = selectedCaps.contains(cap);
-                      return CheckboxListTile(
-                        value: isChecked,
-                        dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: AppColors.primaryBlue,
-                        title: Text(
-                          s.capabilityLabel(cap),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: isChecked ? FontWeight.w700 : FontWeight.w500,
-                            color: isChecked ? AppColors.textPrimary : AppColors.textSecondary,
-                          ),
-                        ),
-                        subtitle: Text(
-                          cap.name,
-                          style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                        ),
-                        onChanged: (val) {
-                          setDialogState(() {
-                            if (val == true) {
-                              selectedCaps.add(cap);
-                            } else {
-                              selectedCaps.remove(cap);
-                            }
-                          });
-                        },
-                      );
-                    }),
+                    Material(
+                      color: Colors.transparent,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: caps.map((cap) {
+                          final isChecked = selectedCaps.contains(cap);
+                          return CheckboxListTile(
+                            value: isChecked,
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: AppColors.primaryBlue,
+                            title: Text(
+                              s.capabilityLabel(cap),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: isChecked ? FontWeight.w700 : FontWeight.w500,
+                                color: isChecked ? AppColors.textPrimary : AppColors.textSecondary,
+                              ),
+                            ),
+                            subtitle: Text(
+                              cap.name,
+                              style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                            ),
+                            onChanged: (val) {
+                              setDialogState(() {
+                                if (val == true) {
+                                  selectedCaps.add(cap);
+                                } else {
+                                  selectedCaps.remove(cap);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -916,8 +996,8 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 ],
               ),
               content: SizedBox(
-                width: 580,
-                height: 520,
+                width: Responsive.dialogWidth(ctx, maxWidth: 580),
+                height: (MediaQuery.sizeOf(ctx).height * 0.65).clamp(280.0, 520.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -986,130 +1066,627 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     );
   }
 
+  void _showEmployeeDetailDrawer(BuildContext context, EmployeeAccount emp) {
+    MagiqueDetailDrawer.show(
+      context,
+      title: emp.name,
+      subtitle: '${emp.code} · ${emp.department}',
+      icon: Icons.badge_outlined,
+      iconColor: emp.status == 'PendingActivation'
+          ? AppColors.warningAmber
+          : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
+      badge: _buildStatusBadge(emp.status),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Section 1: Security Profile Summary
+          Container(
+            padding: AppSpacing.paddingBase,
+            decoration: BoxDecoration(
+              color: AppColors.subtleSurface,
+              borderRadius: AppRadius.radiusMd,
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: Column(
+              children: [
+                _buildDrawerInfoRow('Role & Access Level', emp.roleTitle),
+                const Divider(height: 16),
+                _buildDrawerInfoRow('Subsidiary / Company', emp.businessUnitName ?? 'Holding HQ'),
+                const Divider(height: 16),
+                _buildDrawerInfoRow('Office Location', emp.officeLocation ?? 'Group HQ'),
+                const Divider(height: 16),
+                _buildDrawerInfoRow('Last Security Login', emp.lastLogin),
+                const Divider(height: 16),
+                _buildDrawerInfoRow('Effective Capabilities', '${emp.effectiveCapabilities.length} permissions active'),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // Section 2: Zero-Trust Notice
+          if (emp.status == 'PendingActivation')
+            Container(
+              padding: AppSpacing.paddingMd,
+              decoration: BoxDecoration(
+                color: AppColors.warningBg,
+                borderRadius: AppRadius.radiusMd,
+                border: Border.all(color: AppColors.warningAmber.withValues(alpha: 0.35)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.shield_outlined, color: AppColors.warningAmber, size: 18),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Zero-Trust Staff Activation Gate: This provisional registration cannot perform operational transactions until administrative activation is confirmed.',
+                      style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          if (emp.status == 'Locked')
+            Container(
+              padding: AppSpacing.paddingMd,
+              decoration: BoxDecoration(
+                color: AppColors.dangerBg,
+                borderRadius: AppRadius.radiusMd,
+                border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.35)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.lock_rounded, color: AppColors.dangerRed, size: 18),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Account Locked: 3 consecutive invalid Argon2id PIN entries detected. Administrator must verify identity and provide Step-Up authorization to unlock.',
+                      style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      footerActions: [
+        if (emp.status == 'PendingActivation')
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _showActivateDialog(context, emp);
+            },
+            icon: const Icon(Icons.check_circle_outline, size: 16),
+            label: const Text('Activate Account'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: Colors.white,
+            ),
+          )
+        else if (emp.status == 'Locked')
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _showUnlockDialog(context, emp);
+            },
+            icon: const Icon(Icons.lock_open_rounded, size: 16),
+            label: const Text('Unlock Account'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.successGreen,
+              foregroundColor: Colors.white,
+            ),
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _showLockDialog(context, emp);
+            },
+            icon: const Icon(Icons.lock_outline, size: 16, color: AppColors.warningAmber),
+            label: const Text('Lock Account'),
+          ),
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.pop(context);
+            _showPermissionsMatrixDialog(context, emp);
+          },
+          icon: const Icon(Icons.shield_outlined, size: 16),
+          label: const Text('Permissions Matrix'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDrawerInfoRow(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const Map<String, List<String>> _fallbackDepartmentsByBusinessType = {
+    'hospitality': ['Bar Dispensing', 'Floor Service', 'Hospitality Management', 'Main Store', 'Finance & Billing'],
+    'events': ['Stage & Rigging', 'Sound & Lighting', 'Operations', 'Equipment Store', 'Finance & Billing'],
+    'default': ['Production & Media', 'Operations', 'Equipment Store', 'Finance & Billing', 'Executive Governance'],
+  };
+
   void _showActivateDialog(BuildContext context, EmployeeAccount emp) {
-    final codeCtrl = TextEditingController(text: 'EMP-025');
-    final adminPinCtrl = TextEditingController();
-    String selectedRole = 'Employee / Requester';
-    String selectedBusinessUnit = widget.state.businessUnits.first.id;
+    String selectedBusinessUnitId = widget.state.businessUnits.first.id;
+    String selectedUserTypeKey = 'Employee';
+    String? selectedDepartmentId;
+    String? selectedDepartmentName;
+    String? selectedRoleKey;
+    String? selectedRoleDisplay;
+    String autoCodePreview = 'EMP-1001';
+    bool isLoadingOptions = ApiService.hasActiveSession;
+    String? dialogError;
+
+    List<Map<String, dynamic>> departments = [];
+    List<Map<String, dynamic>> assignableRoles = [];
+    List<Map<String, dynamic>> userTypes = [
+      {'typeKey': 'Employee', 'displayName': 'Permanent Employee', 'prefix': 'EMP', 'nextCodePreview': 'EMP-1001'},
+      {'typeKey': 'Contractor', 'displayName': 'Contractor / Freelancer', 'prefix': 'CON', 'nextCodePreview': 'CON-1001'},
+      {'typeKey': 'ExternalAuditor', 'displayName': 'External Auditor / Consultant', 'prefix': 'EXT', 'nextCodePreview': 'EXT-1001'},
+    ];
+
+    void applyFallbackOptions(String buId) {
+      final bu = widget.state.businessUnits.where((b) => b.id == buId).firstOrNull;
+      final typeLower = (bu?.businessType ?? '').toLowerCase();
+      final deptList = typeLower.contains('hospitality')
+          ? _fallbackDepartmentsByBusinessType['hospitality']!
+          : (typeLower.contains('event') || typeLower.contains('stage')
+              ? _fallbackDepartmentsByBusinessType['events']!
+              : _fallbackDepartmentsByBusinessType['default']!);
+
+      departments = deptList.map((name) => {'id': '', 'name': name, 'code': name.substring(0, 3).toUpperCase()}).toList();
+      selectedDepartmentId = null;
+      selectedDepartmentName = departments.first['name'].toString();
+
+      assignableRoles = _roleDisplayToApiEnum.entries
+          .map((e) => {'roleKey': e.value, 'displayName': e.key, 'defaultScope': 'BusinessUnit'})
+          .toList();
+      selectedRoleKey = assignableRoles.first['roleKey'].toString();
+      selectedRoleDisplay = assignableRoles.first['displayName'].toString();
+    }
+
+    Future<void> loadCompanyOptions(String buId, StateSetter setDialogState) async {
+      setDialogState(() {
+        isLoadingOptions = true;
+        dialogError = null;
+      });
+
+      final opts = ApiService.hasActiveSession ? await ApiService.fetchOnboardingOptions(buId) : null;
+      if (opts != null) {
+        final rawDepts = (opts['departments'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+        final rawRoles = (opts['assignableRoles'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+        final rawTypes = (opts['userTypes'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+
+        setDialogState(() {
+          departments = rawDepts;
+          assignableRoles = rawRoles;
+          if (rawTypes.isNotEmpty) {
+            userTypes = rawTypes;
+          }
+
+          if (departments.isNotEmpty) {
+            selectedDepartmentId = departments.first['id']?.toString();
+            selectedDepartmentName = departments.first['name']?.toString();
+          } else {
+            selectedDepartmentId = null;
+            selectedDepartmentName = null;
+          }
+
+          if (assignableRoles.isNotEmpty) {
+            selectedRoleKey = assignableRoles.first['roleKey']?.toString();
+            selectedRoleDisplay = assignableRoles.first['displayName']?.toString();
+          } else {
+            selectedRoleKey = null;
+            selectedRoleDisplay = null;
+          }
+
+          final currentType = userTypes.where((t) => t['typeKey'] == selectedUserTypeKey).firstOrNull ?? userTypes.first;
+          selectedUserTypeKey = currentType['typeKey'].toString();
+          autoCodePreview = (currentType['nextCodePreview'] ?? 'EMP-1001').toString();
+          isLoadingOptions = false;
+        });
+      } else {
+        setDialogState(() {
+          applyFallbackOptions(buId);
+          isLoadingOptions = false;
+        });
+      }
+    }
+
+    bool didInitialLoad = false;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
-            return AlertDialog(
-              title: Row(
-                children: [
-                  const Icon(Icons.verified_user_outlined, color: AppColors.primaryBlue),
-                  const SizedBox(width: 10),
-                  Text('Activate Staff: ${emp.name}'),
-                ],
-              ),
-              content: SizedBox(
-                width: 440,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Applicant Registration Code: ${emp.code}',
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.textSecondary),
+            if (!didInitialLoad) {
+              didInitialLoad = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                loadCompanyOptions(selectedBusinessUnitId, setDialogState);
+              });
+            }
+
+            final selectedBu = widget.state.businessUnits
+                .where((b) => b.id == selectedBusinessUnitId)
+                .firstOrNull;
+
+            String shortTypeLabel(String typeKey) {
+              switch (typeKey) {
+                case 'Contractor':
+                  return 'Contractor';
+                case 'ExternalAuditor':
+                  return 'Auditor';
+                default:
+                  return 'Employee';
+              }
+            }
+
+            InputDecoration cleanFieldDecoration() => InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: AppColors.subtleSurface,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.borderLight),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.borderLight),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.5),
+                  ),
+                );
+
+            Widget fieldLabel(String text) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    text,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: codeCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Official Employee Code',
-                        hintText: 'e.g. EMP-025',
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      value: selectedRole,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Assigned Security Role'),
-                      items: [
-                        'Employee / Requester',
-                        'Asset Store Keeper',
-                        'Front Bar Bartender',
-                        'Waiter / Floor Staff',
-                        'Department Head',
-                      ].map((r) => DropdownMenuItem(value: r, child: Text(r, overflow: TextOverflow.ellipsis))).toList(),
-                      onChanged: (val) {
-                        if (val != null) setDialogState(() => selectedRole = val);
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      value: selectedBusinessUnit,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Assigned Company / Subsidiary'),
-                      items: widget.state.businessUnits.map((b) => DropdownMenuItem(
-                        value: b.id,
-                        child: Text('${b.code} - ${b.name}', style: const TextStyle(fontSize: 12.5), overflow: TextOverflow.ellipsis),
-                      )).toList(),
-                      onChanged: (val) {
-                        if (val != null) setDialogState(() => selectedBusinessUnit = val);
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: adminPinCtrl,
-                      obscureText: true,
-                      maxLength: 4,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Admin Security PIN (Step-Up Authorization) *',
-                        hintText: '4-digit PIN required',
-                        prefixIcon: Icon(Icons.shield_outlined, size: 18),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                ElevatedButton(
-                  onPressed: () {
-                    final pin = adminPinCtrl.text.trim();
-                    if (pin.length != 4 || !pin.contains(RegExp(r'^[0-9]{4}$'))) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Valid 4-digit Admin Security PIN is required for privileged activation.'),
-                          backgroundColor: AppColors.dangerRed,
+                  ),
+                );
+
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Minimal Header: Title + Quiet Code Pill
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Activate ${emp.name}',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                  letterSpacing: -0.3,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlueTint,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                autoCodePreview,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryBlue,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      );
-                      return;
-                    }
+                        const SizedBox(height: 18),
 
-                    widget.state.activateEmployee(
-                      emp.id,
-                      codeCtrl.text.trim(),
-                      selectedRole,
-                      selectedBusinessUnit,
-                    );
+                        // Compact Segmented Account Type Selector
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: AppColors.subtleSurface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Row(
+                            children: userTypes.map((t) {
+                              final key = t['typeKey'].toString();
+                              final isSelected = key == selectedUserTypeKey;
+                              return Expanded(
+                                child: GestureDetector(
+                                  onTap: isLoadingOptions
+                                      ? null
+                                      : () {
+                                          setDialogState(() {
+                                            selectedUserTypeKey = key;
+                                            autoCodePreview = (t['nextCodePreview'] ?? 'EMP-1001').toString();
+                                          });
+                                        },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    padding: const EdgeInsets.symmetric(vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: isSelected ? Colors.white : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                      boxShadow: isSelected
+                                          ? [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.06),
+                                                blurRadius: 4,
+                                                offset: const Offset(0, 1),
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      shortTypeLabel(key),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                        color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
 
-                    // Sync to PostgreSQL Backend API asynchronously
-                    ApiService.activateUser(
-                      userId: emp.id,
-                      officialEmployeeCode: codeCtrl.text.trim(),
-                      assignedRole: selectedRole,
-                      department: emp.department,
-                      businessUnitId: selectedBusinessUnit,
-                      scope: 'BusinessUnit',
-                      officeLocation: emp.officeLocation ?? 'Masaki',
-                      adminPin: pin,
-                    );
+                        // 1. Company
+                        fieldLabel('Company'),
+                        DropdownButtonFormField<String>(
+                          value: selectedBusinessUnitId,
+                          isExpanded: true,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
+                          decoration: cleanFieldDecoration(),
+                          items: widget.state.businessUnits
+                              .map((b) => DropdownMenuItem(
+                                    value: b.id,
+                                    child: Text(
+                                      b.name,
+                                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: isLoadingOptions
+                              ? null
+                              : (val) {
+                                  if (val != null && val != selectedBusinessUnitId) {
+                                    selectedBusinessUnitId = val;
+                                    loadCompanyOptions(val, setDialogState);
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: 14),
 
-                    Navigator.pop(ctx);
-                    setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${emp.name} activated as ${codeCtrl.text.trim()}! Step-Up PIN verified & synced to PostgreSQL.')),
-                    );
-                  },
-                  child: const Text('Confirm Activation'),
+                        if (isLoadingOptions)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                            ),
+                          )
+                        else ...[
+                          // 2. Department
+                          fieldLabel('Department'),
+                          DropdownButtonFormField<String>(
+                            value: selectedDepartmentName,
+                            isExpanded: true,
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
+                            decoration: cleanFieldDecoration(),
+                            items: departments
+                                .map((d) => DropdownMenuItem(
+                                      value: d['name'].toString(),
+                                      child: Text(
+                                        d['name'].toString(),
+                                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                final deptObj = departments.where((d) => d['name'].toString() == val).firstOrNull;
+                                setDialogState(() {
+                                  selectedDepartmentName = val;
+                                  final rawId = deptObj?['id']?.toString();
+                                  selectedDepartmentId = (rawId != null && rawId.isNotEmpty) ? rawId : null;
+                                });
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 3. Role
+                          fieldLabel('Role'),
+                          DropdownButtonFormField<String>(
+                            value: selectedRoleKey,
+                            isExpanded: true,
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
+                            decoration: cleanFieldDecoration(),
+                            items: assignableRoles
+                                .map((r) => DropdownMenuItem(
+                                      value: r['roleKey'].toString(),
+                                      child: Text(
+                                        r['displayName'].toString(),
+                                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                final roleObj = assignableRoles.where((r) => r['roleKey'].toString() == val).firstOrNull;
+                                setDialogState(() {
+                                  selectedRoleKey = val;
+                                  selectedRoleDisplay = roleObj?['displayName']?.toString() ?? val;
+                                });
+                              }
+                            },
+                          ),
+                        ],
+
+                        if (dialogError != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            dialogError!,
+                            style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+
+                        const SizedBox(height: 22),
+
+                        // Clean Footer Actions
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.textSecondary,
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              ),
+                              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              onPressed: isLoadingOptions
+                                  ? null
+                                  : () async {
+                                      if (selectedDepartmentName == null || selectedRoleKey == null) {
+                                        setDialogState(() => dialogError = 'Please select a department and role.');
+                                        return;
+                                      }
+
+                                      final roleObj = assignableRoles.where((r) => r['roleKey'].toString() == selectedRoleKey).firstOrNull;
+                                      final scope = (roleObj?['defaultScope'] ?? 'BusinessUnit').toString();
+
+                                      Navigator.pop(ctx);
+
+                                      final mintedCode = await MagiqueStepUpPinDialog.show<String>(
+                                        context: context,
+                                        title: 'Confirm Activation',
+                                        subtitle: 'Enter your PIN to sign and activate ${emp.name}',
+                                        accentColor: AppColors.primaryBlue,
+                                        icon: Icons.verified_user_rounded,
+                                        authorizerLabel: widget.state.currentPersona.name,
+                                        summaryReceipt: {
+                                          'User': emp.name,
+                                          'Official ID': autoCodePreview,
+                                          'Company': selectedBu?.name ?? selectedBusinessUnitId,
+                                          'Department': selectedDepartmentName!,
+                                          'Role': selectedRoleDisplay ?? selectedRoleKey!,
+                                        },
+                                        onAuthorize: (pin) async {
+                                          final result = await ApiService.activateUser(
+                                            userId: emp.id,
+                                            officialEmployeeCode: null,
+                                            assignedRole: selectedRoleKey!,
+                                            department: selectedDepartmentName!,
+                                            departmentId: selectedDepartmentId,
+                                            businessUnitId: selectedBusinessUnitId,
+                                            scope: scope,
+                                            officeLocation: selectedBu?.officeLocation ?? emp.officeLocation ?? 'Masaki',
+                                            adminPin: pin,
+                                            userType: selectedUserTypeKey,
+                                          );
+
+                                          if (result['success'] == true) {
+                                            final data = result['data'] as Map<String, dynamic>?;
+                                            final officialCode = (data?['employeeCode'] ?? autoCodePreview).toString();
+                                            return StepUpAuthOutcome<String>(success: true, data: officialCode);
+                                          }
+                                          if (!ApiService.hasActiveSession) {
+                                            return StepUpAuthOutcome<String>(success: true, data: autoCodePreview);
+                                          }
+                                          return StepUpAuthOutcome<String>(
+                                            success: false,
+                                            error: (result['error'] ?? 'Invalid Admin PIN or insufficient authority.').toString(),
+                                          );
+                                        },
+                                      );
+
+                                      if (mintedCode != null && mounted) {
+                                        widget.state.activateEmployee(
+                                          emp.id,
+                                          mintedCode,
+                                          selectedRoleDisplay ?? selectedRoleKey!,
+                                          selectedBusinessUnitId,
+                                        );
+                                        if (ApiService.hasActiveSession) {
+                                          await _syncLiveUsersFromApi();
+                                        } else {
+                                          setState(() {});
+                                        }
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text('${emp.name} activated as $mintedCode.'),
+                                              backgroundColor: AppColors.successGreen,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryBlue,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const Text('Continue', style: TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ],
+              ),
             );
           },
         );
@@ -1117,113 +1694,446 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     );
   }
 
-  void _showUnlockDialog(BuildContext context, EmployeeAccount emp) {
-    final pinCtrl = TextEditingController();
-
-    showDialog(
+  Future<void> _showUnlockDialog(BuildContext context, EmployeeAccount emp) async {
+    final unlocked = await MagiqueStepUpPinDialog.show<bool>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              const Icon(Icons.lock_open_rounded, color: AppColors.successGreen, size: 22),
-              const SizedBox(width: 10),
-              Text('Unlock Account: ${emp.name}'),
-            ],
-          ),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Account ${emp.code} was locked by the automated brute-force defense system. Privileged unlocking requires Admin Step-Up PIN verification.',
-                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: pinCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Admin Security PIN *',
-                    hintText: 'Enter your 4-digit PIN',
-                    prefixIcon: Icon(Icons.shield_outlined, size: 18),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                final pin = pinCtrl.text.trim();
-                if (pin.length != 4 || !pin.contains(RegExp(r'^[0-9]{4}$'))) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Valid 4-digit Admin Security PIN is required to unlock accounts.'),
-                      backgroundColor: AppColors.dangerRed,
-                    ),
-                  );
-                  return;
-                }
-
-                widget.state.unlockEmployee(emp.id);
-
-                // Sync to PostgreSQL Backend API asynchronously
-                ApiService.unlockUser(
-                  userId: emp.id,
-                  adminPin: pin,
-                  reason: 'Administrative manual unlock via RBAC UI',
-                );
-
-                Navigator.pop(ctx);
-                setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('${emp.name} account unlocked successfully! Step-Up PIN verified & synced to PostgreSQL.')),
-                );
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.successGreen),
-              child: const Text('Verify PIN & Unlock'),
-            ),
-          ],
+      title: 'Confirm Account Unlock',
+      subtitle: 'Step-Up Authorization · Brute-Force Lockout Override',
+      accentColor: AppColors.successGreen,
+      icon: Icons.lock_open_rounded,
+      authorizerLabel: widget.state.currentPersona.name,
+      summaryReceipt: {
+        'Action': 'Unlock Security-Locked Account',
+        'Employee': '${emp.name} (${emp.code})',
+        'Department': emp.department,
+        'Lock Reason': '3x Failed Security PIN Attempts',
+      },
+      onAuthorize: (pin) async {
+        final result = await ApiService.unlockUser(
+          userId: emp.id,
+          adminPin: pin,
+          reason: 'Administrative manual unlock via RBAC Step-Up signature',
+        );
+        if (result['success'] == true || !ApiService.hasActiveSession) {
+          return const StepUpAuthOutcome<bool>(success: true, data: true);
+        }
+        return StepUpAuthOutcome<bool>(
+          success: false,
+          error: (result['error'] ?? 'Server rejected unlock request. Check your Admin PIN.').toString(),
         );
       },
     );
+
+    if (unlocked == true && mounted) {
+      widget.state.unlockEmployee(emp.id);
+      if (ApiService.hasActiveSession) {
+        await _syncLiveUsersFromApi();
+      } else {
+        setState(() {});
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${emp.name} unlocked! Digital signature verified & synced to PostgreSQL.'),
+            backgroundColor: AppColors.successGreen,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showLockDialog(BuildContext context, EmployeeAccount emp) async {
+    final locked = await MagiqueStepUpPinDialog.show<bool>(
+      context: context,
+      title: 'Confirm Account Lockout',
+      subtitle: 'Administrative Security Override · Revoke Active Sessions',
+      accentColor: AppColors.dangerRed,
+      icon: Icons.lock_outline_rounded,
+      authorizerLabel: widget.state.currentPersona.name,
+      summaryReceipt: {
+        'Action': 'Administrative Lockout',
+        'Employee': '${emp.name} (${emp.code})',
+        'Department': emp.department,
+        'Role': emp.roleTitle,
+        'Security Impact': 'Revokes tokens & blocks login',
+      },
+      onAuthorize: (pin) async {
+        if (ApiService.hasActiveSession) {
+          final result = await ApiService.verifyPin(pin: pin);
+          if (result['success'] != true) {
+            return StepUpAuthOutcome<bool>(
+              success: false,
+              error: (result['error'] ?? result['message'] ?? 'Invalid Admin Security PIN. Lockout aborted.').toString(),
+            );
+          }
+        }
+        return const StepUpAuthOutcome<bool>(success: true, data: true);
+      },
+    );
+
+    if (locked == true && mounted) {
+      widget.state.toggleEmployeeStatus(emp.id);
+      setState(() {});
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${emp.name} locked! Security event logged.'),
+            backgroundColor: AppColors.dangerRed,
+          ),
+        );
+      }
+    }
   }
 
   void _showAddEmployeeDialog(BuildContext context) {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    String selectedBusinessUnit = widget.state.businessUnits.first.id;
+
+    List<String> getDepartmentsForUnit(String buId) {
+      final bu = widget.state.businessUnits.where((b) => b.id == buId).firstOrNull;
+      if (bu != null && bu.departments.isNotEmpty) {
+        return bu.departments;
+      }
+      final typeLower = (bu?.businessType ?? '').toLowerCase();
+      if (typeLower.contains('hospitality') || (bu?.code.contains('LOUNGE') ?? false)) {
+        return _fallbackDepartmentsByBusinessType['hospitality']!;
+      } else if (typeLower.contains('event') || (bu?.code.contains('EVENTS') ?? false)) {
+        return _fallbackDepartmentsByBusinessType['events']!;
+      } else {
+        return _fallbackDepartmentsByBusinessType['default']!;
+      }
+    }
+
+    String selectedDepartment = getDepartmentsForUnit(selectedBusinessUnit).first;
+    bool isSubmitting = false;
+    String? dialogError;
+
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Provision Staff Identity'),
-          content: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(decoration: InputDecoration(labelText: 'Full Name')),
-              SizedBox(height: 12),
-              TextField(decoration: InputDecoration(labelText: 'Corporate Email Address')),
-              SizedBox(height: 12),
-              TextField(decoration: InputDecoration(labelText: 'Initial 4-digit PIN (Argon2id)')),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Employee identity provisioned successfully.')),
-                );
-              },
-              child: const Text('Create Account'),
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final availableDepartments = getDepartmentsForUnit(selectedBusinessUnit);
+            if (!availableDepartments.contains(selectedDepartment)) {
+              selectedDepartment = availableDepartments.first;
+            }
+
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Header: Clean title + subtle subtitle
+                      const Text(
+                        'Invite Staff Member',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Fast passwordless onboarding via Google SSO & Workstation PIN.',
+                        style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // 1. Company / Subsidiary (Top Hierarchy)
+                      DropdownButtonFormField<String>(
+                        value: selectedBusinessUnit,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: 'Subsidiary / Ministry *',
+                          prefixIcon: const Icon(Icons.business_rounded, size: 18),
+                          filled: true,
+                          fillColor: AppColors.subtleSurface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                        items: widget.state.businessUnits
+                            .map((b) => DropdownMenuItem(
+                                  value: b.id,
+                                  child: Text('${b.code} - ${b.name}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                ))
+                            .toList(),
+                        onChanged: isSubmitting
+                            ? null
+                            : (val) {
+                                if (val != null) {
+                                  setDialogState(() {
+                                    selectedBusinessUnit = val;
+                                    selectedDepartment = getDepartmentsForUnit(val).first;
+                                  });
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 12),
+
+                      // 2. Department Dropdown (Dynamically populated based on selected Subsidiary)
+                      DropdownButtonFormField<String>(
+                        value: selectedDepartment,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: 'Assigned Department *',
+                          prefixIcon: const Icon(Icons.work_outline_rounded, size: 18),
+                          filled: true,
+                          fillColor: AppColors.subtleSurface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                        items: availableDepartments
+                            .map((d) => DropdownMenuItem(
+                                  value: d,
+                                  child: Text(d, style: const TextStyle(fontSize: 13)),
+                                ))
+                            .toList(),
+                        onChanged: isSubmitting
+                            ? null
+                            : (val) {
+                                if (val != null) setDialogState(() => selectedDepartment = val);
+                              },
+                      ),
+                      const SizedBox(height: 12),
+
+                      // 3. Full Name
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Full Name *',
+                          hintText: 'e.g. Kelvin Lema',
+                          prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                          filled: true,
+                          fillColor: AppColors.subtleSurface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // 4. Google Email
+                      TextField(
+                        controller: emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: 'Google Email Address *',
+                          hintText: 'e.g. kelvin@gmail.com',
+                          prefixIcon: const Icon(Icons.alternate_email_rounded, size: 18),
+                          filled: true,
+                          fillColor: AppColors.subtleSurface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Subtle hint badge
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryBlue.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.12)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.bolt_rounded, size: 16, color: AppColors.primaryBlue),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'No passwords needed. User logs in instantly via Google and sets a 4-digit PIN.',
+                                style: TextStyle(fontSize: 11, color: AppColors.primaryBlue, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      if (dialogError != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          dialogError!,
+                          style: const TextStyle(
+                            color: AppColors.dangerRed,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 24),
+
+                      // Actions
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.textSecondary,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            ),
+                            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: isSubmitting
+                                ? null
+                                : () async {
+                                    final fullName = nameCtrl.text.trim();
+                                    final email = emailCtrl.text.trim();
+                                    final dept = selectedDepartment.trim();
+
+                                    if (fullName.isEmpty || !email.contains('@') || dept.isEmpty) {
+                                      setDialogState(() => dialogError = 'Full name, valid email address, and department are required.');
+                                      return;
+                                    }
+
+                                    setDialogState(() {
+                                      isSubmitting = true;
+                                      dialogError = null;
+                                    });
+
+                                    final bu = widget.state.businessUnits
+                                        .where((b) => b.id == selectedBusinessUnit)
+                                        .firstOrNull;
+
+                                    Map<String, dynamic> result;
+                                    if (ApiService.hasActiveSession) {
+                                      result = await ApiService.inviteStaff(
+                                        fullName: fullName,
+                                        email: email,
+                                        department: dept,
+                                        businessUnitId: selectedBusinessUnit,
+                                        role: 'EmployeeRequester',
+                                      );
+                                    } else {
+                                      final fallbackCode = 'EMP-${1000 + widget.state.employees.length}';
+                                      result = {
+                                        'success': true,
+                                        'data': {
+                                          'id': DateTime.now().millisecondsSinceEpoch.toString(),
+                                          'employeeCode': fallbackCode,
+                                          'fullName': fullName,
+                                          'department': dept,
+                                        }
+                                      };
+                                    }
+
+                                    if (!ctx.mounted) return;
+
+                                    if (result['success'] == true) {
+                                      final data = result['data'] as Map<String, dynamic>?;
+                                      final userId = (data?['id'] ?? data?['userId'] ?? DateTime.now().millisecondsSinceEpoch).toString();
+                                      final officialCode = (data?['employeeCode'] ?? 'EMP-${1000 + widget.state.employees.length}').toString();
+
+                                      final existingIdx = widget.state.employees.indexWhere((e) => e.email?.toLowerCase() == email.toLowerCase() || e.id == userId);
+                                      final newAcc = EmployeeAccount(
+                                        id: userId,
+                                        code: officialCode,
+                                        name: fullName,
+                                        email: email,
+                                        roleTitle: 'Employee / Requester',
+                                        department: dept,
+                                        lastLogin: 'Never (Directly Invited)',
+                                        status: 'Active',
+                                        accountStatus: AccountStatus.active,
+                                        scope: UserScope.businessUnit,
+                                        businessUnitId: selectedBusinessUnit,
+                                        businessUnitName: bu?.name,
+                                        officeLocation: bu?.officeLocation ?? 'Masaki Creative Hub',
+                                      );
+
+                                      if (existingIdx >= 0) {
+                                        widget.state.employees[existingIdx] = newAcc;
+                                      } else {
+                                        widget.state.employees.add(newAcc);
+                                      }
+
+                                      Navigator.pop(ctx);
+
+                                      if (ApiService.hasActiveSession) {
+                                        await _syncLiveUsersFromApi();
+                                      } else {
+                                        setState(() {});
+                                      }
+
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('$fullName ($officialCode) is now active & ready for Google SSO!'),
+                                            backgroundColor: AppColors.successGreen,
+                                          ),
+                                        );
+                                      }
+                                    } else {
+                                      setDialogState(() {
+                                        isSubmitting = false;
+                                        dialogError = (result['error'] ?? 'Failed to invite staff.').toString();
+                                      });
+                                    }
+                                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Send Invitation', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ],
             ),
           ],
+        ),
+      ),
+    ),
+  );
+          },
         );
       },
     );

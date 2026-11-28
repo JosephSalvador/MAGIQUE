@@ -35,23 +35,29 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
 {
     private readonly IMagiqueDbContext _context;
     private readonly IInvoiceSequenceGenerator _sequenceGenerator;
+    private readonly ISecurityAuditService? _auditService;
+    private readonly ISystemSettingsProvider? _settingsProvider;
 
     public CreateInvoiceCommandHandler(
         IMagiqueDbContext context,
-        IInvoiceSequenceGenerator sequenceGenerator)
+        IInvoiceSequenceGenerator sequenceGenerator,
+        ISecurityAuditService? auditService = null,
+        ISystemSettingsProvider? settingsProvider = null)
     {
         _context = context;
         _sequenceGenerator = sequenceGenerator;
+        _auditService = auditService;
+        _settingsProvider = settingsProvider;
     }
 
     public async Task<Guid> Handle(CreateInvoiceCommand request, CancellationToken cancellationToken)
     {
         // 1. Security Check
         var bu = await _context.BusinessUnits.FindAsync(new object[] { request.BusinessUnitId }, cancellationToken);
-        if (bu == null) throw new Exception("Business Unit not found.");
+        if (bu == null) throw new KeyNotFoundException("Business Unit not found.");
 
         var actor = await _context.Users.FindAsync(new object[] { request.ActorUserId }, cancellationToken);
-        if (actor == null) throw new Exception("User not found.");
+        if (actor == null) throw new KeyNotFoundException("User not found.");
 
         // Ensure user has access to this BU
         if (actor.Scope == UserScope.BusinessUnit && actor.BusinessUnitId != request.BusinessUnitId)
@@ -59,11 +65,23 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
             throw new UnauthorizedAccessException("You are not authorized to create invoices for this Business Unit.");
         }
 
-        // 2. Generate sequence number
-        var invoiceNumber = await _sequenceGenerator.GenerateNextSequenceAsync(bu.Id, bu.Code.Substring(0, 3).ToUpper(), request.DocumentType, cancellationToken);
+        // Load live enterprise finance & operational policies
+        bool enforceCreditHold = _settingsProvider == null
+            || await _settingsProvider.GetBoolAsync("operations.enforce_credit_limit_hold", true, bu.Id, cancellationToken);
+        int paymentTermsDays = _settingsProvider != null
+            ? Math.Clamp(await _settingsProvider.GetIntAsync("finance.default_payment_terms_days", 14, bu.Id, cancellationToken), 0, 180)
+            : 14;
+        decimal vatPercent = _settingsProvider != null
+            ? Math.Clamp(await _settingsProvider.GetDecimalAsync("finance.default_vat_percent", 18m, bu.Id, cancellationToken), 0m, 50m)
+            : 18m;
+        decimal vatMultiplier = 1m + (vatPercent / 100m);
 
-        // 2.5 Credit Limit Check (Only if corporate client)
-        if (request.ClientProfileId.HasValue)
+        // 2. Generate sequence number
+        var prefix = bu.Code.Length >= 3 ? bu.Code.Substring(0, 3).ToUpperInvariant() : bu.Code.ToUpperInvariant();
+        var invoiceNumber = await _sequenceGenerator.GenerateNextSequenceAsync(bu.Id, prefix, request.DocumentType, cancellationToken);
+
+        // 2.5 Credit Limit Check (Only if corporate client & policy enabled)
+        if (enforceCreditHold && request.ClientProfileId.HasValue)
         {
             var client = await _context.ClientProfiles.FindAsync(new object[] { request.ClientProfileId.Value }, cancellationToken);
             if (client != null && client.MaxCreditLimit.HasValue)
@@ -76,7 +94,7 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
 
                 var currentBalance = outstandingInvoices.Sum(i => i.BalanceDue);
                 var newInvoiceTotal = request.Items.Sum(item =>
-                    ((item.Quantity * item.UnitPrice) - item.Discount) * (item.ApplyVat ? 1.18m : 1m)
+                    ((item.Quantity * item.UnitPrice) - item.Discount) * (item.ApplyVat ? vatMultiplier : 1m)
                 );
 
                 if (currentBalance + newInvoiceTotal > client.MaxCreditLimit.Value)
@@ -99,10 +117,11 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
             ExchangeRate = request.ExchangeRate,
             ClientPoNumber = request.ClientPoNumber,
             DocumentType = request.DocumentType,
-            Status = request.DocumentType == DocumentType.ProForma ? InvoiceStatus.ProForma : InvoiceStatus.Sent, // Simplifying for demo
+            Status = request.DocumentType == DocumentType.ProForma ? InvoiceStatus.ProForma : InvoiceStatus.Sent,
             IssueDate = DateTime.UtcNow,
-            DueDate = DateTime.UtcNow.AddDays(14), // Standard 14-day terms
+            DueDate = DateTime.UtcNow.AddDays(paymentTermsDays),
             Notes = request.Notes,
+            CreatedByUserId = actor.Id,
             CreatedBy = actor.Id.ToString()
         };
 
@@ -116,29 +135,33 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
                 ApplyVat = item.ApplyVat,
                 Discount = item.Discount,
                 DiscountPercentage = item.DiscountPercentage,
-                IsDiscountPercentage = item.IsDiscountPercentage
+                IsDiscountPercentage = item.IsDiscountPercentage,
+                SourceType = "Manual"
             });
         }
 
+        invoice.SyncPersistedTotals();
         _context.Invoices.Add(invoice);
-
-        // 4. Audit Log
-        _context.SecurityAuditLogs.Add(new SecurityAuditLog
-        {
-            ActorUserId = actor.Id,
-            ActorName = actor.FullName ?? "Unknown",
-            ActorEmployeeCode = actor.EmployeeCode ?? "SYS",
-            Action = "INVOICE_GENERATED",
-            Category = "FINANCE",
-            Resource = "Invoice",
-            ResourceId = invoice.Id.ToString(),
-            BusinessUnitId = bu.Id,
-            BusinessUnitName = bu.Name,
-            IsSuccess = true,
-            IpAddress = "127.0.0.1" // Pass from request in real app
-        });
-
         await _context.SaveChangesAsync(cancellationToken);
+
+        // 4. Hash-Chained Security Audit Log (preserves SHA-256 tamper-evident ledger)
+        if (_auditService != null)
+        {
+            await _auditService.LogAsync(
+                action: "INVOICE_GENERATED",
+                category: "FINANCE",
+                resource: "Invoice",
+                resourceId: invoice.Id.ToString(),
+                actorUserId: actor.Id,
+                actorEmployeeCode: actor.EmployeeCode,
+                actorName: actor.FullName,
+                businessUnitId: bu.Id,
+                businessUnitName: bu.Name,
+                isSuccess: true,
+                metadataJson: $"{{\"InvoiceNumber\":\"{invoice.InvoiceNumber}\",\"DocumentType\":\"{invoice.DocumentType}\",\"Currency\":\"{invoice.CurrencyCode}\"}}",
+                cancellationToken: cancellationToken
+            );
+        }
 
         return invoice.Id;
     }

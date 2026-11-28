@@ -15,6 +15,11 @@ class SystemHubScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(state.currentLanguage);
     final persona = state.currentPersona;
+    final paidRevenue = state.invoices
+        .where((inv) => inv.status.toLowerCase() == 'paid')
+        .fold(0.0, (sum, inv) => sum + inv.totalAmount);
+    final activeUsersCount = state.employees.length;
+    final liveRecentLogs = state.securityAuditLogs.take(5).toList();
     final firstName = persona.name.split(' ').first.toUpperCase();
     final authorizedModules = persona.authorizedModules
         .where((m) => m != AppModule.systemHub && m != AppModule.settings)
@@ -179,7 +184,9 @@ class SystemHubScreen extends StatelessWidget {
                   badgeLabel: s.hubAuthorizedWorkspaceBadge,
                   title: s.menuExecutiveDashboard,
                   description: s.hubCardExecDesc,
-                  metaText: s.hubCardExecMeta,
+                  metaText: paidRevenue > 0
+                      ? (s.isSwahili ? 'Mapato: ${formatTzs(paidRevenue)}' : 'Revenue: ${formatTzs(paidRevenue)}')
+                      : (s.isSwahili ? 'Hakuna mapato yaliyorekodiwa' : 'TZS 0 Revenue'),
                   icon: Icons.trending_up_rounded,
                   iconColor: AppColors.primaryBlue,
                   iconBg: AppColors.primaryBlueTint,
@@ -190,7 +197,9 @@ class SystemHubScreen extends StatelessWidget {
                   badgeLabel: s.hubAuthorizedWorkspaceBadge,
                   title: s.menuAssetManagement,
                   description: s.hubCardAssetsDesc,
-                  metaText: s.hubCardAssetsMeta,
+                  metaText: s.isSwahili
+                      ? 'Vifaa ${state.visibleAssets.length} vimesajiliwa'
+                      : '${state.visibleAssets.length} assets registered',
                   icon: Icons.inventory_2_outlined,
                   iconColor: AppColors.purpleAccent,
                   iconBg: AppColors.purpleTint,
@@ -201,7 +210,9 @@ class SystemHubScreen extends StatelessWidget {
                   badgeLabel: s.hubAuthorizedWorkspaceBadge,
                   title: s.menuBarStock,
                   description: s.hubCardBarDesc,
-                  metaText: s.hubCardBarMeta,
+                  metaText: state.barProducts.isNotEmpty
+                      ? (s.isSwahili ? 'Bidhaa ${state.barProducts.length} zipo' : '${state.barProducts.length} bar products')
+                      : (s.isSwahili ? 'Baa: Hakuna bidhaa' : '0 bar items recorded'),
                   icon: Icons.local_bar_outlined,
                   iconColor: AppColors.tealAccent,
                   iconBg: AppColors.tealTint,
@@ -212,7 +223,9 @@ class SystemHubScreen extends StatelessWidget {
                   badgeLabel: s.hubAuthorizedWorkspaceBadge,
                   title: s.menuInvoices,
                   description: s.hubCardInvoicesDesc,
-                  metaText: s.hubCardInvoicesMeta,
+                  metaText: state.invoices.isNotEmpty
+                      ? (s.isSwahili ? 'Ankara ${state.invoices.length} zipo' : '${state.invoices.length} active invoices')
+                      : (s.isSwahili ? 'Hakuna ankara' : '0 invoices recorded'),
                   icon: Icons.receipt_long_outlined,
                   iconColor: AppColors.warningAmber,
                   iconBg: AppColors.warningBg,
@@ -223,7 +236,9 @@ class SystemHubScreen extends StatelessWidget {
                   badgeLabel: s.hubAuthorizedWorkspaceBadge,
                   title: s.menuUsersAccess,
                   description: s.hubCardUsersDesc,
-                  metaText: s.hubCardUsersMeta,
+                  metaText: s.isSwahili
+                      ? 'Wafanyakazi $activeUsersCount wapo kazini'
+                      : '$activeUsersCount active users',
                   icon: Icons.admin_panel_settings_outlined,
                   iconColor: AppColors.successGreen,
                   iconBg: AppColors.successBg,
@@ -329,21 +344,35 @@ class SystemHubScreen extends StatelessWidget {
                     ),
                   ),
                   const Divider(height: 24, color: AppColors.borderLight),
-                  _buildActivityRow(
-                    title: s.hubActivityLoginTitle,
-                    subtitle: s.hubActivityLoginSub,
-                    time: s.hubActivityJustNow,
-                    icon: Icons.check_circle_outline_rounded,
-                    iconColor: AppColors.successGreen,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildActivityRow(
-                    title: s.hubActivityPrevTitle,
-                    subtitle: s.hubActivityPrevSub,
-                    time: s.hubActivityYesterday,
-                    icon: Icons.verified_outlined,
-                    iconColor: AppColors.primaryBlue,
-                  ),
+                  if (liveRecentLogs.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textMuted),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              s.isSwahili
+                                  ? 'Hakuna matukio yaliyorekodiwa hivi karibuni. Matendo ya mfumo yataonekana hapa.'
+                                  : 'No recent activity records. Forensic system logs will appear here live.',
+                              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ...liveRecentLogs.map((log) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _buildActivityRow(
+                        title: '${log.action} · ${log.resource}',
+                        subtitle: '${log.actorName} (${log.actorEmployeeCode}) · ${log.businessUnitName}',
+                        time: '${log.timestamp.hour.toString().padLeft(2, "0")}:${log.timestamp.minute.toString().padLeft(2, "0")}',
+                        icon: log.isSuccess ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
+                        iconColor: log.isSuccess ? AppColors.successGreen : AppColors.dangerRed,
+                      ),
+                    )),
                 ],
               ),
             ),

@@ -15,10 +15,19 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isDevelopment = false)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? "Host=localhost;Port=5432;Database=magique_business_os;Username=postgres;Password=SecretPostgresPassword123!";
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            if (!isDevelopment)
+            {
+                throw new InvalidOperationException(
+                    "ConnectionStrings:DefaultConnection must be configured via environment variables or secret store in non-development environments.");
+            }
+            connectionString = "Host=localhost;Port=5432;Database=magique_business_os;Username=postgres;Password=SecretPostgresPassword123!";
+        }
 
         services.AddDbContext<MagiqueDbContext>(options =>
         {
@@ -33,6 +42,7 @@ public static class DependencyInjection
         services.AddSingleton<IPinHasher, Argon2PinHasher>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+
         var storageProvider = configuration["Storage:Provider"];
         if (string.Equals(storageProvider, "R2", StringComparison.OrdinalIgnoreCase))
         {
@@ -42,10 +52,30 @@ public static class DependencyInjection
         {
             services.AddScoped<IFileStorageService, LocalFileStorageService>();
         }
-        services.AddScoped<ISecurityAuditService, SecurityAuditService>();
-        services.AddScoped<Magique.Application.Common.Interfaces.IInvoiceSequenceGenerator, Magique.Infrastructure.Persistence.Services.InvoiceSequenceGenerator>();
 
-        var jwtSecret = configuration["JwtSettings:Secret"] ?? "MagiqueGroupSuperSecretKey2026EnterpriseLengthMustBeLongerThan32Chars!";
+        services.AddScoped<ISecurityAuditService, SecurityAuditService>();
+        services.AddScoped<IInvoiceSequenceGenerator, Magique.Infrastructure.Persistence.Services.InvoiceSequenceGenerator>();
+        services.AddScoped<IEmployeeCodeGenerator, Magique.Infrastructure.Persistence.Services.EmployeeCodeGenerator>();
+        services.AddScoped<ISystemSettingsProvider, Magique.Infrastructure.Persistence.Services.SystemSettingsProvider>();
+        services.AddScoped<IStepUpPinVerifier, StepUpPinVerifier>();
+
+        // Real-Time Notifications (Phase 1 DB, Phase 2 SSE Broadcaster, Phase 3 External Channels + Scheduler)
+        services.AddSingleton<INotificationBroadcaster, Magique.Infrastructure.Notifications.NotificationBroadcaster>();
+        services.AddSingleton<IExternalNotificationDispatcher, Magique.Infrastructure.Notifications.ExternalNotificationDispatcher>();
+        services.AddScoped<INotificationService, Magique.Infrastructure.Notifications.NotificationService>();
+        services.AddHostedService<Magique.Infrastructure.Notifications.NotificationSchedulerService>();
+
+        var jwtSecret = configuration["JwtSettings:Secret"];
+        if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
+        {
+            if (!isDevelopment)
+            {
+                throw new InvalidOperationException(
+                    "JwtSettings:Secret must be configured with at least 32 characters in non-development environments.");
+            }
+            jwtSecret = "DevOnlyMagiqueBusinessOsJwtSigningKey_ChangeInProduction_AtLeast64Chars!";
+        }
+
         var jwtIssuer = configuration["JwtSettings:Issuer"] ?? "MagiqueBusinessOS";
         var jwtAudience = configuration["JwtSettings:Audience"] ?? "MagiqueClients";
 
@@ -56,7 +86,7 @@ public static class DependencyInjection
         })
         .AddJwtBearer(options =>
         {
-            options.RequireHttpsMetadata = false;
+            options.RequireHttpsMetadata = !isDevelopment;
             options.SaveToken = true;
             options.TokenValidationParameters = new TokenValidationParameters
             {
@@ -66,6 +96,7 @@ public static class DependencyInjection
                 ValidIssuer = jwtIssuer,
                 ValidateAudience = true,
                 ValidAudience = jwtAudience,
+                ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero
             };
         });

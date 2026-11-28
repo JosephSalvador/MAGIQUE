@@ -8,7 +8,7 @@ public class AssetDepreciationLedgerConfiguration : IEntityTypeConfiguration<Ass
 {
     public void Configure(EntityTypeBuilder<AssetDepreciationLedger> builder)
     {
-        builder.ToTable("asset_depreciation_ledgers");
+        builder.ToTable("asset_depreciation_ledgers", DbSchemas.Assets);
 
         builder.HasKey(l => l.Id);
 
@@ -26,5 +26,10 @@ public class AssetDepreciationLedgerConfiguration : IEntityTypeConfiguration<Ass
         builder.Property(l => l.ClosingBookValueTzs)
             .HasColumnType("numeric(15,2)")
             .IsRequired();
+
+        builder.HasOne<AssetItem>()
+            .WithMany()
+            .HasForeignKey(l => l.AssetItemId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

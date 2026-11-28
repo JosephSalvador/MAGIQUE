@@ -88,14 +88,18 @@ public static class RolePermissionMatrix
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate, Permissions.AssetsRequest, Permissions.AssetsApprove, Permissions.AssetsCheckout, Permissions.AssetsCheckin, Permissions.AssetsTransfer,
             Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
             Permissions.InvoicesRead, Permissions.InvoicesCreate, Permissions.InvoicesApprove,
-            Permissions.AuditRead
+            Permissions.AuditRead,
+            Permissions.SettingsRead, Permissions.SettingsOrgManage, Permissions.SettingsSecurityManage, Permissions.SettingsFinanceManage, Permissions.SettingsNotificationsManage,
+            Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
         },
         [UserRole.SystemAdministrator] = new()
         {
             Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersReject, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
             Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate,
-            Permissions.AuditRead
+            Permissions.AuditRead,
+            Permissions.SettingsRead, Permissions.SettingsOrgManage, Permissions.SettingsSecurityManage, Permissions.SettingsNotificationsManage,
+            Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
         },
         [UserRole.InventoryAuditor] = new()
         {
@@ -103,55 +107,64 @@ public static class RolePermissionMatrix
             Permissions.BusinessUnitsRead,
             Permissions.AssetsRead, Permissions.AssetsReadAll,
             Permissions.BarRead, Permissions.BarAudit,
-            Permissions.AuditRead
+            Permissions.AuditRead,
+            Permissions.SettingsRead
         },
         [UserRole.DepartmentHead] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.AssetsRead, Permissions.AssetsRequest, Permissions.AssetsApprove
+            Permissions.AssetsRead, Permissions.AssetsRequest, Permissions.AssetsApprove,
+            Permissions.SettingsRead
         },
         [UserRole.AssetStoreKeeper] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsCheckout, Permissions.AssetsCheckin
+            Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsRequest, Permissions.AssetsApprove, Permissions.AssetsCheckout, Permissions.AssetsCheckin,
+            Permissions.SettingsRead, Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
         },
         [UserRole.EmployeeRequester] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.AssetsRead, Permissions.AssetsRequest
+            Permissions.AssetsRead, Permissions.AssetsRequest,
+            Permissions.SettingsRead
         },
         [UserRole.BarOperationsManager] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.SettingsRead, Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
         },
         [UserRole.MainStoreManager] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarGrnManage
+            Permissions.BarRead, Permissions.BarGrnManage,
+            Permissions.SettingsRead, Permissions.HardwareBindLocal
         },
         [UserRole.FrontBarBartender] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarDispense
+            Permissions.BarRead, Permissions.BarDispense,
+            Permissions.SettingsRead, Permissions.HardwareBindLocal
         },
         [UserRole.WaiterFloorStaff] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarOrderCreate
+            Permissions.BarRead, Permissions.BarOrderCreate,
+            Permissions.SettingsRead
         },
         [UserRole.AccountantBilling] = new()
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.InvoicesRead, Permissions.InvoicesCreate, Permissions.InvoicesApprove
+            Permissions.InvoicesRead, Permissions.InvoicesCreate, Permissions.InvoicesApprove,
+            Permissions.SettingsRead, Permissions.SettingsFinanceManage, Permissions.HardwareBindLocal
         }
     };
 

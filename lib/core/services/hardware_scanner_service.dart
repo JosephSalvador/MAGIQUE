@@ -17,17 +17,26 @@ class HardwareScannerService {
   final Map<String, BarcodeScanCallback> _listeners = {};
   final StringBuffer _buffer = StringBuffer();
   DateTime _lastKeyDownTime = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _burstStartTime;
   int _consecutiveFastKeys = 0;
 
-  /// Max milliseconds between keys to qualify as a hardware scanner burst.
-  /// Human typists average 150-300ms per key; laser guns send characters every 5-35ms.
-  static const int maxBurstIntervalMs = 85;
+  /// Default max milliseconds between keys to qualify as a hardware scanner burst.
+  static const int defaultMaxBurstIntervalMs = 85;
+
+  /// Runtime-calibrated max interval (configurable from Settings -> Hardware & Devices).
+  int maxBurstIntervalMs = defaultMaxBurstIntervalMs;
+
+  /// Enables or disables global HID keyboard wedge interception at runtime.
+  bool isEnabled = true;
 
   /// Minimum characters for a valid industrial tag / asset barcode.
   static const int minBarcodeLength = 3;
 
-  /// Reactive notifier for the most recently scanned barcode
+  /// Reactive notifier for the most recently scanned barcode.
   final ValueNotifier<String?> lastScannedBarcode = ValueNotifier<String?>(null);
+
+  /// Reactive notifier for the total burst duration (ms) of the last hardware scan.
+  final ValueNotifier<int?> lastScanLatencyMs = ValueNotifier<int?>(null);
 
   bool _isInitialized = false;
 
@@ -35,6 +44,21 @@ class HardwareScannerService {
     if (_isInitialized) return;
     _isInitialized = true;
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+  }
+
+  /// Updates live scanner settings from WorkstationHardwareStore or Settings UI.
+  void configure({bool? enabled, int? burstIntervalMs}) {
+    if (enabled != null) {
+      isEnabled = enabled;
+      if (!enabled) {
+        _buffer.clear();
+        _consecutiveFastKeys = 0;
+        _burstStartTime = null;
+      }
+    }
+    if (burstIntervalMs != null) {
+      maxBurstIntervalMs = burstIntervalMs.clamp(25, 250);
+    }
   }
 
   void dispose() {
@@ -55,6 +79,7 @@ class HardwareScannerService {
   }
 
   bool _handleKeyEvent(KeyEvent event) {
+    if (!isEnabled) return false;
     if (event is! KeyDownEvent) {
       return false;
     }
@@ -69,18 +94,21 @@ class HardwareScannerService {
       final barcode = _buffer.toString().trim();
       final length = barcode.length;
       final fastKeys = _consecutiveFastKeys;
+      final elapsedMs = _burstStartTime != null ? now.difference(_burstStartTime!).inMilliseconds : null;
 
       _buffer.clear();
       _consecutiveFastKeys = 0;
+      _burstStartTime = null;
 
       // Validate burst: sufficient length and fast machine transmission
       // Or matches standard Magique asset prefixes
-      final isMagiqueTag = barcode.startsWith('MQ-') || barcode.startsWith('AST-');
+      final isMagiqueTag = barcode.startsWith('MQ-') || barcode.startsWith('AST-') || barcode.startsWith('DEV-');
       final isFastBurst = length >= minBarcodeLength && fastKeys >= (length - 1);
 
       if (isFastBurst || (isMagiqueTag && length >= minBarcodeLength)) {
+        lastScanLatencyMs.value = elapsedMs;
         _dispatchScan(barcode);
-        // Return true to consume the enter key event so it doesn't accidentally trigger focused buttons
+        // Consume Enter so it doesn't accidentally trigger focused buttons
         return true;
       }
       return false;
@@ -95,11 +123,13 @@ class HardwareScannerService {
         _buffer.clear();
       }
       _consecutiveFastKeys = 0;
+      _burstStartTime = now;
     }
 
     // Accumulate printable characters
     final char = event.character;
     if (char != null && char.isNotEmpty && char.codeUnitAt(0) >= 32) {
+      _burstStartTime ??= now;
       _buffer.write(char);
     }
 
@@ -119,7 +149,8 @@ class HardwareScannerService {
   }
 
   /// Programmatic trigger for testing or camera modal integration
-  void simulateScan(String barcode) {
+  void simulateScan(String barcode, {int latencyMs = 18}) {
+    lastScanLatencyMs.value = latencyMs;
     _dispatchScan(barcode);
   }
 }

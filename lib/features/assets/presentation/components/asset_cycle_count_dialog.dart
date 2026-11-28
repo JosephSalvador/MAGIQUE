@@ -5,6 +5,7 @@ import '../../../../core/services/hardware_scanner_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../../../../core/utils/responsive.dart';
 
 class AssetCycleCountDialog extends StatefulWidget {
   final AppState state;
@@ -107,12 +108,14 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
     final completionRatio = expectedAssets.isEmpty ? 1.0 : verifiedAssets.length / expectedAssets.length;
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      insetPadding: Responsive.dialogInsetPadding(context),
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       backgroundColor: AppColors.cardSurface,
       child: Container(
-        width: 860,
-        constraints: const BoxConstraints(maxHeight: 740),
+        width: Responsive.dialogWidth(context, maxWidth: 860, horizontalInset: 28),
+        constraints: BoxConstraints(
+          maxHeight: (MediaQuery.sizeOf(context).height * 0.88).clamp(400.0, 740.0),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

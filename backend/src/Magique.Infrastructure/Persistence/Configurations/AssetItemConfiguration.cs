@@ -8,7 +8,7 @@ public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
 {
     public void Configure(EntityTypeBuilder<AssetItem> builder)
     {
-        builder.ToTable("asset_items");
+        builder.ToTable("asset_items", DbSchemas.Assets);
 
         builder.HasKey(a => a.Id);
 
@@ -131,5 +131,20 @@ public class AssetItemConfiguration : IEntityTypeConfiguration<AssetItem>
 
         builder.Property(a => a.LastRepairInvoiceRef)
             .HasMaxLength(128);
+
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(a => a.BusinessUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Location>()
+            .WithMany()
+            .HasForeignKey(a => a.LocationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<AssetCategory>()
+            .WithMany()
+            .HasForeignKey(a => a.CategoryId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/design_tokens.dart';
+import '../widgets/common_widgets.dart';
 
 export 'magique_data_table.dart';
 export 'magique_detail_drawer.dart';
@@ -114,6 +115,7 @@ class MagiqueButton extends StatelessWidget {
   }
 }
 
+/// Canonical Magique status badge delegating to [StatusBadge]
 class MagiqueStatusBadge extends StatelessWidget {
   final String status;
   final Color? color;
@@ -128,43 +130,10 @@ class MagiqueStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color textColor;
-    Color bgColor;
-
-    final lower = status.toLowerCase();
-    if (color != null) {
-      textColor = color!;
-      bgColor = backgroundColor ?? color!.withValues(alpha: 0.1);
-    } else if (lower.contains('active') || lower.contains('available') || lower.contains('paid') || lower.contains('verified')) {
-      textColor = AppColors.successGreen;
-      bgColor = AppColors.successGreen.withValues(alpha: 0.12);
-    } else if (lower.contains('pending') || lower.contains('sent') || lower.contains('transit') || lower.contains('custody')) {
-      textColor = AppColors.warningAmber;
-      bgColor = AppColors.warningAmber.withValues(alpha: 0.12);
-    } else if (lower.contains('locked') || lower.contains('overdue') || lower.contains('repair') || lower.contains('rejected')) {
-      textColor = AppColors.dangerRed;
-      bgColor = AppColors.dangerRed.withValues(alpha: 0.12);
-    } else {
-      textColor = AppColors.textSecondary;
-      bgColor = AppColors.subtleSurface;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: AppRadius.radiusXs,
-        border: Border.all(color: textColor.withValues(alpha: 0.3), width: 0.8),
-      ),
-      child: Text(
-        status.toUpperCase(),
-        style: TextStyle(
-          color: textColor,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.4,
-        ),
-      ),
+    return StatusBadge(
+      status: status,
+      color: color,
+      backgroundColor: backgroundColor,
     );
   }
 }
@@ -629,7 +598,8 @@ class MagiqueInteractiveKpiCard extends StatelessWidget {
   }
 }
 
-/// Responsive 4-card interactive KPI strip
+/// Responsive 4-card interactive KPI strip that adapts to its actual parent container width
+/// (responds smoothly to desktop sidebar collapse/expand, tablet split views, and mobile).
 class MagiqueInteractiveKpiStrip extends StatelessWidget {
   final List<MagiqueInteractiveKpiCard> cards;
 
@@ -640,59 +610,73 @@ class MagiqueInteractiveKpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
+    if (cards.isEmpty) return const SizedBox.shrink();
 
-    // Desktop/Wide: 4 columns in a row
-    if (width >= 1024) {
-      return Row(
-        children: [
-          for (int i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(width: AppSpacing.md),
-            Expanded(child: cards[i]),
-          ],
-        ],
-      );
-    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
 
-    // Tablet: 2x2 grid
-    if (width >= 640) {
-      return Column(
-        children: [
-          Row(
-            children: [
-              Expanded(child: cards[0]),
-              const SizedBox(width: AppSpacing.md),
-              if (cards.length > 1) Expanded(child: cards[1]),
-            ],
-          ),
-          if (cards.length > 2) ...[
-            const SizedBox(height: AppSpacing.md),
-            Row(
+        // Wide container (>= 900px available): single row of all cards with equal heights
+        if (width >= 900) {
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: cards[2]),
-                const SizedBox(width: AppSpacing.md),
-                if (cards.length > 3) Expanded(child: cards[3]),
+                for (int i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.md),
+                  Expanded(child: cards[i]),
+                ],
               ],
             ),
-          ],
-        ],
-      );
-    }
+          );
+        }
 
-    // Mobile: Touch-friendly horizontal scroll carousel with cards sized to 240px
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (int i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(width: AppSpacing.sm),
-            SizedBox(
-              width: 230,
-              child: cards[i],
+        // Tablet & narrow desktop (>= 520px available): clean 2-column grid
+        if (width >= 520) {
+          final rows = <Widget>[];
+          for (int i = 0; i < cards.length; i += 2) {
+            if (i > 0) rows.add(const SizedBox(height: AppSpacing.md));
+            rows.add(
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: cards[i]),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: i + 1 < cards.length ? cards[i + 1] : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: rows,
+          );
+        }
+
+        // Mobile (< 520px): Touch-friendly horizontal scroll carousel with peeking next card
+        final cardWidth = (width * 0.76).clamp(210.0, 250.0);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.sm),
+                  SizedBox(
+                    width: cardWidth,
+                    child: cards[i],
+                  ),
+                ],
+              ],
             ),
-          ],
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 }

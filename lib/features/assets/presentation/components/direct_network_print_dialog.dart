@@ -6,17 +6,20 @@ import '../../../../core/services/network_printer_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../../../../core/utils/responsive.dart';
 
 class DirectNetworkPrintDialog extends StatefulWidget {
   final List<AssetItem> assets;
   final IndustrialLabelFormat format;
   final AppLanguage language;
+  final AssetStickerOptions options;
 
   const DirectNetworkPrintDialog({
     super.key,
     required this.assets,
     required this.format,
     this.language = AppLanguage.english,
+    this.options = const AssetStickerOptions(),
   });
 
   static void show(
@@ -24,6 +27,7 @@ class DirectNetworkPrintDialog extends StatefulWidget {
     required List<AssetItem> assets,
     IndustrialLabelFormat format = IndustrialLabelFormat.square50,
     AppLanguage language = AppLanguage.english,
+    AssetStickerOptions options = const AssetStickerOptions(),
   }) {
     showDialog(
       context: context,
@@ -31,6 +35,7 @@ class DirectNetworkPrintDialog extends StatefulWidget {
         assets: assets,
         format: format,
         language: language,
+        options: options,
       ),
     );
   }
@@ -101,11 +106,11 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
     final String rawPayload;
     if (_printerProtocol == 'ZPL') {
       rawPayload = widget.assets
-          .map((a) => IndustrialLabelService.generateZpl(a, _format))
+          .map((a) => IndustrialLabelService.generateZpl(a, _format, options: widget.options))
           .join('\n');
     } else {
       rawPayload = widget.assets
-          .map((a) => IndustrialLabelService.generateTspl(a, _format))
+          .map((a) => IndustrialLabelService.generateTspl(a, _format, options: widget.options))
           .join('\n');
     }
 
@@ -165,7 +170,7 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
         ],
       ),
       content: SizedBox(
-        width: 520,
+        width: Responsive.dialogWidth(context, maxWidth: 520),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

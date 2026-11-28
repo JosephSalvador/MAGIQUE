@@ -4,6 +4,7 @@ import '../../../../core/models/app_models.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../../../../core/utils/responsive.dart';
 
 class AuditTimelineDialog extends StatelessWidget {
   final AssetItem asset;
@@ -60,7 +61,7 @@ class AuditTimelineDialog extends StatelessWidget {
         ],
       ),
       content: SizedBox(
-        width: 520,
+        width: Responsive.dialogWidth(context, maxWidth: 520),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

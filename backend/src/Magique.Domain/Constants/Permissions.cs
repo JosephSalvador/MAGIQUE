@@ -39,4 +39,13 @@ public static class Permissions
 
     // Security & Compliance Audit
     public const string AuditRead = "audit:read";
+
+    // Enterprise Settings & Hardware Management
+    public const string SettingsRead = "settings:read";
+    public const string SettingsOrgManage = "settings:org-manage";
+    public const string SettingsSecurityManage = "settings:security-manage";
+    public const string SettingsFinanceManage = "settings:finance-manage";
+    public const string SettingsNotificationsManage = "settings:notifications-manage";
+    public const string HardwareBindLocal = "hardware:bind-local";
+    public const string HardwareRegistryManage = "hardware:registry-manage";
 }

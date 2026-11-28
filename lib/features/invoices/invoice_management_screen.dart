@@ -5,8 +5,6 @@ import '../../core/state/invoice_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/design_tokens.dart';
 import '../../core/utils/responsive.dart';
-import '../../shared/design_system/magique_ui_components.dart';
-import '../../shared/widgets/common_widgets.dart';
 
 import 'views/builder_view.dart';
 import 'views/client_database_view.dart';
@@ -39,6 +37,44 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
     super.initState();
     _invoiceState = InvoiceState(widget.appState);
     _invoiceState.addListener(_onStateChanged);
+    _applySubScreenFromState();
+  }
+
+  @override
+  void didUpdateWidget(covariant InvoiceManagementScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _applySubScreenFromState();
+  }
+
+  void _applySubScreenFromState() {
+    switch (widget.appState.subScreenIndex) {
+      case 0:
+        _viewMode = InvoiceViewMode.pipeline;
+        _selectedStatusCardFilter = 'ALL';
+        break;
+      case 1:
+        _viewMode = InvoiceViewMode.pipeline;
+        _selectedStatusCardFilter = 'SENT';
+        break;
+      case 2:
+        _viewMode = InvoiceViewMode.pipeline;
+        _selectedStatusCardFilter = 'OVERDUE';
+        break;
+      case 3:
+        _viewMode = InvoiceViewMode.pipeline;
+        _selectedStatusCardFilter = 'PAID';
+        break;
+      case 4:
+        _viewMode = InvoiceViewMode.clients;
+        break;
+      case 5:
+        _viewMode = InvoiceViewMode.dashboard;
+        break;
+      default:
+        _viewMode = InvoiceViewMode.pipeline;
+        _selectedStatusCardFilter = 'ALL';
+        break;
+    }
   }
 
   @override
@@ -55,12 +91,6 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final isSwahili = widget.appState.isSwahili;
-    final allInvoices = _invoiceState.activeInvoices;
-    final totalBilled = allInvoices.fold(0.0, (sum, i) => sum + i.grandTotal);
-    final totalOutstanding = _invoiceState.totalOutstandingBalance;
-    final totalPaid = _invoiceState.totalRevenuePaid;
-    final overdueCount = allInvoices.where((i) => i.isOverdue).length;
-
     final isWorkflowActive = _viewMode == InvoiceViewMode.builder;
 
     return SingleChildScrollView(
@@ -68,17 +98,19 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header with Context Switcher & Action Toolbar (Responsive)
-          ModulePageHeader(
-            eyebrow: 'CENTRALIZED COMMERCIAL BILLING & AR',
-            title: isSwahili ? 'Usimamizi wa Ankara na Malipo' : 'Commercial Invoicing & Billing',
-            subtitle: isSwahili
-                ? 'Tengeneza ankara rasmi, fuatilia malipo na ankara zilizochelewa'
-                : 'Issue official commercial invoices, track aging balances, and record payments',
-            trailing: _buildContextSwitcher(),
-            actions: isWorkflowActive
-                ? null
-                : [
+          // Header Actions & Context Switcher
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              _buildContextSwitcher(),
+              if (!isWorkflowActive)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
                     ElevatedButton.icon(
                       onPressed: () => setState(() => _viewMode = InvoiceViewMode.builder),
                       style: ElevatedButton.styleFrom(
@@ -93,9 +125,10 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                       ),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => setState(() {
-                        _viewMode = _viewMode == InvoiceViewMode.clients ? InvoiceViewMode.pipeline : InvoiceViewMode.clients;
-                      }),
+                      onPressed: () {
+                        widget.appState.setSubScreen(4);
+                        setState(() => _viewMode = _viewMode == InvoiceViewMode.clients ? InvoiceViewMode.pipeline : InvoiceViewMode.clients);
+                      },
                       style: OutlinedButton.styleFrom(
                         backgroundColor: _viewMode == InvoiceViewMode.clients ? AppColors.primaryBlueTint : Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -107,9 +140,10 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                       ),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => setState(() {
-                        _viewMode = _viewMode == InvoiceViewMode.dashboard ? InvoiceViewMode.pipeline : InvoiceViewMode.dashboard;
-                      }),
+                      onPressed: () {
+                        widget.appState.setSubScreen(5);
+                        setState(() => _viewMode = _viewMode == InvoiceViewMode.dashboard ? InvoiceViewMode.pipeline : InvoiceViewMode.dashboard);
+                      },
                       style: OutlinedButton.styleFrom(
                         backgroundColor: _viewMode == InvoiceViewMode.dashboard ? AppColors.purpleTint : Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -121,16 +155,25 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                       ),
                     ),
                   ],
+                ),
+            ],
           ),
+          const SizedBox(height: AppSpacing.md),
 
           // If inside a direct workflow (e.g. Builder), show Back affordance
           if (isWorkflowActive) ...[
             Container(
               margin: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Row(
+              child: Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: () => setState(() => _viewMode = InvoiceViewMode.pipeline),
+                    onPressed: () {
+                      widget.appState.setSubScreen(0);
+                      setState(() => _viewMode = InvoiceViewMode.pipeline);
+                    },
                     icon: const Icon(Icons.arrow_back_rounded, size: 16),
                     label: Text(
                       isSwahili ? 'Rudi Kwenye Orodha ya Ankara' : 'Back to Invoices',
@@ -141,7 +184,6 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                       backgroundColor: Colors.white,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
                   Text(
                     isSwahili ? 'Kutengeneza Ankara Mpya' : 'Create New Invoice',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
@@ -151,76 +193,7 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
             ),
             InvoiceBuilderView(state: _invoiceState),
           ] else ...[
-            // LAYER 2: INTERACTIVE KPI METRIC CARDS STRIP (Click to Filter Table Below)
-            MagiqueInteractiveKpiStrip(
-              cards: [
-                MagiqueInteractiveKpiCard(
-                  label: isSwahili ? 'Jumla ya Ankara (Zote)' : 'Total Invoiced Volume',
-                  value: formatTzs(totalBilled),
-                  subtitle: '${allInvoices.length} invoices registered',
-                  icon: Icons.receipt_long_rounded,
-                  iconColor: AppColors.primaryBlue,
-                  iconBg: AppColors.primaryBlueTint,
-                  isSelected: _viewMode == InvoiceViewMode.pipeline && _selectedStatusCardFilter == 'ALL',
-                  onTap: () {
-                    setState(() {
-                      _viewMode = InvoiceViewMode.pipeline;
-                      _selectedStatusCardFilter = 'ALL';
-                    });
-                  },
-                ),
-                MagiqueInteractiveKpiCard(
-                  label: isSwahili ? 'Zinazosubiri Malipo' : 'Outstanding Balance (AR)',
-                  value: formatTzs(totalOutstanding),
-                  subtitle: isSwahili ? 'Bado hazijalipwa' : 'Sent & awaiting settlement',
-                  icon: Icons.pending_actions_rounded,
-                  iconColor: AppColors.warningAmber,
-                  iconBg: AppColors.warningBg,
-                  isSelected: _viewMode == InvoiceViewMode.pipeline && _selectedStatusCardFilter == 'SENT',
-                  onTap: () {
-                    setState(() {
-                      _viewMode = InvoiceViewMode.pipeline;
-                      _selectedStatusCardFilter = 'SENT';
-                    });
-                  },
-                ),
-                MagiqueInteractiveKpiCard(
-                  label: isSwahili ? 'Zilizochelewa (Overdue)' : 'Overdue Invoices',
-                  value: '$overdueCount Invoices',
-                  subtitle: isSwahili ? 'Zimepitisha tarehe ya kulipa' : 'Action required past due date',
-                  icon: Icons.warning_rounded,
-                  iconColor: overdueCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
-                  iconBg: overdueCount > 0 ? AppColors.dangerBg : AppColors.successGreen.withValues(alpha: 0.1),
-                  badgeText: overdueCount > 0 ? '$overdueCount CRITICAL' : null,
-                  badgeColor: AppColors.dangerRed,
-                  isSelected: _viewMode == InvoiceViewMode.pipeline && _selectedStatusCardFilter == 'OVERDUE',
-                  onTap: () {
-                    setState(() {
-                      _viewMode = InvoiceViewMode.pipeline;
-                      _selectedStatusCardFilter = 'OVERDUE';
-                    });
-                  },
-                ),
-                MagiqueInteractiveKpiCard(
-                  label: isSwahili ? 'Mapato Yaliyopokelewa' : 'Collected Revenue',
-                  value: formatTzs(totalPaid),
-                  subtitle: isSwahili ? 'Malipo yaliyothibitishwa' : 'Settled & verified in bank/M-Pesa',
-                  icon: Icons.verified_rounded,
-                  iconColor: AppColors.successGreen,
-                  iconBg: AppColors.successGreen.withValues(alpha: 0.1),
-                  isSelected: _viewMode == InvoiceViewMode.pipeline && _selectedStatusCardFilter == 'PAID',
-                  onTap: () {
-                    setState(() {
-                      _viewMode = InvoiceViewMode.pipeline;
-                      _selectedStatusCardFilter = 'PAID';
-                    });
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // LAYER 3: ACTIVE WORKSPACE (Pipeline with filtered status or Database/Analytics)
+            // ACTIVE WORKSPACE (Pipeline with filtered status or Database/Analytics)
             if (_viewMode == InvoiceViewMode.pipeline)
               InvoicePipelineView(
                 key: ValueKey('pipeline-$_selectedStatusCardFilter'),

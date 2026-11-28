@@ -12,27 +12,34 @@ AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Register Clean Architecture Application & Infrastructure Layers (includes PBAC and SecurityStamp revocation)
+// 1. Register Clean Architecture Application & Infrastructure Layers (includes FluentValidation, PBAC, SecurityStamp revocation)
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 
-// 2. Add API Controllers
-builder.Services.AddControllers();
+// 2. Add API Controllers (accept both string and numeric enum values for clean REST interoperability)
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 
-// 3. Configure Forwarded Headers (Required behind Cloudflare Proxy / Azure Container Apps / Caddy)
+// 3. Configure Forwarded Headers (Behind Cloudflare Proxy / Azure Container Apps / Caddy)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
 
-// 4. Configure CORS (Allows Flutter Web on magique.joberthix.xyz, custom origins, and localhost dev)
+// 4. Configure Strict CORS (No wildcard *.pages.dev; localhost allowed only in Development)
 var configuredOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(o => o.TrimEnd('/'))
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 configuredOrigins.Add("https://magique.joberthix.xyz");
 
+var isDev = builder.Environment.IsDevelopment();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFlutterClients", policy =>
@@ -40,10 +47,8 @@ builder.Services.AddCors(options =>
         policy.SetIsOriginAllowed(origin =>
               {
                   if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-                  if (uri.Host is "localhost" or "127.0.0.1") return true;
-                  if (configuredOrigins.Contains(origin.TrimEnd('/'))) return true;
-                  if (uri.Host.EndsWith(".pages.dev", StringComparison.OrdinalIgnoreCase)) return true;
-                  return false;
+                  if (isDev && uri.Host is "localhost" or "127.0.0.1") return true;
+                  return configuredOrigins.Contains(origin.TrimEnd('/'));
               })
               .AllowAnyHeader()
               .AllowAnyMethod()
@@ -51,7 +56,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-// 4. Configure Sliding-Window IP Rate Limiter for Authentication Endpoints (Brute-Force & DoS Defense)
+// 5. Configure Sliding-Window IP Rate Limiter (Uses validated RemoteIpAddress after UseForwardedHeaders)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -66,15 +71,13 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("AuthRateLimit", httpContext =>
     {
-        var clientIp = httpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()
-            ?? httpContext.Connection.RemoteIpAddress?.ToString()
-            ?? "client_loopback";
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "client_loopback";
 
         return System.Threading.RateLimiting.RateLimitPartition.GetSlidingWindowLimiter(
             clientIp,
             _ => new System.Threading.RateLimiting.SlidingWindowRateLimiterOptions
             {
-                PermitLimit = 5,
+                PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
                 SegmentsPerWindow = 6,
                 QueueLimit = 0
@@ -82,10 +85,11 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
-// 4. Configure Swagger / OpenAPI with JWT Bearer Authorization support
+// 6. Configure Swagger / OpenAPI (Development only)
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
+    c.CustomSchemaIds(type => type.FullName?.Replace("+", ".") ?? type.Name);
     c.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "Magique Business OS (MBOS) API",
@@ -121,7 +125,7 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// 5. Database Auto-Migration & Seed Data Execution
+// 7. Database Auto-Migration & Controlled Master Data Seeding
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
@@ -132,21 +136,167 @@ using (var scope = app.Services.CreateScope())
         var passwordHasher = services.GetRequiredService<IPasswordHasher>();
         var pinHasher = services.GetRequiredService<IPinHasher>();
 
-        // Ensure database is created and apply migrations
-        await context.Database.MigrateAsync();
+        // 1. Run migrations first so all tables (including hospitality.bar_stations) and schemas exist
+        try
+        {
+            await context.Database.MigrateAsync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("EF Migration note (non-fatal): {Msg}", ex.Message);
+        }
 
-        // Seed default personas and multi-business entities
-        await DatabaseSeeder.SeedInitialUsersAsync(context, passwordHasher, pinHasher);
-        logger.LogInformation("Database verified and initial employee personas seeded successfully.");
+        // 2. Auto-heal PostgreSQL IAM users schema columns for Google SSO & Workstation Terminals if needed
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(@"
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""GoogleSubjectId"" VARCHAR(128);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""LastKnownIp"" VARCHAR(64);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""LastKnownDeviceName"" VARCHAR(128);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinSalt"" VARCHAR(128);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinHash"" VARCHAR(256);
+            ");
+
+            // 3. Maintenance: Wipe all data when requested, retaining ONLY the SuperAdmin account
+            var shouldWipe = args.Contains("--wipe-data") || app.Configuration.GetValue<bool>("Maintenance:WipeDataToSuperAdminOnly", false);
+            if (shouldWipe)
+            {
+                logger.LogWarning("MAINTENANCE: Wiping all system data, retaining ONLY SuperAdmin 'josephmutayoba662@gmail.com' and base tenant config.");
+                await context.Database.ExecuteSqlRawAsync(@"
+                    TRUNCATE TABLE
+                        assets.asset_checkout_logs,
+                        assets.asset_depreciation_ledgers,
+                        assets.asset_maintenance_incidents,
+                        assets.asset_requests,
+                        assets.preventive_maintenance_schedules,
+                        assets.asset_items,
+                        assets.asset_categories,
+                        finance.payments,
+                        finance.invoice_line_items,
+                        finance.invoices,
+                        finance.clients,
+                        finance.vendors,
+                        hospitality.bar_breakage_records,
+                        hospitality.bar_order_items,
+                        hospitality.bar_order_payments,
+                        hospitality.bar_orders,
+                        hospitality.bar_station_tickets,
+                        hospitality.station_stock_balances,
+                        hospitality.bar_restock_transfers,
+                        hospitality.bar_grn_receipts,
+                        hospitality.bar_stock_movements,
+                        hospitality.bar_shift_count_lines,
+                        hospitality.bar_shifts,
+                        hospitality.drink_recipe_ingredients,
+                        hospitality.drink_recipes,
+                        hospitality.bar_products,
+                        hospitality.venue_tables,
+                        hospitality.venue_zones,
+                        hospitality.bar_stations,
+                        audit.notifications,
+                        audit.security_audit_logs,
+                        audit.user_device_tokens,
+                        iam.refresh_tokens,
+                        iam.user_business_unit_roles
+                    CASCADE;
+
+                    DELETE FROM org.employee_profiles
+                    WHERE ""UserId"" IS NULL OR ""UserId"" NOT IN (
+                        SELECT ""Id"" FROM iam.users WHERE lower(""Email"") = 'josephmutayoba662@gmail.com'
+                    );
+
+                    DELETE FROM iam.users
+                    WHERE lower(""Email"") <> 'josephmutayoba662@gmail.com';
+                ");
+                logger.LogInformation("MAINTENANCE: Data wipe complete. All transactional data cleared, non-superadmin accounts removed.");
+            }
+
+            // Whitelist SuperAdmin account with explicit EF Core entity handling
+            var ownerEmail = "josephmutayoba662@gmail.com";
+            var existingOwner = await context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == ownerEmail);
+            if (existingOwner == null)
+            {
+                var (pHash, pSalt) = passwordHasher.HashPassword("Password123!");
+                var (pinHash, pinSalt) = pinHasher.HashPin("4829");
+                context.Users.Add(new Magique.Domain.Entities.EmployeeUser
+                {
+                    EmployeeCode = "EMP-000",
+                    FullName = "Joseph Mutayoba",
+                    Initials = "JM",
+                    Email = ownerEmail,
+                    Department = "Executive Governance",
+                    Role = Magique.Domain.Enums.UserRole.ManagingDirector,
+                    AccountStatus = Magique.Domain.Enums.AccountStatus.Active,
+                    Scope = Magique.Domain.Enums.UserScope.Global,
+                    BusinessUnitName = "Magique Group Holding",
+                    OfficeLocation = "Group HQ, Masaki",
+                    PasswordHash = pHash,
+                    PasswordSalt = pSalt,
+                    PinHash = pinHash,
+                    PinSalt = pinSalt,
+                    PinResetDue = false,
+                    IsLocked = false
+                });
+            }
+            else
+            {
+                existingOwner.Role = Magique.Domain.Enums.UserRole.ManagingDirector;
+                existingOwner.AccountStatus = Magique.Domain.Enums.AccountStatus.Active;
+                existingOwner.Scope = Magique.Domain.Enums.UserScope.Global;
+                existingOwner.IsLocked = false;
+                existingOwner.PinResetDue = false;
+                existingOwner.RecordSuccessfulLogin();
+                if (string.IsNullOrEmpty(existingOwner.PinHash) || string.IsNullOrEmpty(existingOwner.PinSalt))
+                {
+                    var (pinHash, pinSalt) = pinHasher.HashPin("4829");
+                    existingOwner.PinHash = pinHash;
+                    existingOwner.PinSalt = pinSalt;
+                }
+            }
+
+            await context.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Auto-heal and user provision note: {Msg}", ex.Message);
+        }
+
+        var enableSeed = app.Configuration.GetValue<bool>("Seed:EnableInitialSeed", false);
+
+        if (enableSeed)
+        {
+            var initialPassword = app.Configuration["Seed:InitialPassword"];
+            var initialPin = app.Configuration["Seed:InitialPin"];
+            await DatabaseSeeder.SeedInitialUsersAsync(context, passwordHasher, pinHasher, initialPassword, initialPin);
+            logger.LogInformation("Database verified and master data seeded successfully.");
+        }
+        else
+        {
+            logger.LogInformation("Database verified. Demo seeding disabled (Seed:EnableInitialSeed=false).");
+        }
     }
     catch (Exception ex)
     {
-        logger.LogWarning("Database initialization skipped or deferred: {Message}", ex.Message);
+        logger.LogError(ex, "Database initialization failed: {Message}", ex.Message);
+        if (!app.Environment.IsDevelopment())
+        {
+            throw;
+        }
     }
 }
 
-// 6. HTTP Pipeline
+// 8. HTTP Security Pipeline
 app.UseForwardedHeaders();
+app.UseMiddleware<GlobalExceptionMiddleware>();
+
+// Security Response Headers
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
 
 if (app.Environment.IsDevelopment())
 {
@@ -154,19 +304,30 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c =>
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Magique Business OS API v1");
-        c.RoutePrefix = string.Empty; // Set Swagger UI at root (http://localhost:5000/)
+        c.RoutePrefix = string.Empty;
     });
+}
+else
+{
+    app.UseHsts();
 }
 
 app.UseCors("AllowFlutterClients");
 
 app.UseRateLimiter();
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+    }
+});
 
 app.UseAuthentication();
 
-// 7. Zero-Trust Security Stamp Real-Time Revocation Middleware
+// 9. Zero-Trust Security Stamp Real-Time Revocation Middleware
 app.UseMiddleware<SecurityStampValidationMiddleware>();
 
 app.UseAuthorization();
@@ -175,6 +336,23 @@ app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
     service = "Magique Business OS API",
+    version = "2.0.0",
+    build = "20261128.1",
+    edition = "Enterprise",
+    environment = app.Environment.EnvironmentName,
+    timestampUtc = DateTime.UtcNow
+}));
+
+app.MapGet("/version", () => Results.Ok(new
+{
+    product = "Magique Business Operating System (MBOS)",
+    version = "2.0.0",
+    build = "20261128.1",
+    edition = "Enterprise",
+    releaseTag = "v2.0.0-ENTERPRISE",
+    releaseDate = "2026-11-28",
+    environment = app.Environment.EnvironmentName,
+    framework = ".NET 10.0",
     timestampUtc = DateTime.UtcNow
 }));
 

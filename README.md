@@ -1,6 +1,6 @@
 # Magique Business OS (MBOS)
 
-> **Enterprise Asset Tracking, Bar Inventory Control & Corporate Billing Operating System**  
+> **Enterprise Multi-Subsidiary Asset Tracking, Bar Inventory Control, Corporate Billing & Zero-Trust Audit Platform**  
 > Developed for **Magique Group / Magical Network**.
 
 ---
@@ -9,35 +9,42 @@
 
 | Layer | Technology | Deployment & Execution Profile |
 | :--- | :--- | :--- |
-| **Frontend (UI / Client)** | **Flutter (Dart 3.5+)** | • **Active Target:** Web (Chrome) for rapid iteration bypassing Windows C++ Build Tools.<br>• **Multi-target Ready:** Windows Desktop (`.exe`), Android Scanners / Tablets (`.apk`), and Web. |
-| **Backend (API & Logic)** | **C# .NET 8 (ASP.NET Core)** | • Clean Architecture Web API & MediatR.<br>• **SignalR Hubs:** Sub-second real-time push for Waiter POS $\rightarrow$ Bar Display System (BDS).<br>• **BackgroundServices:** Autonomous Fraud Gap Daemon & Stock Reorder Monitors.<br>• **Security:** Argon2.Net for 4-digit PIN non-repudiation hashing. |
-| **Database** | **PostgreSQL 16+** | • **Hosting:** Azure Database for PostgreSQL Flexible Server / Local Docker (`postgres:16-alpine`).<br>• **Atomic Sequences:** Native PostgreSQL sequences (`CACHE 1`) guaranteeing unbroken `INV-YYYY-XXXX` numbering.<br>• **Concurrency:** Pessimistic row locking (`SELECT FOR UPDATE`) for milliliter recipe depletions.<br>• **Audit Trail:** Native `JSONB` for tamper-proof structured event payloads. |
-| **Media / Object Storage**| **Azure Blob / S3 / MinIO**| Encrypted cloud bucket storing tamper-proof Master Photos and damage photographic proof. |
+| **Frontend (UI / Client)** | **Flutter (Dart 3.5+)** | • **Web:** Cloudflare Pages (`https://magique.joberthix.xyz`)<br>• **Desktop:** Windows (`.exe`) with native Spooler/TCP thermal printing & USB HID barcode scanner wedge<br>• **Mobile:** Android (`.apk`) with camera QR & offline sync queue<br>• **Localization:** Bilingual English & Kiswahili runtime switching |
+| **Backend (API & Logic)** | **C# .NET 10 (ASP.NET Core)** | • Clean Architecture (`Domain`, `Application`, `Infrastructure`, `Api`) + MediatR CQRS & FluentValidation<br>• **Real-Time Push:** Server-Sent Events (SSE) with 25s heartbeats + background scheduler<br>• **Security:** PBKDF2 passwords, **Argon2id** 4-digit Step-Up PINs, Refresh Token Rotation (RTR), real-time `SecurityStamp` revocation, PBAC (`33` permissions), SHA-256 hash-chained audit ledger |
+| **Database** | **PostgreSQL 16+** | • **Cloud:** Azure Database for PostgreSQL Flexible Server (SSL Required) + daily AES-256 encrypted backups to R2<br>• **Local / VPS:** Docker (`postgres:16-alpine`) + Caddy 2 automatic HTTPS<br>• **Concurrency & Sequences:** Native `xmin` optimistic concurrency & atomic invoice/staff code sequences |
+| **Media / Object Storage** | **Cloudflare R2** | Encrypted S3-compatible object storage for Master Photos, damage evidence, and daily encrypted DB backups (with local filesystem fallback for development). |
 
 ---
 
-## 📖 System Architecture & Standard Operating Procedures
+## 📚 Official SDLC Documentation Suite
 
-Complete technical specifications, mathematical depletion engines, and operational workflows are documented in:
+Start with the **Master System Documentation**, which summarizes each domain and links to the dedicated official specification documents used across software planning, architectural design, implementation, deployment, and QA:
 
-- 🔐 **[IAM_RBAC_ENTERPRISE_PLAN.md](file:///C:/Users/hp/Documents/jolinx/Magique%20Group/IAM_RBAC_ENTERPRISE_PLAN.md)** — Multi-staff RBAC matrix, dual-credential security (Argon2id PINs), hardware terminal binding, and session revocation.
-- 💻 **[BACKEND_IMPLEMENTATION_PLAN.md](file:///C:/Users/hp/Documents/jolinx/Magique%20Group/BACKEND_IMPLEMENTATION_PLAN.md)** — C# .NET 8 Clean Architecture blueprint, PostgreSQL schema DDL, SignalR hubs, and background daemons.
-- 📋 **[ENTERPRISE_ARCHITECTURE_PLAN.md](file:///C:/Users/hp/Documents/jolinx/Magique%20Group/ENTERPRISE_ARCHITECTURE_PLAN.md)** — Comprehensive specification of all **10 Enterprise Modules**, event integration topologies, and 3-phase delivery roadmap.
-- 📘 **[PROJECT_DOCUMENTATION.md](file:///C:/Users/hp/Documents/jolinx/Magique%20Group/PROJECT_DOCUMENTATION.md)** — Complete Standard Operating Procedures (SOPs), cryptographic security models, and operational exception playbooks.
+- 📘 **[`DOC-MBOS-000` — PROJECT_DOCUMENTATION.md](./PROJECT_DOCUMENTATION.md)** — **Master System Documentation & Official Index**
+- 📄 **[`DOC-MBOS-001` — Software Requirements Specification (SRS)](./docs/01_SYSTEM_REQUIREMENTS_SPECIFICATION.md)** — Stakeholders, 11 personas, functional & non-functional requirements
+- 🏛 **[`DOC-MBOS-002` — System Architecture Design (SAD)](./docs/02_SYSTEM_ARCHITECTURE_DESIGN.md)** — Multi-tier topology, .NET 10 Clean Architecture, Flutter 4-layer UI & ADRs
+- 🗄 **[`DOC-MBOS-003` — Data Model & Database Design](./docs/03_DATA_MODEL_AND_DATABASE_DESIGN.md)** — 6 schema domains, 31 PostgreSQL entities, ERD & concurrency controls
+- 🔌 **[`DOC-MBOS-004` — API & Real-Time Interface Specification](./docs/04_API_INTERFACE_SPECIFICATION.md)** — Complete REST endpoints across all 10 controllers & SSE stream contract
+- 🔐 **[`DOC-MBOS-005` — Security, IAM, RBAC & Audit Specification](./docs/05_SECURITY_IAM_AND_AUDIT_SPECIFICATION.md)** — 11-role / 33-permission matrix, Step-Up PINs, RTR & SHA-256 audit vault
+- ⚙ **[`DOC-MBOS-006` — Operational Modules & SOPs](./docs/06_OPERATIONAL_MODULES_AND_SOPS.md)** — Asset custody, Bar stock & recipe math, Corporate Invoicing & exception playbooks
+- 🖨 **[`DOC-MBOS-007` — Hardware Peripherals & Offline Sync](./docs/07_HARDWARE_PERIPHERALS_AND_OFFLINE_SYNC.md)** — Zero-click HID scanners, TSPL/ZPL/PDF labels, ESC/POS receipts & offline sync
+- 🚀 **[`DOC-MBOS-008` — Deployment, Infrastructure & DR](./docs/08_DEPLOYMENT_INFRASTRUCTURE_AND_DR.md)** — Local Docker, Azure Container Apps, Cloudflare Pages/R2, VPS + Caddy & DR runbook
+- ✅ **[`DOC-MBOS-009` — Quality Assurance & Testing Strategy](./docs/09_QUALITY_ASSURANCE_AND_TESTING_STRATEGY.md)** — CI quality gates, 16 backend xUnit suites & 15 Flutter test suites
 
 ---
 
-## 🏛 The 10 Enterprise Modules at a Glance
+## ⚡ Quick Start (Local Development)
 
-| Pillar | # | Module Name | Primary Objective & Mechanism |
-| :--- | :---: | :--- | :--- |
-| **Pillar 1: Operations & Custody** | 1 | **Asset & Equipment Management** | Tamper-proof 2D barcode, Master Photo baseline, dual-PIN **Digital Handshake**, exception damage billing. |
-| | 2 | **Bar Stock & Inventory Control** | 2-Tier GRN receiving, uneditable restock ticketing, recipe auto-depletion, blind shift handover. |
-| | 3 | **Front-of-House Waiter POS & BDS** | Interactive floor plan, mobile waiter dispatch, real-time SignalR Bar Display System queue, guest tabs. |
-| | 4 | **Maintenance & Asset Depreciation** | Preventive service cycles, maintenance locks, straight-line/declining depreciation, insurance tracking. |
-| **Pillar 2: Commerce & Financials**| 5 | **Corporate Invoicing & Billing** | 5-Step wizard, immutable sequential numbering (`INV-YYYY-XXXX`), automated fraud gap daemon, AR aging. |
-| | 6 | **Procurement & Vendor PO Engine** | Requisitions to Purchase Orders, vendor price catalogues, **3-Way Matching** (PO $\equiv$ GRN $\equiv$ AP). |
-| | 7 | **Employee Liability & Payroll Recovery**| Ingests asset damage and bar shift shortages, handles appeals, automates payroll deduction installments. |
-| **Pillar 3: Governance & Security** | 8 | **Executive BI & Telemetry Dashboard**| Single-queue Director approvals (GRNs, voids, appeals), real-time cashflow and field inventory telemetry. |
-| | 9 | **IAM, RBAC & PIN Vault** | 11 granular persona tiers, **Argon2id**-hashed PIN credentials, terminal-hardware cryptographic binding. |
-| | 10 | **Audit Vault & Legal Non-Repudiation**| Append-only event chaining, SHA-256 binary hash validation, TRA EFD/VFD fiscal compliance readiness. |
+```powershell
+# 1. Start PostgreSQL 16 + pgAdmin
+docker compose -f backend/docker-compose.yml up -d
+
+# 2. Run .NET 10 Backend API (Swagger UI at http://localhost:5000/)
+dotnet run --project backend/src/Magique.Api/Magique.Api.csproj
+
+# 3. Run Flutter Client
+flutter pub get
+flutter run -d chrome --dart-define=API_URL=http://localhost:5000
+```
+
+> For production deployment, environment secrets, and disaster recovery instructions, see **[`DOC-MBOS-008`](./docs/08_DEPLOYMENT_INFRASTRUCTURE_AND_DR.md)**.

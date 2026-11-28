@@ -15,10 +15,12 @@ class AssetDataTable extends StatelessWidget {
   final Function(AssetItem asset) onPrintLabel;
   final Function(AssetItem asset) onViewAudit;
   final Function(AssetItem asset)? onQuickDispatch;
+  final Function(AssetItem asset)? onRequest;
   final Function(List<AssetItem> selectedAssets)? onBatchPrint;
   final Function(List<AssetItem> selectedAssets)? onLanPrint;
   final VoidCallback? onClearFilters;
   final List<Widget>? extraToolbarActions;
+  final Widget? trailingToolbarWidget;
   final AppLanguage language;
 
   const AssetDataTable({
@@ -27,10 +29,12 @@ class AssetDataTable extends StatelessWidget {
     required this.onPrintLabel,
     required this.onViewAudit,
     this.onQuickDispatch,
+    this.onRequest,
     this.onBatchPrint,
     this.onLanPrint,
     this.onClearFilters,
     this.extraToolbarActions,
+    this.trailingToolbarWidget,
     this.language = AppLanguage.english,
   });
 
@@ -69,6 +73,15 @@ class AssetDataTable extends StatelessWidget {
       initialSortColumnIndex: 0,
       initialSortAscending: true,
       isSwahili: s.isSwahili,
+      searchHint: s.isSwahili ? 'Tafuta kifaa, modeli, stika, serial...' : 'Search equipment by name, model, tag, serial...',
+      searchMatcher: (a, q) =>
+          a.displayTag.toLowerCase().contains(q) ||
+          a.code.toLowerCase().contains(q) ||
+          a.name.toLowerCase().contains(q) ||
+          a.serialNumber.toLowerCase().contains(q) ||
+          a.category.toLowerCase().contains(q) ||
+          (a.assignedTo != null && a.assignedTo!.toLowerCase().contains(q)) ||
+          (a.currentProjectName != null && a.currentProjectName!.toLowerCase().contains(q)),
       onClearExternalFilters: onClearFilters,
       emptyTitle: s.isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
       emptySubtitle: s.isSwahili
@@ -80,73 +93,108 @@ class AssetDataTable extends StatelessWidget {
         language: language,
         onPrintLabel: () => onPrintLabel(asset),
         onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
+        onRequest: onRequest != null ? () => onRequest!(asset) : null,
       ),
       toolbarActions: [
-        if (onLanPrint != null)
-          OutlinedButton.icon(
-            onPressed: assets.isEmpty ? null : () => onLanPrint!(assets),
-            icon: const Icon(Icons.lan_rounded, size: 15, color: AppColors.primaryBlue),
-            label: const Text(
-              'LAN Print',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        // Consolidated Export & Print Options (Single clean dropdown instead of 4 cluttered buttons)
+        PopupMenuButton<String>(
+          tooltip: s.isSwahili ? 'Chaguzi za Hamisha / Print' : 'Export & Print Registry',
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.radiusMd,
+            side: const BorderSide(color: AppColors.borderLight),
+          ),
+          color: AppColors.cardSurface,
+          elevation: 4,
+          onSelected: (val) {
+            if (val == 'csv') {
+              _exportCsv(context, assets, s);
+            } else if (val == 'excel') {
+              final timestamp = DateTime.now().toIso8601String().split('T').first;
+              CsvExportService.downloadFixedAssetRegisterCsv(
+                assets,
+                'Magique_Asset_Inventory_Register_$timestamp.csv',
+              );
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Exported Company Asset Inventory List!'),
+                  backgroundColor: AppColors.successGreen,
+                ),
+              );
+            } else if (val == 'batch_print' && onBatchPrint != null) {
+              onBatchPrint!(assets);
+            } else if (val == 'lan_print' && onLanPrint != null) {
+              onLanPrint!(assets);
+            }
+          },
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: 'excel',
+              child: Row(
+                children: [
+                  Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
+                  SizedBox(width: 8),
+                  Text('Export Excel / Spreadsheet'),
+                ],
+              ),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              visualDensity: VisualDensity.compact,
+            PopupMenuItem(
+              value: 'csv',
+              child: Row(
+                children: [
+                  const Icon(Icons.download_rounded, size: 16, color: AppColors.textSecondary),
+                  const SizedBox(width: 8),
+                  Text(s.isSwahili ? 'Pakua CSV (Audit)' : 'Download CSV'),
+                ],
+              ),
             ),
-          ),
-        if (onBatchPrint != null)
-          OutlinedButton.icon(
-            onPressed: assets.isEmpty ? null : () => onBatchPrint!(assets),
-            icon: const Icon(Icons.print_rounded, size: 15),
-            label: Text(
-              s.btnBatchPrint,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            if (onBatchPrint != null)
+              PopupMenuItem(
+                value: 'batch_print',
+                child: Row(
+                  children: [
+                    const Icon(Icons.print_rounded, size: 16, color: AppColors.textSecondary),
+                    const SizedBox(width: 8),
+                    Text(s.btnBatchPrint),
+                  ],
+                ),
+              ),
+            if (onLanPrint != null)
+              const PopupMenuItem(
+                value: 'lan_print',
+                child: Row(
+                  children: [
+                    Icon(Icons.lan_rounded, size: 16, color: AppColors.primaryBlue),
+                    SizedBox(width: 8),
+                    Text('Direct LAN Print'),
+                  ],
+                ),
+              ),
+          ],
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: AppColors.cardSurface,
+              borderRadius: AppRadius.radiusMd,
+              border: Border.all(color: AppColors.borderLight),
             ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              visualDensity: VisualDensity.compact,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.ios_share_rounded, size: 15, color: AppColors.textSecondary),
+                const SizedBox(width: 6),
+                Text(
+                  s.isSwahili ? 'Hamisha' : 'Export',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: AppColors.textSecondary),
+              ],
             ),
-          ),
-        OutlinedButton.icon(
-          onPressed: assets.isEmpty ? null : () => _exportCsv(context, assets, s),
-          icon: const Icon(Icons.download_rounded, size: 15),
-          label: Text(
-            s.isSwahili ? 'CSV' : 'Export CSV',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            visualDensity: VisualDensity.compact,
-          ),
-        ),
-        OutlinedButton.icon(
-          onPressed: assets.isEmpty
-              ? null
-              : () {
-                  final timestamp = DateTime.now().toIso8601String().split('T').first;
-                  CsvExportService.downloadFixedAssetRegisterCsv(
-                    assets,
-                    'Magique_Asset_Inventory_Register_$timestamp.csv',
-                  );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Exported Company Asset Inventory List!'),
-                      backgroundColor: AppColors.successGreen,
-                    ),
-                  );
-                },
-          icon: const Icon(Icons.table_chart_rounded, size: 15, color: AppColors.tealAccent),
-          label: const Text(
-            'Export List (Excel)',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            visualDensity: VisualDensity.compact,
           ),
         ),
         if (extraToolbarActions != null) ...extraToolbarActions!,
+        if (trailingToolbarWidget != null) trailingToolbarWidget!,
       ],
       bulkActionsBuilder: (context, selected, clearSelection) => [
         if (onBatchPrint != null)
@@ -204,12 +252,14 @@ class AssetDataTable extends StatelessWidget {
         language: language,
         onPrintLabel: () => onPrintLabel(asset),
         onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
+        onRequest: onRequest != null ? () => onRequest!(asset) : null,
         onViewAudit: () => AssetDetailDrawer.show(
           context,
           asset: asset,
           language: language,
           onPrintLabel: () => onPrintLabel(asset),
           onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
+          onRequest: onRequest != null ? () => onRequest!(asset) : null,
         ),
       ),
       columns: [
@@ -218,21 +268,7 @@ class AssetDataTable extends StatelessWidget {
           label: s.colTag,
           sortable: true,
           comparator: (a, b) => a.displayTag.compareTo(b.displayTag),
-          cellBuilder: (context, asset) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
-            decoration: BoxDecoration(
-              color: AppColors.primaryBlueTint,
-              borderRadius: AppRadius.radiusXs,
-            ),
-            child: Text(
-              asset.displayTag,
-              style: AppTypography.tabularStyle(
-                color: AppColors.primaryBlue,
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-              ),
-            ),
-          ),
+          cellBuilder: (context, asset) => AssetTagBadge(tag: asset.displayTag),
         ),
         MagiqueTableColumn<AssetItem>(
           id: 'name',
@@ -335,20 +371,20 @@ class AssetDataTable extends StatelessWidget {
           id: 'status',
           label: s.colStatus,
           sortable: true,
-          comparator: (a, b) => a.status.compareTo(b.status),
-          cellBuilder: (context, asset) => StatusBadge(status: asset.status),
+          comparator: (a, b) => a.normalizedStatus.compareTo(b.normalizedStatus),
+          cellBuilder: (context, asset) => StatusBadge(status: asset.normalizedStatus),
         ),
         MagiqueTableColumn<AssetItem>(
           id: 'available',
           label: s.colAvailable,
           numeric: true,
           sortable: true,
-          comparator: (a, b) => a.availableQuantity.compareTo(b.availableQuantity),
+          comparator: (a, b) => a.computedAvailableQuantity.compareTo(b.computedAvailableQuantity),
           cellBuilder: (context, asset) => Text(
-            '${asset.availableQuantity} / ${asset.totalQuantity}',
+            '${asset.computedAvailableQuantity} / ${asset.totalQuantity}',
             style: AppTypography.tabularStyle(
               fontWeight: FontWeight.w700,
-              color: asset.availableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
+              color: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
               fontSize: 12,
             ),
           ),
@@ -357,61 +393,110 @@ class AssetDataTable extends StatelessWidget {
           id: 'custodian',
           label: s.colCustodian,
           sortable: true,
-          comparator: (a, b) => (a.assignedTo ?? '').compareTo(b.assignedTo ?? ''),
-          cellBuilder: (context, asset) => asset.assignedTo != null
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.person_pin, size: 14, color: AppColors.primaryBlue),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      '${asset.assignedTo}${asset.currentProjectName != null ? " (${asset.currentProjectName})" : ""}',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                )
-              : Text(s.inStoreStatus, style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5)),
+          comparator: (a, b) => a.whoHasItDisplay.compareTo(b.whoHasItDisplay),
+          cellBuilder: (context, asset) {
+            if (asset.isAssigned) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.person_pin, size: 14, color: AppColors.primaryBlue),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    asset.whoHasItDisplay,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                  ),
+                ],
+              );
+            }
+            if (asset.isUnderRepair) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.build_circle_outlined, size: 14, color: AppColors.dangerRed),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(
+                    asset.whoHasItDisplay,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.dangerRed),
+                  ),
+                ],
+              );
+            }
+            return Text(s.inStoreStatus, style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5));
+          },
         ),
         MagiqueTableColumn<AssetItem>(
           id: 'actions',
           label: s.colActions,
           isActionColumn: true,
-          cellBuilder: (context, asset) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded, size: 16, color: AppColors.primaryBlue),
-                tooltip: s.isSwahili ? 'Angalia Maelezo' : 'Inspect Details',
-                visualDensity: VisualDensity.compact,
-                onPressed: () => AssetDetailDrawer.show(
-                  context,
-                  asset: asset,
-                  language: language,
-                  onPrintLabel: () => onPrintLabel(asset),
-                  onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.history_rounded, size: 16, color: AppColors.textSecondary),
-                tooltip: s.tooltipAudit,
-                visualDensity: VisualDensity.compact,
-                onPressed: () => onViewAudit(asset),
-              ),
-              IconButton(
-                icon: const Icon(Icons.print_outlined, size: 16, color: AppColors.textSecondary),
-                tooltip: s.tooltipPrint,
-                visualDensity: VisualDensity.compact,
-                onPressed: () => onPrintLabel(asset),
-              ),
-              if (onQuickDispatch != null && asset.availableQuantity > 0 && !asset.damagePendingAssessment)
-                IconButton(
-                  icon: const Icon(Icons.send_rounded, size: 15, color: AppColors.primaryBlue),
-                  tooltip: s.tooltipQuickDispatch,
+          cellBuilder: (context, asset) {
+            Widget? primary;
+            if (onQuickDispatch != null && asset.isAvailableInStore) {
+              primary = ElevatedButton.icon(
+                onPressed: () => onQuickDispatch!(asset),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => onQuickDispatch!(asset),
                 ),
-            ],
-          ),
+                icon: const Icon(Icons.send_rounded, size: 13),
+                label: Text(s.tooltipQuickDispatch, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              );
+            } else if (onRequest != null && asset.isAvailableInStore) {
+              primary = ElevatedButton.icon(
+                onPressed: () => onRequest!(asset),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.touch_app_rounded, size: 13),
+                label: Text(
+                  s.isSwahili ? 'Omba' : 'Request',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                ),
+              );
+            }
+
+            return MagiqueRowActionMenu<AssetItem>(
+              item: asset,
+              primaryAction: primary,
+              actions: [
+                if (onRequest != null && asset.availableQuantity > 0 && !asset.damagePendingAssessment)
+                  MagiqueRowAction<AssetItem>(
+                    label: s.isSwahili ? 'Omba Kifaa Hiki' : 'Request Equipment',
+                    icon: Icons.touch_app_rounded,
+                    color: AppColors.primaryBlue,
+                    onTap: (item) => onRequest!(item),
+                  ),
+                MagiqueRowAction<AssetItem>(
+                  label: s.isSwahili ? 'Kagua Maelezo' : 'Inspect Specifications',
+                  icon: Icons.open_in_new_rounded,
+                  color: AppColors.primaryBlue,
+                  onTap: (item) => AssetDetailDrawer.show(
+                    context,
+                    asset: item,
+                    language: language,
+                    onPrintLabel: () => onPrintLabel(item),
+                    onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(item) : null,
+                    onRequest: onRequest != null ? () => onRequest!(item) : null,
+                  ),
+                ),
+                MagiqueRowAction<AssetItem>(
+                  label: s.tooltipAudit,
+                  icon: Icons.history_rounded,
+                  onTap: (item) => onViewAudit(item),
+                ),
+                if (onBatchPrint != null || onLanPrint != null)
+                  MagiqueRowAction<AssetItem>(
+                    label: s.tooltipPrint,
+                    icon: Icons.print_outlined,
+                    onTap: (item) => onPrintLabel(item),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );

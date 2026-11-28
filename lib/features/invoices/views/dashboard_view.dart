@@ -34,18 +34,18 @@ class InvoiceDashboardView extends StatelessWidget {
               icon: Icons.error_outline_rounded,
               iconColor: AppColors.dangerRed,
               iconBg: AppColors.dangerBg,
-              label: 'Overdue Balances (TZS Equiv)',
-              value: formatTzs(state.overdueInvoicesCount.toDouble()),
-              subtitle: 'Requires follow-up',
-              subtitleColor: AppColors.dangerRed,
+              label: 'Overdue Invoices',
+              value: '${state.overdueInvoicesCount}',
+              subtitle: state.overdueInvoicesCount == 0 ? 'Zero overdue accounts' : 'Requires collection',
+              subtitleColor: state.overdueInvoicesCount == 0 ? AppColors.successGreen : AppColors.dangerRed,
             ),
             KpiMetricCard(
               icon: Icons.edit_note_rounded,
               iconColor: AppColors.warningAmber,
               iconBg: AppColors.warningBg,
-              label: 'Draft / Pro-Forma (TZS Equiv)',
-              value: formatTzs(state.proFormaCount.toDouble()),
-              subtitle: 'Not yet billed',
+              label: 'Draft / Pro-Forma',
+              value: '${state.proFormaCount}',
+              subtitle: state.proFormaCount == 0 ? 'No open drafts' : 'Not yet converted',
             ),
             KpiMetricCard(
               icon: Icons.store_mall_directory_outlined,
@@ -72,33 +72,75 @@ class InvoiceDashboardView extends StatelessWidget {
           spacing: 16,
           runSpacing: 16,
           children: [
-            // AR Aging Matrix (Placeholder UI)
+            // AR Aging Matrix (Dynamic based on real active invoices)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Accounts Receivable Aging',
-                      style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Outstanding balances grouped by age',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
-                    const SizedBox(height: 18),
-                    _buildAgingBar('Current', 'TZS 12.4M', 40, AppColors.successGreen),
-                    const SizedBox(height: 12),
-                    _buildAgingBar('1–30 days', 'TZS 4.0M', 13, AppColors.primaryBlue),
-                    const SizedBox(height: 12),
-                    _buildAgingBar('31–60 days', 'TZS 6.8M', 22, AppColors.warningAmber),
-                    const SizedBox(height: 12),
-                    _buildAgingBar('61–90 days', 'TZS 5.1M', 16, AppColors.warningAmber),
-                    const SizedBox(height: 12),
-                    _buildAgingBar('90+ days', 'TZS 2.9M', 9, AppColors.dangerRed),
-                  ],
+                child: Builder(
+                  builder: (context) {
+                    final now = DateTime.now();
+                    double currentBal = 0.0;
+                    double days1to30 = 0.0;
+                    double days31to60 = 0.0;
+                    double days61to90 = 0.0;
+                    double days90plus = 0.0;
+
+                    for (final inv in state.activeInvoices) {
+                      if (inv.balanceDue <= 0) continue;
+                      final overdueDays = now.difference(inv.dueDate).inDays;
+                      if (overdueDays <= 0) {
+                        currentBal += inv.balanceDue;
+                      } else if (overdueDays <= 30) {
+                        days1to30 += inv.balanceDue;
+                      } else if (overdueDays <= 60) {
+                        days31to60 += inv.balanceDue;
+                      } else if (overdueDays <= 90) {
+                        days61to90 += inv.balanceDue;
+                      } else {
+                        days90plus += inv.balanceDue;
+                      }
+                    }
+
+                    final totalAr = currentBal + days1to30 + days31to60 + days61to90 + days90plus;
+                    int pct(double val) => totalAr > 0 ? ((val / totalAr) * 100).round() : 0;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Accounts Receivable Aging',
+                          style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Outstanding balances grouped by age',
+                          style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                        ),
+                        const SizedBox(height: 18),
+                        if (totalAr <= 0)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(
+                              child: Text(
+                                'No outstanding receivables. All balances settled.',
+                                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                              ),
+                            ),
+                          )
+                        else ...[
+                          _buildAgingBar('Current', formatTzs(currentBal), pct(currentBal), AppColors.successGreen),
+                          const SizedBox(height: 12),
+                          _buildAgingBar('1–30 days', formatTzs(days1to30), pct(days1to30), AppColors.primaryBlue),
+                          const SizedBox(height: 12),
+                          _buildAgingBar('31–60 days', formatTzs(days31to60), pct(days31to60), AppColors.warningAmber),
+                          const SizedBox(height: 12),
+                          _buildAgingBar('61–90 days', formatTzs(days61to90), pct(days61to90), AppColors.warningAmber),
+                          const SizedBox(height: 12),
+                          _buildAgingBar('90+ days', formatTzs(days90plus), pct(days90plus), AppColors.dangerRed),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -166,27 +208,34 @@ class InvoiceDashboardView extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderLight),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.shield_outlined, color: AppColors.primaryBlue, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Collection Urgency & AR Risk Monitor',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isNarrow = constraints.maxWidth < 620;
+          final header = Row(
+            children: [
+              const Icon(Icons.shield_outlined, color: AppColors.primaryBlue, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Collection Urgency & AR Risk Monitor',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    ),
+                    Text(
+                      '$dueSoonCount invoices due in next 72 hrs | $criticalOverdueCount invoices overdue > 30 days',
+                      style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+                    ),
+                  ],
                 ),
-                Text(
-                  '$dueSoonCount invoices due in next 72 hrs | $criticalOverdueCount invoices overdue > 30 days',
-                  style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
-                ),
-              ],
-            ),
-          ),
-          Wrap(
+              ),
+            ],
+          );
+
+          final badges = Wrap(
             spacing: 8,
+            runSpacing: 6,
             children: [
               Chip(
                 avatar: const Icon(Icons.timer_outlined, size: 14, color: AppColors.warningAmber),
@@ -201,8 +250,27 @@ class InvoiceDashboardView extends StatelessWidget {
                 side: BorderSide.none,
               ),
             ],
-          ),
-        ],
+          );
+
+          if (isNarrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                header,
+                const SizedBox(height: 10),
+                badges,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: header),
+              const SizedBox(width: 12),
+              badges,
+            ],
+          );
+        },
       ),
     );
   }

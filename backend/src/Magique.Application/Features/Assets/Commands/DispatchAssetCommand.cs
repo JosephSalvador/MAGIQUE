@@ -111,6 +111,19 @@ public class DispatchAssetCommandHandler : IRequestHandler<DispatchAssetCommand,
         };
 
         await _dbContext.AssetCheckoutLogs.AddAsync(log, cancellationToken);
+
+        // Also transition any matching Approved AssetRequest for this custodian and asset to CheckedOut
+        var matchingReq = await _dbContext.AssetRequests.FirstOrDefaultAsync(
+            r => r.AssetId == asset.Id &&
+                 r.RequesterUserId == custodian.Id &&
+                 r.Status == AssetRequestStatus.Approved,
+            cancellationToken);
+
+        if (matchingReq != null)
+        {
+            matchingReq.MarkCheckedOut();
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         // Tamper-evident Audit Entry

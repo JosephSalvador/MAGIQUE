@@ -1,3 +1,5 @@
+using Magique.Domain.Enums;
+
 namespace Magique.Domain.Entities;
 
 public class BarProduct
@@ -6,23 +8,38 @@ public class BarProduct
 
     // Multi-Business Scoping: Which subsidiary operates this bar (e.g. Magique Luxury Lounge Ltd)
     public Guid BusinessUnitId { get; set; }
+    public Guid? LocationId { get; set; }
+    public Guid? SupplierVendorId { get; set; }
+    public Guid? DefaultStationId { get; set; }
     public string BusinessUnitName { get; set; } = string.Empty;
     public string OfficeLocation { get; set; } = string.Empty;
 
     public string Code { get; set; } = string.Empty; // e.g. "BEV-WKY-001"
     public string Name { get; set; } = string.Empty; // e.g. "Johnnie Walker Black Label"
-    public string Category { get; set; } = string.Empty; // Whisky, Cognac, Beer, Wine, Spirit, SoftDrink
-    public string UnitType { get; set; } = "BTL"; // BTL, CAN, KEG
-    public int VolumeMl { get; set; } = 750; // standard bottle size in ml (e.g. 750ml, 1000ml, 330ml)
-    public decimal PriceTzs { get; set; } // Selling price per bottle / single unit
+    public string Category { get; set; } = string.Empty; // Whisky, Cognac, Beer, Wine, Spirit, SoftDrink, Food, Chipsi, Shisha
+    public string UnitType { get; set; } = "BTL"; // BTL, CAN, KEG, PLATE, POT
+    public BarProductTrackingMode TrackingMode { get; set; } = BarProductTrackingMode.CrateAndUnit;
+    public int VolumeMl { get; set; } = 750; // standard bottle size in ml (e.g. 750ml, 700ml, 500ml)
+    public int UnitsPerCrate { get; set; } = 24; // e.g. 24 sodas/beers per crate, 12 spirits per carton
+    public int TotsPerBottle { get; set; } = 25; // Standard jigger yield per bottle (e.g. 25 tots for 750ml, 23 for 700ml)
+    public bool AllowWholeBottleSale { get; set; } = true;
+    public bool AllowTotSale { get; set; } = false;
+    public decimal CostPriceTzs { get; set; } // Buying cost per unit for COGS & margin reporting
+    public decimal PriceTzs { get; set; } // Selling price per bottle / plate / pot
+    public decimal TotSellingPriceTzs { get; set; } // Selling price per single tot (if AllowTotSale)
+    public int? EmptyBottleWeightGrams { get; set; } // Optional digital scale tare weight (e.g. 520g)
+    public int? FullBottleWeightGrams { get; set; } // Optional digital scale full weight (e.g. 1220g)
+    public decimal PourToleranceTots { get; set; } = 2.0m; // Allowable pouring tolerance per shift before flagging shrinkage
 
     // Two-Tier Inventory Segregation
-    public int MainStoreUnits { get; set; } = 0; // Bulk inventory in back warehouse
-    public int FrontBarUnits { get; set; } = 0;  // Active inventory chilled/stocked behind front bar
-    public int FrontBarOpenMl { get; set; } = 0; // Milliliters remaining in currently opened bottle
-    public int MinReorderPoint { get; set; } = 12; // When front bar dips below this, restock ticket generates
+    public int MainStoreUnits { get; set; } = 0; // Bulk inventory in back warehouse (tracked in units; UI displays Crates + Loose)
+    public int FrontBarUnits { get; set; } = 0;  // Active inventory stocked across counters
+    public int FrontBarOpenMl { get; set; } = 0; // Legacy ml gauge retained for backward compatibility
+    public int MinReorderPoint { get; set; } = 12; // When counter dips below this, restock alert generates
 
     public bool IsActive { get; set; } = true;
+    public bool IsDeleted { get; set; } = false;
+    public DateTime? DeletedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

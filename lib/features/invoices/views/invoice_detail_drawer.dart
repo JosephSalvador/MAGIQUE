@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import '../../../core/models/invoice_models.dart';
+import '../../../core/services/api_service.dart';
 import '../../../core/services/industrial_label_service.dart';
 import '../../../core/services/network_printer_service.dart';
 import '../../../core/state/invoice_state.dart';
@@ -216,7 +217,15 @@ class InvoiceDetailDrawer {
         ),
         OutlinedButton.icon(
           onPressed: () {
-            DirectReceiptPrintDialog.show(context, invoice: invoice);
+            final bu = state.appState.businessUnits
+                .where((b) => b.id == invoice.businessUnitId)
+                .firstOrNull;
+            DirectReceiptPrintDialog.show(
+              context,
+              invoice: invoice,
+              businessUnit: bu,
+              language: state.appState.currentLanguage,
+            );
           },
           icon: const Icon(Icons.receipt_long_rounded, size: 15, color: AppColors.primaryBlue),
           label: const Text('Thermal', style: TextStyle(fontSize: 12)),
@@ -264,6 +273,7 @@ class InvoiceDetailDrawer {
     InvoiceState state,
     VoidCallback onRefresh,
   ) {
+    final messenger = ScaffoldMessenger.of(context);
     final amountController = TextEditingController(text: invoice.balanceDue.toStringAsFixed(0));
     final methodController = TextEditingController(text: 'Bank Transfer');
 
@@ -285,15 +295,59 @@ class InvoiceDetailDrawer {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final amt = double.tryParse(amountController.text) ?? 0.0;
-              if (amt > 0) {
-                state.registerPayment(invoice.id, amt, methodController.text, 'Manual entry');
-                Navigator.pop(ctx);
+              if (amt <= 0) return;
+              final method = methodController.text.trim();
+              Navigator.pop(ctx);
+
+              final paid = await MagiqueStepUpPinDialog.show<bool>(
+                context: context,
+                title: 'Authorize Payment Receipt',
+                subtitle: 'Enter your 4-digit PIN to confirm receipt of payment for ${invoice.invoiceNumber}',
+                authorizerLabel: state.appState.currentPersona.name,
+                accentColor: AppColors.primaryBlue,
+                icon: Icons.payments_rounded,
+                summaryReceipt: {
+                  'Invoice': invoice.invoiceNumber,
+                  'Client': invoice.clientDisplayName,
+                  'Amount': formatTzs(amt),
+                  'Payment Method': method,
+                },
+                onAuthorize: (pin) async {
+                  if (ApiService.hasActiveSession) {
+                    final res = await ApiService.registerInvoicePayment(
+                      invoiceId: invoice.id,
+                      amountTzs: amt,
+                      paymentMethod: method,
+                      referenceNote: 'Step-Up PIN verified entry',
+                      pin: pin,
+                    );
+                    if (res['success'] == true) {
+                      state.registerPayment(invoice.id, amt, method, 'Manual entry');
+                      return const StepUpAuthOutcome<bool>(success: true, data: true);
+                    }
+                    return StepUpAuthOutcome<bool>(
+                      success: false,
+                      error: res['error']?.toString() ?? 'Invalid Security PIN. Payment rejected.',
+                    );
+                  }
+                  state.registerPayment(invoice.id, amt, method, 'Manual entry');
+                  return const StepUpAuthOutcome<bool>(success: true, data: true);
+                },
+              );
+
+              if (paid == true) {
                 onRefresh();
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Payment of ${formatTzs(amt)} recorded and signed with PIN!'),
+                    backgroundColor: AppColors.successGreen,
+                  ),
+                );
               }
             },
-            child: const Text('Save Payment'),
+            child: const Text('Confirm with PIN'),
           ),
         ],
       ),

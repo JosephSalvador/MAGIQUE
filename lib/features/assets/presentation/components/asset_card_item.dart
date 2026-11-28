@@ -10,6 +10,7 @@ class AssetCardItem extends StatelessWidget {
   final AssetItem asset;
   final VoidCallback onPrintLabel;
   final VoidCallback? onQuickDispatch;
+  final VoidCallback? onRequest;
   final VoidCallback onViewAudit;
   final AppLanguage language;
 
@@ -18,6 +19,7 @@ class AssetCardItem extends StatelessWidget {
     required this.asset,
     required this.onPrintLabel,
     this.onQuickDispatch,
+    this.onRequest,
     required this.onViewAudit,
     this.language = AppLanguage.english,
   });
@@ -26,7 +28,7 @@ class AssetCardItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(language);
     final isBulk = asset.trackingType == AssetTrackingType.bulkQuantity;
-    final isDamaged = asset.damagePendingAssessment || asset.status == 'AtWorkshopRepair';
+    final isDamaged = asset.isUnderRepair;
 
     return Container(
       decoration: BoxDecoration(
@@ -41,63 +43,52 @@ class AssetCardItem extends StatelessWidget {
       child: Padding(
         padding: AppSpacing.paddingBase,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Top Row: Short Tag, Asset Class Badge & Status Badge
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xxs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      AssetTagBadge(tag: asset.displayTag, fontSize: 11.5),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs + 1),
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                         decoration: BoxDecoration(
-                          color: AppColors.primaryBlueTint,
+                          color: AppColors.subtleSurface,
                           borderRadius: AppRadius.radiusXs,
-                          border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
+                          border: Border.all(color: AppColors.borderLight),
                         ),
-                        child: Text(
-                          asset.displayTag,
-                          style: const TextStyle(
-                            color: AppColors.primaryBlue,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 12,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.subtleSurface,
-                            borderRadius: AppRadius.radiusXs,
-                            border: Border.all(color: AppColors.borderLight),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_classIcon(asset.assetClass), size: 10, color: AppColors.textSecondary),
-                              const SizedBox(width: 3),
-                              Flexible(
-                                child: Text(
-                                  s.assetClassLabel(asset.assetClass),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                                ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(_classIcon(asset.assetClass), size: 10, color: AppColors.textSecondary),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                s.assetClassLabel(asset.assetClass),
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
-                StatusBadge(status: asset.status),
-              ],
+                  StatusBadge(status: asset.normalizedStatus),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
 
@@ -126,7 +117,7 @@ class AssetCardItem extends StatelessWidget {
                 Expanded(
                   child: Text(
                     isBulk
-                        ? '${s.bulkItemBadge} • ${asset.availableQuantity}/${asset.totalQuantity}'
+                        ? '${s.bulkItemBadge} • ${asset.computedAvailableQuantity}/${asset.totalQuantity}'
                         : 'S/N: ${asset.serialNumber} • ${asset.category}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -229,7 +220,7 @@ class AssetCardItem extends StatelessWidget {
               ),
             ],
 
-            const Spacer(),
+            const SizedBox(height: AppSpacing.md),
             const Divider(color: AppColors.borderLight, height: 1),
             const SizedBox(height: AppSpacing.sm),
 
@@ -237,48 +228,83 @@ class AssetCardItem extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      formatTzs(asset.valueTzs),
-                      style: const TextStyle(
-                        color: AppColors.primaryBlue,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (asset.currentBookValueTzs < asset.valueTzs)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        '${s.bookValueLabel}: ${formatTzs(asset.currentBookValueTzs)}',
+                        formatTzs(asset.valueTzs),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryBlue,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                  ],
+                      if (asset.currentBookValueTzs < asset.valueTzs)
+                        Text(
+                          '${s.bookValueLabel}: ${formatTzs(asset.currentBookValueTzs)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.xs),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
                       icon: const Icon(Icons.history_rounded, size: 18, color: AppColors.textSecondary),
                       tooltip: s.tooltipAudit,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.all(4),
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                       onPressed: onViewAudit,
                     ),
                     IconButton(
                       icon: const Icon(Icons.print_outlined, size: 18, color: AppColors.textSecondary),
                       tooltip: s.tooltipPrint,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.all(4),
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                       onPressed: onPrintLabel,
                     ),
-                    if (asset.availableQuantity > 0 && onQuickDispatch != null)
-                      IconButton(
-                        icon: const Icon(Icons.send_rounded, size: 18, color: AppColors.primaryBlue),
-                        tooltip: s.tooltipQuickDispatch,
-                        onPressed: onQuickDispatch,
-                      ),
+                    if (asset.isAvailableInStore) ...[
+                      if (onQuickDispatch != null)
+                        IconButton(
+                          icon: const Icon(Icons.send_rounded, size: 18, color: AppColors.primaryBlue),
+                          tooltip: s.tooltipQuickDispatch,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.all(4),
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          onPressed: onQuickDispatch,
+                        )
+                      else if (onRequest != null) ...[
+                        const SizedBox(width: 4),
+                        ElevatedButton.icon(
+                          onPressed: onRequest,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.touch_app_rounded, size: 13),
+                          label: Text(
+                            language == AppLanguage.swahili ? 'Omba' : 'Request',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ],

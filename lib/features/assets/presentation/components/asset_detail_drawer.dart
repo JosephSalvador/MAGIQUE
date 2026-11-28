@@ -15,10 +15,11 @@ class AssetDetailDrawer {
     required AppLanguage language,
     required VoidCallback onPrintLabel,
     VoidCallback? onQuickDispatch,
+    VoidCallback? onRequest,
   }) {
     final s = AppStrings.of(language);
     final isSwahili = language == AppLanguage.swahili;
-    final canDispatch = onQuickDispatch != null && asset.availableQuantity > 0 && !asset.damagePendingAssessment;
+    final canDispatch = onQuickDispatch != null && asset.isAvailableInStore;
 
     return MagiqueDetailDrawer.show(
       context,
@@ -26,7 +27,7 @@ class AssetDetailDrawer {
       subtitle: '${asset.displayTag} · ${asset.category}',
       icon: Icons.inventory_2_rounded,
       iconColor: AppColors.primaryBlue,
-      badge: StatusBadge(status: asset.status),
+      badge: StatusBadge(status: asset.normalizedStatus),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -52,8 +53,8 @@ class AssetDetailDrawer {
               Expanded(
                 child: _MetricTile(
                   label: isSwahili ? 'STOO' : 'AVAILABLE',
-                  value: '${asset.availableQuantity} / ${asset.totalQuantity}',
-                  valueColor: asset.availableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
+                  value: '${asset.computedAvailableQuantity} / ${asset.totalQuantity}',
+                  valueColor: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
                 ),
               ),
             ],
@@ -237,6 +238,22 @@ class AssetDetailDrawer {
             ),
             icon: const Icon(Icons.send_rounded, size: 15),
             label: Text(s.tooltipQuickDispatch, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          )
+        else if (onRequest != null && asset.isAvailableInStore)
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              onRequest();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.touch_app_rounded, size: 15),
+            label: Text(
+              isSwahili ? 'Omba Kifaa Hiki' : 'Request Equipment',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
           ),
       ],
     );

@@ -1,6 +1,7 @@
 // Magique Enterprise Detail Drawer
 // Right-anchored slide-over inspection panel on Desktop/Tablet and modal sheet on Mobile.
 
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
@@ -47,21 +48,25 @@ class MagiqueDetailDrawer extends StatelessWidget {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (ctx) => FractionallySizedBox(
-          heightFactor: 0.88,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-            child: Material(
-              color: AppColors.cardSurface,
-              child: MagiqueDetailDrawer(
-                title: title,
-                subtitle: subtitle,
-                icon: icon,
-                iconColor: iconColor,
-                badge: badge,
-                body: body,
-                footerActions: footerActions,
-                desktopWidth: desktopWidth,
+        builder: (ctx) => AnimatedPadding(
+          duration: const Duration(milliseconds: 150),
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: FractionallySizedBox(
+            heightFactor: 0.90,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+              child: Material(
+                color: AppColors.cardSurface,
+                child: MagiqueDetailDrawer(
+                  title: title,
+                  subtitle: subtitle,
+                  icon: icon,
+                  iconColor: iconColor,
+                  badge: badge,
+                  body: body,
+                  footerActions: footerActions,
+                  desktopWidth: desktopWidth,
+                ),
               ),
             ),
           ),
@@ -76,12 +81,16 @@ class MagiqueDetailDrawer extends StatelessWidget {
       barrierColor: const Color(0xFF0A1628).withValues(alpha: 0.40),
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (ctx, animation, secondaryAnimation) {
+        final effectiveWidth = math.min(
+          desktopWidth,
+          MediaQuery.sizeOf(ctx).width * 0.92,
+        );
         return Align(
           alignment: Alignment.centerRight,
           child: Material(
             color: AppColors.cardSurface,
             child: Container(
-              width: desktopWidth,
+              width: effectiveWidth,
               height: double.infinity,
               decoration: BoxDecoration(
                 color: AppColors.cardSurface,
@@ -96,7 +105,7 @@ class MagiqueDetailDrawer extends StatelessWidget {
                 badge: badge,
                 body: body,
                 footerActions: footerActions,
-                desktopWidth: desktopWidth,
+                desktopWidth: effectiveWidth,
               ),
             ),
           ),

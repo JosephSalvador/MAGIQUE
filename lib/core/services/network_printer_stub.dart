@@ -10,6 +10,63 @@ class NetworkPrintResult {
   });
 }
 
+class LocalPrinterInfo {
+  final String name;
+  final String connectionTarget;
+  final String connectionType;
+  final String deviceKind;
+  final String portName;
+  final String driverName;
+  final bool isDefault;
+  final String status;
+
+  const LocalPrinterInfo({
+    required this.name,
+    required this.connectionTarget,
+    required this.connectionType,
+    this.deviceKind = 'Printer',
+    this.portName = '',
+    this.driverName = '',
+    this.isDefault = false,
+    this.status = 'Ready',
+  });
+
+  bool supportsDeviceType(String requestedType) {
+    switch (requestedType) {
+      case 'BarcodeScanner':
+        return deviceKind == 'BarcodeScanner';
+      case 'LabelPrinter':
+      case 'ReceiptPrinter':
+        return deviceKind == 'ReceiptPrinter' ||
+            deviceKind == 'LabelPrinter' ||
+            deviceKind == 'Printer' ||
+            deviceKind == 'SerialPort';
+      case 'CashDrawer':
+        return deviceKind == 'ReceiptPrinter' ||
+            deviceKind == 'Printer' ||
+            deviceKind == 'SerialPort';
+      case 'PosTerminal':
+        return deviceKind == 'SerialPort' || deviceKind == 'ReceiptPrinter';
+      default:
+        return true;
+    }
+  }
+
+  int priorityForDeviceType(String requestedType) {
+    if (deviceKind == requestedType) return 0;
+    if (requestedType == 'CashDrawer' && deviceKind == 'ReceiptPrinter') return 1;
+    if (deviceKind == 'Printer') return 2;
+    if (deviceKind == 'SerialPort') return 3;
+    return 4;
+  }
+
+  String get suggestedProtocol {
+    if (deviceKind == 'BarcodeScanner') return 'HidKeyboard';
+    if (deviceKind == 'LabelPrinter') return 'Tspl';
+    return 'EscPos';
+  }
+}
+
 /// Web / Headless Stub implementation.
 /// Browser sandboxes prevent raw TCP socket access to port 9100.
 Future<NetworkPrintResult> platformSendRawNetworkPrint({
@@ -31,4 +88,8 @@ Future<bool> platformTestPrinterConnection({
   Duration timeout = const Duration(seconds: 2),
 }) async {
   return false;
+}
+
+Future<List<LocalPrinterInfo>> platformDiscoverLocalPrinters() async {
+  return const [];
 }

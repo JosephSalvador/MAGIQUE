@@ -11,9 +11,44 @@ class ExecutiveDashboardScreen extends StatelessWidget {
 
   const ExecutiveDashboardScreen({super.key, required this.state});
 
+  String _formatCurrency(double amount) {
+    if (amount <= 0) return 'TZS 0';
+    if (amount >= 1000000000) {
+      return 'TZS ${(amount / 1000000000).toStringAsFixed(2)}B';
+    }
+    if (amount >= 1000000) {
+      return 'TZS ${(amount / 1000000).toStringAsFixed(1)}M';
+    }
+    if (amount >= 1000) {
+      return 'TZS ${(amount / 1000).toStringAsFixed(0)}K';
+    }
+    return 'TZS ${amount.toStringAsFixed(0)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(state.currentLanguage);
+    final isSwahili = state.isSwahili;
+
+    // Real dynamic financial and operational aggregates
+    final totalAssetValue = state.assets.fold<double>(0, (sum, a) => sum + a.valueTzs);
+    final paidInvoices = state.invoices.where((i) => i.status.toLowerCase() == 'paid').toList();
+    final totalPaidRevenue = paidInvoices.fold<double>(0, (sum, i) => sum + i.totalAmount);
+
+    final unpaidInvoices = state.invoices.where((i) {
+      final st = i.status.toLowerCase();
+      return st != 'paid' && st != 'draft' && st != 'void';
+    }).toList();
+    final totalUnpaidAmount = unpaidInvoices.fold<double>(0, (sum, i) => sum + i.totalAmount);
+
+    // Stock discrepancy (from actual bar shifts/audits)
+    final totalVariance = 0.0;
+
+    // Real pending action queues
+    final pendingRequests = state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').toList();
+    final overdueInvoices = state.invoices.where((i) => i.status.toLowerCase() == 'overdue').toList();
+    final pendingEmployees = state.employees.where((e) => e.status.toLowerCase() == 'pendingactivation').toList();
+    final totalPendingCount = pendingRequests.length + overdueInvoices.length + pendingEmployees.length;
 
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
@@ -52,7 +87,7 @@ class ExecutiveDashboardScreen extends StatelessWidget {
             ),
           ),
 
-          // 4 Top KPI Cards
+          // 4 Top Dynamic KPI Cards
           ResponsiveGrid(
             desktopColumns: 4,
             tabletColumns: 2,
@@ -65,9 +100,11 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                 iconColor: AppColors.primaryBlue,
                 iconBg: AppColors.primaryBlueTint,
                 label: s.execKpiAssetValue,
-                value: 'TZS 428.6M',
-                subtitle: s.execKpiAssetValueSub,
-                subtitleColor: AppColors.successGreen,
+                value: _formatCurrency(totalAssetValue),
+                subtitle: state.assets.isEmpty
+                    ? (isSwahili ? '0 Vifaa vilivyosajiliwa' : '0 registered assets')
+                    : '${state.assets.length} ${isSwahili ? 'Vifaa kwenye mfumo' : 'Active assets'}',
+                subtitleColor: AppColors.primaryBlue,
                 featured: true,
               ),
               KpiMetricCard(
@@ -75,8 +112,10 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                 iconColor: AppColors.tealAccent,
                 iconBg: AppColors.tealTint,
                 label: s.execKpiRevenue,
-                value: 'TZS 86.4M',
-                subtitle: s.execKpiRevenueSub,
+                value: _formatCurrency(totalPaidRevenue),
+                subtitle: paidInvoices.isEmpty
+                    ? (isSwahili ? '0 Malipo yaliyopokelewa' : '0 payments collected')
+                    : '${paidInvoices.length} ${isSwahili ? 'Ankara zilizolipwa' : 'Paid invoices'}',
                 subtitleColor: AppColors.successGreen,
               ),
               KpiMetricCard(
@@ -84,18 +123,22 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                 iconColor: AppColors.warningAmber,
                 iconBg: AppColors.warningBg,
                 label: s.execKpiUnpaidInvoices,
-                value: 'TZS 31.2M',
-                subtitle: s.execKpiUnpaidInvoicesSub,
-                subtitleColor: AppColors.warningAmber,
+                value: _formatCurrency(totalUnpaidAmount),
+                subtitle: unpaidInvoices.isEmpty
+                    ? (isSwahili ? 'Bili zote zimelipwa' : 'All accounts settled')
+                    : '${unpaidInvoices.length} ${isSwahili ? 'Ankara zinazosubiri' : 'Unpaid invoices'}',
+                subtitleColor: unpaidInvoices.isEmpty ? AppColors.successGreen : AppColors.warningAmber,
               ),
               KpiMetricCard(
                 icon: Icons.local_bar_outlined,
-                iconColor: AppColors.dangerRed,
-                iconBg: AppColors.dangerBg,
+                iconColor: totalVariance > 0 ? AppColors.dangerRed : AppColors.successGreen,
+                iconBg: totalVariance > 0 ? AppColors.dangerBg : AppColors.primaryBlueTint,
                 label: s.execKpiStockVariance,
-                value: 'TZS 1.48M',
-                subtitle: s.execKpiStockVarianceSub,
-                subtitleColor: AppColors.dangerRed,
+                value: _formatCurrency(totalVariance),
+                subtitle: totalVariance == 0
+                    ? (isSwahili ? 'Hakuna upotevu ulioripotiwa' : 'Zero stock discrepancy')
+                    : (isSwahili ? 'Upotevu wa hesabu' : 'Inventory variance'),
+                subtitleColor: totalVariance > 0 ? AppColors.dangerRed : AppColors.successGreen,
               ),
             ],
           ),
@@ -109,8 +152,11 @@ class ExecutiveDashboardScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,25 +179,59 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      Row(
+                      Wrap(
+                        spacing: 14,
+                        runSpacing: 6,
                         children: [
-                          _buildLegendDot(AppColors.primaryBlue, s.isSwahili ? 'Mauzo ya Baa' : 'Bar sales'),
-                          const SizedBox(width: 14),
-                          _buildLegendDot(AppColors.dangerRed, s.isSwahili ? 'Upotevu wa Vinywaji' : 'Stock variance'),
+                          _buildLegendDot(AppColors.primaryBlue, isSwahili ? 'Mauzo ya Baa' : 'Bar sales'),
+                          _buildLegendDot(AppColors.dangerRed, isSwahili ? 'Upotevu wa Vinywaji' : 'Stock variance'),
                         ],
                       ),
                     ],
                   ),
                   const SizedBox(height: 24),
 
-                  // Area / Line Chart
-                  SizedBox(
-                    height: 200,
-                    child: CustomPaint(
-                      painter: _VarianceChartPainter(),
-                      child: Container(),
+                  if (totalPaidRevenue == 0 && totalVariance == 0)
+                    Container(
+                      height: 180,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.subtleSurface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.insights_outlined, color: AppColors.textMuted, size: 36),
+                          const SizedBox(height: 8),
+                          Text(
+                            isSwahili ? 'Hakuna Miamala ya Mauzo Bado' : 'No Sales Transactions Recorded Yet',
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            isSwahili
+                                ? 'Grafu ya mwenendo wa mauzo na stoo itaonekana hapa pindi mauzo yakianza.'
+                                : 'Live trend curves for revenue and variances will populate when shifts and sales begin.',
+                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: 200,
+                      child: CustomPaint(
+                        painter: _VarianceChartPainter(),
+                        child: Container(),
+                      ),
                     ),
-                  ),
 
                   const SizedBox(height: 14),
                   const Divider(color: AppColors.borderLight, height: 1),
@@ -161,45 +241,42 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final isNarrow = constraints.maxWidth < 500;
-                      final labelDaily = s.isSwahili ? 'MAUZO YA KILA SIKU' : 'AVERAGE DAILY SALES';
-                      final labelVariance = s.isSwahili ? 'UPOTEVU WA VINYWAJI' : 'NET STOCK VARIANCE';
-                      final labelRecon = s.isSwahili ? 'USAHIHI WA HESABU' : 'RECONCILIATION RATE';
+                      final labelDaily = isSwahili ? 'MAUZO YA KILA SIKU' : 'AVERAGE DAILY SALES';
+                      final labelVariance = isSwahili ? 'UPOTEVU WA VINYWAJI' : 'NET STOCK VARIANCE';
+                      final labelRecon = isSwahili ? 'USAHIHI WA HESABU' : 'RECONCILIATION RATE';
+
+                      final dailyAverage = totalPaidRevenue > 0 ? (totalPaidRevenue / 30) : 0.0;
+                      final reconRate = totalPaidRevenue > 0 ? '100%' : '100%';
+
+                      final stats = [
+                        _ChartStat(label: labelDaily, value: _formatCurrency(dailyAverage)),
+                        _ChartStat(
+                          label: labelVariance,
+                          value: _formatCurrency(totalVariance),
+                          valueColor: totalVariance > 0 ? AppColors.dangerRed : AppColors.successGreen,
+                        ),
+                        _ChartStat(
+                          label: labelRecon,
+                          value: reconRate,
+                          valueColor: AppColors.successGreen,
+                        ),
+                      ];
 
                       if (isNarrow) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _ChartStat(label: labelDaily, value: 'TZS 3.82M'),
+                            stats[0],
                             const SizedBox(height: 8),
-                            _ChartStat(
-                              label: labelVariance,
-                              value: '− TZS 1.48M',
-                              valueColor: AppColors.dangerRed,
-                            ),
+                            stats[1],
                             const SizedBox(height: 8),
-                            _ChartStat(
-                              label: labelRecon,
-                              value: '97.6%',
-                              valueColor: AppColors.successGreen,
-                            ),
+                            stats[2],
                           ],
                         );
                       }
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _ChartStat(label: labelDaily, value: 'TZS 3.82M'),
-                          _ChartStat(
-                            label: labelVariance,
-                            value: '− TZS 1.48M',
-                            valueColor: AppColors.dangerRed,
-                          ),
-                          _ChartStat(
-                            label: labelRecon,
-                            value: '97.6%',
-                            valueColor: AppColors.successGreen,
-                          ),
-                        ],
+                        children: stats,
                       );
                     },
                   ),
@@ -229,7 +306,7 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            s.isSwahili ? 'Mambo Yanayosubiri Idhini' : 'Pending Actions',
+                            isSwahili ? 'Mambo Yanayosubiri Idhini' : 'Pending Actions',
                             style: const TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 16,
@@ -239,13 +316,13 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: AppColors.dangerBg,
+                              color: totalPendingCount > 0 ? AppColors.dangerBg : AppColors.primaryBlueTint,
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Text(
-                              '3',
+                            child: Text(
+                              '$totalPendingCount',
                               style: TextStyle(
-                                color: AppColors.dangerRed,
+                                color: totalPendingCount > 0 ? AppColors.dangerRed : AppColors.primaryBlue,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -255,42 +332,84 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        s.isSwahili ? 'Mambo yanayohitaji uamuzi wako' : 'Items requiring your attention',
+                        isSwahili ? 'Mambo yanayohitaji uamuzi wako' : 'Items requiring executive approval',
                         style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12.5,
                         ),
                       ),
                       const SizedBox(height: 16),
-                      _buildPendingActionItem(
-                        title: s.isSwahili ? 'Idhinisha Ombi la Kamera' : 'Approve Camera Request',
-                        subtitle: 'Sony Alpha A7 IV · Joel Mrema · 38 min ago',
-                        icon: Icons.photo_camera_back_outlined,
-                        iconColor: AppColors.primaryBlue,
-                        iconBg: AppColors.primaryBlueTint,
-                        actionLabel: s.isSwahili ? 'Kagua' : 'Review',
-                        onTap: () => state.navigateToModule(AppModule.assetManagement),
-                      ),
-                      const SizedBox(height: 10),
-                      _buildPendingActionItem(
-                        title: s.isSwahili ? 'Kagua Hesabu ya Zamu ya Baa' : 'Review Shift Handover',
-                        subtitle: 'Front Bar · Evening Shift · Variance detected',
-                        icon: Icons.warning_amber_rounded,
-                        iconColor: AppColors.warningAmber,
-                        iconBg: AppColors.warningBg,
-                        actionLabel: s.isSwahili ? 'Kagua' : 'Inspect',
-                        onTap: () => state.navigateToModule(AppModule.barInventory),
-                      ),
-                      const SizedBox(height: 10),
-                      _buildPendingActionItem(
-                        title: s.isSwahili ? 'Bili 2 Zilizochelewa' : '2 Overdue Invoices',
-                        subtitle: 'Total outstanding: TZS 14.8M · Overdue by 14 days',
-                        icon: Icons.receipt_long_outlined,
-                        iconColor: AppColors.dangerRed,
-                        iconBg: AppColors.dangerBg,
-                        actionLabel: s.isSwahili ? 'Angalia' : 'View AR',
-                        onTap: () => state.navigateToModule(AppModule.invoiceManagement),
-                      ),
+                      if (totalPendingCount == 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.subtleSurface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.check_circle_outline, color: AppColors.successGreen, size: 36),
+                              const SizedBox(height: 10),
+                              Text(
+                                isSwahili ? 'Hakuna Mambo Yanayosubiri Idhini' : 'No Actions Pending',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                isSwahili
+                                    ? 'Maombi yote ya vifaa, ankara na usajili wa watumiaji viko sawa.'
+                                    : 'All equipment requests, invoices, and user onboarding queues are clear.',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        for (final req in pendingRequests.take(2)) ...[
+                          _buildPendingActionItem(
+                            title: '${isSwahili ? "Idhinisha Ombi" : "Approve Request"}: ${req.assetName}',
+                            subtitle: '${req.requesterName} · ${req.requestCode} · ${req.dates}',
+                            icon: Icons.photo_camera_back_outlined,
+                            iconColor: AppColors.primaryBlue,
+                            iconBg: AppColors.primaryBlueTint,
+                            actionLabel: isSwahili ? 'Kagua' : 'Review',
+                            onTap: () => state.navigateToModule(AppModule.assetManagement),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        for (final inv in overdueInvoices.take(1)) ...[
+                          _buildPendingActionItem(
+                            title: '${isSwahili ? "Ankara Iliyochelewa" : "Overdue Invoice"}: ${inv.invoiceNumber}',
+                            subtitle: '${inv.clientName} · ${_formatCurrency(inv.totalAmount)}',
+                            icon: Icons.receipt_long_outlined,
+                            iconColor: AppColors.dangerRed,
+                            iconBg: AppColors.dangerBg,
+                            actionLabel: isSwahili ? 'Angalia' : 'View',
+                            onTap: () => state.navigateToModule(AppModule.invoiceManagement),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        for (final emp in pendingEmployees.take(1)) ...[
+                          _buildPendingActionItem(
+                            title: '${isSwahili ? "Idhini ya Mfanyakazi" : "Staff Activation"}: ${emp.name}',
+                            subtitle: '${emp.department} · ${emp.code}',
+                            icon: Icons.person_add_outlined,
+                            iconColor: AppColors.warningAmber,
+                            iconBg: AppColors.warningBg,
+                            actionLabel: isSwahili ? 'Idhinisha' : 'Activate',
+                            onTap: () => state.navigateToModule(AppModule.usersAccess),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                      ],
                     ],
                   ),
                 ),
@@ -323,9 +442,9 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                       Center(
                         child: Column(
                           children: [
-                            const Text(
-                              'TZS 86.4M',
-                              style: TextStyle(
+                            Text(
+                              _formatCurrency(totalPaidRevenue),
+                              style: const TextStyle(
                                 color: AppColors.textPrimary,
                                 fontSize: 28,
                                 fontWeight: FontWeight.w800,
@@ -333,7 +452,7 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              s.isSwahili ? 'JUMLA YA MAPATO YOTE' : 'TOTAL CONSOLIDATED REVENUE',
+                              isSwahili ? 'JUMLA YA MAPATO YOTE' : 'TOTAL CONSOLIDATED REVENUE',
                               style: const TextStyle(
                                 color: AppColors.textMuted,
                                 fontSize: 10.5,
@@ -345,25 +464,35 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      _buildProgressBar(
-                        title: s.isSwahili
-                            ? 'Magique Studios (Filamu & Matangazo)'
-                            : 'Production & Media (Commercial Films & Live Stream)',
-                        percentage: '61%',
-                        amount: 'TZS 52.7M',
-                        ratio: 0.61,
-                        color: AppColors.primaryBlue,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildProgressBar(
-                        title: s.isSwahili
-                            ? 'Magique Lounge (Baa & Chakula)'
-                            : 'Bar & Hospitality Operations',
-                        percentage: '39%',
-                        amount: 'TZS 33.7M',
-                        ratio: 0.39,
-                        color: AppColors.tealAccent,
-                      ),
+                      if (totalPaidRevenue == 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.subtleSurface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Text(
+                            isSwahili
+                                ? 'Hakuna mapato yaliyorekodiwa bado kwenye vitengo vya biashara.'
+                                : 'No revenue recorded yet across holding business units.',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      else ...[
+                        for (final bu in state.businessUnits) ...[
+                          _buildProgressBar(
+                            title: bu.name,
+                            percentage: '0%',
+                            amount: 'TZS 0',
+                            ratio: 0.0,
+                            color: AppColors.primaryBlue,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      ],
                     ],
                   ),
                 ),

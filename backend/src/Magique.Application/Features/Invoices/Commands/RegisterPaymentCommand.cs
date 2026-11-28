@@ -11,29 +11,42 @@ public record RegisterPaymentCommand(
     Guid ActorUserId,
     decimal Amount,
     string PaymentMethod,
-    string? ReferenceNote
+    string? ReferenceNote = null,
+    string? Pin = null
 ) : IRequest<bool>;
 
 public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentCommand, bool>
 {
     private readonly IMagiqueDbContext _context;
+    private readonly ISecurityAuditService? _auditService;
+    private readonly IStepUpPinVerifier? _pinVerifier;
 
-    public RegisterPaymentCommandHandler(IMagiqueDbContext context)
+    public RegisterPaymentCommandHandler(
+        IMagiqueDbContext context,
+        ISecurityAuditService? auditService = null,
+        IStepUpPinVerifier? pinVerifier = null)
     {
         _context = context;
+        _auditService = auditService;
+        _pinVerifier = pinVerifier;
     }
 
     public async Task<bool> Handle(RegisterPaymentCommand request, CancellationToken cancellationToken)
     {
+        if (request.Amount <= 0)
+        {
+            throw new ArgumentException("Payment amount must be greater than zero.");
+        }
+
         var invoice = await _context.Invoices
             .Include(i => i.Payments)
-            .Include(i => i.Items) // Needed for GrandTotal calculation
+            .Include(i => i.Items)
             .FirstOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken);
 
-        if (invoice == null) throw new Exception("Invoice not found.");
+        if (invoice == null) throw new KeyNotFoundException("Invoice not found.");
 
         var actor = await _context.Users.FindAsync(new object[] { request.ActorUserId }, cancellationToken);
-        if (actor == null) throw new Exception("User not found.");
+        if (actor == null) throw new KeyNotFoundException("User not found.");
 
         if (actor.Scope == UserScope.BusinessUnit && actor.BusinessUnitId != invoice.BusinessUnitId)
         {
@@ -45,33 +58,59 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
             throw new InvalidOperationException("Payment amount exceeds balance due.");
         }
 
+        if (_pinVerifier != null)
+        {
+            await _pinVerifier.VerifyAndAuditAsync(
+                actorUserId: request.ActorUserId,
+                pin: request.Pin,
+                actionName: "REGISTER_INVOICE_PAYMENT",
+                category: "FINANCE",
+                resource: "Invoice",
+                resourceId: invoice.Id.ToString(),
+                notes: $"Payment of {request.Amount} ({request.PaymentMethod}) for Invoice {invoice.InvoiceNumber}",
+                additionalMetadata: new Dictionary<string, object>
+                {
+                    ["InvoiceNumber"] = invoice.InvoiceNumber,
+                    ["Amount"] = request.Amount,
+                    ["PaymentMethod"] = request.PaymentMethod,
+                    ["ReferenceNote"] = request.ReferenceNote ?? ""
+                },
+                cancellationToken: cancellationToken);
+        }
+
         var payment = new PaymentRecord
         {
+            BusinessUnitId = invoice.BusinessUnitId,
             InvoiceId = invoice.Id,
             Amount = request.Amount,
             PaymentMethod = request.PaymentMethod,
             ReferenceNote = request.ReferenceNote,
+            RecordedByUserId = actor.Id,
             CreatedBy = actor.Id.ToString()
         };
 
         invoice.RegisterPayment(payment);
-
-        _context.SecurityAuditLogs.Add(new SecurityAuditLog
-        {
-            ActorUserId = actor.Id,
-            ActorName = actor.FullName ?? "Unknown",
-            ActorEmployeeCode = actor.EmployeeCode ?? "SYS",
-            Action = "PAYMENT_REGISTERED",
-            Category = "FINANCE",
-            Resource = "Invoice",
-            ResourceId = invoice.Id.ToString(),
-            BusinessUnitId = invoice.BusinessUnitId,
-            BusinessUnitName = "Payment Recorded",
-            IsSuccess = true,
-            IpAddress = "127.0.0.1"
-        });
-
+        _context.PaymentRecords.Add(payment);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (_auditService != null)
+        {
+            await _auditService.LogAsync(
+                action: "PAYMENT_REGISTERED",
+                category: "FINANCE",
+                resource: "Invoice",
+                resourceId: invoice.Id.ToString(),
+                actorUserId: actor.Id,
+                actorEmployeeCode: actor.EmployeeCode,
+                actorName: actor.FullName,
+                businessUnitId: invoice.BusinessUnitId,
+                businessUnitName: actor.BusinessUnitName,
+                isSuccess: true,
+                metadataJson: $"{{\"InvoiceNumber\":\"{invoice.InvoiceNumber}\",\"Amount\":{request.Amount},\"Method\":\"{request.PaymentMethod}\"}}",
+                cancellationToken: cancellationToken
+            );
+        }
+
         return true;
     }
 }

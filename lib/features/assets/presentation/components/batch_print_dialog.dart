@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/services/industrial_label_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
+import '../../../../core/utils/responsive.dart';
 import 'direct_network_print_dialog.dart';
 
 class BatchPrintDialog extends StatefulWidget {
   final List<AssetItem> assets;
   final IndustrialLabelFormat defaultFormat;
   final AppLanguage language;
+  final AssetStickerOptions options;
 
   const BatchPrintDialog({
     super.key,
     required this.assets,
     required this.defaultFormat,
     this.language = AppLanguage.english,
+    this.options = const AssetStickerOptions(),
   });
 
   static void show(
@@ -24,6 +28,7 @@ class BatchPrintDialog extends StatefulWidget {
     List<AssetItem> assets,
     IndustrialLabelFormat defaultFormat, {
     AppLanguage language = AppLanguage.english,
+    AssetStickerOptions options = const AssetStickerOptions(),
   }) {
     if (assets.isEmpty) return;
     showDialog(
@@ -32,6 +37,7 @@ class BatchPrintDialog extends StatefulWidget {
         assets: assets,
         defaultFormat: defaultFormat,
         language: language,
+        options: options,
       ),
     );
   }
@@ -66,11 +72,11 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
-          Text(s.batchPrintTitle(widget.assets.length)),
+          Expanded(child: Text(s.batchPrintTitle(widget.assets.length))),
         ],
       ),
       content: SizedBox(
-        width: 520,
+        width: Responsive.dialogWidth(context, maxWidth: 520),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,14 +137,17 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
               assets: widget.assets,
               format: _format,
               language: widget.language,
+              options: widget.options,
             );
           },
           icon: const Icon(Icons.lan_rounded, size: 16, color: AppColors.primaryBlue),
-          label: Text(s.isSwahili ? 'LAN Port 9100' : 'LAN Port 9100'),
+          label: const Text('Direct Thermal'),
         ),
         OutlinedButton.icon(
           onPressed: () {
-            final combinedZpl = widget.assets.map((a) => IndustrialLabelService.generateZpl(a, _format)).join('\n');
+            final combinedZpl = widget.assets
+                .map((a) => IndustrialLabelService.generateZpl(a, _format, options: widget.options))
+                .join('\n');
             IndustrialLabelService.downloadRawPrintJob(combinedZpl, 'magique_batch_${widget.assets.length}_labels.zpl');
             Navigator.pop(context);
             ScaffoldMessenger.of(context).showSnackBar(
@@ -154,15 +163,14 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
           label: Text(s.btnDownloadZpl),
         ),
         ElevatedButton.icon(
-          onPressed: () {
+          onPressed: () async {
             Navigator.pop(context);
-            IndustrialLabelService.printBatchThermalLabelsWeb(widget.assets, _format);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(s.isSwahili
-                    ? 'Stika ${widget.assets.length} zimetumwa kwenye printer kuchapishwa.'
-                    : '${widget.assets.length} stickers sent to printer.'),
-                backgroundColor: AppColors.successGreen,
+            await Printing.layoutPdf(
+              name: 'magique_stickers_${widget.assets.length}_${_format.name}.pdf',
+              onLayout: (_) => IndustrialLabelService.generateStickerPdfBytes(
+                widget.assets,
+                _format,
+                options: widget.options,
               ),
             );
           },
@@ -170,7 +178,7 @@ class _BatchPrintDialogState extends State<BatchPrintDialog> {
             backgroundColor: AppColors.primaryBlue,
             foregroundColor: Colors.white,
           ),
-          icon: const Icon(Icons.print_rounded, size: 16),
+          icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
           label: Text(s.btnPrintAll),
         ),
       ],

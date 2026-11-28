@@ -55,6 +55,41 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
+    /// Directly invites and provisions an active staff member (Managing Director / Admin only).
+    /// Bypasses the holding queue because identity and authorization are verified upfront by the administrator.
+    /// The invited user can immediately sign in via Google SSO.
+    /// </summary>
+    [HttpPost("invite")]
+    [HasPermission(Permissions.UsersActivate)]
+    [ProducesResponseType(typeof(UserPersonaDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> InviteStaff([FromBody] InviteStaffRequest request)
+    {
+        try
+        {
+            var adminId = GetCurrentUserId();
+            var user = await _mediator.Send(new InviteStaffCommand(
+                adminId,
+                request.FullName,
+                request.Email,
+                request.Department,
+                request.BusinessUnitId,
+                request.Role
+            ));
+            return StatusCode(StatusCodes.Status201Created, user);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Activates a self-registered staff member, assigning their official Employee Code (e.g. EMP-025), Role, and Department.
     /// Unlocks access to authorized modules.
     /// </summary>
@@ -77,7 +112,9 @@ public class UsersController : ControllerBase
                 request.BusinessUnitId,
                 request.Scope,
                 request.OfficeLocation,
-                request.AdminPin
+                request.AdminPin,
+                request.DepartmentId,
+                request.UserType
             ));
 
             return Ok(activatedUser);

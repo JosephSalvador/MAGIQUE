@@ -8,7 +8,7 @@ public class AssetRequestConfiguration : IEntityTypeConfiguration<AssetRequest>
 {
     public void Configure(EntityTypeBuilder<AssetRequest> builder)
     {
-        builder.ToTable("asset_requests");
+        builder.ToTable("asset_requests", DbSchemas.Assets);
 
         builder.HasKey(r => r.Id);
 
@@ -61,5 +61,15 @@ public class AssetRequestConfiguration : IEntityTypeConfiguration<AssetRequest>
 
         builder.Property(r => r.ReviewNotes)
             .HasMaxLength(1024);
+
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(r => r.BusinessUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<AssetItem>()
+            .WithMany()
+            .HasForeignKey(r => r.AssetId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

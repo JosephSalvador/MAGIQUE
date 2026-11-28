@@ -11,6 +11,45 @@ void main() {
 
     setUp(() {
       state = AppState();
+      state.assets.addAll([
+        const AssetItem(
+          id: '1',
+          code: 'AST-001',
+          shortTag: 'MQ-0001',
+          name: 'Sony Alpha A7 IV Camera',
+          serialNumber: 'SN-100200',
+          category: 'Camera Gear',
+          status: 'Available',
+          trackingType: AssetTrackingType.bulkQuantity,
+          valueTzs: 9800000,
+          totalQuantity: 2,
+          availableQuantity: 2,
+        ),
+        const AssetItem(
+          id: '8',
+          code: 'AST-008',
+          shortTag: 'MQ-0008',
+          name: 'Soundcraft Signature 16 Mixer',
+          serialNumber: 'SN-800200',
+          category: 'Audio Gear',
+          status: 'Available',
+          valueTzs: 4500000,
+          totalQuantity: 1,
+          availableQuantity: 1,
+        ),
+        const AssetItem(
+          id: '9',
+          code: 'AST-009',
+          shortTag: 'MQ-0009',
+          name: 'Aputure LS 600d Pro Light',
+          serialNumber: 'SN-900200',
+          category: 'Lighting',
+          status: 'Available',
+          valueTzs: 7200000,
+          totalQuantity: 1,
+          availableQuantity: 1,
+        ),
+      ]);
     });
 
     test('Multi-item Gig Packing Manifest batch dispatch works accurately', () {
@@ -156,6 +195,64 @@ void main() {
 
       // Verified count increments
       expect(find.text('Verified Present (1)'), findsOneWidget);
+    });
+
+    test('AssetItem computed properties enforce single source of truth for store availability', () {
+      // 1. Available asset
+      const availableCam = AssetItem(
+        id: 'test-1',
+        code: 'AST-001',
+        shortTag: 'MQ-0001',
+        name: 'Sony A7 IV',
+        serialNumber: 'SN-001',
+        category: 'Cameras',
+        status: 'Available',
+        valueTzs: 5000000,
+        totalQuantity: 1,
+        availableQuantity: 1,
+      );
+      expect(availableCam.isAvailableInStore, true);
+      expect(availableCam.computedAvailableQuantity, 1);
+      expect(availableCam.whoHasItDisplay, 'In Store');
+
+      // 2. Assigned serialized asset (even if raw availableQuantity was 1)
+      const assignedLaptop = AssetItem(
+        id: 'test-2',
+        code: 'AST-002',
+        shortTag: 'MQ-0002',
+        name: 'MacBook Pro',
+        serialNumber: 'SN-002',
+        category: 'Computers',
+        status: 'Personal Custody',
+        assignedTo: 'Baraka Peter',
+        valueTzs: 7000000,
+        totalQuantity: 1,
+        availableQuantity: 1, // Raw inconsistency
+      );
+      expect(assignedLaptop.isAssigned, true);
+      expect(assignedLaptop.isAvailableInStore, false);
+      expect(assignedLaptop.computedAvailableQuantity, 0);
+      expect(assignedLaptop.whoHasItDisplay, 'Baraka Peter');
+
+      // 3. Asset under repair (AtWorkshopRepair / raw pascal case)
+      const repairLens = AssetItem(
+        id: 'test-3',
+        code: 'AST-003',
+        shortTag: 'MQ-0003',
+        name: 'Sony 24-70mm',
+        serialNumber: 'SN-003',
+        category: 'Cameras',
+        status: 'AtWorkshopRepair',
+        damagePendingAssessment: true,
+        valueTzs: 4000000,
+        totalQuantity: 1,
+        availableQuantity: 1, // Raw inconsistency
+      );
+      expect(repairLens.isUnderRepair, true);
+      expect(repairLens.normalizedStatus, 'Workshop Repair');
+      expect(repairLens.isAvailableInStore, false);
+      expect(repairLens.computedAvailableQuantity, 0);
+      expect(repairLens.whoHasItDisplay, 'Kwa Fundi (Workshop)');
     });
   });
 }

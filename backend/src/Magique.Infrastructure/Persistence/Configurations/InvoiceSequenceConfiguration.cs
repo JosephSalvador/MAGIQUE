@@ -8,6 +8,8 @@ public class InvoiceSequenceConfiguration : IEntityTypeConfiguration<InvoiceSequ
 {
     public void Configure(EntityTypeBuilder<InvoiceSequence> builder)
     {
+        builder.ToTable("invoice_sequences", DbSchemas.Finance);
+
         builder.HasKey(s => s.Id);
 
         // A sequence is unique per BU, DocumentType, and YearMonth
@@ -18,5 +20,10 @@ public class InvoiceSequenceConfiguration : IEntityTypeConfiguration<InvoiceSequ
 
         // Concurrency token for gapless generation
         builder.Property(s => s.RowVersion).IsRowVersion();
+
+        builder.HasOne<BusinessUnit>()
+            .WithMany()
+            .HasForeignKey(s => s.BusinessUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

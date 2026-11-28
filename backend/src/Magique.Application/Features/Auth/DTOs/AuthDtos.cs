@@ -7,26 +7,36 @@ public record LoginRequest(string Email, string Password);
 public record RegisterStaffRequest(
     string FullName,
     string Email,
-    string? PhoneNumber,
-    string DesiredDepartment,
-    Guid? DesiredBusinessUnitId, // Selected company/office during self-registration
-    string Password,
-    string Pin // 4-digit PIN
+    string? PhoneNumber = null,
+    string? DesiredDepartment = null,
+    Guid? DesiredBusinessUnitId = null, // Assigned by Admin during activation
+    string Password = "",
+    string? Pin = null // Optional on registration; staff sets 4-digit PIN after login
 );
 
 public record ActivateStaffRequest(
-    string OfficialEmployeeCode, // e.g. EMP-025
+    string? OfficialEmployeeCode, // Optional: auto-generated atomically (EMP-1001+, CON-1001+, EXT-1001+) when omitted
     UserRole AssignedRole,
     string Department,
     Guid BusinessUnitId, // Assigned company/branch
     UserScope Scope = UserScope.BusinessUnit, // Global for Owner/Group Directors, BusinessUnit for branch staff
     string? OfficeLocation = null,
-    string AdminPin = ""
+    string AdminPin = "",
+    Guid? DepartmentId = null,
+    UserType UserType = UserType.Employee
 );
 
 public record RejectStaffRequest(string Reason, string AdminPin = "");
 
 public record DeactivateStaffRequest(string AdminPin = "");
+
+public record InviteStaffRequest(
+    string FullName,
+    string Email,
+    string Department,
+    Guid BusinessUnitId,
+    string? Role = null
+);
 
 public record UserPersonaDto(
     Guid Id,
@@ -49,7 +59,8 @@ public record UserPersonaDto(
     bool IsLocked,
     bool PinResetDue,
     DateTime? LastLoginAt,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    bool HasPin = true
 );
 
 public record LoginResponse(
@@ -73,6 +84,33 @@ public record VerifyPinResponse(
     int RemainingAttempts
 );
 
-public record ChangePinRequest(Guid UserId, string OldPin, string NewPin);
+public record ChangePinRequest(Guid UserId, string? OldPin, string NewPin);
 
 public record UnlockUserRequest(string AdminPin = "");
+
+// Intelligent Federated Identity (Google SSO) & Terminal Authentication
+public record GoogleSsoRequest(
+    string Email,
+    string? IdToken = null,
+    string? GoogleSubjectId = null,
+    string? DeviceName = null,
+    string? ClientIp = null
+);
+
+public record GoogleSsoResponse(
+    string Token,
+    UserPersonaDto User,
+    string? RefreshToken = null,
+    bool RequiresPinSetup = false
+);
+
+public record TerminalPinLoginRequest(
+    string EmployeeCodeOrEmail,
+    string Pin,
+    string? TerminalCode = null,
+    string? ClientIp = null
+);
+
+public record SetInitialPinRequest(
+    string Pin
+);

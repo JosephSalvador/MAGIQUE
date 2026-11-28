@@ -13,18 +13,24 @@ public record SettleRepairInvoiceCommand(
     string InvoiceRef,
     string? Notes = null,
     Guid? SettledByUserId = null,
-    string? SettledByName = null
+    string? SettledByName = null,
+    string? Pin = null
 ) : IRequest<SettleRepairInvoiceResponse>;
 
 public class SettleRepairInvoiceCommandHandler : IRequestHandler<SettleRepairInvoiceCommand, SettleRepairInvoiceResponse>
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
+    private readonly IStepUpPinVerifier? _pinVerifier;
 
-    public SettleRepairInvoiceCommandHandler(IMagiqueDbContext dbContext, ISecurityAuditService auditService)
+    public SettleRepairInvoiceCommandHandler(
+        IMagiqueDbContext dbContext,
+        ISecurityAuditService auditService,
+        IStepUpPinVerifier? pinVerifier = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
+        _pinVerifier = pinVerifier;
     }
 
     public async Task<SettleRepairInvoiceResponse> Handle(SettleRepairInvoiceCommand request, CancellationToken cancellationToken)
@@ -46,6 +52,25 @@ public class SettleRepairInvoiceCommandHandler : IRequestHandler<SettleRepairInv
             );
         }
 
+        if (_pinVerifier != null && request.SettledByUserId.HasValue && !string.IsNullOrWhiteSpace(request.Pin))
+        {
+            await _pinVerifier.VerifyAndAuditAsync(
+                actorUserId: request.SettledByUserId.Value,
+                pin: request.Pin,
+                actionName: "SETTLE_REPAIR_INVOICE",
+                category: "ASSETS",
+                resource: "AssetItem",
+                resourceId: asset.Code,
+                notes: $"Settled repair invoice {request.InvoiceRef} ({request.ActualRepairCostTzs:N0} TZS)",
+                additionalMetadata: new Dictionary<string, object>
+                {
+                    ["AssetCode"] = asset.Code,
+                    ["ActualRepairCostTzs"] = request.ActualRepairCostTzs,
+                    ["InvoiceRef"] = request.InvoiceRef
+                },
+                cancellationToken: cancellationToken);
+        }
+
         asset.SettleRepair(request.ActualRepairCostTzs, request.InvoiceRef, request.Notes);
 
         // Update the most recent damaged checkout log for this asset if still unsettled
@@ -57,6 +82,17 @@ public class SettleRepairInvoiceCommandHandler : IRequestHandler<SettleRepairInv
         if (damagedLog != null)
         {
             damagedLog.SettleRepairInvoice(request.ActualRepairCostTzs, request.InvoiceRef);
+        }
+
+        // Settle the latest open maintenance incident in assets.asset_maintenance_incidents
+        var openIncident = await _dbContext.AssetMaintenanceIncidents
+            .Where(m => m.AssetItemId == asset.Id && m.Status != MaintenanceIncidentStatus.Repaired && m.Status != MaintenanceIncidentStatus.WrittenOff)
+            .OrderByDescending(m => m.ReportedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (openIncident != null)
+        {
+            openIncident.Settle(request.ActualRepairCostTzs, request.InvoiceRef, request.SettledByUserId, request.Notes);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

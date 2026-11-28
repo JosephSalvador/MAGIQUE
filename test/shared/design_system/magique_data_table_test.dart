@@ -254,5 +254,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Details for Item 01'), findsNothing);
     });
+
+    testWidgets('renders MagiqueRowActionMenu and executes menu actions', (tester) async {
+      final records = _generateRecords(1);
+      bool actionTriggered = false;
+
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        _wrapWithSurface(
+          size: const Size(1280, 800),
+          child: MagiqueDataTable<_SampleRecord>(
+            items: records,
+            itemId: (r) => r.id,
+            columns: [
+              MagiqueTableColumn(
+                id: 'name',
+                label: 'NAME',
+                cellBuilder: (_, r) => Text(r.name),
+              ),
+              MagiqueTableColumn(
+                id: 'actions',
+                label: 'ACTIONS',
+                isActionColumn: true,
+                cellBuilder: (_, r) => MagiqueRowActionMenu<_SampleRecord>(
+                  item: r,
+                  primaryAction: ElevatedButton(
+                    onPressed: () {},
+                    child: const Text('Primary Act'),
+                  ),
+                  actions: [
+                    MagiqueRowAction(
+                      label: 'Action One',
+                      icon: Icons.check,
+                      onTap: (item) {
+                        actionTriggered = true;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(find.text('Primary Act'), findsOneWidget);
+      expect(find.byIcon(Icons.more_vert_rounded), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Action One'), findsOneWidget);
+
+      await tester.tap(find.text('Action One'));
+      await tester.pumpAndSettle();
+      expect(actionTriggered, isTrue);
+    });
   });
 }

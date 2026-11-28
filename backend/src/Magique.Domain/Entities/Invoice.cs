@@ -36,21 +36,43 @@ public class Invoice
 
     public string? Notes { get; set; }
 
+    // Enterprise Fiscal & Linkage Fields
+    public Guid? CreatedByUserId { get; set; }
+    public Guid? ParentInvoiceId { get; set; } // For Credit Notes / Pro-Forma conversions
+    public string? EfdReceiptCode { get; set; } // TRA EFD Fiscalization readiness
+    public bool IsDeleted { get; set; } = false;
+    public DateTime? DeletedAt { get; set; }
+
+    // Persisted Financial Totals (enables direct SQL / BI reporting without scanning line items)
+    public decimal PersistedSubtotal { get; set; } = 0m;
+    public decimal PersistedVat { get; set; } = 0m;
+    public decimal PersistedGrandTotal { get; set; } = 0m;
+    public decimal PersistedAmountPaid { get; set; } = 0m;
+
     // Tracking
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string? CreatedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
 
     // Domain Logic / Calculations
-    public decimal TotalSubtotal => Items.Sum(i => i.Subtotal);
-    public decimal TotalVat => Items.Sum(i => i.VatAmount);
+    public decimal TotalSubtotal => Items.Count > 0 ? Items.Sum(i => i.Subtotal) : PersistedSubtotal;
+    public decimal TotalVat => Items.Count > 0 ? Items.Sum(i => i.VatAmount) : PersistedVat;
     public decimal GrandTotal => TotalSubtotal + TotalVat;
-    public decimal AmountPaid => Payments.Sum(p => p.Amount);
+    public decimal AmountPaid => Payments.Count > 0 ? Payments.Where(p => !p.IsVoided).Sum(p => p.Amount) : PersistedAmountPaid;
     public decimal BalanceDue => GrandTotal - AmountPaid;
+
+    public void SyncPersistedTotals()
+    {
+        PersistedSubtotal = Items.Sum(i => i.Subtotal);
+        PersistedVat = Items.Sum(i => i.VatAmount);
+        PersistedGrandTotal = PersistedSubtotal + PersistedVat;
+        PersistedAmountPaid = Payments.Where(p => !p.IsVoided).Sum(p => p.Amount);
+    }
 
     public void RegisterPayment(PaymentRecord payment)
     {
         Payments.Add(payment);
+        SyncPersistedTotals();
 
         var paid = AmountPaid; // Accessing property calculates current sum
 

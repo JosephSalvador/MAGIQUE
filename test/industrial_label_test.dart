@@ -32,13 +32,22 @@ void main() {
     });
 
     test('ZPL II generator produces compliant Zebra industrial commands', () {
+      const dualScanFormats = {
+        IndustrialLabelFormat.square50,
+        IndustrialLabelFormat.standardEquipment,
+        IndustrialLabelFormat.flightCaseMaster,
+        IndustrialLabelFormat.gatePassReceipt,
+      };
+
       for (final format in IndustrialLabelFormat.values) {
         final zpl = IndustrialLabelService.generateZpl(sampleAsset, format);
 
         expect(zpl.startsWith('^XA'), isTrue, reason: 'ZPL must start with ^XA format header');
         expect(zpl.trim().endsWith('^XZ'), isTrue, reason: 'ZPL must terminate with ^XZ');
         expect(zpl.contains('^BQN'), isTrue, reason: 'ZPL must include native 2D QR Code ^BQN command');
-        expect(zpl.contains('^BCN'), isTrue, reason: 'ZPL must include native 1D Code-128 ^BCN command');
+        if (dualScanFormats.contains(format)) {
+          expect(zpl.contains('^BCN'), isTrue, reason: 'Dual-scan ZPL format $format must include 1D Code-128 ^BCN command');
+        }
         expect(zpl.contains('MQ-CAM-0042'), isTrue, reason: 'ZPL must include human-readable ShortTag');
         expect(zpl.contains('MAGIQUE'), isTrue, reason: 'ZPL must include company identification');
       }

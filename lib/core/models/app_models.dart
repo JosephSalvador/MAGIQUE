@@ -84,6 +84,92 @@ enum DepreciationMethod {
   unitsOfUsage,
 }
 
+enum NotificationSeverity {
+  info,
+  warning,
+  critical,
+}
+
+class AppNotification {
+  final String id;
+  final String type;
+  final NotificationSeverity severity;
+  final String title;
+  final String message;
+  final AppModule targetModule;
+  final String? targetTab;
+  final String? entityId;
+  final bool isRead;
+  final DateTime? readAt;
+  final DateTime createdAt;
+
+  const AppNotification({
+    required this.id,
+    required this.type,
+    required this.severity,
+    required this.title,
+    required this.message,
+    required this.targetModule,
+    this.targetTab,
+    this.entityId,
+    this.isRead = false,
+    this.readAt,
+    required this.createdAt,
+  });
+
+  AppNotification copyWith({
+    bool? isRead,
+    DateTime? readAt,
+  }) {
+    return AppNotification(
+      id: id,
+      type: type,
+      severity: severity,
+      title: title,
+      message: message,
+      targetModule: targetModule,
+      targetTab: targetTab,
+      entityId: entityId,
+      isRead: isRead ?? this.isRead,
+      readAt: readAt ?? this.readAt,
+      createdAt: createdAt,
+    );
+  }
+
+  factory AppNotification.fromJson(Map<String, dynamic> json) {
+    final rawSev = (json['severityName'] ?? json['severity'] ?? 'Info').toString().toLowerCase();
+    final severity = (rawSev == 'critical' || rawSev == '2')
+        ? NotificationSeverity.critical
+        : ((rawSev == 'warning' || rawSev == '1') ? NotificationSeverity.warning : NotificationSeverity.info);
+
+    final rawMod = json['targetModuleName'] ?? json['targetModule'];
+    AppModule module = AppModule.systemHub;
+    if (rawMod is int && rawMod >= 0 && rawMod < AppModule.values.length) {
+      module = AppModule.values[rawMod];
+    } else if (rawMod != null) {
+      final lower = rawMod.toString().toLowerCase();
+      module = AppModule.values.firstWhere(
+        (m) => m.name.toLowerCase() == lower,
+        orElse: () => AppModule.systemHub,
+      );
+    }
+
+    return AppNotification(
+      id: (json['id'] ?? '').toString(),
+      type: (json['type'] ?? 'SYSTEM').toString(),
+      severity: severity,
+      title: (json['title'] ?? 'Notification').toString(),
+      message: (json['message'] ?? '').toString(),
+      targetModule: module,
+      targetTab: json['targetTab']?.toString(),
+      entityId: json['entityId']?.toString(),
+      isRead: json['isRead'] == true,
+      readAt: json['readAt'] != null ? DateTime.tryParse(json['readAt'].toString()) : null,
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now(),
+    );
+  }
+}
+
 class SecurityAuditEntry {
   final String id;
   final DateTime timestamp;
@@ -126,6 +212,7 @@ class BusinessUnit {
   final bool isActive;
   final int totalAssetsCount;
   final double totalAssetValueTzs;
+  final List<String> departments;
 
   const BusinessUnit({
     required this.id,
@@ -139,6 +226,7 @@ class BusinessUnit {
     this.isActive = true,
     this.totalAssetsCount = 0,
     this.totalAssetValueTzs = 0.0,
+    this.departments = const [],
   });
 
   BusinessUnit copyWith({
@@ -201,11 +289,13 @@ class RolePersona {
     this.officeLocation,
   });
 
-  bool get isGroupOwner => scope == UserScope.global || role == UserRole.managingDirector;
+  bool get isGroupOwner => role == UserRole.managingDirector || role == UserRole.systemAdministrator;
 
   bool hasCapability(UserCapability cap) {
     if (isGroupOwner) return true;
-    return capabilities.contains(cap);
+    if (capabilities.contains(cap)) return true;
+    final defaults = EmployeeAccount.defaultCapabilitiesForRole(title, role: role);
+    return defaults.contains(cap);
   }
 }
 
@@ -297,6 +387,88 @@ class AssetItem {
   double get monthlyDepreciationTzs => usefulLifeMonths > 0 ? (valueTzs - salvageValueTzs) / usefulLifeMonths : 0.0;
   double get accumulatedDepreciationTzs => (valueTzs - currentBookValueTzs).clamp(0.0, valueTzs);
   bool get hasHighMaintenanceDrag => ((totalLifetimeRepairCostTzs ?? 0) + (lastRepairCostTzs ?? 0)) > (valueTzs * 0.35);
+
+  /// Canonical normalized status formatted for presentation across all tabs
+  String get normalizedStatus {
+    final lower = status.trim().toLowerCase();
+    if (lower == 'atworkshoprepair' || lower == 'workshoprepair' || lower == 'workshop repair' || lower == 'inrepair' || lower == '5') {
+      return 'Workshop Repair';
+    }
+    if (lower == 'personalcustody' || lower == 'personal custody' || lower == '3') {
+      return 'Personal Custody';
+    }
+    if (lower == 'inuse' || lower == 'in use' || lower == '1') {
+      return 'In Use';
+    }
+    if (lower == 'onlocation' || lower == 'on location (gig)' || lower == '2') {
+      return 'On Location (Gig)';
+    }
+    if (lower == 'maintenance' || lower == '6') {
+      return 'Maintenance';
+    }
+    if (lower == 'damaged' || lower == '4') {
+      return 'Damaged';
+    }
+    if (lower == 'reserved' || lower == 'booked') {
+      return 'Reserved';
+    }
+    if (lower == 'available' || lower == '0') {
+      return 'Available';
+    }
+    if (lower == 'retired' || lower == '7') {
+      return 'Retired';
+    }
+    return status;
+  }
+
+  /// Whether the asset is currently broken, undergoing service, or at fundi
+  bool get isUnderRepair =>
+      normalizedStatus == 'Workshop Repair' ||
+      normalizedStatus == 'Maintenance' ||
+      normalizedStatus == 'Damaged' ||
+      damagePendingAssessment;
+
+  /// Whether the asset is assigned to a team member or project
+  bool get isAssigned =>
+      assignedTo != null &&
+      assignedTo!.trim().isNotEmpty &&
+      assignedTo!.trim().toLowerCase() != 'in store' &&
+      assignedTo!.trim().toLowerCase() != 'stoo';
+
+  /// Authoritative count of units physically in the store ready for checkout
+  int get computedAvailableQuantity {
+    if (isSerialized) {
+      if (isUnderRepair || isAssigned || normalizedStatus != 'Available') {
+        return 0;
+      }
+      return availableQuantity > 0 ? 1 : 0;
+    }
+    if (isUnderRepair) return 0;
+    return availableQuantity.clamp(0, totalQuantity);
+  }
+
+  /// Whether the asset can be checked out or dispatched right now
+  bool get isAvailableInStore => computedAvailableQuantity > 0;
+
+  /// Canonical description of who holds the equipment or where it is located
+  String get whoHasItDisplay {
+    if (isAssigned) {
+      final proj = (currentProjectName != null && currentProjectName!.trim().isNotEmpty)
+          ? ' ($currentProjectName)'
+          : '';
+      return '$assignedTo$proj';
+    }
+    if (normalizedStatus == 'Workshop Repair' || damagePendingAssessment) {
+      return 'Kwa Fundi (Workshop)';
+    }
+    if (normalizedStatus == 'Maintenance') {
+      return 'Service / PM';
+    }
+    if (isLoaned) {
+      return loanedToBusinessUnitName ?? 'Loaned Subsidiary';
+    }
+    return 'In Store';
+  }
 
   AssetItem copyWith({
     String? id,
@@ -437,6 +609,7 @@ class AssetCheckoutRecord {
   final String? borrowingBusinessUnitId;
   final String? borrowingBusinessUnitName;
   final DateTime? expectedReturnDate;
+  final String? waybillNumber;
 
   AssetCheckoutRecord({
     required this.id,
@@ -456,12 +629,14 @@ class AssetCheckoutRecord {
     this.borrowingBusinessUnitId,
     this.borrowingBusinessUnitName,
     this.expectedReturnDate,
+    this.waybillNumber,
   });
 }
 
 class AssetRequest {
   final String id;
   final String requestCode;
+  final String? assetId;
   final String businessUnitId;
   final String businessUnitName;
   final String officeLocation;
@@ -470,14 +645,18 @@ class AssetRequest {
   final String department;
   final String assetName;
   final String dates;
+  final DateTime? startDate;
+  final DateTime? endDate;
   final String businessPurpose;
   final double assetValue;
   final String valueTier; // High value, Medium value
   String status; // Pending, Approved, Rejected, Checked Out, Returned
+  String? waybillNumber;
 
   AssetRequest({
     required this.id,
     required this.requestCode,
+    this.assetId,
     this.businessUnitId = '11111111-1111-1111-1111-111111111111',
     this.businessUnitName = 'Magique Media & Film Studios Ltd',
     this.officeLocation = 'Masaki Creative Hub, Dar es Salaam',
@@ -486,10 +665,13 @@ class AssetRequest {
     required this.department,
     required this.assetName,
     required this.dates,
+    this.startDate,
+    this.endDate,
     required this.businessPurpose,
     required this.assetValue,
     required this.valueTier,
     this.status = 'Pending',
+    this.waybillNumber,
   });
 }
 
@@ -603,6 +785,7 @@ class EmployeeAccount {
   final String id;
   final String code;
   final String name;
+  final String? email;
   final String roleTitle;
   final String department;
   final String lastLogin;
@@ -619,6 +802,7 @@ class EmployeeAccount {
     required this.id,
     required this.code,
     required this.name,
+    this.email,
     required this.roleTitle,
     required this.department,
     required this.lastLogin,
@@ -654,11 +838,11 @@ class EmployeeAccount {
     }
   }
 
-  static Set<UserCapability> defaultCapabilitiesForRole(String roleTitle) {
-    if (roleTitle.contains('Managing Director') || roleTitle.contains('Administrator')) {
+  static Set<UserCapability> defaultCapabilitiesForRole(String roleTitle, {UserRole? role}) {
+    if (role == UserRole.managingDirector || role == UserRole.systemAdministrator) {
       return Set.from(UserCapability.values);
     }
-    if (roleTitle.contains('Store Keeper') || roleTitle.contains('Store Manager')) {
+    if (role == UserRole.assetStoreKeeper || role == UserRole.mainStoreManager) {
       return {
         UserCapability.viewAssets,
         UserCapability.createAssets,
@@ -669,7 +853,7 @@ class EmployeeAccount {
         UserCapability.printLabels,
       };
     }
-    if (roleTitle.contains('Department Head')) {
+    if (role == UserRole.departmentHead) {
       return {
         UserCapability.viewAssets,
         UserCapability.dispatchAssets,
@@ -677,14 +861,14 @@ class EmployeeAccount {
         UserCapability.viewStaffList,
       };
     }
-    if (roleTitle.contains('Auditor')) {
+    if (role == UserRole.inventoryAuditor) {
       return {
         UserCapability.viewAssets,
         UserCapability.printLabels,
         UserCapability.viewSecurityAuditLogs,
       };
     }
-    if (roleTitle.contains('Accountant') || roleTitle.contains('Billing')) {
+    if (role == UserRole.accountantBilling) {
       return {
         UserCapability.viewAssets,
         UserCapability.viewAssetFinancials,
@@ -692,7 +876,52 @@ class EmployeeAccount {
         UserCapability.settleRepairPayment,
       };
     }
-    if (roleTitle.contains('Bar') || roleTitle.contains('Bartender') || roleTitle.contains('Waiter')) {
+    if (role == UserRole.barOperationsManager || role == UserRole.frontBarBartender || role == UserRole.waiterFloorStaff) {
+      return {
+        UserCapability.accessBarInventory,
+      };
+    }
+
+    // Resilient string matching (case-insensitive and whitespace-stripped)
+    final norm = roleTitle.replaceAll(' ', '').replaceAll('/', '').replaceAll('&', '').toLowerCase();
+    if (norm.contains('managingdirector') || norm.contains('administrator') || norm.contains('owner')) {
+      return Set.from(UserCapability.values);
+    }
+    if (norm.contains('storekeeper') || norm.contains('storemanager') || norm.contains('assetstore')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.createAssets,
+        UserCapability.editAssets,
+        UserCapability.dispatchAssets,
+        UserCapability.checkInAssets,
+        UserCapability.sendToRepair,
+        UserCapability.printLabels,
+      };
+    }
+    if (norm.contains('departmenthead')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.dispatchAssets,
+        UserCapability.checkInAssets,
+        UserCapability.viewStaffList,
+      };
+    }
+    if (norm.contains('auditor')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.printLabels,
+        UserCapability.viewSecurityAuditLogs,
+      };
+    }
+    if (norm.contains('accountant') || norm.contains('billing')) {
+      return {
+        UserCapability.viewAssets,
+        UserCapability.viewAssetFinancials,
+        UserCapability.accessInvoicing,
+        UserCapability.settleRepairPayment,
+      };
+    }
+    if (norm.contains('bar') || norm.contains('bartender') || norm.contains('waiter')) {
       return {
         UserCapability.accessBarInventory,
       };

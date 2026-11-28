@@ -1,6 +1,8 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'core/models/app_models.dart';
 import 'core/services/hardware_scanner_service.dart';
+import 'core/services/workstation_hardware_store.dart';
 import 'core/state/app_state.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_screen.dart';
@@ -9,6 +11,21 @@ import 'features/shell/main_shell.dart';
 
 void main() {
   runApp(const MagiqueBusinessOsApp());
+}
+
+/// Enables smooth click-drag scrolling with mouse, trackpad, touch, and stylus
+/// across Mobile, Desktop, and Web (especially for horizontal tables & chip strips).
+class MagiqueScrollBehavior extends MaterialScrollBehavior {
+  const MagiqueScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
 }
 
 class MagiqueBusinessOsApp extends StatefulWidget {
@@ -25,8 +42,9 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
   void initState() {
     super.initState();
     _appState.addListener(_onStateChanged);
-    // Initialize Global Zero-Click Hardware Barcode Gun Listener
+    // Initialize Global Zero-Click Hardware Barcode Gun Listener & persisted workstation profile
     HardwareScannerService.instance.initialize();
+    WorkstationHardwareStore.instance.load();
   }
 
   @override
@@ -37,7 +55,12 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
   }
 
   void _onStateChanged() {
-    setState(() {});
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   @override
@@ -45,6 +68,7 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
     return MaterialApp(
       title: 'Magique Business OS',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const MagiqueScrollBehavior(),
       theme: AppTheme.lightTheme,
       home: !_appState.isLoggedIn
           ? LoginScreen(state: _appState)

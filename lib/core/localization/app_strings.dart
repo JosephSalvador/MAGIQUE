@@ -106,7 +106,7 @@ class AppStrings {
   String get usersSubtitle => isSwahili
       ? 'Kugawa majukumu, kuruhusu akaunti mpya, na kuweka namba za siri za ulinzi'
       : 'Multi-subsidiary scoping, zero-trust activation gates, and audit logs';
-  String get btnAddEmployee => isSwahili ? 'Sajili Mfanyakazi Mpya' : 'Provision Employee';
+  String get btnAddEmployee => isSwahili ? 'Sajili Mfanyakazi Mpya' : 'Invite Staff Member';
   String get usersKpiCompanies => isSwahili ? 'Makampuni Yetu' : 'Holding Companies';
   String get usersKpiCompaniesSub => isSwahili ? 'Media, Lounge & Events' : 'Media, Lounge & Events';
   String get usersKpiPending => isSwahili ? 'Wanaosubiri Kuruhusiwa' : 'Pending Activations';
@@ -162,9 +162,9 @@ class AppStrings {
       : 'Every action is identified, timestamped, and permanently auditable.';
   String get loginWelcomeBack => isSwahili ? 'KARIBU TENA' : 'WELCOME BACK';
   String get loginTitle => isSwahili ? 'Ingia kwenye mfumo' : 'Sign in to your workspace';
-  String get loginSubtitle => isSwahili ? 'Tumia barua pepe na nywila yako ya kazi kuendelea.' : 'Use your company credentials to continue.';
-  String get loginEmailLabel => isSwahili ? 'Barua Pepe ya Kazini *' : 'Company Email *';
-  String get loginEmailHint => isSwahili ? 'mfano: amara@magicalnetwork.co.tz' : 'e.g. amara@magicalnetwork.co.tz';
+  String get loginSubtitle => isSwahili ? 'Tumia barua pepe na nywila yako kuendelea.' : 'Use your email and password to continue.';
+  String get loginEmailLabel => isSwahili ? 'Barua Pepe *' : 'Email Address *';
+  String get loginEmailHint => isSwahili ? 'mfano: juma.ally@gmail.com' : 'e.g. juma.ally@gmail.com';
   String get loginPasswordLabel => isSwahili ? 'Nywila (Password) *' : 'Password *';
   String get loginPasswordHint => isSwahili ? 'Ingiza nywila ya akaunti yako' : 'Enter your account password';
   String get loginShow => isSwahili ? 'Onyesha' : 'Show';
@@ -177,11 +177,25 @@ class AppStrings {
   String get loginBtnSubmit => isSwahili ? 'Ingia Kwenye Mfumo' : 'Sign in to Workspace';
   String get loginBtnSelfRegister => isSwahili ? 'Kujisajili Mfanyakazi Mpya' : 'Staff Self-Registration';
   String get loginDemoHeader => isSwahili
-      ? 'AKAUNTI ZA MAJARIBIO YA MFUMO (NYWILA: Password123!)'
-      : 'AUTHORIZED COMPANY DOMAIN ACCOUNTS (PASSWORD: Password123!)';
+      ? 'AKAUNTI ZA MAJARIBIO (DEMO MODE)'
+      : 'DEMO QA ACCOUNTS (DEMO MODE)';
   String get loginPasswordNotice => isSwahili
       ? 'Nywila inatakiwa kuwa na herufi 8+, kubwa na ndogo, namba na alama.'
       : 'Enterprise IAM: Passwords require 8+ chars, upper, lower, number & symbol.';
+
+  // Google SSO & Terminal PIN Modernized Strings
+  String get loginGoogleBtn => isSwahili ? 'Endelea na Google' : 'Continue with Google';
+  String get loginTerminalBtn => isSwahili ? 'Mashine ya Kazini / Badilisha Shift (PIN)' : 'Workstation PIN / Shift Quick Switch';
+  String get loginOrDivider => isSwahili ? 'au ingia kwa mashine ya pamoja' : 'or shared workstation access';
+  String get loginEmergencyPassword => isSwahili ? 'Kuingia kwa Nywila ya Dharura (Admin)' : 'Emergency Local Password Sign-In';
+  String get loginSetPinTitle => isSwahili ? 'Tengeneza PIN Yako ya Usalama' : 'Create 4-Digit Security PIN';
+  String get loginSetPinSubtitle => isSwahili
+      ? 'Inatumika kusaini vifaa stoo, vinywaji baa, na idhini za haraka.'
+      : 'Used for fast in-person signing of gear checkouts, bar stock, and approvals.';
+  String get loginTerminalHeader => isSwahili ? 'Kuingia kwa PIN kwenye Mashine' : 'Workstation Terminal Access';
+  String get loginTerminalDesc => isSwahili
+      ? 'Weka Namba ya Mfanyakazi (k.m. 1004) na PIN yako ya tarakimu 4.'
+      : 'Enter your Employee Code (e.g. 1004) and 4-digit Security PIN.';
 
   // Screen Tabs (Asset Management)
   String get tabAllItems => isSwahili ? 'Orodha ya Vifaa' : 'All Equipment';

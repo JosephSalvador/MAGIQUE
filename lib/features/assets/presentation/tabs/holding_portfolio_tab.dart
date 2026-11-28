@@ -88,8 +88,11 @@ class HoldingPortfolioTab extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xl),
 
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.sm,
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,29 +228,38 @@ class HoldingPortfolioTab extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Catalogued', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                              Text(
-                                '${buAssets.length} Assets',
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                              ),
-                            ],
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Text('Valuation', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
-                              Text(
-                                formatTzs(buTotalVal),
-                                style: const TextStyle(
-                                  color: AppColors.primaryBlue,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Catalogued', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                                Text(
+                                  '${buAssets.length} Assets',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                const Text('Valuation', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                                Text(
+                                  formatTzs(buTotalVal),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.primaryBlue,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),

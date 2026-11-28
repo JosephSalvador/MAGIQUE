@@ -8,7 +8,7 @@ public class SecurityAuditLogConfiguration : IEntityTypeConfiguration<SecurityAu
 {
     public void Configure(EntityTypeBuilder<SecurityAuditLog> builder)
     {
-        builder.ToTable("security_audit_logs");
+        builder.ToTable("security_audit_logs", DbSchemas.Audit);
 
         builder.HasKey(a => a.Id);
 

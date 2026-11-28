@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
+import '../../../../core/services/api_service.dart';
 import '../../../../core/services/hardware_scanner_service.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tokens/design_tokens.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../shared/widgets/common_widgets.dart';
+import '../components/minimal_gate_pass_dialog.dart';
 
 class ConcertDispatchTab extends StatefulWidget {
   final AppState state;
@@ -41,8 +44,10 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
 
     if (widget.initialAssetId != null) {
       final initial = widget.state.assets.where((a) => a.id == widget.initialAssetId).firstOrNull;
-      if (initial != null && initial.availableQuantity > 0) {
-        _stageAsset(initial);
+      if (initial != null) {
+        // Stage directly without triggering ScaffoldMessenger in initState
+        final initialQty = initial.isSerialized ? 1 : 1.clamp(1, initial.computedAvailableQuantity);
+        _stagedManifest.add(ManifestStagedItem(asset: initial, quantity: initialQty));
       }
     }
 
@@ -51,8 +56,8 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
       if (!mounted) return;
       final matched = widget.state.lookupAssetByScan(scannedBarcode);
       if (matched != null) {
-        if (matched.availableQuantity <= 0) {
-          _showToast('Item "${matched.name}" has 0 available quantity in store!', isError: true);
+        if (!matched.isAvailableInStore) {
+          _showToast('Item "${matched.name}" is not available in store (Checked out or under repair)!', isError: true);
           return;
         }
         _stageAsset(matched);
@@ -78,12 +83,12 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
           _showToast('Serialized asset "${asset.displayTag}" is already staged in manifest.');
           return;
         } else {
-          final newQty = (_stagedManifest[existingIdx].quantity + quantity).clamp(1, asset.availableQuantity);
+          final newQty = (_stagedManifest[existingIdx].quantity + quantity).clamp(1, asset.computedAvailableQuantity);
           _stagedManifest[existingIdx].quantity = newQty;
           _showToast('Updated quantity for ${asset.name} (${newQty}x staged)');
         }
       } else {
-        final initialQty = asset.isSerialized ? 1 : quantity.clamp(1, asset.availableQuantity);
+        final initialQty = asset.isSerialized ? 1 : quantity.clamp(1, asset.computedAvailableQuantity);
         _stagedManifest.add(ManifestStagedItem(asset: asset, quantity: initialQty));
         _showToast('Staged "${asset.name} (${asset.displayTag})" into Manifest (${_stagedManifest.length} items staged)', isSuccess: true);
       }
@@ -100,7 +105,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
     setState(() {
       final item = _stagedManifest[index];
       if (item.asset.isSerialized) return;
-      final newQty = (item.quantity + delta).clamp(1, item.asset.availableQuantity);
+      final newQty = (item.quantity + delta).clamp(1, item.asset.computedAvailableQuantity);
       item.quantity = newQty;
     });
   }
@@ -129,7 +134,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
-    final availableAssets = widget.state.assets.where((a) => a.availableQuantity > 0).toList();
+    final availableAssets = widget.state.assets.where((a) => a.isAvailableInStore).toList();
     final activeDispatches = widget.state.assetCheckoutHistory.where((h) => h.returnedAt == null).toList();
 
     final totalStagedItems = _stagedManifest.fold<int>(0, (sum, m) => sum + m.quantity);
@@ -298,7 +303,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                           return DropdownMenuItem(
                             value: a.id,
                             child: Text(
-                              '${a.displayTag} · ${a.name} (Avail: ${a.availableQuantity})',
+                              '${a.displayTag} · ${a.name} (Avail: ${a.computedAvailableQuantity})',
                               overflow: TextOverflow.ellipsis,
                             ),
                           );
@@ -354,8 +359,11 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                         decoration: const BoxDecoration(
                           border: Border(bottom: BorderSide(color: AppColors.borderLight)),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
                             Text(
                               'STAGED ROAD MANIFEST (${_stagedManifest.length} items)',
@@ -385,59 +393,58 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                           ),
                         )
                       else
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: _stagedManifest.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (context, idx) {
-                            final staged = _stagedManifest[idx];
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                    decoration: BoxDecoration(color: AppColors.primaryBlueTint, borderRadius: AppRadius.radiusXs),
-                                    child: Text(staged.asset.displayTag, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryBlue, fontSize: 10.5)),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                        Column(
+                          children: [
+                            for (int idx = 0; idx < _stagedManifest.length; idx++) ...[
+                              if (idx > 0) const Divider(height: 1),
+                              Builder(
+                                builder: (context) {
+                                  final staged = _stagedManifest[idx];
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    child: Row(
                                       children: [
-                                        Text(staged.asset.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                        Text(staged.asset.isBulk ? 'Bulk Stock' : 'SN: ${staged.asset.serialNumber}', style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+                                        AssetTagBadge(tag: staged.asset.displayTag, fontSize: 10.5),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(staged.asset.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                              Text(staged.asset.isBulk ? 'Bulk Stock' : 'SN: ${staged.asset.serialNumber}', style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted)),
+                                            ],
+                                          ),
+                                        ),
+                                        if (staged.asset.isBulk) ...[
+                                          IconButton(
+                                            icon: const Icon(Icons.remove_circle_outline, size: 16),
+                                            visualDensity: VisualDensity.compact,
+                                            onPressed: () => _updateManifestQty(idx, -1),
+                                          ),
+                                          Text('${staged.quantity}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                          IconButton(
+                                            icon: const Icon(Icons.add_circle_outline, size: 16),
+                                            visualDensity: VisualDensity.compact,
+                                            onPressed: () => _updateManifestQty(idx, 1),
+                                          ),
+                                        ] else
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                                            child: Text('${staged.quantity}x', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                          ),
+                                        Text(formatTzs(staged.totalValue), style: AppTypography.tabularStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.dangerRed),
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () => _removeFromManifest(idx),
+                                        ),
                                       ],
                                     ),
-                                  ),
-                                  if (staged.asset.isBulk) ...[
-                                    IconButton(
-                                      icon: const Icon(Icons.remove_circle_outline, size: 16),
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () => _updateManifestQty(idx, -1),
-                                    ),
-                                    Text('${staged.quantity}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                                    IconButton(
-                                      icon: const Icon(Icons.add_circle_outline, size: 16),
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () => _updateManifestQty(idx, 1),
-                                    ),
-                                  ] else
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                                      child: Text('${staged.quantity}x', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                                    ),
-                                  Text(formatTzs(staged.totalValue), style: AppTypography.tabularStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.dangerRed),
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () => _removeFromManifest(idx),
-                                  ),
-                                ],
+                                  );
+                                },
                               ),
-                            );
-                          },
+                            ],
+                          ],
                         ),
                     ],
                   ),
@@ -457,9 +464,13 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                     children: [
                       const Icon(Icons.verified_user_rounded, size: 18),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(
-                        'Authorize & Dispatch Manifest ($totalStagedItems Items · ${formatTzs(totalStagedValue)})',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      Flexible(
+                        child: Text(
+                          'Authorize & Dispatch Manifest ($totalStagedItems Items · ${formatTzs(totalStagedValue)})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ],
                   ),
@@ -484,10 +495,14 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      s.activeDispatchesTitle,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    Expanded(
+                      child: Text(
+                        s.activeDispatchesTitle,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
                     ),
+                    const SizedBox(width: AppSpacing.sm),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(color: AppColors.warningBg, borderRadius: AppRadius.radiusPill),
@@ -513,7 +528,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                 else
                   for (final item in activeDispatches) ...[
                     Container(
-                      padding: AppSpacing.paddingMd,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: AppColors.subtleSurface,
@@ -523,7 +538,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                       child: Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xxs),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: item.purpose == 'InterCompanyLending' ? AppColors.purpleTint : AppColors.warningBg,
                               borderRadius: AppRadius.radiusXs,
@@ -532,19 +547,21 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                               item.shortTag,
                               style: TextStyle(
                                 color: item.purpose == 'InterCompanyLending' ? AppColors.purpleAccent : AppColors.warningAmber,
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.md),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   item.assetName,
-                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
                                   [
@@ -558,9 +575,45 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                               ],
                             ),
                           ),
-                          TextButton(
-                            onPressed: () => widget.onNavigateToReturn(item.shortTag, item.quantity),
-                            child: Text(s.btnReturnShort, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.qr_code_2_rounded, size: 18, color: AppColors.primaryBlue),
+                                tooltip: 'View Gate Pass',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                onPressed: () {
+                                  final passNum = item.waybillNumber ?? 'WB-${DateTime.now().year}-${item.shortTag}';
+                                  MinimalGatePassDialog.show(
+                                    context: context,
+                                    waybillNumber: passNum,
+                                    custodian: item.custodianName,
+                                    gigName: item.projectName ?? 'Field Job',
+                                    issuedAt: item.dispatchedAt,
+                                    expectedReturnDate: item.expectedReturnDate,
+                                    issuedBy: '${widget.state.currentPersona.name} (Store)',
+                                    items: [
+                                      GatePassItemPreview(
+                                        tag: item.shortTag,
+                                        name: item.assetName,
+                                        quantity: item.quantity,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(width: 4),
+                              TextButton(
+                                onPressed: () => widget.onNavigateToReturn(item.shortTag, item.quantity),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: Text(s.btnReturnShort, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -609,73 +662,29 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
   }
 
   void _showGatePassDialog(List<ManifestStagedItem> items, String gigName, String custodian, String? borrowingBU) {
-    final waybillNumber = 'GATE-PASS-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    final waybillNumber = 'WB-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
 
-    showDialog(
+    MinimalGatePassDialog.show(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
-        title: Row(
-          children: [
-            const Icon(Icons.assignment_turned_in_rounded, color: AppColors.successGreen, size: 24),
-            const SizedBox(width: 8),
-            Text('Official Road Gate Pass · $waybillNumber', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          ],
-        ),
-        content: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: AppSpacing.paddingMd,
-                decoration: BoxDecoration(color: AppColors.subtleSurface, borderRadius: AppRadius.radiusMd),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Job / Project: $gigName', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                    Text('Authorized Custodian: $custodian', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                    if (borrowingBU != null)
-                      Text('Borrowing Company: $borrowingBU', style: const TextStyle(fontSize: 12, color: AppColors.warningAmber, fontWeight: FontWeight.w700)),
-                    Text('Departure Timestamp: ${DateTime.now().toString().split(".")[0]}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text('Dispatched Equipment Inventory:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-              const SizedBox(height: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 220),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: items.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) => ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${items[i].asset.displayTag} · ${items[i].asset.name}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                    trailing: Text('${items[i].quantity}x', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                  ),
-                ),
-              ),
-            ],
+      waybillNumber: waybillNumber,
+      custodian: custodian,
+      gigName: gigName,
+      issuedAt: DateTime.now(),
+      issuedBy: '${widget.state.currentPersona.name} (Store)',
+      items: items.map((m) => GatePassItemPreview(
+        tag: m.asset.displayTag,
+        name: m.asset.name,
+        quantity: m.quantity,
+        serialNumber: m.asset.isSerialized ? m.asset.serialNumber : null,
+      )).toList(),
+      onPrint: () {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gate Pass printed via ESC/POS receipt thermal printer!'),
+            backgroundColor: AppColors.successGreen,
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-          ElevatedButton.icon(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Gate Pass printed via ESC/POS receipt thermal printer!'), backgroundColor: AppColors.successGreen),
-              );
-            },
-            icon: const Icon(Icons.print_rounded, size: 16),
-            label: const Text('Print Gate Pass Waybill'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -688,15 +697,16 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
     required AppStrings s,
     required VoidCallback onConfirmed,
   }) {
-    final storeKeeperPinCtrl = TextEditingController(text: '1234');
-    final custodianPinCtrl = TextEditingController(text: '1234');
+    final storeKeeperPinCtrl = TextEditingController();
+    final custodianPinCtrl = TextEditingController();
     String? errorMessage;
+    bool isVerifying = false;
 
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
+        builder: (ctx, setDlgState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
           title: Row(
             children: [
@@ -721,7 +731,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
             ],
           ),
           content: SizedBox(
-            width: 480,
+            width: Responsive.dialogWidth(ctx, maxWidth: 480),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -753,7 +763,7 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                   obscureText: true,
                   maxLength: 4,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(hintText: '••••', counterText: ''),
+                  decoration: const InputDecoration(hintText: 'Enter 4-digit PIN', counterText: ''),
                 ),
                 const SizedBox(height: AppSpacing.md),
 
@@ -765,28 +775,88 @@ class _ConcertDispatchTabState extends State<ConcertDispatchTab> {
                   obscureText: true,
                   maxLength: 4,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(hintText: '••••', counterText: ''),
+                  decoration: const InputDecoration(hintText: 'Enter 4-digit PIN', counterText: ''),
                 ),
 
                 if (errorMessage != null) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  Text(errorMessage!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 11, fontWeight: FontWeight.w700)),
+                  Text(errorMessage!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 11.5, fontWeight: FontWeight.w700)),
                 ],
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnCancel)),
+            TextButton(
+              onPressed: isVerifying ? null : () => Navigator.pop(ctx),
+              child: Text(s.btnCancel),
+            ),
             ElevatedButton.icon(
-              onPressed: () {
-                if (storeKeeperPinCtrl.text != '1234' || custodianPinCtrl.text != '1234') {
-                  setDlgState(() => errorMessage = s.pinInvalidMsg);
-                  return;
-                }
-                Navigator.pop(context);
-                onConfirmed();
-              },
-              icon: const Icon(Icons.verified, size: 16),
+              onPressed: isVerifying
+                  ? null
+                  : () async {
+                      final skPin = storeKeeperPinCtrl.text.trim();
+                      final custPin = custodianPinCtrl.text.trim();
+                      final pinRegex = RegExp(r'^[0-9]{4}$');
+
+                      if (!pinRegex.hasMatch(skPin) || !pinRegex.hasMatch(custPin)) {
+                        setDlgState(() => errorMessage = s.pinInvalidMsg);
+                        return;
+                      }
+
+                      if (!ApiService.hasActiveSession && !AppState.enableDemoMode) {
+                        setDlgState(() => errorMessage = 'Active authenticated session is required for Dual-PIN handshake verification.');
+                        return;
+                      }
+
+                      setDlgState(() {
+                        isVerifying = true;
+                        errorMessage = null;
+                      });
+
+                      if (ApiService.hasActiveSession) {
+                        // 1. Verify Store Keeper PIN server-side via Argon2id vault
+                        final skRes = await ApiService.verifyPin(
+                          userId: widget.state.currentUserId,
+                          pin: skPin,
+                        );
+                        if (!ctx.mounted) return;
+                        if (skRes['success'] != true) {
+                          setDlgState(() {
+                            isVerifying = false;
+                            errorMessage = 'Store Keeper PIN: ${skRes['message']}';
+                          });
+                          return;
+                        }
+
+                        // 2. Verify Custodian PIN server-side via Argon2id vault
+                        final custodianEmp = widget.state.employees
+                            .where((e) => e.name.toLowerCase() == custodian.toLowerCase())
+                            .firstOrNull;
+                        final custRes = await ApiService.verifyPin(
+                          userId: custodianEmp?.id,
+                          pin: custPin,
+                        );
+                        if (!ctx.mounted) return;
+                        if (custRes['success'] != true) {
+                          setDlgState(() {
+                            isVerifying = false;
+                            errorMessage = 'Custodian ($custodian) PIN: ${custRes['message']}';
+                          });
+                          return;
+                        }
+                      }
+
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      onConfirmed();
+                    },
+              icon: isVerifying
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.verified, size: 16),
               label: Text(s.btnConfirmDispatch),
             ),
           ],
