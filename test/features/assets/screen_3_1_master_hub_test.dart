@@ -38,7 +38,7 @@ void main() {
       // Verify 4 KPI Cards
       expect(find.text('Total Equipment'), findsOneWidget);
       expect(find.text('In Store (Available)'), findsOneWidget);
-      expect(find.text('Deployed (In Use)'), findsOneWidget);
+      expect(find.text('Out in Use'), findsOneWidget);
       expect(find.text('Workshop Repair'), findsOneWidget);
 
       // Verify Search field
@@ -116,8 +116,8 @@ void main() {
       expect(find.text('Shure Wireless Mic'), findsNothing);
       expect(find.text('Aputure 600d Light'), findsNothing);
 
-      // Tap 'Deployed (In Use)' card
-      await tester.tap(find.text('Deployed (In Use)'));
+      // Tap 'Out in Use' card
+      await tester.tap(find.text('Out in Use'));
       await tester.pumpAndSettle();
 
       // Only Deployed should be visible
@@ -186,7 +186,7 @@ void main() {
       expect(find.text('Katalogi Kuu ya Vifaa'), findsOneWidget);
       expect(find.text('Jumla ya Vifaa'), findsOneWidget);
       expect(find.text('Stoo / Tayari'), findsOneWidget);
-      expect(find.text('Kazini / Gigs'), findsOneWidget);
+      expect(find.text('Viko Nje'), findsOneWidget);
       expect(find.text('Karakana / Fundi'), findsOneWidget);
 
       // Mobile defaults to Card View

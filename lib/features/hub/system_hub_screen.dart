@@ -106,7 +106,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.assetManagement,
           category: 'operations',
           title: s.menuAssetManagement,
-          liveMetric: isSwahili ? '$totalAssetsCount Vifaa ($inHandAssetsCount Kazini)' : '$totalAssetsCount Assets ($inHandAssetsCount out)',
+          liveMetric: isSwahili ? '$totalAssetsCount Vifaa ($inHandAssetsCount Viko Nje)' : '$totalAssetsCount Assets ($inHandAssetsCount out)',
           color: AppColors.purpleAccent,
           icon: Icons.inventory_2_rounded,
           gradient: const [Color(0xFF7C3AED), Color(0xFF5B21B6)],
@@ -543,7 +543,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           _buildStatChip(
             icon: Icons.assignment_turned_in_outlined,
             color: AppColors.primaryBlue,
-            label: isSwahili ? 'Vifaa Kazini / Gigs' : 'Deployed in Use',
+            label: isSwahili ? 'Viko Nje' : 'Deployed in Use',
             value: '$inHandAssets deployed',
             onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
           ),

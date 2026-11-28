@@ -580,7 +580,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           filterKey: 'deployed',
           icon: Icons.local_shipping_outlined,
           color: AppColors.purpleAccent,
-          label: isSwahili ? 'Kazini / Gigs' : 'Deployed (In Use)',
+          label: isSwahili ? 'Viko Nje' : 'Out in Use',
           count: deployedCount,
           isSelected: _statusFilter == 'deployed',
         ),
@@ -892,7 +892,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
     if (_statusFilter == 'available') {
       statusDesc = isSwahili ? 'Stoo / Tayari' : 'In Store';
     } else if (_statusFilter == 'deployed') {
-      statusDesc = isSwahili ? 'Kazini / Gigs' : 'Deployed';
+      statusDesc = isSwahili ? 'Viko Nje' : 'Out in Use';
     } else if (_statusFilter == 'repair') {
       statusDesc = isSwahili ? 'Karakana / Fundi' : 'In Repair';
     }
