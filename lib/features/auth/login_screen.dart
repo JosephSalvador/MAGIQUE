@@ -5,7 +5,6 @@ import '../../core/services/api_service.dart';
 import '../../core/services/google_sso_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/responsive.dart';
 import '../../shared/widgets/common_widgets.dart';
 import '../../shared/widgets/workstation_terminal_dialog.dart';
 
@@ -67,67 +66,267 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: Colors.white,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final useStackedLayout = constraints.maxWidth < 840;
-          if (useStackedLayout) {
-            return SingleChildScrollView(
-              child: Column(
-                children: [
-                  _buildHeroPanel(isCompact: true, s: s),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: Padding(
-                        padding: EdgeInsets.all(constraints.maxWidth < Responsive.mobileBreakpoint ? 20 : 32),
-                        child: _buildLoginForm(s: s),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          if (constraints.maxWidth < 960) {
+            return _buildAdaptiveMobileView(
+              context: context,
+              constraints: constraints,
+              s: s,
             );
           }
 
-          return Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                    child: IntrinsicHeight(
-                      child: _buildHeroPanel(isCompact: false, s: s),
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 6,
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: constraints.maxWidth >= 1024 ? 48 : 28,
-                      vertical: 32,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: _buildLoginForm(s: s),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          return _buildDesktopSplitView(
+            context: context,
+            constraints: constraints,
+            s: s,
           );
         },
       ),
     );
   }
 
-  Widget _buildHeroPanel({required bool isCompact, required AppStrings s}) {
+  /// Mobile & Tablet Unified Adaptive Canvas (< 960px)
+  /// Eliminates the disjointed two-tone stacked layout.
+  /// Seamless, centered, elevated enterprise card with zero awkward contrast breaks.
+  Widget _buildAdaptiveMobileView({
+    required BuildContext context,
+    required BoxConstraints constraints,
+    required AppStrings s,
+  }) {
+    final isMobile = constraints.maxWidth < 600;
+    final isSwahili = widget.state.isSwahili;
+
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 24 : 44,
-        vertical: isCompact ? 36 : 48,
+      width: double.infinity,
+      height: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFFF8FAFC),
+            Color(0xFFF1F5F9),
+            Color(0xFFE2E8F0),
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
       ),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 18 : 32,
+              vertical: isMobile ? 20 : 36,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Sleek Top Header Bar: Logo + Language Toggle
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const MagiqueLogoBadge(size: 38, isDark: false),
+                      _buildLanguagePill(s),
+                    ],
+                  ),
+
+                  SizedBox(height: isMobile ? 18 : 28),
+
+                  // Floating Elevated Card (The Masterpiece)
+                  Container(
+                    padding: EdgeInsets.all(isMobile ? 22 : 36),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.borderLight, width: 1.2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+                          blurRadius: 28,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Enterprise Status Badge
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryBlue.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.15)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primaryBlue,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    s.loginBadge,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.primaryBlue,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        // Title
+                        Text(
+                          s.loginTitle,
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: isMobile ? 23 : 26,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          isSwahili
+                              ? 'Ingia haraka kwa kutumia akaunti yako ya Google au kituo cha PIN.'
+                              : 'Sign in seamlessly with your corporate Google Account or Terminal PIN.',
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: isMobile ? 12.5 : 13.5,
+                            height: 1.4,
+                          ),
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        // 1. PRIMARY: Continue with Google SSO Button
+                        _buildGoogleButton(s),
+
+                        const SizedBox(height: 12),
+
+                        // 2. SECONDARY: Workstation PIN Quick Switch
+                        _buildTerminalPinButton(s),
+
+                        const SizedBox(height: 20),
+
+                        // 3. COLLAPSED EMERGENCY PASSWORD FORM
+                        _buildEmergencyPasswordToggle(s, isSwahili),
+
+                        if (_showPasswordForm) ...[
+                          const SizedBox(height: 12),
+                          _buildEmergencyPasswordForm(s),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Bottom Enterprise Trust Footer
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.textMuted),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '256-bit TLS · Magique Business OS',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Desktop Two-Column Split Screen View (>= 960px)
+  /// Left 45%: Immersive Brand Experience with Midnight Sapphire Gradient
+  /// Right 55%: Ultra-clean interactive login canvas
+  Widget _buildDesktopSplitView({
+    required BuildContext context,
+    required BoxConstraints constraints,
+    required AppStrings s,
+  }) {
+    return Row(
+      children: [
+        // Left 45%: Brand Experience Hero Panel
+        Expanded(
+          flex: 5,
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: _buildHeroPanel(s: s),
+              ),
+            ),
+          ),
+        ),
+
+        // Right 55%: Interactive Login Canvas
+        Expanded(
+          flex: 6,
+          child: Stack(
+            children: [
+              // Language Pill at Top-Right
+              Positioned(
+                top: 24,
+                right: 28,
+                child: _buildLanguagePill(s),
+              ),
+
+              // Centered Form
+              Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: constraints.maxWidth >= 1200 ? 56 : 36,
+                    vertical: 36,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: _buildDesktopLoginForm(s: s),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeroPanel({required AppStrings s}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 48),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -141,43 +340,55 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: isCompact ? MainAxisAlignment.start : MainAxisAlignment.spaceBetween,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           // Crisp Modern Vector Logo Badge
-          const MagiqueLogoBadge(size: 44, isDark: true),
-
-          SizedBox(height: isCompact ? 36 : 48),
+          const MagiqueLogoBadge(size: 46, isDark: true),
 
           // Core Enterprise Messaging
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
                 ),
-                child: Text(
-                  s.loginBadge,
-                  style: const TextStyle(
-                    color: AppColors.cyanAccent,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: AppColors.cyanAccent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      s.loginBadge,
+                      style: const TextStyle(
+                        color: AppColors.cyanAccent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               RichText(
                 text: TextSpan(
-                  style: TextStyle(
-                    fontSize: isCompact ? 26 : 34,
+                  style: const TextStyle(
+                    fontSize: 36,
                     fontWeight: FontWeight.w900,
                     color: Colors.white,
                     height: 1.15,
-                    letterSpacing: -0.8,
+                    letterSpacing: -0.9,
                   ),
                   children: [
                     TextSpan(text: s.loginHeroLine1),
@@ -193,57 +404,105 @@ class _LoginScreenState extends State<LoginScreen> {
                 s.loginHeroSubtitle,
                 style: const TextStyle(
                   color: AppColors.sidebarTextMuted,
-                  fontSize: 14,
+                  fontSize: 14.5,
                   height: 1.5,
                 ),
+              ),
+              const SizedBox(height: 28),
+              // Enterprise Value Pills
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _buildHeroChip(Icons.verified_user_outlined, 'Google Enterprise SSO'),
+                  _buildHeroChip(Icons.point_of_sale_outlined, 'Workstation Terminal PIN'),
+                  _buildHeroChip(Icons.sync_rounded, 'Real-time Business OS'),
+                ],
               ),
             ],
           ),
 
-          // Clean bottom branding spacer
-          SizedBox(height: isCompact ? 24 : 32),
+          // Bottom Enterprise Status Tag
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: AppColors.successGreen,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Enterprise Cloud Node Active · v2.0',
+                style: TextStyle(
+                  color: AppColors.sidebarTextMuted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildLoginForm({required AppStrings s}) {
+  Widget _buildHeroChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.cyanAccent),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopLoginForm({required AppStrings s}) {
     final isSwahili = widget.state.isSwahili;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                s.loginWelcomeBack,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.primaryBlue,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _buildLanguagePill(s),
-          ],
+        Text(
+          s.loginWelcomeBack,
+          style: const TextStyle(
+            color: AppColors.primaryBlue,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.2,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
           s.loginTitle,
           style: const TextStyle(
             color: AppColors.textPrimary,
-            fontSize: 26,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
-            letterSpacing: -0.6,
+            letterSpacing: -0.7,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
           isSwahili
               ? 'Ingia haraka kwa kutumia akaunti yako ya Google au kituo cha PIN.'
@@ -255,111 +514,150 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 28),
 
-        // 1. PRIMARY: Continue with Google SSO (Top-Level Preferred Enterprise Method)
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: _isLoading ? null : _handleGoogleSignInPrompt,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.borderLight, width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: _isLoading && _isGoogleLoading
-                  ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildGoogleGLogo(),
-                        const SizedBox(width: 14),
-                        Flexible(
-                          child: Text(
-                            s.loginGoogleBtn,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
+        // 1. PRIMARY: Continue with Google SSO
+        _buildGoogleButton(s),
 
         const SizedBox(height: 14),
 
-        // 2. SECONDARY: Touchscreen POS Terminal PIN Quick Switch (for Shift Workers)
-        OutlinedButton(
-          onPressed: _isLoading ? null : () => WorkstationTerminalDialog.show(context: context, state: widget.state),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            side: const BorderSide(color: AppColors.primaryBlue, width: 1.2),
-            foregroundColor: AppColors.primaryBlue,
-            backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.03),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.point_of_sale_rounded, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  s.loginTerminalBtn,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        ),
+        // 2. SECONDARY: Workstation PIN Quick Switch
+        _buildTerminalPinButton(s),
 
         const SizedBox(height: 24),
 
-        // 3. COLLAPSED EMERGENCY PASSWORD FORM (Hidden by default, as requested)
-        Center(
-          child: TextButton.icon(
-            onPressed: () {
-              setState(() => _showPasswordForm = !_showPasswordForm);
-            },
-            icon: Icon(
-              _showPasswordForm ? Icons.keyboard_arrow_up_rounded : Icons.lock_outline_rounded,
-              size: 15,
-              color: AppColors.textMuted,
-            ),
-            label: Text(
-              _showPasswordForm
-                  ? (isSwahili ? 'Ficha fomu ya nenosiri' : 'Hide password sign-in')
-                  : (isSwahili ? 'Ingia kwa nenosiri la dharura' : 'Use emergency password login'),
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textMuted,
-              ),
-            ),
-          ),
-        ),
+        // 3. COLLAPSED EMERGENCY PASSWORD FORM
+        _buildEmergencyPasswordToggle(s, isSwahili),
 
         if (_showPasswordForm) ...[
           const SizedBox(height: 12),
           _buildEmergencyPasswordForm(s),
         ],
+
+        const SizedBox(height: 32),
+
+        // Bottom Trust Seal
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.textMuted),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '256-bit TLS · Magique Business OS',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _buildGoogleButton(AppStrings s) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _isLoading ? null : _handleGoogleSignInPrompt,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.borderLight, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: _isLoading && _isGoogleLoading
+              ? const Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _buildGoogleGLogo(),
+                    const SizedBox(width: 14),
+                    Flexible(
+                      child: Text(
+                        s.loginGoogleBtn,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTerminalPinButton(AppStrings s) {
+    return OutlinedButton(
+      onPressed: _isLoading ? null : () => WorkstationTerminalDialog.show(context: context, state: widget.state),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        side: const BorderSide(color: AppColors.primaryBlue, width: 1.2),
+        foregroundColor: AppColors.primaryBlue,
+        backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.03),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.point_of_sale_rounded, size: 18),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              s.loginTerminalBtn,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmergencyPasswordToggle(AppStrings s, bool isSwahili) {
+    return Center(
+      child: TextButton.icon(
+        onPressed: () {
+          setState(() => _showPasswordForm = !_showPasswordForm);
+        },
+        icon: Icon(
+          _showPasswordForm ? Icons.keyboard_arrow_up_rounded : Icons.lock_outline_rounded,
+          size: 15,
+          color: AppColors.textMuted,
+        ),
+        label: Text(
+          _showPasswordForm
+              ? (isSwahili ? 'Ficha fomu ya nenosiri' : 'Hide password sign-in')
+              : (isSwahili ? 'Ingia kwa nenosiri la dharura' : 'Use emergency password login'),
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ),
     );
   }
 
