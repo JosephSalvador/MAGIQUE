@@ -75,6 +75,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
 
     final matched = widget.state.lookupAssetByScan(trimmed);
     if (matched != null) {
+      final isSwahili = widget.state.isSwahili;
       final isForeign = matched.businessUnitId != widget.state.currentPersona.businessUnitId &&
           !widget.state.currentPersona.isGroupOwner;
 
@@ -84,6 +85,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       AssetDetailDrawer.show(
         context,
         asset: matched,
+        state: widget.state,
         language: widget.state.currentLanguage,
         onPrintLabel: () => widget.onPrintLabel(matched),
         onQuickDispatch: widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(matched) : null,
@@ -92,6 +94,17 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                 ? widget.onRequest!(matched)
                 : MobileRequestBottomSheet.show(context, widget.state, preselectedAsset: matched))
             : null,
+        onQuickReceive: () {
+          widget.state.checkInAsset(assetId: matched.id);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isSwahili
+                  ? 'Kifaa ${matched.name} kimepokelewa stoo!'
+                  : 'Asset ${matched.name} returned to store!'),
+              backgroundColor: AppColors.successGreen,
+            ),
+          );
+        },
       );
 
       if (isForeign) {
@@ -294,6 +307,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
         else if (isTableView)
           AssetDataTable(
             assets: filteredList,
+            state: widget.state,
             language: widget.state.currentLanguage,
             showHeader: false,
             showSearch: false,
@@ -343,11 +357,23 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                     onViewAudit: () => AssetDetailDrawer.show(
                       context,
                       asset: a,
+                      state: widget.state,
                       language: widget.state.currentLanguage,
                       onPrintLabel: () => widget.onPrintLabel(a),
                       onQuickDispatch:
                           widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(a) : null,
                       onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(a) : null,
+                      onQuickReceive: () {
+                        widget.state.checkInAsset(assetId: a.id);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(isSwahili
+                                ? 'Kifaa ${a.name} kimepokelewa stoo!'
+                                : 'Asset ${a.name} returned to store!'),
+                            backgroundColor: AppColors.successGreen,
+                          ),
+                        );
+                      },
                     ),
                   );
                 }).toList(),
@@ -724,11 +750,23 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           AssetDetailDrawer.show(
             context,
             asset: asset,
+            state: widget.state,
             language: widget.state.currentLanguage,
             onPrintLabel: () => widget.onPrintLabel(asset),
             onQuickDispatch:
                 widget.onQuickDispatch != null ? () => widget.onQuickDispatch!(asset) : null,
             onRequest: effectiveOnRequest != null ? () => effectiveOnRequest(asset) : null,
+            onQuickReceive: () {
+              widget.state.checkInAsset(assetId: asset.id);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(isSwahili
+                      ? 'Kifaa ${asset.name} kimepokelewa stoo!'
+                      : 'Asset ${asset.name} returned to store!'),
+                  backgroundColor: AppColors.successGreen,
+                ),
+              );
+            },
           );
         }),
       ),

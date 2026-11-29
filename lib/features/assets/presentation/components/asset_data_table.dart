@@ -21,6 +21,7 @@ class AssetDataTable extends StatelessWidget {
   final VoidCallback? onClearFilters;
   final List<Widget>? extraToolbarActions;
   final Widget? trailingToolbarWidget;
+  final AppState? state;
   final AppLanguage language;
   final bool showHeader;
   final bool showSearch;
@@ -37,6 +38,7 @@ class AssetDataTable extends StatelessWidget {
     this.onClearFilters,
     this.extraToolbarActions,
     this.trailingToolbarWidget,
+    this.state,
     this.language = AppLanguage.english,
     this.showHeader = true,
     this.showSearch = true,
@@ -95,6 +97,7 @@ class AssetDataTable extends StatelessWidget {
       onRowTap: (asset) => AssetDetailDrawer.show(
         context,
         asset: asset,
+        state: state,
         language: language,
         onPrintLabel: () => onPrintLabel(asset),
         onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
@@ -263,6 +266,7 @@ class AssetDataTable extends StatelessWidget {
         onViewAudit: () => AssetDetailDrawer.show(
           context,
           asset: asset,
+          state: state,
           language: language,
           onPrintLabel: () => onPrintLabel(asset),
           onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(asset) : null,
@@ -484,6 +488,7 @@ class AssetDataTable extends StatelessWidget {
                   onTap: (item) => AssetDetailDrawer.show(
                     context,
                     asset: item,
+                    state: state,
                     language: language,
                     onPrintLabel: () => onPrintLabel(item),
                     onQuickDispatch: onQuickDispatch != null ? () => onQuickDispatch!(item) : null,
