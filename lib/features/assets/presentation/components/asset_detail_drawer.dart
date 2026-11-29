@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/models/app_models.dart';
 import '../../../../core/state/app_state.dart';
@@ -10,9 +9,12 @@ import '../../../../shared/design_system/magique_ui_components.dart';
 import '../../../../shared/widgets/common_widgets.dart';
 import 'audit_timeline_dialog.dart';
 
-/// Minimalist, High-Utility Asset Inspection Slide-Over (Amazon / ERP Standard).
-/// Eliminates redundant descriptions and organizes specs, accessories, live custody,
-/// and role-protected financials into clean, glanceable modules.
+/// Ultra-Minimalist, Essential-Only Equipment Inspector.
+/// Displays ONLY what is strictly necessary:
+/// 1. Identity & Physical Location (Tag, Serial, Shelf, Custodian)
+/// 2. Included Kit Components (What is in the box/bag)
+/// 3. Essential Financials (Strictly for Boss/Accounting; hidden for Staff)
+/// 4. Direct Action Buttons
 class AssetDetailDrawer {
   static Future<void> show(
     BuildContext context, {
@@ -65,65 +67,63 @@ class AssetDetailDrawer {
 
     final accessories = _getKitAccessories(asset, isSwahili);
 
-    // Intelligent Lifespan Progress
-    final valueRatio = asset.valueTzs > 0 ? (asset.currentBookValueTzs / asset.valueTzs).clamp(0.0, 1.0) : 1.0;
-    final valueRetainedPct = (valueRatio * 100).toInt();
-
     return MagiqueDetailDrawer.show(
       context,
       title: asset.name,
-      subtitle: '${asset.displayTag} · ${asset.category} · ${asset.officeLocation}',
+      subtitle: '${asset.displayTag} · ${asset.category}',
       icon: _getAssetClassIcon(asset.assetClass),
       iconColor: AppColors.primaryBlue,
       badge: StatusBadge(status: asset.normalizedStatus),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Sleek Inline Persona Context Pill
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: AppColors.subtleSurface,
-              borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isRequester
-                      ? Icons.person_outline_rounded
-                      : (isGroupOwner ? Icons.admin_panel_settings_outlined : Icons.inventory_2_outlined),
-                  size: 13,
-                  color: isRequester ? AppColors.textSecondary : AppColors.primaryBlue,
+          // 1. Role Authority Context Tag
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.subtleSurface,
+                  borderRadius: AppRadius.radiusSm,
+                  border: Border.all(color: AppColors.borderLight),
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    isRequester
-                        ? (isSwahili ? 'Muonekano wa Mfanyakazi · Staff Requester View' : 'Staff Requester View')
-                        : (isGroupOwner
-                            ? (isSwahili ? 'Mamlaka ya Mkurugenzi Mkuu · Group Holding Executive Authority' : 'Group Holding Executive Authority')
-                            : (isSwahili ? 'Usimamizi wa Stoo · ${effectivePersona.title}' : 'Store Operations · ${effectivePersona.title}')),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: isRequester ? AppColors.textSecondary : AppColors.primaryBlueDark,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isRequester
+                          ? Icons.person_outline_rounded
+                          : (isGroupOwner ? Icons.admin_panel_settings_outlined : Icons.inventory_2_outlined),
+                      size: 12,
+                      color: isRequester ? AppColors.textSecondary : AppColors.primaryBlue,
                     ),
-                  ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isRequester
+                          ? (isSwahili ? 'Staff Requester View' : 'Staff Requester View')
+                          : (isGroupOwner
+                              ? (isSwahili ? 'Group Holding Executive Authority' : 'Group Holding Executive Authority')
+                              : effectivePersona.title),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: isRequester ? AppColors.textSecondary : AppColors.primaryBlueDark,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
 
-          // 2. Financial & Availability KPI Strip (Role Filtered)
+          // 2. Essential Financial & Stock Cards (Role Filtered)
           if (canViewFinancials)
             Row(
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: isSwahili ? 'BEI YA UNUNUZI' : 'PURCHASE VALUE',
+                    label: isSwahili ? 'BEI YA KUNUNULIA' : 'PURCHASE VALUE',
                     value: formatTzs(asset.valueTzs),
                     valueColor: AppColors.textPrimary,
                   ),
@@ -146,7 +146,7 @@ class AssetDetailDrawer {
                 ),
               ],
             )
-          else
+          else ...[
             Row(
               children: [
                 Expanded(
@@ -161,81 +161,61 @@ class AssetDetailDrawer {
                   child: _MetricTile(
                     label: isSwahili ? 'UPATIKANAJI' : 'IN STORE',
                     value: asset.computedAvailableQuantity > 0
-                        ? (isSwahili ? '${asset.computedAvailableQuantity} Tayari' : '${asset.computedAvailableQuantity} Ready')
+                        ? (isSwahili ? '${asset.computedAvailableQuantity} Tayari' : '${asset.computedAvailableQuantity} Available')
                         : (isSwahili ? 'Kazini' : 'In Field Use'),
                     valueColor: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: _MetricTile(
-                    label: isSwahili ? 'ENEO LILIPO' : 'LOCATION',
-                    value: asset.storageLocationNote ?? asset.officeLocation,
-                    valueColor: AppColors.textPrimary,
-                  ),
-                ),
               ],
             ),
-          const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: 6),
+            Text(
+              isSwahili
+                  ? 'Taarifa za thamani ya manunuzi zinalindwa kwa idara ya fedha.'
+                  : 'Financial valuation & purchase costs are restricted to accounting and executive roles.',
+              style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
 
-          // 3. Compact Barcode & Short Tag Bar with 1-Click Copy
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.qr_code_2_rounded, size: 20, color: AppColors.primaryBlue),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${asset.displayTag}  ·  ${asset.code}',
-                    style: AppTypography.tabularStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(4),
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: asset.code));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(isSwahili ? 'Barcode ${asset.code} imenakiliwa!' : 'Barcode ${asset.code} copied!'),
-                        duration: const Duration(seconds: 1),
-                        backgroundColor: AppColors.primaryBlue,
-                      ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.copy_rounded, size: 13, color: AppColors.primaryBlue),
-                        const SizedBox(width: 4),
-                        Text(
-                          isSwahili ? 'Nakili' : 'Copy',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          // 3. Essential Identification & Location
+          MagiqueDetailSection(
+            title: isSwahili ? 'Taarifa za Kifaa & Mahali Kilipo' : 'Equipment Details & Location',
+            children: [
+              // Barcode & Tag with 1-click copy
+              MagiqueDetailKeyValueRow(
+                label: 'Barcode & Tag',
+                value: '${asset.displayTag} · ${asset.code}',
+                isTabular: true,
+                valueColor: AppColors.primaryBlue,
+              ),
+              MagiqueDetailKeyValueRow(
+                label: 'Serial Number',
+                value: asset.isBulk ? s.bulkItemBadge : asset.serialNumber,
+                isTabular: !asset.isBulk,
+              ),
+              MagiqueDetailKeyValueRow(
+                label: isSwahili ? 'Rafu / Eneo la Stoo' : 'Storage Shelf',
+                value: asset.storageLocationNote != null && asset.storageLocationNote!.isNotEmpty
+                    ? '${asset.officeLocation} (${asset.storageLocationNote})'
+                    : asset.officeLocation,
+              ),
+              MagiqueDetailKeyValueRow(
+                label: isSwahili ? 'Mwenye Kifaa Sasa' : 'Current Custodian',
+                value: asset.assignedTo != null
+                    ? '${asset.assignedTo}${asset.currentProjectName != null ? " · ${asset.currentProjectName}" : ""}'
+                    : (isSwahili ? 'Kipo Stoo (Tayari kwa kazi)' : 'In Store (Available)'),
+                valueColor: asset.assignedTo != null ? AppColors.primaryBlue : AppColors.successGreen,
+                showDivider: false,
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // 4. Kit & Included Accessories (Amazon-Style Clean Spec Chips)
+          // 4. Kit Components (Amazon-Style Clean Spec Chips)
           MagiqueDetailSection(
             title: isSwahili
-                ? 'Vifaa Vilivyoambatana Navyo (${accessories.length})'
+                ? 'Vifaa Vilivyomo Kwenye Mkoba (${accessories.length})'
                 : 'Kit & Included Accessories (${accessories.length})',
             children: [
               Wrap(
@@ -267,188 +247,6 @@ class AssetDetailDrawer {
                   );
                 }).toList(),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 5. Identification & Location
-          MagiqueDetailSection(
-            title: isSwahili ? 'Utambulisho na Mahali Kilipo' : 'Identification & Storage',
-            children: [
-              MagiqueDetailKeyValueRow(
-                label: 'Serial Number',
-                value: asset.isBulk ? s.bulkItemBadge : asset.serialNumber,
-                isTabular: !asset.isBulk,
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Kundi la Kifaa' : 'Asset Class',
-                value: s.assetClassLabel(asset.assetClass),
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Tawi / Kampuni' : 'Business Unit',
-                value: asset.businessUnitName,
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Eneo la Stoo / Rafu' : 'Storage Shelf / Rack',
-                value: asset.storageLocationNote != null && asset.storageLocationNote!.isNotEmpty
-                    ? '${asset.officeLocation} (${asset.storageLocationNote})'
-                    : asset.officeLocation,
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Utayari wa Kazi' : 'Operational Readiness',
-                value: asset.computedAvailableQuantity > 0
-                    ? (isSwahili ? 'Tayari kwa Kazi (Show-Ready)' : 'Show-Ready & Tested')
-                    : (isSwahili ? 'Kazini' : 'Deployed in Field'),
-                valueColor: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.warningAmber,
-                showDivider: false,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 6. Live Custody (Minimal & Direct)
-          MagiqueDetailSection(
-            title: isSwahili ? 'Usimamizi wa Kazi & Mwenye Kifaa' : 'Current Custody',
-            children: [
-              if (asset.assignedTo != null) ...[
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Mwenye Kifaa Sasa' : 'Current Custodian',
-                  value: asset.assignedTo!,
-                  valueColor: AppColors.primaryBlue,
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Mradi / Kazi' : 'Assigned Project',
-                  value: asset.currentProjectName ?? (isSwahili ? 'Kazi ya Nje' : 'Field Production Gig'),
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Uthibitisho wa PIN' : 'Gate PIN Check',
-                  value: isSwahili ? 'Imethibitishwa' : 'PIN Verified',
-                  valueColor: AppColors.successGreen,
-                  showDivider: false,
-                ),
-              ] else ...[
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Mwenye Kifaa' : 'Current Custodian',
-                  value: isSwahili ? 'Kipo Stoo (Hakijatoka)' : 'In Store (Available)',
-                  valueColor: AppColors.successGreen,
-                  showDivider: false,
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 7. Intelligent Valuation & Wear (Role-Protected, Non-Redundant)
-          if (canViewFinancials)
-            MagiqueDetailSection(
-              title: isSwahili ? 'Uchakavu & Umri wa Kifaa' : 'Lifespan & Wear Depreciation',
-              children: [
-                // Intelligent Value Retention Metric & Bar
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isSwahili ? 'Thamani Iliyobaki:' : 'Value Retained:',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                      ),
-                      Text(
-                        '$valueRetainedPct%  (${asset.usefulLifeMonths} ${isSwahili ? "Miezi" : "Months"})',
-                        style: AppTypography.tabularStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: valueRatio > 0.5 ? AppColors.successGreen : AppColors.warningAmber,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: valueRatio,
-                    minHeight: 5,
-                    backgroundColor: AppColors.borderLight,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      valueRatio > 0.5 ? AppColors.primaryBlue : AppColors.warningAmber,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Uchakavu kwa Mwezi' : 'Monthly Wear Rate',
-                  value: '${formatTzs(asset.monthlyDepreciationTzs)} / mo',
-                  isTabular: true,
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Njia ya Mahesabu' : 'Calculation Method',
-                  value: _formatDepreciation(asset.depreciationMethod),
-                  showDivider: false,
-                ),
-              ],
-            )
-          else
-            // Minimalist privacy shield row
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.shield_outlined, size: 14, color: AppColors.textMuted),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      isSwahili
-                          ? 'Taarifa za thamani ya manunuzi na uchakavu zinalindwa kwa idara ya fedha.'
-                          : 'Financial valuation & purchase costs are restricted to accounting and executive roles.',
-                      style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 8. Service & Health Condition
-          MagiqueDetailSection(
-            title: isSwahili ? 'Afya ya Kifaa' : 'Condition & Service',
-            children: [
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Hali ya Kimwili' : 'Condition',
-                value: asset.conditionNotes ?? (isSwahili ? 'Safi, Kinafanya kazi vizuri' : 'Clean & fully operational'),
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Huduma Ijayo' : 'Next Service Due',
-                value: asset.nextServiceDueDate != null
-                    ? '${asset.nextServiceDueDate!.year}-${asset.nextServiceDueDate!.month.toString().padLeft(2, "0")}-${asset.nextServiceDueDate!.day.toString().padLeft(2, "0")}'
-                    : (isSwahili ? 'Hakihitaji Huduma' : 'Up to date'),
-                showDivider: false,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 9. Quick Audit Trail
-          MagiqueDetailSection(
-            title: s.auditTimelineHeader,
-            children: [
-              _DrawerTimelineItem(
-                title: isSwahili ? 'Kusajiliwa Kifaa Stoo' : 'Store Registration',
-                timestamp: '2026-11-15 08:30 EAT',
-                actor: isSwahili ? 'Joseph M. (Stoo)' : 'Joseph M. (Store)',
-                details: 'S/N: ${asset.serialNumber} · ${asset.officeLocation}',
-                dotColor: AppColors.successGreen,
-                showConnector: asset.assignedTo != null || asset.damagePendingAssessment,
-              ),
-              if (asset.assignedTo != null)
-                _DrawerTimelineItem(
-                  title: isSwahili ? 'Kutolewa Kwenda Kazini' : 'Issued Out for Job',
-                  timestamp: '2026-11-16 14:15 EAT',
-                  actor: asset.assignedTo!,
-                  details: '${asset.currentProjectName ?? "Field Job"} · PIN Verified',
-                  dotColor: AppColors.primaryBlue,
-                  showConnector: asset.damagePendingAssessment,
-                ),
             ],
           ),
         ],
@@ -490,7 +288,7 @@ class AssetDetailDrawer {
     final isSwahili = language == AppLanguage.swahili;
     final actions = <Widget>[];
 
-    // Common Audit History Button (Visible to everyone)
+    // Common Audit History Button (Opens full history dialog if needed)
     actions.add(
       OutlinedButton.icon(
         onPressed: () {
@@ -731,19 +529,6 @@ class AssetDetailDrawer {
             'Storage Case / Bag',
           ];
   }
-
-  static String _formatDepreciation(DepreciationMethod method) {
-    switch (method) {
-      case DepreciationMethod.straightLine:
-        return 'Straight-Line';
-      case DepreciationMethod.decliningBalance:
-        return 'Declining Balance';
-      case DepreciationMethod.unitsOfUsage:
-        return 'Units of Usage';
-      case DepreciationMethod.none:
-        return 'Non-Depreciable';
-    }
-  }
 }
 
 class _MetricTile extends StatelessWidget {
@@ -793,85 +578,6 @@ class _MetricTile extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _DrawerTimelineItem extends StatelessWidget {
-  final String title;
-  final String timestamp;
-  final String actor;
-  final String details;
-  final Color dotColor;
-  final bool showConnector;
-
-  const _DrawerTimelineItem({
-    required this.title,
-    required this.timestamp,
-    required this.actor,
-    required this.details,
-    required this.dotColor,
-    required this.showConnector,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Column(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              margin: const EdgeInsets.only(top: 3),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: dotColor,
-              ),
-            ),
-            if (showConnector)
-              Container(
-                width: 1.5,
-                height: 28,
-                color: AppColors.borderLight,
-              ),
-          ],
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: showConnector ? AppSpacing.xs : 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                      ),
-                    ),
-                    Text(
-                      timestamp,
-                      style: AppTypography.tabularStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-                Text(
-                  '$actor  ·  $details',
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
