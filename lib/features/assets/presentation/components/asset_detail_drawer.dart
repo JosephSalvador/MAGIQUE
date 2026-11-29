@@ -10,6 +10,9 @@ import '../../../../shared/design_system/magique_ui_components.dart';
 import '../../../../shared/widgets/common_widgets.dart';
 import 'audit_timeline_dialog.dart';
 
+/// Minimalist, High-Utility Asset Inspection Slide-Over (Amazon / ERP Standard).
+/// Eliminates redundant descriptions and organizes specs, accessories, live custody,
+/// and role-protected financials into clean, glanceable modules.
 class AssetDetailDrawer {
   static Future<void> show(
     BuildContext context, {
@@ -62,6 +65,10 @@ class AssetDetailDrawer {
 
     final accessories = _getKitAccessories(asset, isSwahili);
 
+    // Intelligent Lifespan Progress
+    final valueRatio = asset.valueTzs > 0 ? (asset.currentBookValueTzs / asset.valueTzs).clamp(0.0, 1.0) : 1.0;
+    final valueRetainedPct = (valueRatio * 100).toInt();
+
     return MagiqueDetailDrawer.show(
       context,
       title: asset.name,
@@ -72,37 +79,34 @@ class AssetDetailDrawer {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Role Context Banner
+          // 1. Sleek Inline Persona Context Pill
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: AppColors.subtleSurface,
               borderRadius: AppRadius.radiusMd,
               border: Border.all(color: AppColors.borderLight),
             ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   isRequester
                       ? Icons.person_outline_rounded
                       : (isGroupOwner ? Icons.admin_panel_settings_outlined : Icons.inventory_2_outlined),
-                  size: 14,
+                  size: 13,
                   color: isRequester ? AppColors.textSecondary : AppColors.primaryBlue,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     isRequester
-                        ? (isSwahili
-                            ? 'Muonekano wa Mfanyakazi · Unaweza kuomba kifaa hiki kwa ajili ya kazi yako.'
-                            : 'Staff Requester View · You can request this item for upcoming field assignments.')
+                        ? (isSwahili ? 'Muonekano wa Mfanyakazi · Staff Requester View' : 'Staff Requester View')
                         : (isGroupOwner
-                            ? (isSwahili ? 'Mamlaka ya Mkurugenzi Mkuu' : 'Group Holding Executive Authority')
-                            : (isSwahili
-                                ? 'Usimamizi wa Stoo (${effectivePersona.title})'
-                                : 'Store Operations (${effectivePersona.title})')),
+                            ? (isSwahili ? 'Mamlaka ya Mkurugenzi Mkuu · Group Holding Executive Authority' : 'Group Holding Executive Authority')
+                            : (isSwahili ? 'Usimamizi wa Stoo · ${effectivePersona.title}' : 'Store Operations · ${effectivePersona.title}')),
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                       color: isRequester ? AppColors.textSecondary : AppColors.primaryBlueDark,
                     ),
@@ -113,13 +117,13 @@ class AssetDetailDrawer {
           ),
           const SizedBox(height: AppSpacing.sm),
 
-          // 2. Financial & Stock Quick Strip (Role Protected!)
+          // 2. Financial & Availability KPI Strip (Role Filtered)
           if (canViewFinancials)
             Row(
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: isSwahili ? 'THAMANI (TZS)' : 'PURCHASE VALUE',
+                    label: isSwahili ? 'BEI YA UNUNUZI' : 'PURCHASE VALUE',
                     value: formatTzs(asset.valueTzs),
                     valueColor: AppColors.textPrimary,
                   ),
@@ -143,7 +147,6 @@ class AssetDetailDrawer {
               ],
             )
           else
-            // Unprivileged Staff / Requester View (Hides purchase costs & financials for privacy)
             Row(
               children: [
                 Expanded(
@@ -159,7 +162,7 @@ class AssetDetailDrawer {
                     label: isSwahili ? 'UPATIKANAJI' : 'IN STORE',
                     value: asset.computedAvailableQuantity > 0
                         ? (isSwahili ? '${asset.computedAvailableQuantity} Tayari' : '${asset.computedAvailableQuantity} Ready')
-                        : (isSwahili ? 'Kimetoka Kazini' : 'In Field Use'),
+                        : (isSwahili ? 'Kazini' : 'In Field Use'),
                     valueColor: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.dangerRed,
                   ),
                 ),
@@ -173,11 +176,11 @@ class AssetDetailDrawer {
                 ),
               ],
             ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
 
-          // 3. Quick Barcode & Tag Bar with 1-Click Copy
+          // 3. Compact Barcode & Short Tag Bar with 1-Click Copy
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
             decoration: BoxDecoration(
               color: AppColors.cardSurface,
               borderRadius: AppRadius.radiusMd,
@@ -185,102 +188,95 @@ class AssetDetailDrawer {
             ),
             child: Row(
               children: [
-                const Icon(Icons.qr_code_2_rounded, size: 24, color: AppColors.primaryBlue),
-                const SizedBox(width: AppSpacing.sm),
+                const Icon(Icons.qr_code_2_rounded, size: 20, color: AppColors.primaryBlue),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isSwahili ? 'BARCODE & STIKA' : 'BARCODE & ASSET TAG',
-                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
-                      ),
-                      Text(
-                        '${asset.displayTag} · ${asset.code}',
-                        style: AppTypography.tabularStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '${asset.displayTag}  ·  ${asset.code}',
+                    style: AppTypography.tabularStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppColors.primaryBlue),
-                  tooltip: isSwahili ? 'Nakili Barcode' : 'Copy Barcode',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () {
+                InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: () {
                     Clipboard.setData(ClipboardData(text: asset.code));
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(isSwahili ? 'Barcode ${asset.code} imenakiliwa!' : 'Barcode ${asset.code} copied!'),
-                        duration: const Duration(seconds: 2),
+                        duration: const Duration(seconds: 1),
                         backgroundColor: AppColors.primaryBlue,
                       ),
                     );
                   },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.copy_rounded, size: 13, color: AppColors.primaryBlue),
+                        const SizedBox(width: 4),
+                        Text(
+                          isSwahili ? 'Nakili' : 'Copy',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
-          // 4. Kit & Included Accessories Checklist
+          // 4. Kit & Included Accessories (Amazon-Style Clean Spec Chips)
           MagiqueDetailSection(
             title: isSwahili
-                ? 'Vifaa Vilivyoambatana Navyo (${accessories.length} Kamili)'
-                : 'Kit & Included Accessories (${accessories.length} Items)',
+                ? 'Vifaa Vilivyoambatana Navyo (${accessories.length})'
+                : 'Kit & Included Accessories (${accessories.length})',
             children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: AppColors.subtleSurface,
-                  borderRadius: AppRadius.radiusMd,
-                  border: Border.all(color: AppColors.borderLight),
-                ),
-                child: Column(
-                  children: accessories.asMap().entries.map((entry) {
-                    final isLast = entry.key == accessories.length - 1;
-                    return Padding(
-                      padding: EdgeInsets.only(bottom: isLast ? 0 : 6),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.successGreen),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              entry.value,
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
-                            ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: accessories.map((item) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardSurface,
+                      borderRadius: AppRadius.radiusSm,
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check_circle_rounded, size: 12, color: AppColors.successGreen),
+                        const SizedBox(width: 5),
+                        Text(
+                          item,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
                           ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
-          // 5. Identification & Custody
+          // 5. Identification & Location
           MagiqueDetailSection(
-            title: isSwahili ? 'Utambulisho na Mahali Kilipo' : 'Identification & Physical Location',
+            title: isSwahili ? 'Utambulisho na Mahali Kilipo' : 'Identification & Storage',
             children: [
               MagiqueDetailKeyValueRow(
-                label: s.auditBarcodeLabel,
-                value: asset.code,
-                isTabular: true,
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Namba ya Stika' : 'Short Tag',
-                value: asset.displayTag,
-                isTabular: true,
-                valueColor: AppColors.primaryBlue,
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Serial Number' : 'Serial Number',
+                label: 'Serial Number',
                 value: asset.isBulk ? s.bulkItemBadge : asset.serialNumber,
                 isTabular: !asset.isBulk,
               ),
@@ -289,11 +285,11 @@ class AssetDetailDrawer {
                 value: s.assetClassLabel(asset.assetClass),
               ),
               MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Kampuni / Tawi' : 'Business Unit',
+                label: isSwahili ? 'Tawi / Kampuni' : 'Business Unit',
                 value: asset.businessUnitName,
               ),
               MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Ofisi & Rafu ya Stoo' : 'Office & Shelf Location',
+                label: isSwahili ? 'Eneo la Stoo / Rafu' : 'Storage Shelf / Rack',
                 value: asset.storageLocationNote != null && asset.storageLocationNote!.isNotEmpty
                     ? '${asset.officeLocation} (${asset.storageLocationNote})'
                     : asset.officeLocation,
@@ -302,218 +298,145 @@ class AssetDetailDrawer {
                 label: isSwahili ? 'Utayari wa Kazi' : 'Operational Readiness',
                 value: asset.computedAvailableQuantity > 0
                     ? (isSwahili ? 'Tayari kwa Kazi (Show-Ready)' : 'Show-Ready & Tested')
-                    : (isSwahili ? 'Kinatumika Nje Kazini' : 'Deployed in Field'),
+                    : (isSwahili ? 'Kazini' : 'Deployed in Field'),
                 valueColor: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.warningAmber,
                 showDivider: false,
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
-          // 6. Live Custody & Work Assignment
+          // 6. Live Custody (Minimal & Direct)
           MagiqueDetailSection(
-            title: isSwahili ? 'Mtu Aliyenacho & Kazi Inayoendelea' : 'Current Custody & Work Assignment',
+            title: isSwahili ? 'Usimamizi wa Kazi & Mwenye Kifaa' : 'Current Custody',
             children: [
               if (asset.assignedTo != null) ...[
                 MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Msimamizi / Mpokeaji' : 'Current Custodian',
+                  label: isSwahili ? 'Mwenye Kifaa Sasa' : 'Current Custodian',
                   value: asset.assignedTo!,
                   valueColor: AppColors.primaryBlue,
                 ),
                 MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Kazi / Mradi' : 'Assigned Project',
-                  value: asset.currentProjectName ?? (isSwahili ? 'Kazi ya Nje ya Kampuni' : 'Field Production Gig'),
+                  label: isSwahili ? 'Mradi / Kazi' : 'Assigned Project',
+                  value: asset.currentProjectName ?? (isSwahili ? 'Kazi ya Nje' : 'Field Production Gig'),
                 ),
                 MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Kusudi la Matumizi' : 'Assignment Purpose',
-                  value: asset.currentPurpose ?? (isSwahili ? 'Uzalishaji wa Sauti/Video' : 'Field Operations'),
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Uthibitisho wa Stoo' : 'Gate & PIN Verification',
-                  value: isSwahili ? 'PIN ya Mpokeaji Imethibitishwa' : 'PIN Verified by Custodian',
+                  label: isSwahili ? 'Uthibitisho wa PIN' : 'Gate PIN Check',
+                  value: isSwahili ? 'Imethibitishwa' : 'PIN Verified',
                   valueColor: AppColors.successGreen,
                   showDivider: false,
                 ),
               ] else ...[
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: AppColors.successBg,
-                    borderRadius: AppRadius.radiusMd,
-                    border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle_outline_rounded, size: 18, color: AppColors.successGreen),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          isSwahili
-                              ? 'Kifaa kipo salama ndani ya stoo. Hakuna mtu au shughuli inayokitumia kwa sasa.'
-                              : 'Item is secure inside the store. Not currently deployed to any field job.',
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.successGreen, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // 7. Health, Maintenance & Workshop Status
-          MagiqueDetailSection(
-            title: isSwahili ? 'Afya, Matengenezo & Huduma' : 'Health, Maintenance & Condition',
-            children: [
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Hali ya Kifaa' : 'Condition Inspection',
-                value: asset.conditionNotes ?? (isSwahili ? 'Safi, Kinafanya Kazi Vizuri' : 'Clean & fully operational'),
-              ),
-              MagiqueDetailKeyValueRow(
-                label: isSwahili ? 'Huduma Ijayo (Service Due)' : 'Next Service Due',
-                value: asset.nextServiceDueDate != null
-                    ? '${asset.nextServiceDueDate!.year}-${asset.nextServiceDueDate!.month.toString().padLeft(2, "0")}-${asset.nextServiceDueDate!.day.toString().padLeft(2, "0")}'
-                    : (isSwahili ? 'Afya Nzuri (Hakihitaji Huduma)' : 'Up to date (No service required)'),
-                showDivider: !asset.damagePendingAssessment,
-              ),
-              if (asset.damagePendingAssessment) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: AppColors.dangerBg,
-                    borderRadius: AppRadius.radiusMd,
-                    border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.build_circle_rounded, size: 18, color: AppColors.dangerRed),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isSwahili ? 'Kina Hitilafu: Kiko Kwenye Matengenezo' : 'Fault Flagged: Workshop Repair',
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.dangerRed),
-                            ),
-                            Text(
-                              asset.pendingRepairNotes ?? (isSwahili ? 'Inasubiri tathmini ya fundi' : 'Awaiting technician assessment'),
-                              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // 8. Financial & Depreciation Breakdown (STRICTLY ROLE-PROTECTED)
-          if (canViewFinancials)
-            MagiqueDetailSection(
-              title: isSwahili ? 'Mchanganuo wa Thamani & Uchakavu' : 'Valuation & Wear Breakdown',
-              children: [
                 MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Gharama ya Kununua' : 'Original Purchase Cost',
-                  value: formatTzs(asset.valueTzs),
-                  isTabular: true,
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Muda wa Matumizi (Useful Life)' : 'Useful Lifespan',
-                  value: isSwahili ? '${asset.usefulLifeMonths} Miezi' : '${asset.usefulLifeMonths} Months',
-                  isTabular: true,
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Kiwango cha Uchakavu / Mwezi' : 'Monthly Wear Rate',
-                  value: formatTzs(asset.monthlyDepreciationTzs),
-                  isTabular: true,
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Thamani Halisi ya Sasa' : 'Current Book Value',
-                  value: formatTzs(asset.currentBookValueTzs),
-                  isTabular: true,
-                  valueColor: AppColors.primaryBlue,
-                ),
-                MagiqueDetailKeyValueRow(
-                  label: isSwahili ? 'Njia ya Hesabu' : 'Calculation Method',
-                  value: _formatDepreciation(asset.depreciationMethod),
+                  label: isSwahili ? 'Mwenye Kifaa' : 'Current Custodian',
+                  value: isSwahili ? 'Kipo Stoo (Hakijatoka)' : 'In Store (Available)',
+                  valueColor: AppColors.successGreen,
                   showDivider: false,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryBlueTint.withValues(alpha: 0.35),
-                    borderRadius: AppRadius.radiusMd,
-                    border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.2)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // 7. Intelligent Valuation & Wear (Role-Protected, Non-Redundant)
+          if (canViewFinancials)
+            MagiqueDetailSection(
+              title: isSwahili ? 'Uchakavu & Umri wa Kifaa' : 'Lifespan & Wear Depreciation',
+              children: [
+                // Intelligent Value Retention Metric & Bar
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.info_outline_rounded, size: 16, color: AppColors.primaryBlue),
-                          const SizedBox(width: 6),
-                          Text(
-                            isSwahili ? 'Vigezo vya Thamani ya Sasa' : 'Valuation Criteria Explained',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryBlueDark),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
                       Text(
-                        isSwahili
-                            ? 'Kifaa hiki kilinunuliwa kwa ${formatTzs(asset.valueTzs)}. Thamani yake hupungua kwa ${formatTzs(asset.monthlyDepreciationTzs)} kila mwezi kulingana na muda wa huduma (${asset.usefulLifeMonths} miezi). Thamani yake ya sasa kwenye vitabu vya kampuni ni ${formatTzs(asset.currentBookValueTzs)}.'
-                            : 'Purchased for ${formatTzs(asset.valueTzs)}. Depreciates by ${formatTzs(asset.monthlyDepreciationTzs)}/month over ${asset.usefulLifeMonths} months of useful life. Resulting current company book value is ${formatTzs(asset.currentBookValueTzs)}.',
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.4),
+                        isSwahili ? 'Thamani Iliyobaki:' : 'Value Retained:',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                      ),
+                      Text(
+                        '$valueRetainedPct%  (${asset.usefulLifeMonths} ${isSwahili ? "Miezi" : "Months"})',
+                        style: AppTypography.tabularStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: valueRatio > 0.5 ? AppColors.successGreen : AppColors.warningAmber,
+                        ),
                       ),
                     ],
                   ),
+                ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: valueRatio,
+                    minHeight: 5,
+                    backgroundColor: AppColors.borderLight,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      valueRatio > 0.5 ? AppColors.primaryBlue : AppColors.warningAmber,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                MagiqueDetailKeyValueRow(
+                  label: isSwahili ? 'Uchakavu kwa Mwezi' : 'Monthly Wear Rate',
+                  value: '${formatTzs(asset.monthlyDepreciationTzs)} / mo',
+                  isTabular: true,
+                ),
+                MagiqueDetailKeyValueRow(
+                  label: isSwahili ? 'Njia ya Mahesabu' : 'Calculation Method',
+                  value: _formatDepreciation(asset.depreciationMethod),
+                  showDivider: false,
                 ),
               ],
             )
           else
-            // Privacy Shield notice for staff roles
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: AppColors.subtleSurface,
-                borderRadius: AppRadius.radiusMd,
-                border: Border.all(color: AppColors.borderLight),
-              ),
+            // Minimalist privacy shield row
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
-                  const Icon(Icons.shield_outlined, size: 18, color: AppColors.textMuted),
-                  const SizedBox(width: AppSpacing.sm),
+                  const Icon(Icons.shield_outlined, size: 14, color: AppColors.textMuted),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       isSwahili
-                          ? 'Taarifa za thamani ya manunuzi na uchakavu zinalindwa kwa viongozi na idara ya fedha.'
+                          ? 'Taarifa za thamani ya manunuzi na uchakavu zinalindwa kwa idara ya fedha.'
                           : 'Financial valuation & purchase costs are restricted to accounting and executive roles.',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                      style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
                     ),
                   ),
                 ],
               ),
             ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
-          // 9. Embedded Movement / Audit Timeline
+          // 8. Service & Health Condition
+          MagiqueDetailSection(
+            title: isSwahili ? 'Afya ya Kifaa' : 'Condition & Service',
+            children: [
+              MagiqueDetailKeyValueRow(
+                label: isSwahili ? 'Hali ya Kimwili' : 'Condition',
+                value: asset.conditionNotes ?? (isSwahili ? 'Safi, Kinafanya kazi vizuri' : 'Clean & fully operational'),
+              ),
+              MagiqueDetailKeyValueRow(
+                label: isSwahili ? 'Huduma Ijayo' : 'Next Service Due',
+                value: asset.nextServiceDueDate != null
+                    ? '${asset.nextServiceDueDate!.year}-${asset.nextServiceDueDate!.month.toString().padLeft(2, "0")}-${asset.nextServiceDueDate!.day.toString().padLeft(2, "0")}'
+                    : (isSwahili ? 'Hakihitaji Huduma' : 'Up to date'),
+                showDivider: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // 9. Quick Audit Trail
           MagiqueDetailSection(
             title: s.auditTimelineHeader,
             children: [
               _DrawerTimelineItem(
-                title: isSwahili ? 'Kusajiliwa Kifaa Stoo' : 'Initial Store Registration',
+                title: isSwahili ? 'Kusajiliwa Kifaa Stoo' : 'Store Registration',
                 timestamp: '2026-11-15 08:30 EAT',
-                actor: isSwahili ? 'Joseph M. (Mweka Stoo)' : 'Joseph M. (Storekeeper)',
-                details: isSwahili
-                    ? 'Serial #: ${asset.serialNumber} · ${asset.officeLocation}'
-                    : 'S/N: ${asset.serialNumber} · ${asset.officeLocation}',
+                actor: isSwahili ? 'Joseph M. (Stoo)' : 'Joseph M. (Store)',
+                details: 'S/N: ${asset.serialNumber} · ${asset.officeLocation}',
                 dotColor: AppColors.successGreen,
                 showConnector: asset.assignedTo != null || asset.damagePendingAssessment,
               ),
@@ -522,19 +445,9 @@ class AssetDetailDrawer {
                   title: isSwahili ? 'Kutolewa Kwenda Kazini' : 'Issued Out for Job',
                   timestamp: '2026-11-16 14:15 EAT',
                   actor: asset.assignedTo!,
-                  details:
-                      '${isSwahili ? "Kazi" : "Job"}: ${asset.currentProjectName ?? (isSwahili ? "Kazi ya Nje" : "Field Job")} · ${isSwahili ? "PIN Imethibitishwa" : "PIN Verified"}',
+                  details: '${asset.currentProjectName ?? "Field Job"} · PIN Verified',
                   dotColor: AppColors.primaryBlue,
                   showConnector: asset.damagePendingAssessment,
-                ),
-              if (asset.damagePendingAssessment)
-                _DrawerTimelineItem(
-                  title: isSwahili ? 'Kimerudi Kibovu: Kwa Fundi' : 'Returned Damaged: Fundi Queue',
-                  timestamp: '2026-11-16 23:45 EAT',
-                  actor: isSwahili ? 'Mkaguzi wa Stoo' : 'Store Inspector',
-                  details: asset.pendingRepairNotes ?? s.repairPendingNote,
-                  dotColor: AppColors.dangerRed,
-                  showConnector: false,
                 ),
             ],
           ),
@@ -584,7 +497,7 @@ class AssetDetailDrawer {
           Navigator.of(context).pop();
           AuditTimelineDialog.show(context, asset, language: language);
         },
-        icon: const Icon(Icons.history_rounded, size: 16),
+        icon: const Icon(Icons.history_rounded, size: 15),
         label: Text(s.tooltipAudit, style: const TextStyle(fontSize: 12)),
       ),
     );
@@ -602,7 +515,7 @@ class AssetDetailDrawer {
               backgroundColor: AppColors.primaryBlue,
               foregroundColor: Colors.white,
             ),
-            icon: const Icon(Icons.touch_app_rounded, size: 15),
+            icon: const Icon(Icons.touch_app_rounded, size: 14),
             label: Text(
               isSwahili ? 'Omba Kifaa Hiki' : 'Request Equipment',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -621,13 +534,13 @@ class AssetDetailDrawer {
             Navigator.of(context).pop();
             onPrintLabel();
           },
-          icon: const Icon(Icons.print_outlined, size: 16),
+          icon: const Icon(Icons.print_outlined, size: 15),
           label: Text(s.tooltipPrint, style: const TextStyle(fontSize: 12)),
         ),
       );
     }
 
-    // Quick Return Action: If item is deployed and storekeeper is looking at it
+    // Quick Return Action: If item is deployed and storekeeper is inspecting
     if (canCheckIn && !asset.isAvailableInStore && asset.assignedTo != null && onQuickReceive != null) {
       actions.add(
         ElevatedButton.icon(
@@ -639,7 +552,7 @@ class AssetDetailDrawer {
             backgroundColor: AppColors.successGreen,
             foregroundColor: Colors.white,
           ),
-          icon: const Icon(Icons.input_rounded, size: 15),
+          icon: const Icon(Icons.input_rounded, size: 14),
           label: Text(
             isSwahili ? 'Pokea Stoo' : 'Fast Return',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
@@ -660,7 +573,7 @@ class AssetDetailDrawer {
             backgroundColor: AppColors.primaryBlue,
             foregroundColor: Colors.white,
           ),
-          icon: const Icon(Icons.send_rounded, size: 15),
+          icon: const Icon(Icons.send_rounded, size: 14),
           label: Text(s.tooltipQuickDispatch, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
         ),
       );
@@ -675,30 +588,9 @@ class AssetDetailDrawer {
             backgroundColor: AppColors.primaryBlue,
             foregroundColor: Colors.white,
           ),
-          icon: const Icon(Icons.touch_app_rounded, size: 15),
+          icon: const Icon(Icons.touch_app_rounded, size: 14),
           label: Text(
             isSwahili ? 'Omba Kifaa Hiki' : 'Request Equipment',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-        ),
-      );
-    }
-
-    // Send to Repair Action
-    if (canSendToRepair && !asset.damagePendingAssessment && onSendToRepair != null) {
-      actions.add(
-        OutlinedButton.icon(
-          onPressed: () {
-            Navigator.of(context).pop();
-            onSendToRepair();
-          },
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.warningAmber,
-            side: const BorderSide(color: AppColors.warningAmber),
-          ),
-          icon: const Icon(Icons.build_circle_outlined, size: 15),
-          label: Text(
-            isSwahili ? 'Peleka Gereji' : 'Send to Workshop',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
         ),
@@ -735,108 +627,108 @@ class AssetDetailDrawer {
     if (lowerName.contains('fx3') || lowerName.contains('camera') || lowerCat.contains('camera') || lowerCat.contains('video')) {
       return isSwahili
           ? [
-              'Kamera Body (Sony FX3 / Cinema)',
-              'Kifuniko cha Sensor (Body Cap)',
-              'Betri 2x za Sony (NP-FZ100)',
-              'Chaja Asili ya Betri na Kebo',
-              'Kipini cha Juu cha Sauti (XLR Top Handle)',
-              'Kadi ya Kasi (Sony Tough 128GB)',
-              'Mkoba Mgumu wa Kuzuia Maji (Peli Case)',
+              'Body (Sony FX3)',
+              'Sensor Cap',
+              'Betri 2x (NP-FZ100)',
+              'Chaja ya Betri',
+              'XLR Top Handle',
+              'Memory Card (128GB)',
+              'Peli Case',
             ]
           : [
               'Camera Body (Sony FX3 / Cinema)',
               'Sensor Body Cap',
-              '2x Sony Rechargeable Batteries (NP-FZ100)',
-              'Original Dual Charger & Cable',
-              'XLR Audio Top Handle Unit',
-              'High-Speed Memory Card (128GB)',
-              'Waterproof Hard Case (Peli Case)',
+              '2x Sony Batteries (NP-FZ100)',
+              'Dual Charger & Cable',
+              'XLR Audio Top Handle',
+              'Memory Card (128GB)',
+              'Peli Hard Case',
             ];
     }
     if (lowerName.contains('aputure') || lowerName.contains('light') || lowerCat.contains('light')) {
       return isSwahili
           ? [
-              'Kichwa cha Taa ya LED (COB Light Head)',
-              'Kifaa cha Kudhibiti Umeme (Control Ballast)',
-              'Kisahani cha Mwangaza (Standard Reflector 55°)',
-              'Kebo ya Neutrik ya Umeme (Neutrik PowerCon 6m)',
-              'Kebo ya Kuunganisha Taa (Head Cable 3m)',
-              'Kidhibiti cha Mbali (Wireless Remote / Antenna)',
-              'Stendi ya Chuma ya Taa (Heavy Duty Stand)',
+              'Taa ya COB LED',
+              'Control Ballast',
+              'Reflector (55°)',
+              'Kebo ya Umeme (6m)',
+              'Kebo ya Taa (3m)',
+              'Wireless Remote',
+              'Light Stand',
             ]
           : [
               'COB LED Light Head',
-              'Control Box / Power Ballast',
-              'Standard Reflector Dish (55°)',
-              'Neutrik Power Cable (6m)',
-              'Head Connection Cable (3m)',
-              'Wireless Remote / Antenna',
-              'Heavy-Duty Stand with Grip Head',
+              'Control Box Ballast',
+              'Reflector Dish (55°)',
+              'Neutrik Cable (6m)',
+              'Head Cable (3m)',
+              'Wireless Remote',
+              'Heavy-Duty Stand',
             ];
     }
-    if (lowerName.contains('yamaha') || lowerName.contains('shure') || lowerName.contains('sound') || lowerCat.contains('audio')) {
+    if (lowerName.contains('yamaha') || lowerName.contains('shure') || lowerCat.contains('audio')) {
       return isSwahili
           ? [
-              'Mpokezi wa Mawimbi (Wireless Receiver Unit)',
-              'Kipaza Sauti cha Mkononi (Handheld Transmitter)',
-              'Kebo 2x za Sauti (Shielded XLR Audio Cables)',
-              'Kifaa cha Umeme (Dedicated AC Power Supply)',
-              'Antena 2x za Masafa Marefu (Half-Wave Antennas)',
-              'Kasha Salama la Sauti (Padded Travel Box)',
+              'Mpokezi (Receiver)',
+              'Kipaza Sauti (Mic)',
+              'Kebo 2x za XLR',
+              'Power Supply',
+              'Antena 2x',
+              'Kasha Salama',
             ]
           : [
-              'Wireless Receiver Unit',
-              'Handheld Microphone Transmitter',
-              '2x Shielded Balanced XLR Cables',
-              'Dedicated AC Power Supply',
-              '2x Half-Wave UHF Antennas',
-              'Padded Travel Hard Case',
+              'Wireless Receiver',
+              'Handheld Mic',
+              '2x Balanced XLR Cables',
+              'Power Supply',
+              '2x UHF Antennas',
+              'Travel Case',
             ];
     }
     if (lowerName.contains('macbook') || lowerName.contains('laptop') || lowerCat.contains('it')) {
       return isSwahili
           ? [
-              'Kifaa Kuu cha Kompyuta (MacBook Pro)',
-              'Chaja ya Umeme (Apple 140W USB-C Adapter)',
-              'Kebo ya MagSafe 3 ya Kuchaji (2m)',
-              'Kebo ya HDMI / USB-C Hub ya Kazi',
-              'Mkoba wa Kulinda Kifaa (Padded Sleeve)',
+              'MacBook Pro',
+              'Apple 140W Adapter',
+              'MagSafe 3 Cable',
+              'USB-C / HDMI Hub',
+              'Padded Sleeve',
             ]
           : [
-              'Laptop Unit (MacBook Pro)',
-              'Apple 140W USB-C Power Adapter',
-              'Braided MagSafe 3 Cable (2m)',
-              'Multi-Port USB-C / HDMI Adapter Hub',
-              'Protective Padded Sleeve',
+              'MacBook Pro',
+              'Apple 140W Adapter',
+              'MagSafe 3 Cable',
+              'USB-C / HDMI Hub',
+              'Padded Sleeve',
             ];
     }
     if (lowerName.contains('generator') || lowerName.contains('power') || lowerCat.contains('machinery')) {
       return isSwahili
           ? [
-              'Kizio Kuu cha Jenereta (Honda EU30is)',
-              'Kebo ya Kinga Umeme (Earth Grounding Spike & Wire)',
-              'Kizibo cha Mafuta na Funnel Safi',
-              'Kebo Kuu ya Usambazaji (Heavy Duty Cable)',
-              'Tool Kit ya Dharura ya Matengenezo',
+              'Honda EU30is Unit',
+              'Grounding Wire',
+              'Funnel ya Mafuta',
+              'Kebo ya Usambazaji',
+              'Emergency Tool Kit',
             ]
           : [
-              'Generator Main Unit (Honda EU30is)',
-              'Earth Grounding Spike & Copper Cable',
-              'Fuel Cap & Clean Fuel Funnel',
-              'Heavy-Duty Industrial Extension Cable',
-              'Emergency Maintenance Tool Kit',
+              'Honda EU30is Unit',
+              'Grounding Spike & Wire',
+              'Fuel Funnel',
+              'Industrial Cable',
+              'Tool Kit',
             ];
     }
     return isSwahili
         ? [
-            'Kifaa Chenyewe Kikuu (Main Equipment Unit)',
-            'Kebo ya Umeme / Chaja Asili',
-            'Kasha au Mkoba wa Kuhifadhia (Storage Case)',
+            'Kifaa Kikuu',
+            'Kebo ya Umeme / Chaja',
+            'Mkoba wa Kuhifadhia',
           ]
         : [
             'Main Equipment Unit',
-            'Power Adapter / Charging Cable',
-            'Protective Storage Case or Bag',
+            'Power Adapter / Cable',
+            'Storage Case / Bag',
           ];
   }
 
@@ -868,7 +760,7 @@ class _MetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: AppSpacing.paddingMd,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.subtleSurface,
         borderRadius: AppRadius.radiusMd,
@@ -880,19 +772,19 @@ class _MetricTile extends StatelessWidget {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 9.5,
+              fontSize: 9,
               fontWeight: FontWeight.w800,
               color: AppColors.textMuted,
-              letterSpacing: 0.6,
+              letterSpacing: 0.5,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             value,
             style: AppTypography.tabularStyle(
-              fontSize: 12.5,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
               color: valueColor,
             ),
@@ -930,8 +822,8 @@ class _DrawerTimelineItem extends StatelessWidget {
         Column(
           children: [
             Container(
-              width: 12,
-              height: 12,
+              width: 10,
+              height: 10,
               margin: const EdgeInsets.only(top: 3),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -941,7 +833,7 @@ class _DrawerTimelineItem extends StatelessWidget {
             if (showConnector)
               Container(
                 width: 1.5,
-                height: 36,
+                height: 28,
                 color: AppColors.borderLight,
               ),
           ],
@@ -949,7 +841,7 @@ class _DrawerTimelineItem extends StatelessWidget {
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.only(bottom: showConnector ? AppSpacing.sm : 0),
+            padding: EdgeInsets.only(bottom: showConnector ? AppSpacing.xs : 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -958,27 +850,22 @@ class _DrawerTimelineItem extends StatelessWidget {
                     Expanded(
                       child: Text(
                         title,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                       ),
                     ),
                     Text(
                       timestamp,
                       style: AppTypography.tabularStyle(
-                        fontSize: 10,
+                        fontSize: 9.5,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textMuted,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 2),
                 Text(
-                  actor,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
-                ),
-                Text(
-                  details,
-                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  '$actor  ·  $details',
+                  style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
                 ),
               ],
             ),
