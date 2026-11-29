@@ -212,43 +212,44 @@ class AssetDetailDrawer {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // 4. Kit Components (Amazon-Style Clean Spec Chips)
-          MagiqueDetailSection(
-            title: isSwahili
-                ? 'Vifaa Vilivyomo Kwenye Mkoba (${accessories.length})'
-                : 'Kit & Included Accessories (${accessories.length})',
-            children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: accessories.map((item) {
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
-                      borderRadius: AppRadius.radiusSm,
-                      border: Border.all(color: AppColors.borderLight),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.check_circle_rounded, size: 12, color: AppColors.successGreen),
-                        const SizedBox(width: 5),
-                        Text(
-                          item,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
+          // 4. Kit Components (Amazon-Style Clean Spec Chips - Auto-Hides when item has no kit)
+          if (accessories.isNotEmpty)
+            MagiqueDetailSection(
+              title: isSwahili
+                  ? 'Vifaa Vilivyomo Kwenye Mkoba (${accessories.length})'
+                  : 'Kit & Included Accessories (${accessories.length})',
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: accessories.map((item) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardSurface,
+                        borderRadius: AppRadius.radiusSm,
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.check_circle_rounded, size: 12, color: AppColors.successGreen),
+                          const SizedBox(width: 5),
+                          Text(
+                            item,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
         ],
       ),
       footerActions: _buildFooterActions(
@@ -422,7 +423,25 @@ class AssetDetailDrawer {
     final lowerName = asset.name.toLowerCase();
     final lowerCat = asset.category.toLowerCase();
 
-    if (lowerName.contains('fx3') || lowerName.contains('camera') || lowerCat.contains('camera') || lowerCat.contains('video')) {
+    // 1. Standalone single tools (Lenses, cables, tripods, machinery, bulk items) have NO kit
+    if (lowerName.contains('lens') ||
+        lowerCat.contains('lens') ||
+        lowerName.contains('cable') ||
+        lowerName.contains('tripod') ||
+        lowerName.contains('stand') ||
+        lowerName.contains('generator') ||
+        lowerName.contains('macbook') ||
+        lowerName.contains('laptop') ||
+        lowerCat.contains('consumables') ||
+        asset.trackingType == AssetTrackingType.bulkQuantity) {
+      return const <String>[];
+    }
+
+    // 2. Camera Bodies / Video Production Kits
+    if (lowerName.contains('fx3') ||
+        (lowerName.contains('camera') && !lowerName.contains('lens')) ||
+        (lowerCat.contains('camera') && !lowerName.contains('lens')) ||
+        lowerCat.contains('video')) {
       return isSwahili
           ? [
               'Body (Sony FX3)',
@@ -443,7 +462,9 @@ class AssetDetailDrawer {
               'Peli Hard Case',
             ];
     }
-    if (lowerName.contains('aputure') || lowerName.contains('light') || lowerCat.contains('light')) {
+
+    // 3. Studio Lighting Kits (Aputure, etc.)
+    if (lowerName.contains('aputure') || lowerName.contains('600d') || lowerCat.contains('lighting')) {
       return isSwahili
           ? [
               'Taa ya COB LED',
@@ -464,7 +485,9 @@ class AssetDetailDrawer {
               'Heavy-Duty Stand',
             ];
     }
-    if (lowerName.contains('yamaha') || lowerName.contains('shure') || lowerCat.contains('audio')) {
+
+    // 4. Wireless Audio & Microphone Kits (Shure Axient, etc.)
+    if (lowerName.contains('shure') || lowerName.contains('axient') || lowerName.contains('mic') || lowerName.contains('wireless')) {
       return isSwahili
           ? [
               'Mpokezi (Receiver)',
@@ -483,51 +506,9 @@ class AssetDetailDrawer {
               'Travel Case',
             ];
     }
-    if (lowerName.contains('macbook') || lowerName.contains('laptop') || lowerCat.contains('it')) {
-      return isSwahili
-          ? [
-              'MacBook Pro',
-              'Apple 140W Adapter',
-              'MagSafe 3 Cable',
-              'USB-C / HDMI Hub',
-              'Padded Sleeve',
-            ]
-          : [
-              'MacBook Pro',
-              'Apple 140W Adapter',
-              'MagSafe 3 Cable',
-              'USB-C / HDMI Hub',
-              'Padded Sleeve',
-            ];
-    }
-    if (lowerName.contains('generator') || lowerName.contains('power') || lowerCat.contains('machinery')) {
-      return isSwahili
-          ? [
-              'Honda EU30is Unit',
-              'Grounding Wire',
-              'Funnel ya Mafuta',
-              'Kebo ya Usambazaji',
-              'Emergency Tool Kit',
-            ]
-          : [
-              'Honda EU30is Unit',
-              'Grounding Spike & Wire',
-              'Fuel Funnel',
-              'Industrial Cable',
-              'Tool Kit',
-            ];
-    }
-    return isSwahili
-        ? [
-            'Kifaa Kikuu',
-            'Kebo ya Umeme / Chaja',
-            'Mkoba wa Kuhifadhia',
-          ]
-        : [
-            'Main Equipment Unit',
-            'Power Adapter / Cable',
-            'Storage Case / Bag',
-          ];
+
+    // Standalone item: No accessories
+    return const <String>[];
   }
 }
 

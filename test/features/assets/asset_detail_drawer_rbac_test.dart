@@ -143,5 +143,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(dispatchTriggered, isTrue);
     });
+
+    testWidgets('Standalone equipment (Lens) automatically hides the kit accessories section', (tester) async {
+      final state = AppState(initialLoggedIn: true);
+      const testLens = AssetItem(
+        id: 'test-lens-1',
+        name: 'Sony FE 24-70mm f/2.8 GM II Lens',
+        code: 'MAG-LNS-001',
+        shortTag: 'MQ-LNS-01',
+        serialNumber: 'SN-LNS-5512',
+        category: 'Camera Gear',
+        assetClass: AssetClass.mediaAndProduction,
+        status: 'Available',
+        valueTzs: 5400000.0,
+        availableQuantity: 1,
+        totalQuantity: 1,
+        officeLocation: 'Masaki HQ, Dar es Salaam',
+        storageLocationNote: 'Rack A-02 (Optics Cabinet)',
+      );
+
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () {
+                  AssetDetailDrawer.show(
+                    context,
+                    asset: testLens,
+                    state: state,
+                    language: AppLanguage.english,
+                    onPrintLabel: () {},
+                  );
+                },
+                child: const Text('Open Lens'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Lens'));
+      await tester.pumpAndSettle();
+
+      // Kit & Included Accessories section MUST be auto-hidden for standalone lens
+      expect(find.textContaining('Kit & Included Accessories'), findsNothing);
+      expect(find.text('Sony FE 24-70mm f/2.8 GM II Lens'), findsOneWidget);
+    });
   });
 }
