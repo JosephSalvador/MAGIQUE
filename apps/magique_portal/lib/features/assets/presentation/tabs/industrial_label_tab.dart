@@ -34,7 +34,6 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
 
   bool _isPrinting = false;
   String _printStatusMessage = '';
-  SmartPrintStage _printStage = SmartPrintStage.detecting;
   SmartPrintResult? _lastPrintResult;
 
   @override
@@ -63,7 +62,6 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
       _printStatusMessage = widget.state.isSwahili
           ? 'Inatambua printa zilizounganishwa...'
           : 'Detecting connected printers...';
-      _printStage = SmartPrintStage.detecting;
       _lastPrintResult = null;
     });
 
@@ -76,7 +74,6 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
           if (mounted) {
             setState(() {
               _printStatusMessage = message;
-              _printStage = stage;
             });
           }
         },
@@ -116,7 +113,6 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
         setState(() {
           _isPrinting = false;
           _printStatusMessage = e.toString();
-          _printStage = SmartPrintStage.failed;
         });
       }
     }

@@ -2525,7 +2525,7 @@ class AppState extends ChangeNotifier {
     if (ApiService.hasActiveSession) {
       try {
         final res = await ApiService.retireAsset(assetId: a.id, reason: reason);
-        if (res != null) {
+        if (res) {
           syncAllLiveDataFromApi();
         }
       } catch (_) {}

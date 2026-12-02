@@ -139,6 +139,14 @@ jobs:
           flutter build web --release --no-tree-shake-icons \
             --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
 
+      - name: Ensure Client Portal Cloudflare Pages Project Exists
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create magique-client-portal --production-branch=main
+
       - name: Deploy Client Portal to Cloudflare Pages (staging branch)
         uses: cloudflare/wrangler-action@v3
         with:
