@@ -11,6 +11,7 @@ class AppSidebar extends StatelessWidget {
   final bool isCollapsed;
   final VoidCallback? onToggleCollapse;
   final VoidCallback? onCloseDrawer;
+  final VoidCallback? onOpenMobileDownloads;
 
   const AppSidebar({
     super.key,
@@ -18,6 +19,7 @@ class AppSidebar extends StatelessWidget {
     this.isCollapsed = false,
     this.onToggleCollapse,
     this.onCloseDrawer,
+    this.onOpenMobileDownloads,
   });
 
   @override
@@ -410,6 +412,82 @@ class AppSidebar extends StatelessWidget {
                 ],
               ),
             ),
+
+            if (onOpenMobileDownloads != null)
+              Padding(
+                padding: EdgeInsets.fromLTRB(collapsed ? 10 : 12, 0, collapsed ? 10 : 12, 10),
+                child: Tooltip(
+                  message: state.isSwahili ? 'Programu za Simu (APK)' : 'Mobile Apps & APKs',
+                  child: Material(
+                    color: AppColors.primaryBlue.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      onTap: () {
+                        onCloseDrawer?.call();
+                        onOpenMobileDownloads?.call();
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: collapsed ? 0 : 10,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.primaryBlue.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: collapsed
+                            ? const Center(
+                                child: Icon(
+                                  Icons.android_rounded,
+                                  color: Colors.lightBlueAccent,
+                                  size: 18,
+                                ),
+                              )
+                            : Row(
+                                children: [
+                                  const Icon(
+                                    Icons.android_rounded,
+                                    color: Colors.lightBlueAccent,
+                                    size: 17,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      state.isSwahili ? 'Programu za Simu' : 'Get Mobile APKs',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryBlue,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'APK',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
 
             Divider(height: 1, color: Colors.white.withValues(alpha: 0.07)),
 

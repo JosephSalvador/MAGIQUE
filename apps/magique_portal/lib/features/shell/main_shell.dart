@@ -11,6 +11,7 @@ import 'package:magique_ui/shared/design_system/panels/panels.dart';
 import 'package:magique_ui/shared/widgets/app_sidebar.dart';
 import 'package:magique_ui/shared/widgets/top_header_bar.dart';
 import '../../shared/widgets/command_palette_dialog.dart';
+import '../../shared/widgets/mobile_downloads_dialog.dart';
 import '../assets/asset_management_screen.dart';
 import '../bar/bar_inventory_screen.dart';
 import '../executive/executive_dashboard_screen.dart';
@@ -309,6 +310,10 @@ class _MainShellState extends State<MainShell> {
             isCollapsed: _isSidebarCollapsed,
             onToggleCollapse: _toggleSidebarCollapse,
             onCloseDrawer: isDesktop ? null : () => Navigator.of(context).pop(),
+            onOpenMobileDownloads: () => MobileDownloadsDialog.show(
+              context,
+              isSwahili: widget.state.isSwahili,
+            ),
           ),
 
           // PANEL 3: CENTER PANEL (Flexible Master Workspace)

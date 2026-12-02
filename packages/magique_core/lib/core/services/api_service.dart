@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../models/app_release_models.dart';
 
 class ApiService {
   // Configurable Backend API Base URL
@@ -2658,4 +2659,27 @@ class ApiService {
         'sortBy': sortBy,
         'sortDir': sortDir,
       });
+
+  /// Fetches the direct APK release catalog for the connected environment (Staging or Production).
+  /// Falls back cleanly to deterministic endpoint URLs when offline or unreachable.
+  static Future<AppReleasesCatalog> fetchMobileAppReleases() async {
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/api/v1/downloads/apps'),
+            headers: _headers(requiresAuth: false),
+          )
+          .timeout(const Duration(seconds: 6));
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          return AppReleasesCatalog.fromJson(decoded);
+        }
+      }
+    } catch (_) {
+      // Fall back gracefully below so QR download links still resolve to API baseUrl.
+    }
+    return AppReleasesCatalog.fallbackForBaseUrl(baseUrl);
+  }
 }

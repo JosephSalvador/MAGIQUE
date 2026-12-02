@@ -8,6 +8,7 @@ export 'shared/design_system/magique_ui_components.dart';
 export 'shared/design_system/panels/panels.dart';
 export 'shared/widgets/app_sidebar.dart';
 export 'shared/widgets/app_toast.dart';
+export 'shared/widgets/app_update_banner.dart';
 export 'shared/widgets/coming_soon_module_screen.dart';
 export 'shared/widgets/common_widgets.dart';
 export 'shared/widgets/magique_empty_state.dart';

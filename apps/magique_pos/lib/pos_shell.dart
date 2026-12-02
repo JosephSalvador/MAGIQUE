@@ -364,27 +364,39 @@ class _PosShellState extends State<PosShell> {
           ),
         ],
       ),
-      body: isWide
-          ? Row(
-              children: [
-                NavigationRail(
-                  backgroundColor: AppColors.cardSurface,
-                  selectedIndex: activeIdx,
-                  onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (final tab in tabs)
-                      NavigationRailDestination(
-                        icon: _badgedIcon(tab.icon, tab.badgeCount),
-                        label: Text(tab.label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppUpdateBanner(
+            appId: 'magique-pos',
+            isSwahili: sw,
+            darkMode: _nightBarMode,
+          ),
+          Expanded(
+            child: isWide
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        backgroundColor: AppColors.cardSurface,
+                        selectedIndex: activeIdx,
+                        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+                        labelType: NavigationRailLabelType.all,
+                        destinations: [
+                          for (final tab in tabs)
+                            NavigationRailDestination(
+                              icon: _badgedIcon(tab.icon, tab.badgeCount),
+                              label: Text(tab.label, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-                const VerticalDivider(width: 1, color: AppColors.borderLight),
-                Expanded(child: bodyContent),
-              ],
-            )
-          : bodyContent,
+                      const VerticalDivider(width: 1, color: AppColors.borderLight),
+                      Expanded(child: bodyContent),
+                    ],
+                  )
+                : bodyContent,
+          ),
+        ],
+      ),
       bottomNavigationBar: isWide
           ? null
           : NavigationBar(

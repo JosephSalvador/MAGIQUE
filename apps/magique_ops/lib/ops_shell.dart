@@ -300,6 +300,10 @@ class _OpsShellState extends State<OpsShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          AppUpdateBanner(
+            appId: 'magique-ops',
+            isSwahili: sw,
+          ),
           _buildSyncBanner(sw, pendingOutbox),
           Expanded(
             child: isWide

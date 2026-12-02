@@ -155,7 +155,7 @@ jobs:
           command: pages deploy apps/magique_client/build/web --project-name=magique-client-portal --branch=staging
 
   build-staging-mobile-apks:
-    name: Build Staging Mobile APKs (POS & Field Ops)
+    name: Build & Publish Staging Mobile APKs (POS, Field Ops, Client)
     needs: deploy-staging-api
     runs-on: ubuntu-latest
 
@@ -178,17 +178,27 @@ jobs:
         run: |
           cd apps/magique_pos && flutter test
           cd ../magique_ops && flutter test
+          if [ -d ../magique_client/test ]; then cd ../magique_client && flutter test; fi
 
       - name: Build Magique POS Staging APK
         working-directory: apps/magique_pos
         run: |
           flutter build apk --release \
+            --build-number=${{ github.run_number }} \
             --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
 
       - name: Build Magique Field Ops Staging APK
         working-directory: apps/magique_ops
         run: |
           flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
+
+      - name: Build Magique Client Staging APK
+        working-directory: apps/magique_client
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
             --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
 
       - uses: actions/upload-artifact@v4
@@ -200,3 +210,35 @@ jobs:
         with:
           name: magique-ops-staging-apk
           path: apps/magique_ops/build/app/outputs/flutter-apk/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magique-client-staging-apk
+          path: apps/magique_client/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Log in to Azure (Fetch Staging R2 Credentials)
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Publish Staging APKs & Manifest to Cloudflare R2
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt >/dev/null
+          R2_ACCESS_KEY=$(az containerapp secret show -n ${{ env.AZURE_STAGING_CONTAINER_APP }} -g ${{ env.AZURE_RESOURCE_GROUP }} --secret-name r2-access-key --query value -o tsv)
+          R2_SECRET_KEY=$(az containerapp secret show -n ${{ env.AZURE_STAGING_CONTAINER_APP }} -g ${{ env.AZURE_RESOURCE_GROUP }} --secret-name r2-secret-key --query value -o tsv)
+          R2_ENDPOINT=$(az containerapp show -n ${{ env.AZURE_STAGING_CONTAINER_APP }} -g ${{ env.AZURE_RESOURCE_GROUP }} --query "properties.template.containers[0].env[?name=='Storage__R2__Endpoint'].value | [0]" -o tsv)
+          R2_BUCKET=$(az containerapp show -n ${{ env.AZURE_STAGING_CONTAINER_APP }} -g ${{ env.AZURE_RESOURCE_GROUP }} --query "properties.template.containers[0].env[?name=='Storage__R2__BucketName'].value | [0]" -o tsv)
+          echo "::add-mask::$R2_ACCESS_KEY"
+          echo "::add-mask::$R2_SECRET_KEY"
+          AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY" \
+          AWS_SECRET_ACCESS_KEY="$R2_SECRET_KEY" \
+          AWS_DEFAULT_REGION="auto" \
+          python3 .github/scripts/publish_apk_release.py \
+            --channel staging \
+            --environment Staging \
+            --bucket "${R2_BUCKET:-mbos-media}" \
+            --endpoint "$R2_ENDPOINT" \
+            --build-number "${{ github.run_number }}" \
+            --app "magique-pos=apps/magique_pos/build/app/outputs/flutter-apk/app-release.apk:apps/magique_pos/pubspec.yaml" \
+            --app "magique-ops=apps/magique_ops/build/app/outputs/flutter-apk/app-release.apk:apps/magique_ops/pubspec.yaml" \
+            --app "magique-client=apps/magique_client/build/app/outputs/flutter-apk/app-release.apk:apps/magique_client/pubspec.yaml"

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/widgets/mobile_downloads_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -234,6 +235,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 12),
                           _buildEmergencyPasswordForm(s),
                         ],
+
+                        const SizedBox(height: 16),
+
+                        _buildMobileAppsDownloadTrigger(isSwahili),
                       ],
                     ),
                   ),
@@ -522,7 +527,11 @@ class _LoginScreenState extends State<LoginScreen> {
           _buildEmergencyPasswordForm(s),
         ],
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 18),
+
+        _buildMobileAppsDownloadTrigger(isSwahili),
+
+        const SizedBox(height: 28),
 
         // Bottom Enterprise Footer
         const Text(
@@ -1038,6 +1047,57 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
     }
+  }
+
+  Widget _buildMobileAppsDownloadTrigger(bool isSwahili) {
+    return Material(
+      color: AppColors.primaryBlue.withValues(alpha: 0.05),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => MobileDownloadsDialog.show(context, isSwahili: isSwahili),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.18)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.android_rounded, size: 19, color: AppColors.primaryBlue),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isSwahili
+                          ? 'Pakua Programu za Android (APK)'
+                          : 'Get Staff & Client Mobile Apps (APK)',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      isSwahili
+                          ? 'POS Bar · Field Ops · Client Portal (QR / Direct Download)'
+                          : 'POS Bar · Field Ops · Client Portal (Direct Download & QR)',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.qr_code_2_rounded, size: 19, color: AppColors.primaryBlue),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

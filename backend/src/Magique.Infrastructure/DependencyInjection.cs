@@ -46,11 +46,15 @@ public static class DependencyInjection
         var storageProvider = configuration["Storage:Provider"];
         if (string.Equals(storageProvider, "R2", StringComparison.OrdinalIgnoreCase))
         {
-            services.AddSingleton<IFileStorageService, R2FileStorageService>();
+            services.AddSingleton<R2FileStorageService>();
+            services.AddSingleton<IFileStorageService>(sp => sp.GetRequiredService<R2FileStorageService>());
+            services.AddSingleton<IAppReleaseStorageService>(sp => sp.GetRequiredService<R2FileStorageService>());
         }
         else
         {
-            services.AddScoped<IFileStorageService, LocalFileStorageService>();
+            services.AddScoped<LocalFileStorageService>();
+            services.AddScoped<IFileStorageService>(sp => sp.GetRequiredService<LocalFileStorageService>());
+            services.AddScoped<IAppReleaseStorageService>(sp => sp.GetRequiredService<LocalFileStorageService>());
         }
 
         services.AddScoped<ISecurityAuditService, SecurityAuditService>();

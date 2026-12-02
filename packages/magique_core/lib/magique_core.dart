@@ -1,6 +1,7 @@
 export 'core/constants/app_version.dart';
 export 'core/localization/app_strings.dart';
 export 'core/models/app_models.dart';
+export 'core/models/app_release_models.dart';
 export 'core/models/bar_models.dart';
 export 'core/models/paged_response.dart';
 export 'core/models/invoice_models.dart'
@@ -8,6 +9,7 @@ export 'core/models/invoice_models.dart'
 export 'core/models/settings_models.dart';
 export 'core/services/api_service.dart';
 export 'core/services/csv_export_service.dart';
+export 'core/services/external_link_helper.dart';
 export 'core/services/google_sso_service.dart';
 export 'core/services/local_first_storage_service.dart';
 export 'core/services/notification_stream_service.dart';
