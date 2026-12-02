@@ -84,8 +84,12 @@ class _ClientLoginScreenState extends State<ClientLoginScreen> {
     return Scaffold(
       backgroundColor: AppColors.workspaceBg,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
+        child: Column(
+          children: [
+            AppUpdateBanner(appId: 'magique-client', isSwahili: sw),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
@@ -224,6 +228,9 @@ class _ClientLoginScreenState extends State<ClientLoginScreen> {
               ),
             ),
           ),
+        ),
+            ),
+          ],
         ),
       ),
     );

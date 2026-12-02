@@ -185,6 +185,7 @@ jobs:
         run: |
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
+            --dart-define=APP_VERSION=2.0.0+${{ github.run_number }} \
             --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
 
       - name: Build Magique Field Ops Staging APK
@@ -192,6 +193,7 @@ jobs:
         run: |
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
+            --dart-define=APP_VERSION=2.0.0+${{ github.run_number }} \
             --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
 
       - name: Build Magique Client Staging APK
@@ -199,6 +201,7 @@ jobs:
         run: |
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
+            --dart-define=APP_VERSION=2.0.0+${{ github.run_number }} \
             --dart-define=API_URL=${{ needs.deploy-staging-api.outputs.staging_api_url }}
 
       - uses: actions/upload-artifact@v4

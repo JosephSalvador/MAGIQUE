@@ -84,8 +84,12 @@ class _OpsLoginScreenState extends State<OpsLoginScreen> {
     return Scaffold(
       backgroundColor: AppColors.workspaceBg,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
+        child: Column(
+          children: [
+            AppUpdateBanner(appId: 'magique-ops', isSwahili: sw),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
@@ -240,6 +244,9 @@ class _OpsLoginScreenState extends State<OpsLoginScreen> {
               ),
             ),
           ),
+        ),
+            ),
+          ],
         ),
       ),
     );

@@ -219,7 +219,7 @@ class _StockRestockTabState extends State<StockRestockTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: BarClassic.surface,
-        title: Text(sw ? 'Hamisha Mzigo (Dual-PIN) · ${transfer.transferCode}' : 'Dual-PIN Restock Transfer · ${transfer.transferCode}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+        title: Text(sw ? 'Toa Mzigo Stoo (PIN) · ${transfer.transferCode}' : 'Store Dispatch (PIN) · ${transfer.transferCode}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
         content: SizedBox(
           width: 380,
           child: Column(
@@ -278,18 +278,19 @@ class _StockRestockTabState extends State<StockRestockTab> {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(backgroundColor: BarClassic.ink, foregroundColor: Colors.white, elevation: 0),
-            child: Text(sw ? 'Endelea (PIN za Pande Zote)' : 'Continue to Dual-PIN'),
+            child: Text(sw ? 'Endelea (PIN ya Stoo)' : 'Continue to Dispatch PIN'),
           ),
         ],
       ),
     );
 
     if (ok == true && mounted) {
-      // Step 1: Store Keeper PIN
       final storePin = await BarClassic.promptPin(
         context,
-        title: sw ? 'PIN 1: Mtoa Mzigo Stoo (Store Keeper)' : 'PIN 1: Store Keeper Dispatch',
-        subtitle: '${unitsCtrl.text.trim()} units → ${transfer.stationName}',
+        title: sw ? 'Thibitisha Kutoa Mzigo Stoo (PIN)' : 'Dispatch Authorization (Store/Manager PIN)',
+        subtitle: sw
+            ? 'Unatuma chupa ${unitsCtrl.text.trim()} → ${transfer.stationName} (Bartender atathibitisha akipokea)'
+            : 'Sending ${unitsCtrl.text.trim()} units → ${transfer.stationName} (Bartender confirms receipt on arrival)',
         isSwahili: sw,
       );
       if (storePin == null || !mounted) {
@@ -298,30 +299,21 @@ class _StockRestockTabState extends State<StockRestockTab> {
         return;
       }
 
-      // Step 2: Receiving Bartender PIN (Dual-PIN Handshake)
-      final bartenderPin = await BarClassic.promptPin(
-        context,
-        title: sw ? 'PIN 2: Mpokea Mzigo Kaunta (Bartender)' : 'PIN 2: Receiving Bartender Handshake',
-        subtitle: sw ? 'Thibitisha umepokea chupa ${unitsCtrl.text.trim()} kaunta' : 'Confirm receipt of ${unitsCtrl.text.trim()} units at station',
-        isSwahili: sw,
-      );
-
       final res = await ApiService.fulfillBarRestock(
         transferId: transfer.id,
         issuedUnits: int.tryParse(unitsCtrl.text.trim()) ?? transfer.requestedUnits,
         emptyBottlesReturned: requiresEmpties ? (int.tryParse(emptiesCtrl.text.trim()) ?? 0) : 0,
         pin: storePin,
-        receiverPin: bartenderPin,
       );
       if (res['success'] == true) {
         await widget.onRefresh();
         widget.onNotify(
           sw
-              ? 'Makabidhiano yamekamilika (Dual-PIN Verified) kwenda ${transfer.stationName}.'
-              : 'Dual-PIN transfer verified & received at ${transfer.stationName}.',
+              ? 'Mzigo umetoka Stoo kwenda ${transfer.stationName} — unasubiri Bartender athibitishe amepokea.'
+              : 'Dispatched to ${transfer.stationName} — awaiting Bartender receipt confirmation.',
         );
       } else {
-        widget.onNotify(res['error']?.toString() ?? 'Transfer failed', isError: true);
+        widget.onNotify(res['error']?.toString() ?? 'Dispatch failed', isError: true);
       }
     }
     unitsCtrl.dispose();
@@ -445,26 +437,43 @@ class _StockRestockTabState extends State<StockRestockTab> {
                         ],
                       ),
                     )),
-                ...pendingRestocks.map((r) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          BarClassic.tag('RESTOCK', bg: AppColors.primaryBlueTint, fg: AppColors.primaryBlue),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${r.transferCode} · ${r.productName} (${r.requestedUnits} units → ${r.stationName})',
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                            ),
+                ...pendingRestocks.map((r) {
+                  final isDispatched = r.status == 'Dispatched';
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        BarClassic.tag(
+                          isDispatched ? 'IN TRANSIT' : 'RESTOCK',
+                          bg: isDispatched ? AppColors.warningBg : AppColors.primaryBlueTint,
+                          fg: isDispatched ? AppColors.warningAmber : AppColors.primaryBlue,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isDispatched
+                                ? '${r.transferCode} · ${r.productName} (${r.issuedUnits} units → ${r.stationName})${r.dispatchedByName != null ? ' · Dispatched by ${r.dispatchedByName}' : ''}'
+                                : '${r.transferCode} · ${r.productName} (${r.requestedUnits} units → ${r.stationName})',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                           ),
+                        ),
+                        if (isDispatched)
+                          BarClassic.tag(
+                            sw ? 'Inasubiri Bartender' : 'Awaiting Bartender',
+                            bg: AppColors.warningBg,
+                            fg: AppColors.warningAmber,
+                            borderColor: AppColors.warningAmber.withValues(alpha: 0.35),
+                          )
+                        else
                           ElevatedButton(
                             onPressed: () => _fulfillRestockDialog(r),
                             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white, elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
-                            child: Text(sw ? 'Hamisha (PIN)' : 'Transfer (PIN)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                            child: Text(sw ? 'Toa Stoo (PIN)' : 'Dispatch (PIN)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                           ),
-                        ],
-                      ),
-                    )),
+                      ],
+                    ),
+                  );
+                }),
               ],
             ),
           ),

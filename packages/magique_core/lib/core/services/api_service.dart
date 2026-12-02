@@ -1742,6 +1742,30 @@ class ApiService {
     }
   }
 
+  /// Bartender confirms counter receipt of an in-transit (`Dispatched`) restock delivery with their own PIN.
+  static Future<Map<String, dynamic>> confirmBarRestockReceipt({
+    required String transferId,
+    String? pin,
+    String? notes,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/restock-requests/$transferId/receive'),
+            headers: _headers(),
+            body: jsonEncode({
+              if (pin != null) 'pin': pin.trim(),
+              if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to confirm counter receipt')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error confirming counter receipt.'};
+    }
+  }
+
   /// Walk-in Counter Sale (Pay & Dispense in 1 Atomic Step).
   static Future<Map<String, dynamic>> quickBarCounterSale({
     required String barStationId,

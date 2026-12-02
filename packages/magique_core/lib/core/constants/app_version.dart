@@ -2,8 +2,11 @@
 class AppVersion {
   const AppVersion._();
 
-  /// Semantic Version: MAJOR.MINOR.PATCH
-  static const String version = '2.0.0';
+  /// Semantic Version: MAJOR.MINOR.PATCH (optionally +BUILD injected at CI build time)
+  static const String version = String.fromEnvironment(
+    'APP_VERSION',
+    defaultValue: '2.0.0',
+  );
 
   /// Immutable Release Build Identifier
   static const String build = '20261128.1';

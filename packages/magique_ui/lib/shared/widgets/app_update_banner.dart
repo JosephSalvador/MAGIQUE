@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/magique_core.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Non-intrusive banner shown inside companion Android apps (POS / Field Ops)
-/// when `/api/v1/downloads/apps` publishes a newer APK build.
+/// Non-intrusive banner shown inside companion Android apps (POS / Field Ops / Client)
+/// when `/api/v1/downloads/apps` publishes a newer APK build, with direct in-app Android installer.
 class AppUpdateBanner extends StatefulWidget {
   final String appId;
   final bool isSwahili;
@@ -24,6 +25,7 @@ class AppUpdateBanner extends StatefulWidget {
 class _AppUpdateBannerState extends State<AppUpdateBanner> {
   AppReleaseItem? _availableUpdate;
   bool _dismissed = false;
+  bool _downloading = false;
 
   @override
   void initState() {
@@ -40,24 +42,51 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
     }
   }
 
-  Future<void> _download(AppReleaseItem item) async {
-    final launched = platformOpenExternalUrl(
-      item.downloadUrl,
-      downloadFileName: '${item.appId}.apk',
-    );
-    if (!launched) {
-      await Clipboard.setData(ClipboardData(text: item.downloadUrl));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.isSwahili
-                ? 'Kiungo kipya cha APK kimenakiliwa.'
-                : 'New APK link copied to clipboard.',
-          ),
-        ),
+  void _showMsg(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _downloadAndInstall(AppReleaseItem item) async {
+    if (_downloading) return;
+    final sw = widget.isSwahili;
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      setState(() => _downloading = true);
+      final result = await platformDownloadAndInstallApk(
+        item.downloadUrl,
+        fileName: '${item.appId}-${item.version}.apk',
       );
+      if (!mounted) return;
+      setState(() => _downloading = false);
+
+      if (result == 'INSTALLER_LAUNCHED') {
+        _showMsg(sw
+            ? 'Sasisho linafunguliwa — bonyeza Update kukamilisha.'
+            : 'Update ready — tap Update in the Android installer prompt.');
+        return;
+      }
+      if (result == 'PERMISSION_REQUIRED') {
+        _showMsg(sw
+            ? 'Ruhusu "Install unknown apps" kwenye Mipangilio, kisha bonyeza Update tena.'
+            : 'Allow "Install unknown apps" once in Settings, then tap Update again.');
+        return;
+      }
+
+      final openedBrowser = await platformOpenAndroidUrl(item.downloadUrl);
+      if (openedBrowser) return;
+    } else {
+      final launched = platformOpenExternalUrl(
+        item.downloadUrl,
+        downloadFileName: '${item.appId}.apk',
+      );
+      if (launched) return;
     }
+
+    await Clipboard.setData(ClipboardData(text: item.downloadUrl));
+    _showMsg(sw
+        ? 'Kiungo kipya cha APK kimenakiliwa.'
+        : 'New APK link copied to clipboard.');
   }
 
   @override
@@ -79,28 +108,36 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
       ),
       child: Row(
         children: [
-          Icon(Icons.system_update_rounded, size: 17, color: fg),
+          _downloading
+              ? SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                )
+              : Icon(Icons.system_update_rounded, size: 17, color: fg),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              sw
-                  ? 'Toleo jipya linapatikana (${item.name} v${item.version} · ${item.formattedSize})'
-                  : 'App update available (${item.name} v${item.version} · ${item.formattedSize})',
+              _downloading
+                  ? (sw ? 'Inapakua toleo v${item.version}...' : 'Downloading update v${item.version}...')
+                  : (sw
+                      ? 'Toleo jipya lipo (${item.name} v${item.version} · ${item.formattedSize})'
+                      : 'Update ready (${item.name} v${item.version} · ${item.formattedSize})'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
             ),
           ),
           TextButton(
-            onPressed: () => _download(item),
+            onPressed: _downloading ? null : () => _downloadAndInstall(item),
             child: Text(
-              sw ? 'Pakua APK' : 'Download',
+              _downloading ? '...' : (sw ? 'Sasisha Sasa' : 'Update Now'),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: fg),
             ),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
-            onPressed: () => setState(() => _dismissed = true),
+            onPressed: _downloading ? null : () => setState(() => _dismissed = true),
             icon: Icon(Icons.close_rounded, size: 16, color: fg),
           ),
         ],

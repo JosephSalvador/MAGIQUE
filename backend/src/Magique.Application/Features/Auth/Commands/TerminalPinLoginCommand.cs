@@ -54,11 +54,15 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
 
         var lookup = request.EmployeeCodeOrEmail.Trim().ToUpperInvariant();
         var lookupEmail = request.EmployeeCodeOrEmail.Trim().ToLowerInvariant();
+        var paddedDigits = lookup.All(char.IsDigit) && lookup.Length > 0 && lookup.Length < 3
+            ? $"EMP-{lookup.PadLeft(3, '0')}"
+            : $"EMP-{lookup}";
 
-        // 1. Flexible Staff Identification (Full Code: 'EMP-1004', or Suffix: '1004', or Email)
+        // 1. Flexible Staff Identification (Full Code: 'EMP-010', numeric '010' / '10', or Email)
         var user = await _dbContext.Users.FirstOrDefaultAsync(u =>
             u.EmployeeCode.ToUpper() == lookup ||
             u.EmployeeCode.ToUpper() == $"EMP-{lookup}" ||
+            u.EmployeeCode.ToUpper() == paddedDigits ||
             u.Email.ToLower() == lookupEmail,
             cancellationToken);
 

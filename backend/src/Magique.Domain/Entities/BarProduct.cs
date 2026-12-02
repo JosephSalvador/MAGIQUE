@@ -61,6 +61,24 @@ public class BarProduct
         UpdatedAt = DateTime.UtcNow;
     }
 
+    public void DispatchFromMainStore(int units)
+    {
+        if (units <= 0) throw new InvalidOperationException("Dispatch units must be greater than zero.");
+        if (MainStoreUnits < units)
+        {
+            throw new InvalidOperationException($"Insufficient main store stock ({MainStoreUnits}) to dispatch {units} units.");
+        }
+        MainStoreUnits -= units;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ReceiveToFrontBar(int units)
+    {
+        if (units <= 0) return;
+        FrontBarUnits += units;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
     public void DepleteRecipe(int servings, int portionMlPerServing = 30)
     {
         int requiredTotalMl = servings * portionMlPerServing;

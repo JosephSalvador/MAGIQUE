@@ -199,6 +199,16 @@ public class BarController : ControllerBase
         return Ok(transfer);
     }
 
+    [HttpPost("restock-requests/{id:guid}/receive")]
+    [HasPermission(Permissions.BarDispense)]
+    [ProducesResponseType(typeof(BarRestockDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfirmRestockReceipt(Guid id, [FromBody] ConfirmBarRestockReceiptRequest request)
+    {
+        var transfer = await _mediator.Send(new ConfirmBarRestockReceiptCommand(
+            id, request.Pin, GetCurrentUserId(), request.Notes));
+        return Ok(transfer);
+    }
+
     [HttpPost("orders")]
     [HasPermission(Permissions.BarOrderCreate)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status201Created)]
@@ -368,6 +378,7 @@ public record SubmitBarGrnRequest(
 public record ReviewBarGrnRequest(bool Approve, string? Pin = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);
 public record FulfillBarRestockRequest(int IssuedUnits, int EmptyBottlesReturned = 0, string? Pin = null, string? ReceiverPin = null);
+public record ConfirmBarRestockReceiptRequest(string? Pin = null, string? Notes = null);
 public record CreateBarOrderRequest(
     Guid? BusinessUnitId,
     Guid? VenueTableId,

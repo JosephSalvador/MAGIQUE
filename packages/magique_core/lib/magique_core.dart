@@ -7,6 +7,7 @@ export 'core/models/paged_response.dart';
 export 'core/models/invoice_models.dart'
     hide InvoiceLineItem, ClientProfile, PaymentRecord, InvoiceStatus;
 export 'core/models/settings_models.dart';
+export 'core/services/android_updater_helper.dart';
 export 'core/services/api_service.dart';
 export 'core/services/csv_export_service.dart';
 export 'core/services/external_link_helper.dart';

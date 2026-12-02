@@ -159,30 +159,38 @@ class _ClientShellState extends State<ClientShell> {
           ),
         ],
       ),
-      body: isWide
-          ? Row(
-              children: [
-                NavigationRail(
-                  backgroundColor: AppColors.cardSurface,
-                  selectedIndex: _tabIndex,
-                  onDestinationSelected: (i) => setState(() => _tabIndex = i),
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    NavigationRailDestination(
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: Text(sw ? 'Ankara' : 'Invoices'),
-                    ),
-                    NavigationRailDestination(
-                      icon: const Icon(Icons.account_balance_wallet_outlined),
-                      label: Text(sw ? 'Taarifa' : 'Statement'),
-                    ),
-                  ],
-                ),
-                const VerticalDivider(width: 1, color: AppColors.borderLight),
-                Expanded(child: body),
-              ],
-            )
-          : body,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppUpdateBanner(appId: 'magique-client', isSwahili: sw),
+          Expanded(
+            child: isWide
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        backgroundColor: AppColors.cardSurface,
+                        selectedIndex: _tabIndex,
+                        onDestinationSelected: (i) => setState(() => _tabIndex = i),
+                        labelType: NavigationRailLabelType.all,
+                        destinations: [
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.receipt_long_outlined),
+                            label: Text(sw ? 'Ankara' : 'Invoices'),
+                          ),
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.account_balance_wallet_outlined),
+                            label: Text(sw ? 'Taarifa' : 'Statement'),
+                          ),
+                        ],
+                      ),
+                      const VerticalDivider(width: 1, color: AppColors.borderLight),
+                      Expanded(child: body),
+                    ],
+                  )
+                : body,
+          ),
+        ],
+      ),
       bottomNavigationBar: isWide
           ? null
           : NavigationBar(

@@ -298,6 +298,9 @@ class BarRestockModel {
   final int emptyBottlesReturned;
   final String status;
   final String requestedByName;
+  final String? dispatchedByName;
+  final String? receivedByName;
+  final DateTime? createdAt;
 
   const BarRestockModel({
     required this.id,
@@ -311,6 +314,9 @@ class BarRestockModel {
     required this.emptyBottlesReturned,
     required this.status,
     required this.requestedByName,
+    this.dispatchedByName,
+    this.receivedByName,
+    this.createdAt,
   });
 
   factory BarRestockModel.fromJson(Map<String, dynamic> j) => BarRestockModel(
@@ -325,6 +331,9 @@ class BarRestockModel {
         emptyBottlesReturned: (j['emptyBottlesReturned'] as num?)?.toInt() ?? 0,
         status: (j['status'] ?? 'Pending').toString(),
         requestedByName: (j['requestedByName'] ?? '').toString(),
+        dispatchedByName: j['dispatchedByName']?.toString(),
+        receivedByName: j['receivedByName']?.toString(),
+        createdAt: j['createdAt'] != null ? DateTime.tryParse(j['createdAt'].toString()) : null,
       );
 }
 

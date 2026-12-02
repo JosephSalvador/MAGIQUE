@@ -702,8 +702,8 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
             .FirstOrDefaultAsync(r => r.Id == request.TransferId, ct)
             ?? throw new KeyNotFoundException("Restock transfer not found.");
 
-        if (transfer.Status != BarRestockStatus.Pending && transfer.Status != BarRestockStatus.Dispatched)
-            throw new InvalidOperationException($"Transfer {transfer.TransferCode} is already {transfer.Status}.");
+        if (transfer.Status != BarRestockStatus.Pending)
+            throw new InvalidOperationException($"Transfer {transfer.TransferCode} is already {transfer.Status} and cannot be dispatched again.");
 
         var product = transfer.BarProduct ?? throw new KeyNotFoundException("Product not found.");
         int units = request.IssuedUnits > 0 ? request.IssuedUnits : transfer.RequestedUnits;
@@ -713,15 +713,108 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
             await _pinVerifier.VerifyAndAuditAsync(
                 actorUserId: request.ActorUserId,
                 pin: request.Pin,
-                actionName: "BAR_RESTOCK_FULFILLED",
+                actionName: "BAR_RESTOCK_DISPATCHED",
                 category: "BAR_INVENTORY",
                 resource: "BarRestockTransfer",
                 resourceId: transfer.TransferCode,
-                notes: $"Transferred {units} unit(s) of {product.Name} to {transfer.BarStation?.Name} (Empties returned: {request.EmptyBottlesReturned})",
+                notes: $"Dispatched {units} unit(s) of {product.Name} to {transfer.BarStation?.Name} (Empties returned: {request.EmptyBottlesReturned}); awaiting bartender receipt",
                 cancellationToken: ct);
         }
 
-        product.TransferToFrontBar(units);
+        // Two-step asynchronous handshake: deduct from Main Store into In-Transit (`Dispatched`).
+        // Counter balances stay unchanged until a FrontBarBartender confirms physical receipt.
+        product.DispatchFromMainStore(units);
+
+        var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct);
+        transfer.IssuedUnits = units;
+        transfer.EmptyBottlesReturned = Math.Max(0, request.EmptyBottlesReturned);
+        transfer.Status = BarRestockStatus.Dispatched;
+        transfer.DispatchedByUserId = request.ActorUserId;
+        transfer.DispatchedByName = actor?.FullName ?? "Store Manager";
+        transfer.DispatchedAt = DateTime.UtcNow;
+
+        await _db.BarStockMovements.AddAsync(new BarStockMovement
+        {
+            BusinessUnitId = transfer.BusinessUnitId,
+            BarProductId = transfer.BarProductId,
+            MovementType = BarStockMovementType.TransferToFrontBar,
+            DeltaMainStoreUnits = -units,
+            DeltaFrontBarUnits = 0,
+            BalanceMainStoreAfter = product.MainStoreUnits,
+            BalanceFrontBarAfter = product.FrontBarUnits,
+            BalanceOpenMlAfter = product.FrontBarOpenMl,
+            UnitCostTzs = product.CostPriceTzs > 0 ? product.CostPriceTzs : product.PriceTzs,
+            PerformedByUserId = request.ActorUserId,
+            ReferenceCode = transfer.TransferCode,
+            ReferenceEntityId = transfer.Id,
+            Notes = $"Dispatched from Main Store to {transfer.BarStation?.Name}; awaiting bartender confirmation"
+        }, ct);
+
+        await _db.SaveChangesAsync(ct);
+
+        return new BarRestockDto(
+            transfer.Id, transfer.TransferCode, transfer.BarStationId, transfer.BarStation?.Name ?? "",
+            transfer.BarProductId, product.Name, transfer.RequestedUnits, transfer.IssuedUnits,
+            transfer.EmptyBottlesReturned, transfer.Status.ToString(), transfer.RequestedByName,
+            transfer.DispatchedByName, transfer.ReceivedByName, transfer.CreatedAt);
+    }
+}
+
+public record ConfirmBarRestockReceiptCommand(
+    Guid TransferId,
+    string? Pin,
+    Guid ActorUserId,
+    string? Notes = null
+) : IRequest<BarRestockDto>;
+
+public class ConfirmBarRestockReceiptCommandHandler : IRequestHandler<ConfirmBarRestockReceiptCommand, BarRestockDto>
+{
+    private readonly IMagiqueDbContext _db;
+    private readonly IStepUpPinVerifier? _pinVerifier;
+
+    public ConfirmBarRestockReceiptCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null)
+    {
+        _db = db;
+        _pinVerifier = pinVerifier;
+    }
+
+    public async Task<BarRestockDto> Handle(ConfirmBarRestockReceiptCommand request, CancellationToken ct)
+    {
+        var transfer = await _db.BarRestockTransfers
+            .Include(r => r.BarStation)
+            .Include(r => r.BarProduct)
+            .FirstOrDefaultAsync(r => r.Id == request.TransferId, ct)
+            ?? throw new KeyNotFoundException("Restock transfer not found.");
+
+        if (transfer.Status != BarRestockStatus.Dispatched)
+            throw new InvalidOperationException($"Transfer {transfer.TransferCode} must be Dispatched before counter receipt can be confirmed (current: {transfer.Status}).");
+
+        var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct)
+            ?? throw new KeyNotFoundException("Receiving user not found.");
+
+        if (actor.Role != UserRole.FrontBarBartender)
+            throw new InvalidOperationException("Only a Front Bar Bartender can confirm receipt of counter stock deliveries.");
+
+        if (transfer.DispatchedByUserId.HasValue && transfer.DispatchedByUserId.Value == request.ActorUserId)
+            throw new InvalidOperationException("The dispatcher cannot confirm receipt of their own restock transfer.");
+
+        var product = transfer.BarProduct ?? throw new KeyNotFoundException("Product not found.");
+        int units = transfer.IssuedUnits > 0 ? transfer.IssuedUnits : transfer.RequestedUnits;
+
+        if (_pinVerifier != null)
+        {
+            await _pinVerifier.VerifyAndAuditAsync(
+                actorUserId: request.ActorUserId,
+                pin: request.Pin,
+                actionName: "BAR_RESTOCK_RECEIVED",
+                category: "BAR_INVENTORY",
+                resource: "BarRestockTransfer",
+                resourceId: transfer.TransferCode,
+                notes: $"Bartender {actor.FullName} confirmed counter receipt of {units} unit(s) of {product.Name} at {transfer.BarStation?.Name}",
+                cancellationToken: ct);
+        }
+
+        product.ReceiveToFrontBar(units);
 
         var balance = await _db.StationStockBalances.FirstOrDefaultAsync(
             b => b.BarStationId == transfer.BarStationId && b.BarProductId == transfer.BarProductId, ct);
@@ -740,40 +833,37 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
         else
         {
             balance.SealedUnits += units;
-            balance.EmptyBottlesOnHand = Math.Max(0, balance.EmptyBottlesOnHand - Math.Max(0, request.EmptyBottlesReturned));
+            balance.EmptyBottlesOnHand = Math.Max(0, balance.EmptyBottlesOnHand - transfer.EmptyBottlesReturned);
             balance.UpdatedAt = DateTime.UtcNow;
         }
 
-        var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct);
-        transfer.IssuedUnits = units;
-        transfer.EmptyBottlesReturned = Math.Max(0, request.EmptyBottlesReturned);
         transfer.Status = BarRestockStatus.Received;
-        transfer.DispatchedByUserId = request.ActorUserId;
-        transfer.DispatchedByName = actor?.FullName ?? "Store Manager";
-        transfer.ReceivedByUserId = request.ActorUserId;
-        transfer.ReceivedByName = !string.IsNullOrWhiteSpace(request.ReceiverPin) ? "Verified Bartender" : (actor?.FullName ?? "Counter Bartender");
-        if (!string.IsNullOrWhiteSpace(request.ReceiverPin))
-        {
-            transfer.ReceiverPinConfirmed = "VERIFIED_DUAL_PIN";
-        }
-        transfer.DispatchedAt = DateTime.UtcNow;
+        transfer.ReceivedByUserId = actor.Id;
+        transfer.ReceivedByName = actor.FullName;
+        transfer.ReceiverPinConfirmed = "VERIFIED_BARTENDER_PIN";
         transfer.ReceivedAt = DateTime.UtcNow;
+        if (!string.IsNullOrWhiteSpace(request.Notes))
+        {
+            transfer.Notes = string.IsNullOrWhiteSpace(transfer.Notes)
+                ? request.Notes.Trim()
+                : $"{transfer.Notes} | Receipt: {request.Notes.Trim()}";
+        }
 
         await _db.BarStockMovements.AddAsync(new BarStockMovement
         {
             BusinessUnitId = transfer.BusinessUnitId,
             BarProductId = transfer.BarProductId,
             MovementType = BarStockMovementType.TransferToFrontBar,
-            DeltaMainStoreUnits = -units,
+            DeltaMainStoreUnits = 0,
             DeltaFrontBarUnits = units,
             BalanceMainStoreAfter = product.MainStoreUnits,
             BalanceFrontBarAfter = product.FrontBarUnits,
             BalanceOpenMlAfter = product.FrontBarOpenMl,
             UnitCostTzs = product.CostPriceTzs > 0 ? product.CostPriceTzs : product.PriceTzs,
-            PerformedByUserId = request.ActorUserId,
+            PerformedByUserId = actor.Id,
             ReferenceCode = transfer.TransferCode,
             ReferenceEntityId = transfer.Id,
-            Notes = $"Restock to {transfer.BarStation?.Name} (Empties returned: {transfer.EmptyBottlesReturned})"
+            Notes = $"Counter receipt confirmed by Bartender {actor.FullName} at {transfer.BarStation?.Name}"
         }, ct);
 
         await _db.SaveChangesAsync(ct);

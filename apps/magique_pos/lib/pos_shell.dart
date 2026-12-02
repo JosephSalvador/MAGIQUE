@@ -117,7 +117,9 @@ class _PosShellState extends State<PosShell> {
     final persona = widget.state.currentPersona;
     final isWide = MediaQuery.sizeOf(context).width >= 768;
 
+    final isBartender = widget.state.currentRole == UserRole.frontBarBartender;
     final queuedBdsCount = _snapshot.stationTickets.where((t) => t.status == 'Queued').length;
+    final incomingRestockCount = _snapshot.restockTransfers.where((r) => r.status == 'Dispatched').length;
     final unpaidBillsCount = _snapshot.activeOrders
         .where((o) => o.status != 'Voided' && o.paymentStatus != 'Paid')
         .length;
@@ -135,7 +137,7 @@ class _PosShellState extends State<PosShell> {
       _PosNavTab(
         label: sw ? 'Kaunta (BDS)' : 'Bar Queue',
         icon: Icons.local_bar_outlined,
-        badgeCount: queuedBdsCount,
+        badgeCount: queuedBdsCount + (isBartender ? incomingRestockCount : 0),
       ),
       if (_canManageShift)
         _PosNavTab(
@@ -201,6 +203,8 @@ class _PosShellState extends State<PosShell> {
             child: PosBdsQueueView(
               snapshot: _snapshot,
               isSwahili: sw,
+              canAcceptRestockDelivery: isBartender,
+              canRequestRestock: isBartender || _canManageShift,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             ),

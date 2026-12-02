@@ -295,6 +295,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             PosBdsQueueView(
               snapshot: _snapshot,
               isSwahili: sw,
+              canAcceptRestockDelivery: widget.state.currentRole == UserRole.frontBarBartender,
+              canRequestRestock: widget.state.currentRole == UserRole.frontBarBartender || _isManagerOrStore,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
