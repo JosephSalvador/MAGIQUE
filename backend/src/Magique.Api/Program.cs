@@ -274,6 +274,11 @@ using (var scope = app.Services.CreateScope())
             var initialPassword = app.Configuration["Seed:InitialPassword"];
             var initialPin = app.Configuration["Seed:InitialPin"];
             await DatabaseSeeder.SeedInitialUsersAsync(context, passwordHasher, pinHasher, initialPassword, initialPin);
+            if (app.Environment.IsStaging())
+            {
+                await StagingSampleSeeder.SeedAsync(context, passwordHasher);
+                logger.LogInformation("Staging sample tools, clients, invoices & bar activity verified/seeded.");
+            }
             logger.LogInformation("Database verified and master data seeded successfully.");
         }
         else
