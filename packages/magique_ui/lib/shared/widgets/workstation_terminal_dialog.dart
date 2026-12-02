@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
@@ -10,8 +11,12 @@ import 'app_toast.dart';
 
 enum _PinInputTarget { staffNumber, pinDigits }
 
-/// Touchscreen-optimized Workstation Terminal PIN Modal with numeric Staff ID support (`010` -> `EMP-010`),
-/// responsive on-screen numpad (suppresses phone soft keyboard conflicts), and live server error reporting.
+enum _TerminalLayoutTier { phone, tablet, desktop }
+
+/// Adaptive Workstation Terminal PIN Modal:
+/// - Phone (`<600px`): Classic M-Pesa clean vertical minimal layout with tall thumb-friendly keypad (no soft keyboard clash)
+/// - Tablet (`600-960px`): Two-column Hospitality POS terminal split (Staff/PIN left, Keypad right)
+/// - Desktop/Web (`>=960px`): Spacious classic minimal "Pro" modal with large Staff ID input & physical keyboard support
 class WorkstationTerminalDialog extends StatefulWidget {
   final AppState state;
   final String? terminalCode;
@@ -112,17 +117,17 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
     });
   }
 
-  void _switchTarget(_PinInputTarget target, {bool openPhoneKeyboard = false}) {
+  void _switchTarget(_PinInputTarget target, {bool openKeyboard = false}) {
     _resetTimer();
-    if (!openPhoneKeyboard) {
+    if (!openKeyboard) {
       FocusScope.of(context).unfocus();
     }
     setState(() {
       _activeTarget = target;
-      _allowPhoneKeyboard = openPhoneKeyboard;
+      _allowPhoneKeyboard = openKeyboard;
       _errorMessage = null;
     });
-    if (openPhoneKeyboard) {
+    if (openKeyboard) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _staffFocusNode.requestFocus();
       });
@@ -252,7 +257,6 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
         }
       }
 
-      // Offline / Demo Mode Fallback
       if (AppState.enableDemoMode && !ApiService.hasActiveSession) {
         final matched = widget.state.employees
             .where((e) => e.code.toUpperCase().contains(staffCode.toUpperCase()) || e.id == rawCode)
@@ -317,551 +321,752 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
     }
   }
 
+  _TerminalLayoutTier _resolveTier(double width) {
+    if (width >= 960) return _TerminalLayoutTier.desktop;
+    if (width >= 600) return _TerminalLayoutTier.tablet;
+    return _TerminalLayoutTier.phone;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final tier = _resolveTier(width);
     final isSwahili = widget.state.isSwahili;
     final s = AppStrings.of(widget.state.currentLanguage);
     final canShowStaffDirectory = widget.state.isLoggedIn && widget.state.employees.isNotEmpty;
-    final employees = widget.state.employees;
-    final showEmpPrefix = RegExp(r'^\d+$').hasMatch(_staffCodeCtrl.text.trim()) ||
-        _staffCodeCtrl.text.trim().isEmpty;
 
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Header with Terminal Badge & Auto-Lock countdown
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.point_of_sale_rounded, color: AppColors.primaryBlue, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          s.loginTerminalHeader,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.textPrimary),
-                        ),
-                        Text(
-                          widget.terminalCode ?? 'Workstation Terminal POS',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.subtleSurface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.borderLight),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.timer_outlined, size: 12, color: AppColors.textMuted),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${_countdownSeconds}s',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
+    final maxDialogWidth = switch (tier) {
+      _TerminalLayoutTier.phone => 400.0,
+      _TerminalLayoutTier.tablet => 660.0,
+      _TerminalLayoutTier.desktop => 700.0,
+    };
 
-              // Staff Selector (when already logged in) or Unified Numeric Staff ID Input
-              if (canShowStaffDirectory && !_isManualCodeEntry) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.subtleSurface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.borderLight),
+    final horizontalPad = switch (tier) {
+      _TerminalLayoutTier.phone => 16.0,
+      _TerminalLayoutTier.tablet => 24.0,
+      _TerminalLayoutTier.desktop => 28.0,
+    };
+
+    return CallbackShortcuts(
+      bindings: tier == _TerminalLayoutTier.desktop
+          ? {
+              const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).pop(false),
+            }
+          : const {},
+      child: Dialog(
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: tier == _TerminalLayoutTier.phone ? 12 : 24,
+          vertical: tier == _TerminalLayoutTier.phone ? 14 : 24,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tier == _TerminalLayoutTier.phone ? 22 : 16),
+          side: const BorderSide(color: AppColors.borderLight, width: 1),
+        ),
+        elevation: 8,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxDialogWidth),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPad,
+              tier == _TerminalLayoutTier.phone ? 16 : 22,
+              horizontalPad,
+              tier == _TerminalLayoutTier.phone ? 12 : 18,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeader(s, tier),
+                SizedBox(height: tier == _TerminalLayoutTier.phone ? 14 : 20),
+                if (tier == _TerminalLayoutTier.phone) ...[
+                  _buildIdentityAndPinColumn(
+                    tier: tier,
+                    isSwahili: isSwahili,
+                    canShowStaffDirectory: canShowStaffDirectory,
                   ),
-                  child: Column(
+                  const SizedBox(height: 14),
+                  if (!_isLocked) _buildNumpad(tier: tier, isSwahili: isSwahili),
+                ] else ...[
+                  // Tablet & Desktop: Clean Pro 2-Column Split (Classic Word-Pro Minimal left, Numpad right)
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.badge_outlined, size: 14, color: AppColors.primaryBlue),
-                              const SizedBox(width: 4),
-                              Text(
-                                isSwahili ? 'Namba ya Staff:' : 'Staff ID:',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textMuted),
-                              ),
-                            ],
-                          ),
-                          InkWell(
-                            onTap: () {
-                              _resetTimer();
-                              setState(() {
-                                _isManualCodeEntry = true;
-                                _activeTarget = _PinInputTarget.staffNumber;
-                              });
-                            },
-                            child: Text(
-                              isSwahili ? 'Andika Namba' : 'Manual Entry',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
-                            ),
-                          ),
-                        ],
+                      Expanded(
+                        flex: 11,
+                        child: _buildIdentityAndPinColumn(
+                          tier: tier,
+                          isSwahili: isSwahili,
+                          canShowStaffDirectory: canShowStaffDirectory,
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: employees.map((emp) {
-                            final isSelected = _selectedStaff?.id == emp.id ||
-                                _staffCodeCtrl.text.toUpperCase() == emp.code.toUpperCase();
-                            final initials = emp.name
-                                .trim()
-                                .split(' ')
-                                .where((p) => p.isNotEmpty)
-                                .map((n) => n[0])
-                                .take(2)
-                                .join('')
-                                .toUpperCase();
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: InkWell(
-                                onTap: () => _selectEmployee(emp),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: isSelected ? AppColors.primaryBlue : Colors.white,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isSelected ? AppColors.primaryBlue : AppColors.borderLight,
-                                      width: isSelected ? 1.5 : 1.0,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 12,
-                                        backgroundColor: isSelected
-                                            ? Colors.white
-                                            : AppColors.primaryBlue.withValues(alpha: 0.15),
-                                        child: Text(
-                                          initials,
-                                          style: const TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.primaryBlue,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            emp.name,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: isSelected ? Colors.white : AppColors.textPrimary,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${emp.code} · ${emp.roleTitle}',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w500,
-                                              color: isSelected
-                                                  ? Colors.white.withValues(alpha: 0.85)
-                                                  : AppColors.textMuted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                      const SizedBox(width: 24),
+                      Container(width: 1, height: 292, color: AppColors.borderLight),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        flex: 10,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              isSwahili ? 'KITUO CHA TARAKIMU' : 'TERMINAL KEYPAD',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                                color: AppColors.textMuted,
                               ),
-                            );
-                          }).toList(),
+                            ),
+                            const SizedBox(height: 10),
+                            if (!_isLocked) _buildNumpad(tier: tier, isSwahili: isSwahili),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
-              ] else ...[
-                // Manual Staff Number Box (Uses custom on-screen keypad by default so mobile soft keyboard never crashes!)
-                InkWell(
-                  onTap: () => _switchTarget(_PinInputTarget.staffNumber),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _activeTarget == _PinInputTarget.staffNumber
-                          ? AppColors.primaryBlue.withValues(alpha: 0.05)
-                          : AppColors.subtleSurface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _activeTarget == _PinInputTarget.staffNumber
-                            ? AppColors.primaryBlue
-                            : AppColors.borderLight,
-                        width: _activeTarget == _PinInputTarget.staffNumber ? 1.5 : 1.0,
+                ],
+                SizedBox(height: tier == _TerminalLayoutTier.phone ? 8 : 14),
+                Divider(height: 1, color: AppColors.borderLight.withValues(alpha: 0.7)),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        tier == _TerminalLayoutTier.desktop
+                            ? (isSwahili ? 'Tumia kibodi au numpad · Esc kufunga' : 'Click keys or enter Employee ID')
+                            : (isSwahili ? 'Mfumo wa Magique POS' : 'Magique Terminal Security'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w500),
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.badge_outlined, size: 15, color: AppColors.primaryBlue),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      isSwahili ? 'Namba ya Staff:' : 'Staff ID:',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(6),
-                                  onTap: () => _switchTarget(
-                                    _PinInputTarget.staffNumber,
-                                    openPhoneKeyboard: !_allowPhoneKeyboard,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          _allowPhoneKeyboard ? Icons.dialpad_rounded : Icons.keyboard_alt_outlined,
-                                          size: 14,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _allowPhoneKeyboard
-                                              ? (isSwahili ? 'Numpad' : 'Numpad')
-                                              : (isSwahili ? 'ABC' : 'ABC'),
-                                          style: const TextStyle(
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (canShowStaffDirectory)
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                                    icon: const Icon(Icons.list_alt_rounded, size: 17, color: AppColors.primaryBlue),
-                                    tooltip: 'Orodha ya Staff',
-                                    onPressed: () {
-                                      _resetTimer();
-                                      FocusScope.of(context).unfocus();
-                                      setState(() {
-                                        _isManualCodeEntry = false;
-                                        _allowPhoneKeyboard = false;
-                                        _activeTarget = _PinInputTarget.pinDigits;
-                                      });
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            if (showEmpPrefix)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                                margin: const EdgeInsets.only(right: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryBlue.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  'EMP-',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.primaryBlue,
-                                  ),
-                                ),
-                              ),
-                            Expanded(
-                              child: _allowPhoneKeyboard
-                                  ? TextField(
-                                      controller: _staffCodeCtrl,
-                                      focusNode: _staffFocusNode,
-                                      autofocus: false,
-                                      textInputAction: TextInputAction.done,
-                                      decoration: InputDecoration(
-                                        hintText: isSwahili ? 'mf. 010' : 'e.g. 010',
-                                        border: InputBorder.none,
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.zero,
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                      onChanged: (_) => _resetTimer(),
-                                      onSubmitted: (_) => _switchTarget(_PinInputTarget.pinDigits),
-                                    )
-                                  : Text(
-                                      _staffCodeCtrl.text.isEmpty
-                                          ? (isSwahili ? 'mf. 010' : 'e.g. 010')
-                                          : _staffCodeCtrl.text,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: _staffCodeCtrl.text.isEmpty ? 0 : 1.4,
-                                        color: _staffCodeCtrl.text.isEmpty
-                                            ? AppColors.textMuted
-                                            : AppColors.textPrimary,
-                                      ),
-                                    ),
-                            ),
-                            if (_staffCodeCtrl.text.trim().isNotEmpty &&
-                                _activeTarget == _PinInputTarget.staffNumber) ...[
-                              const SizedBox(width: 6),
-                              FilledButton(
-                                onPressed: () => _switchTarget(_PinInputTarget.pinDigits),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: AppColors.primaryBlue,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                                child: const Text(
-                                  'PIN →',
-                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: Text(
+                        isSwahili ? 'Funga Dirisha' : 'Close Terminal',
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
-
-              const SizedBox(height: 14),
-
-              // 4-Dot PIN Indicator (tappable to focus PIN entry)
-              InkWell(
-                onTap: () => _switchTarget(_PinInputTarget.pinDigits),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: _activeTarget == _PinInputTarget.pinDigits
-                        ? AppColors.primaryBlue.withValues(alpha: 0.04)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _activeTarget == _PinInputTarget.pinDigits
-                          ? AppColors.primaryBlue.withValues(alpha: 0.35)
-                          : AppColors.borderLight,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        isSwahili ? 'PIN YA TARAKIMU 4' : '4-DIGIT SECURITY PIN',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.8,
-                          color: _activeTarget == _PinInputTarget.pinDigits
-                              ? AppColors.primaryBlue
-                              : AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(4, (i) {
-                          final filled = i < _pin.length;
-                          return AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            margin: const EdgeInsets.symmetric(horizontal: 9),
-                            width: 17,
-                            height: 17,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: _isLocked
-                                  ? AppColors.dangerRed
-                                  : (filled ? AppColors.primaryBlue : Colors.white),
-                              border: Border.all(
-                                color: _errorMessage != null
-                                    ? AppColors.dangerRed
-                                    : (filled ? AppColors.primaryBlue : AppColors.borderLight),
-                                width: 2.2,
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              // Status / Instruction
-              if (_isSubmitting)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                    const SizedBox(width: 8),
-                    Text(
-                      isSwahili ? 'Inathibitisha PIN...' : 'Verifying terminal PIN...',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
-                    ),
-                  ],
-                )
-              else if (_errorMessage != null)
-                Text(
-                  _errorMessage!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: _isLocked ? AppColors.dangerRed : AppColors.warningAmber,
-                  ),
-                )
-              else
-                Text(
-                  _activeTarget == _PinInputTarget.staffNumber
-                      ? (isSwahili
-                          ? 'Gusa tarakimu za Staff (mf. 010) kisha gusa PIN →'
-                          : 'Tap Staff digits (e.g. 010), then tap PIN →')
-                      : (isSwahili
-                          ? 'Gusa tarakimu 4 za PIN yako ya siri'
-                          : 'Tap your 4-digit Security PIN on the keypad'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
-                ),
-
-              const SizedBox(height: 14),
-
-              // Responsive Tactile Touch Keypad (fits any phone width cleanly)
-              if (!_isLocked)
-                Column(
-                  children: [
-                    _buildKeypadRow(['1', '2', '3']),
-                    const SizedBox(height: 8),
-                    _buildKeypadRow(['4', '5', '6']),
-                    const SizedBox(height: 8),
-                    _buildKeypadRow(['7', '8', '9']),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _KeypadButton(
-                            label: 'C',
-                            color: AppColors.dangerBg,
-                            textColor: AppColors.dangerRed,
-                            onTap: _onClear,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _KeypadButton(
-                            label: '0',
-                            onTap: () => _onKeypadTap('0'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _KeypadButton(
-                            icon: Icons.backspace_outlined,
-                            color: AppColors.subtleSurface,
-                            textColor: AppColors.textSecondary,
-                            onTap: _onBackspace,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-              const SizedBox(height: 10),
-
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(
-                  isSwahili ? 'Funga Dirisha' : 'Close Terminal',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildKeypadRow(List<String> keys) {
+  Widget _buildHeader(AppStrings s, _TerminalLayoutTier tier) {
+    final isPhone = tier == _TerminalLayoutTier.phone;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          padding: EdgeInsets.all(isPhone ? 8 : 10),
+          decoration: BoxDecoration(
+            color: AppColors.primaryBlue.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.16)),
+          ),
+          child: Icon(Icons.point_of_sale_rounded, color: AppColors.primaryBlue, size: isPhone ? 19 : 21),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                s.loginTerminalHeader,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: isPhone ? 14.5 : 16,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              Text(
+                widget.terminalCode ?? 'Workstation Terminal POS',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.subtleSurface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.borderLight),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.timer_outlined, size: 12, color: AppColors.textMuted),
+              const SizedBox(width: 4),
+              Text(
+                '${_countdownSeconds}s',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildIdentityAndPinColumn({
+    required _TerminalLayoutTier tier,
+    required bool isSwahili,
+    required bool canShowStaffDirectory,
+  }) {
+    final isDesktop = tier == _TerminalLayoutTier.desktop;
+    final isPhone = tier == _TerminalLayoutTier.phone;
+    final useNativeTextField = _allowPhoneKeyboard || (isDesktop && kIsWeb);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canShowStaffDirectory && !_isManualCodeEntry)
+          _buildStaffDirectoryCard(isSwahili)
+        else
+          _buildClassicStaffIdBox(
+            tier: tier,
+            isSwahili: isSwahili,
+            canShowStaffDirectory: canShowStaffDirectory,
+            useNativeTextField: useNativeTextField,
+          ),
+        SizedBox(height: isPhone ? 12 : 16),
+        _buildPinBoxesCard(tier: tier, isSwahili: isSwahili),
+        const SizedBox(height: 10),
+        _buildStatusBanner(isSwahili),
+      ],
+    );
+  }
+
+  Widget _buildStaffDirectoryCard(bool isSwahili) {
+    final employees = widget.state.employees;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.subtleSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.badge_outlined, size: 14, color: AppColors.primaryBlue),
+                  const SizedBox(width: 5),
+                  Text(
+                    isSwahili ? 'Namba ya Staff:' : 'Staff ID:',
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+              InkWell(
+                onTap: () {
+                  _resetTimer();
+                  setState(() {
+                    _isManualCodeEntry = true;
+                    _activeTarget = _PinInputTarget.staffNumber;
+                  });
+                },
+                child: Text(
+                  isSwahili ? 'Andika Namba' : 'Manual ID',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: employees.map((emp) {
+                final isSelected = _selectedStaff?.id == emp.id ||
+                    _staffCodeCtrl.text.toUpperCase() == emp.code.toUpperCase();
+                final initials = emp.name
+                    .trim()
+                    .split(' ')
+                    .where((p) => p.isNotEmpty)
+                    .map((n) => n[0])
+                    .take(2)
+                    .join('')
+                    .toUpperCase();
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InkWell(
+                    onTap: () => _selectEmployee(emp),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isSelected ? AppColors.primaryBlue : Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected ? AppColors.primaryBlue : AppColors.borderLight,
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            radius: 12,
+                            backgroundColor: isSelected ? Colors.white : AppColors.primaryBlue.withValues(alpha: 0.14),
+                            child: Text(
+                              initials,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                emp.name,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: isSelected ? Colors.white : AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                '${emp.code} · ${emp.roleTitle}',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: isSelected ? Colors.white.withValues(alpha: 0.85) : AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClassicStaffIdBox({
+    required _TerminalLayoutTier tier,
+    required bool isSwahili,
+    required bool canShowStaffDirectory,
+    required bool useNativeTextField,
+  }) {
+    final isLarge = tier != _TerminalLayoutTier.phone;
+    final isActive = _activeTarget == _PinInputTarget.staffNumber;
+    final rawText = _staffCodeCtrl.text.trim();
+    final showEmpPrefix = RegExp(r'^\d+$').hasMatch(rawText) || rawText.isEmpty;
+
+    return InkWell(
+      onTap: () => _switchTarget(
+        _PinInputTarget.staffNumber,
+        openKeyboard: useNativeTextField,
+      ),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isLarge ? 16 : 12,
+          vertical: isLarge ? 14 : 10,
+        ),
+        decoration: BoxDecoration(
+          color: isActive ? Colors.white : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isActive ? AppColors.primaryBlue : const Color(0xFFCBD5E1),
+            width: isActive ? 1.8 : 1.1,
+          ),
+          boxShadow: isActive
+              ? [BoxShadow(color: AppColors.primaryBlue.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 3))]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.badge_outlined, size: 15, color: AppColors.primaryBlue),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          isSwahili ? 'Namba ya Staff:' : 'Staff ID:',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: isLarge ? 12 : 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (tier != _TerminalLayoutTier.desktop)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => _switchTarget(
+                          _PinInputTarget.staffNumber,
+                          openKeyboard: !_allowPhoneKeyboard,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _allowPhoneKeyboard ? Icons.dialpad_rounded : Icons.keyboard_alt_outlined,
+                                size: 14,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _allowPhoneKeyboard ? 'Numpad' : 'ABC',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (canShowStaffDirectory)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                        icon: const Icon(Icons.list_alt_rounded, size: 17, color: AppColors.primaryBlue),
+                        tooltip: 'Orodha ya Staff',
+                        onPressed: () {
+                          _resetTimer();
+                          FocusScope.of(context).unfocus();
+                          setState(() {
+                            _isManualCodeEntry = false;
+                            _allowPhoneKeyboard = false;
+                            _activeTarget = _PinInputTarget.pinDigits;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            SizedBox(height: isLarge ? 10 : 7),
+            // Large classic Pro numeric field
+            Container(
+              constraints: BoxConstraints(minHeight: isLarge ? 48 : 38),
+              padding: EdgeInsets.symmetric(horizontal: isLarge ? 12 : 8, vertical: isLarge ? 8 : 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  if (showEmpPrefix)
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: isLarge ? 10 : 7, vertical: isLarge ? 5 : 4),
+                      margin: const EdgeInsets.only(right: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'EMP-',
+                        style: TextStyle(
+                          fontSize: isLarge ? 13 : 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: useNativeTextField
+                        ? TextField(
+                            controller: _staffCodeCtrl,
+                            focusNode: _staffFocusNode,
+                            autofocus: false,
+                            textInputAction: TextInputAction.done,
+                            decoration: InputDecoration(
+                              hintText: isSwahili ? 'mf. 010' : 'e.g. 010',
+                              hintStyle: TextStyle(
+                                color: AppColors.textMuted.withValues(alpha: 0.7),
+                                fontSize: isLarge ? 18 : 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            style: TextStyle(
+                              fontSize: isLarge ? 20 : 16,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.5,
+                              color: AppColors.textPrimary,
+                            ),
+                            onChanged: (_) => _resetTimer(),
+                            onSubmitted: (_) => _switchTarget(_PinInputTarget.pinDigits),
+                          )
+                        : Text(
+                            _staffCodeCtrl.text.isEmpty
+                                ? (isSwahili ? 'mf. 010' : 'e.g. 010')
+                                : _staffCodeCtrl.text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: isLarge ? 20 : 16.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: _staffCodeCtrl.text.isEmpty ? 0.2 : 1.8,
+                              color: _staffCodeCtrl.text.isEmpty ? AppColors.textMuted : AppColors.textPrimary,
+                            ),
+                          ),
+                  ),
+                  if (_staffCodeCtrl.text.trim().isNotEmpty && isActive) ...[
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () => _switchTarget(_PinInputTarget.pinDigits),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        padding: EdgeInsets.symmetric(horizontal: isLarge ? 14 : 10, vertical: isLarge ? 9 : 7),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: const Text(
+                        'PIN →',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Classic M-Pesa / Selcom 4-Box PIN Display
+  Widget _buildPinBoxesCard({
+    required _TerminalLayoutTier tier,
+    required bool isSwahili,
+  }) {
+    final isLarge = tier != _TerminalLayoutTier.phone;
+    final isActive = _activeTarget == _PinInputTarget.pinDigits;
+    final boxSize = tier == _TerminalLayoutTier.phone ? 44.0 : 48.0;
+
+    return InkWell(
+      onTap: () => _switchTarget(_PinInputTarget.pinDigits),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: isLarge ? 14 : 11),
+        decoration: BoxDecoration(
+          color: isActive ? Colors.white : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _errorMessage != null
+                ? AppColors.dangerRed.withValues(alpha: 0.7)
+                : (isActive ? AppColors.primaryBlue : const Color(0xFFE2E8F0)),
+            width: isActive ? 1.8 : 1.1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Text(
+              isSwahili ? 'PIN YA SIRI (TARAKIMU 4)' : 'ENTER 4-DIGIT PIN',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.0,
+                color: isActive ? AppColors.primaryBlue : AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(4, (i) {
+                final filled = i < _pin.length;
+                final isCurrentSlot = isActive && i == _pin.length;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  margin: EdgeInsets.symmetric(horizontal: isLarge ? 7 : 6),
+                  width: boxSize,
+                  height: boxSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _isLocked
+                        ? AppColors.dangerBg
+                        : (filled ? const Color(0xFF0F172A) : Colors.white),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _isLocked
+                          ? AppColors.dangerRed
+                          : (isCurrentSlot
+                              ? AppColors.primaryBlue
+                              : (filled ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1))),
+                      width: isCurrentSlot ? 2.0 : 1.3,
+                    ),
+                  ),
+                  child: filled
+                      ? Container(
+                          width: 11,
+                          height: 11,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      : null,
+                );
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusBanner(bool isSwahili) {
+    if (_isSubmitting) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 8),
+          Text(
+            isSwahili ? 'Inathibitisha PIN...' : 'Verifying terminal PIN...',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+          ),
+        ],
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: (_isLocked ? AppColors.dangerRed : AppColors.warningAmber).withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: (_isLocked ? AppColors.dangerRed : AppColors.warningAmber).withValues(alpha: 0.35),
+          ),
+        ),
+        child: Text(
+          _errorMessage!,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: _isLocked ? AppColors.dangerRed : const Color(0xFFB45309),
+          ),
+        ),
+      );
+    }
+
+    return Text(
+      _activeTarget == _PinInputTarget.staffNumber
+          ? (isSwahili
+              ? 'Gusa namba ya Staff (mf. 010) kisha gusa PIN →'
+              : 'Enter Staff ID digits (e.g. 010), then tap PIN →')
+          : (isSwahili
+              ? 'Ingiza tarakimu 4 za PIN yako ya siri'
+              : 'Tap your 4-digit Security PIN on the keypad'),
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),
+    );
+  }
+
+  Widget _buildNumpad({required _TerminalLayoutTier tier, required bool isSwahili}) {
+    final keyHeight = tier == _TerminalLayoutTier.phone ? 50.0 : 54.0;
+    const gap = 8.0;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildKeypadRow(['1', '2', '3'], keyHeight),
+        const SizedBox(height: gap),
+        _buildKeypadRow(['4', '5', '6'], keyHeight),
+        const SizedBox(height: gap),
+        _buildKeypadRow(['7', '8', '9'], keyHeight),
+        const SizedBox(height: gap),
+        Row(
+          children: [
+            Expanded(
+              child: _KeypadButton(
+                label: 'C',
+                height: keyHeight,
+                color: const Color(0xFFFEF2F2),
+                borderColor: const Color(0xFFFECACA),
+                textColor: AppColors.dangerRed,
+                onTap: _onClear,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _KeypadButton(
+                label: '0',
+                height: keyHeight,
+                onTap: () => _onKeypadTap('0'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _KeypadButton(
+                icon: Icons.backspace_outlined,
+                height: keyHeight,
+                color: const Color(0xFFF8FAFC),
+                textColor: AppColors.textSecondary,
+                onTap: _onBackspace,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKeypadRow(List<String> keys, double height) {
     return Row(
       children: [
         for (int i = 0; i < keys.length; i++) ...[
@@ -869,6 +1074,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
           Expanded(
             child: _KeypadButton(
               label: keys[i],
+              height: height,
               onTap: () => _onKeypadTap(keys[i]),
             ),
           ),
@@ -882,50 +1088,47 @@ class _KeypadButton extends StatelessWidget {
   final String? label;
   final IconData? icon;
   final VoidCallback onTap;
+  final double height;
   final Color? color;
+  final Color? borderColor;
   final Color? textColor;
 
   const _KeypadButton({
     this.label,
     this.icon,
     required this.onTap,
+    this.height = 50,
     this.color,
+    this.borderColor,
     this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: color ?? Colors.white,
+      borderRadius: BorderRadius.circular(11),
       child: InkWell(
         onTap: () {
           HapticFeedback.selectionClick();
           onTap();
         },
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(11),
         child: Container(
-          height: 46,
+          height: height,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: color ?? AppColors.subtleSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.borderLight),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 4,
-                offset: const Offset(0, 1),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: borderColor ?? const Color(0xFFE2E8F0), width: 1.1),
           ),
           child: icon != null
               ? Icon(icon, size: 20, color: textColor ?? AppColors.textPrimary)
               : Text(
                   label!,
                   style: TextStyle(
-                    fontSize: 19,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: textColor ?? AppColors.textPrimary,
+                    color: textColor ?? const Color(0xFF0F172A),
                   ),
                 ),
         ),
