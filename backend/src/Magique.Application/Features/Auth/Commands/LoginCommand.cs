@@ -142,8 +142,10 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         user.RecordSuccessfulLogin();
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // Zero-Trust: If user is PendingActivation, authorizedModules is EMPTY (access to NOTHING)
-        var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
+        // Zero-Trust: If user is PendingActivation or ClientPortal, internal modules are EMPTY
+        var authorizedModules = user.UserType == UserType.ClientPortal
+            ? Array.Empty<AppModule>()
+            : RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
         var token = _jwtTokenGenerator.GenerateToken(user, authorizedModules);
 
         await _auditService.LogAsync(
@@ -182,7 +184,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             user.PinResetDue,
             user.LastLoginAt,
             user.CreatedAt,
-            HasPin: !string.IsNullOrWhiteSpace(user.PinHash) && !string.IsNullOrWhiteSpace(user.PinSalt)
+            HasPin: !string.IsNullOrWhiteSpace(user.PinHash) && !string.IsNullOrWhiteSpace(user.PinSalt),
+            UserType: user.UserType
         );
 
         // Issue Cryptographically Secure Refresh Token (7-day validity)

@@ -18,7 +18,15 @@ public record InvoiceDto(
     decimal BalanceDue,
     bool IsOverdue,
     List<InvoiceLineItemDto> Items,
-    List<PaymentRecordDto> Payments
+    List<PaymentRecordDto> Payments,
+    Guid? ClientProfileId = null,
+    string? WalkInClientTin = null,
+    string? WalkInClientAddress = null,
+    string? Notes = null,
+    Guid? ParentInvoiceId = null,
+    decimal Subtotal = 0m,
+    decimal TotalVat = 0m,
+    decimal AmountPaid = 0m
 );
 
 public record InvoiceLineItemDto(

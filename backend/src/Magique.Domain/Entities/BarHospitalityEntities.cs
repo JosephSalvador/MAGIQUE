@@ -177,6 +177,7 @@ public class BarRestockTransfer
     public string? DispatchedByName { get; set; }
     public Guid? ReceivedByUserId { get; set; }
     public string? ReceivedByName { get; set; }
+    public string? ReceiverPinConfirmed { get; set; } // Dual-PIN verification of receiving bartender
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DispatchedAt { get; set; }
@@ -261,6 +262,9 @@ public class BarShift
     public Guid? IncomingUserId { get; set; }
     public string? IncomingUserName { get; set; }
     public BarShiftStatus Status { get; set; } = BarShiftStatus.Active;
+    public decimal OpeningCashFloatTzs { get; set; } = 0m; // Cash float handed over at shift opening
+    public decimal OvernightVarianceUnits { get; set; } = 0m; // Stock gap between previous shift close and this shift opening
+    public decimal OvernightVarianceCostTzs { get; set; } = 0m; // Monetary loss of overnight shrinkage
     public decimal TotalVarianceCostTzs { get; set; } = 0m;
     public decimal TotalVarianceRetailTzs { get; set; } = 0m;
     public string? Notes { get; set; }

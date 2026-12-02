@@ -1,0 +1,37 @@
+name: Deploy Magique Client Portal Web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - 'apps/magique_client/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/deploy-client-web.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy-client-web:
+    name: Build & Deploy Client Portal (clients.joberthix.xyz)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: cd apps/magique_client && flutter test
+      - working-directory: apps/magique_client
+        run: |
+          flutter build web --release --no-tree-shake-icons \
+            --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy apps/magique_client/build/web --project-name=magique-client-portal --branch=main

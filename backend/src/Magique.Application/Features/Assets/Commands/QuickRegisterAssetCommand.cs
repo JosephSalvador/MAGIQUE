@@ -22,11 +22,22 @@ public record QuickRegisterAssetCommand(
     string? MasterPhotoUrl = null,
     string? MasterPhotoSha256 = null,
     Guid? RegisteredByUserId = null,
-    string? RegisteredByName = null
+    string? RegisteredByName = null,
+    AssetClass AssetClass = AssetClass.MediaAndProduction,
+    DepreciationMethod DepreciationMethod = DepreciationMethod.StraightLine,
+    int UsefulLifeMonths = 36,
+    decimal SalvageValueTzs = 0.0m,
+    string? ClassAttributesJson = null
 ) : IRequest<AssetItemDto>;
 
 public class QuickRegisterAssetCommandHandler : IRequestHandler<QuickRegisterAssetCommand, AssetItemDto>
 {
+    /// <summary>
+    /// Numbers 1..100 are reserved for pre-printed/legacy stickers and system migration.
+    /// Auto-generated system tags begin at 101 (e.g. MQ-0101, MQ-FUR-101).
+    /// </summary>
+    public const int ReservedTagFloor = 100;
+
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
 
@@ -46,42 +57,52 @@ public class QuickRegisterAssetCommandHandler : IRequestHandler<QuickRegisterAss
             throw new ArgumentException($"Business unit with ID '{request.BusinessUnitId}' not found.");
         }
 
-        string shortTag;
-        if (!string.IsNullOrWhiteSpace(request.CustomShortTag))
+        // Always generate authoritative system tags starting past ReservedTagFloor (101+).
+        var existingTags = await _dbContext.Assets
+            .Select(a => a.ShortTag.ToUpper())
+            .ToListAsync(cancellationToken);
+        var existingSet = new HashSet<string>(existingTags, StringComparer.OrdinalIgnoreCase);
+
+        int maxSeq = ReservedTagFloor;
+        foreach (var t in existingTags)
         {
-            shortTag = request.CustomShortTag.Trim().ToUpperInvariant();
-            bool tagExists = await _dbContext.Assets.AnyAsync(a => a.ShortTag.ToUpper() == shortTag, cancellationToken);
-            if (tagExists)
+            var lastDash = t.LastIndexOf('-');
+            if (lastDash >= 0 && lastDash + 1 < t.Length && int.TryParse(t[(lastDash + 1)..], out int parsed))
             {
-                throw new InvalidOperationException($"Asset short tag '{shortTag}' is already registered.");
+                if (parsed > maxSeq) maxSeq = parsed;
             }
         }
-        else
-        {
-            // Auto-generate compact short tag
-            int count = await _dbContext.Assets.CountAsync(cancellationToken);
-            if (request.TrackingType == AssetTrackingType.BulkQuantity)
-            {
-                var catPrefix = request.Category.Length >= 3 ? request.Category.Substring(0, 3).ToUpperInvariant() : "BLK";
-                shortTag = $"MQ-{catPrefix}-{(count + 1):D2}";
-            }
-            else
-            {
-                shortTag = $"MQ-{(count + 1):D4}";
-            }
 
-            // Ensure uniqueness
-            while (await _dbContext.Assets.AnyAsync(a => a.ShortTag.ToUpper() == shortTag, cancellationToken))
+        var lettersOnly = new string(request.Category.Where(char.IsLetter).ToArray()).ToUpperInvariant();
+        var catPrefix = lettersOnly.Length >= 3 ? lettersOnly[..3] : "BLK";
+
+        int seq = maxSeq + 1;
+        string shortTag;
+        while (true)
+        {
+            shortTag = request.TrackingType == AssetTrackingType.BulkQuantity
+                ? $"MQ-{catPrefix}-{seq:D3}"
+                : $"MQ-{seq:D4}";
+
+            if (!existingSet.Contains(shortTag))
             {
-                count++;
-                shortTag = request.TrackingType == AssetTrackingType.BulkQuantity
-                    ? $"MQ-BLK-{count:D2}"
-                    : $"MQ-{count:D4}";
+                break;
             }
+            seq++;
         }
 
         var assetCode = $"AST-{shortTag}";
         int qty = Math.Max(1, request.TotalQuantity);
+        var assetClass = Enum.IsDefined(typeof(AssetClass), request.AssetClass)
+            ? request.AssetClass
+            : (request.TrackingType == AssetTrackingType.BulkQuantity
+                ? AssetClass.BulkAndConsumables
+                : AssetClass.MediaAndProduction);
+        var depreciationMethod = Enum.IsDefined(typeof(DepreciationMethod), request.DepreciationMethod)
+            ? request.DepreciationMethod
+            : DepreciationMethod.StraightLine;
+        int usefulLifeMonths = request.UsefulLifeMonths > 0 ? request.UsefulLifeMonths : 36;
+        decimal salvageValueTzs = Math.Clamp(request.SalvageValueTzs, 0m, Math.Max(0m, request.ValueTzs));
 
         var asset = new AssetItem
         {
@@ -90,16 +111,22 @@ public class QuickRegisterAssetCommandHandler : IRequestHandler<QuickRegisterAss
             OfficeLocation = string.IsNullOrWhiteSpace(request.OfficeLocation) ? business.OfficeLocation : request.OfficeLocation.Trim(),
             Code = assetCode,
             ShortTag = shortTag,
+            AssetClass = assetClass,
             TrackingType = request.TrackingType,
             Name = request.Name.Trim(),
             SerialNumber = string.IsNullOrWhiteSpace(request.SerialNumber) ? "N/A" : request.SerialNumber.Trim(),
             Category = request.Category.Trim(),
             Status = AssetStatus.Available,
             ValueTzs = request.ValueTzs,
+            CurrentBookValueTzs = request.ValueTzs,
+            SalvageValueTzs = salvageValueTzs,
+            UsefulLifeMonths = usefulLifeMonths,
+            DepreciationMethod = depreciationMethod,
+            ClassAttributesJson = string.IsNullOrWhiteSpace(request.ClassAttributesJson) ? null : request.ClassAttributesJson.Trim(),
             TotalQuantity = request.TrackingType == AssetTrackingType.BulkQuantity ? qty : 1,
             AvailableQuantity = request.TrackingType == AssetTrackingType.BulkQuantity ? qty : 1,
-            StorageLocationNote = request.StorageLocationNote,
-            ConditionNotes = request.ConditionNotes,
+            StorageLocationNote = string.IsNullOrWhiteSpace(request.StorageLocationNote) ? null : request.StorageLocationNote.Trim(),
+            ConditionNotes = string.IsNullOrWhiteSpace(request.ConditionNotes) ? null : request.ConditionNotes.Trim(),
             MasterPhotoUrl = request.MasterPhotoUrl,
             MasterPhotoSha256 = request.MasterPhotoSha256
         };

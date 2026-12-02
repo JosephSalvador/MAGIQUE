@@ -56,7 +56,13 @@ public record AssetItemDto(
     string? PendingRepairPhotoUrl,
     decimal? LastRepairCostTzs,
     string? LastRepairInvoiceRef,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    AssetClass AssetClass = AssetClass.MediaAndProduction,
+    DepreciationMethod DepreciationMethod = DepreciationMethod.StraightLine,
+    int UsefulLifeMonths = 36,
+    decimal SalvageValueTzs = 0.0m,
+    decimal CurrentBookValueTzs = 0.0m,
+    string? ClassAttributesJson = null
 );
 
 public record QuickRegisterAssetRequest(
@@ -72,7 +78,34 @@ public record QuickRegisterAssetRequest(
     string? CustomShortTag = null,
     string? ConditionNotes = null,
     string? MasterPhotoUrl = null,
-    string? MasterPhotoSha256 = null
+    string? MasterPhotoSha256 = null,
+    AssetClass AssetClass = AssetClass.MediaAndProduction,
+    DepreciationMethod DepreciationMethod = DepreciationMethod.StraightLine,
+    int UsefulLifeMonths = 36,
+    decimal SalvageValueTzs = 0.0m,
+    string? ClassAttributesJson = null
+);
+
+public record UpdateAssetRequest(
+    string Name,
+    string? SerialNumber,
+    string Category,
+    decimal ValueTzs,
+    string? StorageLocationNote = null,
+    AssetTrackingType? TrackingType = null,
+    AssetClass? AssetClass = null,
+    string? ClassAttributesJson = null,
+    int? TotalQuantity = null,
+    decimal? SalvageValueTzs = null,
+    int? UsefulLifeMonths = null
+);
+
+public record LogAssetMaintenanceRequest(
+    string TaskDescription,
+    string TechnicianName,
+    decimal CostTzs,
+    DateTime? NextServiceDueDate = null,
+    string? InvoiceRef = null
 );
 
 public record DispatchAssetRequest(
@@ -303,7 +336,13 @@ public static class AssetMappingExtensions
         a.PendingRepairPhotoUrl,
         a.LastRepairCostTzs,
         a.LastRepairInvoiceRef,
-        a.CreatedAt
+        a.CreatedAt,
+        a.AssetClass,
+        a.DepreciationMethod,
+        a.UsefulLifeMonths,
+        a.SalvageValueTzs,
+        a.CurrentBookValueTzs > 0 ? a.CurrentBookValueTzs : Math.Clamp(a.ValueTzs - a.AccumulatedDepreciationTzs, 0, a.ValueTzs),
+        a.ClassAttributesJson
     );
 
     public static AssetCheckoutLogDto ToDto(this AssetCheckoutLog l) => new(

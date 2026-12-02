@@ -41,9 +41,27 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
         var invoice = await _context.Invoices
             .Include(i => i.Payments)
             .Include(i => i.Items)
-            .FirstOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken);
+            .FirstOrDefaultAsync(i => i.Id == request.InvoiceId && !i.IsDeleted, cancellationToken);
 
         if (invoice == null) throw new KeyNotFoundException("Invoice not found.");
+
+        if (invoice.Status == InvoiceStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Cannot register payment on a cancelled/voided invoice.");
+        }
+
+        if (invoice.Status == InvoiceStatus.Draft)
+        {
+            throw new InvalidOperationException("Cannot register payment on a draft invoice. Issue the invoice first.");
+        }
+
+        if (invoice.DocumentType == DocumentType.ProForma ||
+            invoice.DocumentType == DocumentType.Quotation ||
+            invoice.DocumentType == DocumentType.DeliveryNote ||
+            invoice.DocumentType == DocumentType.CreditNote)
+        {
+            throw new InvalidOperationException($"Cannot register payment against a {invoice.DocumentType}. Convert it to a Tax Invoice first.");
+        }
 
         var actor = await _context.Users.FindAsync(new object[] { request.ActorUserId }, cancellationToken);
         if (actor == null) throw new KeyNotFoundException("User not found.");

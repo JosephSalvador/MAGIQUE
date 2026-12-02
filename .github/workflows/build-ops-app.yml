@@ -1,0 +1,37 @@
+name: Build Magique Field & Asset Ops App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - 'apps/magique_ops/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/build-ops-app.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ops-android:
+    name: Build Magique Field Ops Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: cd apps/magique_ops && flutter test
+      - working-directory: apps/magique_ops
+        run: |
+          flutter build apk --release \
+            --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magique-ops-apk
+          path: apps/magique_ops/build/app/outputs/flutter-apk/app-release.apk

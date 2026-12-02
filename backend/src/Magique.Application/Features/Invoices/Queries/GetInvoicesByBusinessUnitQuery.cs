@@ -23,6 +23,7 @@ public class GetInvoicesByBusinessUnitQueryHandler : IRequestHandler<GetInvoices
         if (actor == null) throw new Exception("User not found.");
 
         var query = _context.Invoices
+            .Where(i => !i.IsDeleted)
             .Include(i => i.ClientProfile)
             .Include(i => i.Items)
             .Include(i => i.Payments)
@@ -55,7 +56,15 @@ public class GetInvoicesByBusinessUnitQueryHandler : IRequestHandler<GetInvoices
             DueDate: i.DueDate,
             GrandTotal: i.GrandTotal,
             BalanceDue: i.BalanceDue,
-            IsOverdue: i.BalanceDue > 0 && DateTime.UtcNow > i.DueDate && i.Status != InvoiceStatus.Draft && i.Status != InvoiceStatus.ProForma,
+            IsOverdue: i.BalanceDue > 0 &&
+                DateTime.UtcNow > i.DueDate &&
+                i.Status != InvoiceStatus.Draft &&
+                i.Status != InvoiceStatus.ProForma &&
+                i.Status != InvoiceStatus.Cancelled &&
+                i.DocumentType != DocumentType.Quotation &&
+                i.DocumentType != DocumentType.DeliveryNote &&
+                i.DocumentType != DocumentType.CreditNote &&
+                i.DocumentType != DocumentType.Receipt,
             Items: i.Items.Select(item => new InvoiceLineItemDto(
                 Id: item.Id,
                 Description: item.Description,
@@ -69,13 +78,21 @@ public class GetInvoicesByBusinessUnitQueryHandler : IRequestHandler<GetInvoices
                 VatAmount: item.VatAmount,
                 Total: item.Total
             )).ToList(),
-            Payments: i.Payments.Select(p => new PaymentRecordDto(
+            Payments: i.Payments.Where(p => !p.IsVoided).Select(p => new PaymentRecordDto(
                 Id: p.Id,
                 Amount: p.Amount,
                 PaymentDate: p.PaymentDate,
                 PaymentMethod: p.PaymentMethod,
                 ReferenceNote: p.ReferenceNote
-            )).ToList()
+            )).ToList(),
+            ClientProfileId: i.ClientProfileId,
+            WalkInClientTin: i.WalkInClientTin,
+            WalkInClientAddress: i.WalkInClientAddress,
+            Notes: i.Notes,
+            ParentInvoiceId: i.ParentInvoiceId,
+            Subtotal: i.TotalSubtotal,
+            TotalVat: i.TotalVat,
+            AmountPaid: i.AmountPaid
         )).ToList();
     }
 }

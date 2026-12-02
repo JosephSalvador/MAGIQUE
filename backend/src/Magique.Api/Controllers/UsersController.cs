@@ -75,7 +75,9 @@ public class UsersController : ControllerBase
                 request.Email,
                 request.Department,
                 request.BusinessUnitId,
-                request.Role
+                request.Role,
+                request.Password,
+                request.InitialPin
             ));
             return StatusCode(StatusCodes.Status201Created, user);
         }
@@ -203,6 +205,43 @@ public class UsersController : ControllerBase
             }
 
             return Ok(new { message = "User account successfully unlocked." });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Updates staff member profile, assigned role, department, or office location (Managing Director / Admin).
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    [HasPermission(Permissions.UsersActivate)]
+    [ProducesResponseType(typeof(UserPersonaDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UpdateStaff(Guid id, [FromBody] UpdateStaffRequest request)
+    {
+        try
+        {
+            var adminId = GetCurrentUserId();
+            var user = await _mediator.Send(new UpdateStaffCommand(
+                id,
+                adminId,
+                request.FullName,
+                request.PhoneNumber,
+                request.Department,
+                request.Role,
+                request.Scope,
+                request.BusinessUnitId,
+                request.OfficeLocation
+            ));
+
+            return Ok(user);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
         catch (UnauthorizedAccessException ex)
         {

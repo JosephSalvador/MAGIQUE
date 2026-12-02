@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Magique.Domain.Constants;
 using Magique.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 
@@ -23,6 +24,18 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
         var accountStatusClaim = context.User.FindFirstValue("account_status");
         if (accountStatusClaim != AccountStatus.Active.ToString())
         {
+            return Task.CompletedTask;
+        }
+
+        // Strict tenant boundary: External ClientPortal identities can never hold internal staff permissions
+        var userTypeClaim = context.User.FindFirstValue("user_type");
+        if (userTypeClaim == UserType.ClientPortal.ToString())
+        {
+            if (requirement.Permission == Permissions.ClientPortalRead &&
+                context.User.HasClaim(c => c.Type == "permission" && c.Value == Permissions.ClientPortalRead))
+            {
+                context.Succeed(requirement);
+            }
             return Task.CompletedTask;
         }
 

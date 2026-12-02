@@ -1,0 +1,36 @@
+name: CI Workspace Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  flutter-workspace:
+    name: Flutter Analyze & Tests (All Packages & Apps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos packages apps
+      - run: |
+          cd packages/magique_core && flutter test
+          cd ../../apps/magique_portal && flutter test
+          cd ../magique_pos && flutter test
+          cd ../magique_ops && flutter test
+          cd ../magique_client && flutter test
+
+  dotnet-backend:
+    name: .NET 10 Build & xUnit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test backend/Magique.Backend.slnx --configuration Release

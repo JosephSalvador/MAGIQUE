@@ -1,0 +1,14 @@
+name: magique_workspace
+
+packages:
+  - packages/**
+  - apps/**
+
+scripts:
+  analyze:
+    run: melos exec -- flutter analyze --no-fatal-infos
+    description: Run Flutter static analysis across all packages and apps.
+
+  test:
+    run: melos exec --dir-exists="test" -- flutter test
+    description: Run unit and widget tests across all packages and apps that contain tests.

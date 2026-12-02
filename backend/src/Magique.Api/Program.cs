@@ -38,6 +38,7 @@ var configuredOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
     .Select(o => o.TrimEnd('/'))
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 configuredOrigins.Add("https://magique.joberthix.xyz");
+configuredOrigins.Add("https://clients.joberthix.xyz");
 
 var isDev = builder.Environment.IsDevelopment();
 builder.Services.AddCors(options =>
@@ -155,6 +156,11 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""LastKnownDeviceName"" VARCHAR(128);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinSalt"" VARCHAR(128);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinHash"" VARCHAR(256);
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""RequiresEmptyBottleReturn"" BOOLEAN NOT NULL DEFAULT TRUE;
+                ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OpeningCashFloatTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
+                ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceUnits"" NUMERIC(18,4) NOT NULL DEFAULT 0;
+                ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceCostTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
+                ALTER TABLE hospitality.bar_restock_transfers ADD COLUMN IF NOT EXISTS ""ReceiverPinConfirmed"" TEXT;
             ");
 
             // 3. Maintenance: Wipe all data when requested, retaining ONLY the SuperAdmin account
@@ -298,7 +304,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 {
     app.UseSwagger();
     app.UseSwaggerUI(c =>

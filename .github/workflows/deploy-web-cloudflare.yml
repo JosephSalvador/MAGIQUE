@@ -4,9 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'lib/**'
-      - 'web/**'
-      - 'assets/**'
+      - 'packages/**'
+      - 'apps/magique_portal/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/deploy-web-cloudflare.yml'
@@ -30,15 +29,16 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies
+      - name: Install workspace dependencies
         run: flutter pub get
 
       - name: Run Flutter Static Analysis & Tests
         run: |
-          flutter analyze --no-fatal-infos
-          flutter test
+          flutter analyze --no-fatal-infos packages apps
+          cd apps/magique_portal && flutter test
 
       - name: Build Flutter Web (Release)
+        working-directory: apps/magique_portal
         run: |
           flutter build web --release --no-tree-shake-icons \
             --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
@@ -48,7 +48,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy build/web --project-name=magique-business-os --branch=main
+          command: pages deploy apps/magique_portal/build/web --project-name=magique-business-os --branch=main
 
       - name: Verify live Flutter Web deployment
         run: |

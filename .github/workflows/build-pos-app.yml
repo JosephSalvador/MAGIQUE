@@ -1,0 +1,37 @@
+name: Build Magique Bar & POS App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - 'apps/magique_pos/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/build-pos-app.yml'
+  workflow_dispatch:
+
+jobs:
+  build-pos-android:
+    name: Build Magique POS Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: cd apps/magique_pos && flutter test
+      - working-directory: apps/magique_pos
+        run: |
+          flutter build apk --release \
+            --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magique-pos-apk
+          path: apps/magique_pos/build/app/outputs/flutter-apk/app-release.apk

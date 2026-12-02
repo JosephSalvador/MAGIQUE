@@ -35,7 +35,19 @@ public record InviteStaffRequest(
     string Email,
     string Department,
     Guid BusinessUnitId,
-    string? Role = null
+    string? Role = null,
+    string? Password = null,
+    string? InitialPin = null
+);
+
+public record UpdateStaffRequest(
+    string? FullName = null,
+    string? PhoneNumber = null,
+    string? Department = null,
+    UserRole? Role = null,
+    UserScope? Scope = null,
+    Guid? BusinessUnitId = null,
+    string? OfficeLocation = null
 );
 
 public record UserPersonaDto(
@@ -60,7 +72,8 @@ public record UserPersonaDto(
     bool PinResetDue,
     DateTime? LastLoginAt,
     DateTime CreatedAt,
-    bool HasPin = true
+    bool HasPin = true,
+    UserType UserType = UserType.Employee
 );
 
 public record LoginResponse(

@@ -24,6 +24,7 @@ public class BarProduct
     public int TotsPerBottle { get; set; } = 25; // Standard jigger yield per bottle (e.g. 25 tots for 750ml, 23 for 700ml)
     public bool AllowWholeBottleSale { get; set; } = true;
     public bool AllowTotSale { get; set; } = false;
+    public bool RequiresEmptyBottleReturn { get; set; } = true; // Selective empty bottle return toggle
     public decimal CostPriceTzs { get; set; } // Buying cost per unit for COGS & margin reporting
     public decimal PriceTzs { get; set; } // Selling price per bottle / plate / pot
     public decimal TotSellingPriceTzs { get; set; } // Selling price per single tot (if AllowTotSale)

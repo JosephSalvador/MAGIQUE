@@ -51,9 +51,55 @@ public class BarController : ControllerBase
             request.InitialMainStoreUnits,
             request.InitialFrontBarUnits,
             request.MinReorderPoint,
-            GetCurrentUserId()
+            GetCurrentUserId(),
+            request.DefaultStationId,
+            request.TrackingMode,
+            request.UnitsPerCrate,
+            request.TotsPerBottle,
+            request.AllowWholeBottleSale,
+            request.AllowTotSale,
+            request.RequiresEmptyBottleReturn,
+            request.CostPriceTzs,
+            request.TotSellingPriceTzs
         ));
         return CreatedAtAction(nameof(GetProducts), new { businessUnitId = product.BusinessUnitId }, product);
+    }
+
+    [HttpPost("stations")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(BarStationDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateStation([FromBody] CreateBarStationRequest request)
+    {
+        var station = await _mediator.Send(new CreateBarStationCommand(
+            request.BusinessUnitId,
+            request.Code,
+            request.Name,
+            request.StationType,
+            request.DefaultPaymentMode,
+            request.IsIndependentSettlement,
+            request.OperatorOrVendorName,
+            request.TracksStock,
+            GetCurrentUserId()
+        ));
+        return StatusCode(StatusCodes.Status201Created, station);
+    }
+
+    [HttpPost("zones")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(VenueZoneDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateZone([FromBody] CreateVenueZoneRequest request)
+    {
+        var zone = await _mediator.Send(new CreateVenueZoneCommand(
+            request.BusinessUnitId,
+            request.Code,
+            request.Name,
+            request.PaymentMode,
+            request.MaxTabLimitTzs,
+            request.TableCount,
+            request.TablePrefix,
+            GetCurrentUserId()
+        ));
+        return StatusCode(StatusCodes.Status201Created, zone);
     }
 
     [HttpPost("products/{id:guid}/receive")]
@@ -149,7 +195,7 @@ public class BarController : ControllerBase
     public async Task<IActionResult> FulfillRestock(Guid id, [FromBody] FulfillBarRestockRequest request)
     {
         var transfer = await _mediator.Send(new FulfillBarRestockCommand(
-            id, request.IssuedUnits, request.EmptyBottlesReturned, request.Pin, GetCurrentUserId()));
+            id, request.IssuedUnits, request.EmptyBottlesReturned, request.Pin, GetCurrentUserId(), request.ReceiverPin));
         return Ok(transfer);
     }
 
@@ -162,6 +208,17 @@ public class BarController : ControllerBase
             request.BusinessUnitId, request.VenueTableId, request.TableOrTabLabel,
             request.PaymentModeOverride, request.Items, GetCurrentUserId()));
         return StatusCode(StatusCodes.Status201Created, order);
+    }
+
+    [HttpPost("orders/quick-sale")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> QuickCounterSale([FromBody] QuickCounterSaleRequest request)
+    {
+        var order = await _mediator.Send(new QuickCounterSaleCommand(
+            request.BarStationId, request.VenueTableId, request.TableOrTabLabel,
+            request.Items, request.PaymentMethod, request.ReferenceCode, GetCurrentUserId()));
+        return Ok(order);
     }
 
     [HttpPost("orders/{id:guid}/payments")]
@@ -221,6 +278,16 @@ public class BarController : ControllerBase
         return Ok(sheet);
     }
 
+    [HttpPost("shifts/open")]
+    [HasPermission(Permissions.BarAudit)]
+    [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> OpenShift([FromBody] OpenShiftRequest request)
+    {
+        var result = await _mediator.Send(new OpenBarShiftCommand(
+            request.BarStationId, request.OpeningCashFloatTzs, request.Lines, request.Notes, request.Pin, GetCurrentUserId()));
+        return Ok(result);
+    }
+
     [HttpPost("shifts/handover")]
     [HasPermission(Permissions.BarAudit)]
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
@@ -251,7 +318,37 @@ public record CreateBarProductRequest(
     decimal PriceTzs,
     int InitialMainStoreUnits = 0,
     int InitialFrontBarUnits = 0,
-    int MinReorderPoint = 12
+    int MinReorderPoint = 12,
+    Guid? DefaultStationId = null,
+    string? TrackingMode = null,
+    int UnitsPerCrate = 24,
+    int TotsPerBottle = 25,
+    bool AllowWholeBottleSale = true,
+    bool AllowTotSale = false,
+    bool RequiresEmptyBottleReturn = true,
+    decimal CostPriceTzs = 0m,
+    decimal TotSellingPriceTzs = 0m
+);
+
+public record CreateBarStationRequest(
+    Guid BusinessUnitId,
+    string Code,
+    string Name,
+    string StationType = "LocalBeerAndSoda",
+    string DefaultPaymentMode = "PayFirst",
+    bool IsIndependentSettlement = false,
+    string? OperatorOrVendorName = null,
+    bool TracksStock = true
+);
+
+public record CreateVenueZoneRequest(
+    Guid BusinessUnitId,
+    string Code,
+    string Name,
+    string PaymentMode = "PayFirst",
+    decimal? MaxTabLimitTzs = null,
+    int TableCount = 4,
+    string? TablePrefix = null
 );
 
 public record ReceiveBarStockRequest(int Units, string? GrnReference = null, string? Pin = null);
@@ -270,7 +367,7 @@ public record SubmitBarGrnRequest(
 );
 public record ReviewBarGrnRequest(bool Approve, string? Pin = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);
-public record FulfillBarRestockRequest(int IssuedUnits, int EmptyBottlesReturned = 0, string? Pin = null);
+public record FulfillBarRestockRequest(int IssuedUnits, int EmptyBottlesReturned = 0, string? Pin = null, string? ReceiverPin = null);
 public record CreateBarOrderRequest(
     Guid? BusinessUnitId,
     Guid? VenueTableId,
@@ -278,10 +375,25 @@ public record CreateBarOrderRequest(
     string? PaymentModeOverride,
     List<CreateBarOrderItemInput> Items
 );
+public record QuickCounterSaleRequest(
+    Guid BarStationId,
+    Guid? VenueTableId,
+    string? TableOrTabLabel,
+    List<CreateBarOrderItemInput> Items,
+    string PaymentMethod = "Cash",
+    string? ReferenceCode = null
+);
 public record RecordBarOrderPaymentRequest(decimal AmountTzs, string PaymentMethod, string? ReferenceCode = null);
 public record VoidBarOrderItemRequest(string Reason, string? ManagerPin = null);
 public record ReportBarBreakageRequest(Guid BarStationId, Guid BarProductId, int Quantity, string Reason, string? PhotoUrl = null);
 public record ReviewBarBreakageRequest(bool Approve, string? Pin = null);
+public record OpenShiftRequest(
+    Guid BarStationId,
+    decimal OpeningCashFloatTzs,
+    List<ShiftOpeningLineInput> Lines,
+    string? Notes = null,
+    string? Pin = null
+);
 public record CompleteShiftHandoverRequest(
     Guid BarStationId,
     List<BlindShiftLineInput> Lines,

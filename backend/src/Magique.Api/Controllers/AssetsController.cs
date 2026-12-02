@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Magique.Application.Common.Interfaces;
+using Magique.Application.Common.Models;
 using Magique.Application.Features.Assets.Commands;
 using Magique.Application.Features.Assets.DTOs;
 using Magique.Application.Features.Assets.Queries;
@@ -53,6 +54,24 @@ public class AssetsController : ControllerBase
     {
         var assets = await _mediator.Send(new GetAssetsQuery(businessUnitId, category, status, search));
         return Ok(assets);
+    }
+
+    [HttpGet("paged")]
+    [HasPermission(Permissions.AssetsRead)]
+    [ProducesResponseType(typeof(PagedResult<AssetItemDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPagedAssets(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] Guid? businessUnitId = null,
+        [FromQuery] string? category = null,
+        [FromQuery] AssetStatus? status = null,
+        [FromQuery] string? search = null,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortDir = "asc")
+    {
+        var result = await _mediator.Send(new GetPagedAssetsQuery(
+            page, pageSize, businessUnitId, category, status, search, sortBy, sortDir));
+        return Ok(result);
     }
 
     /// <summary>
@@ -388,10 +407,123 @@ public class AssetsController : ControllerBase
                 request.MasterPhotoUrl,
                 request.MasterPhotoSha256,
                 userId,
-                userName
+                userName,
+                request.AssetClass,
+                request.DepreciationMethod,
+                request.UsefulLifeMonths,
+                request.SalvageValueTzs,
+                request.ClassAttributesJson
             ));
 
             return CreatedAtAction(nameof(LookupAsset), new { query = asset.ShortTag }, asset);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Soft deletes or retires/decommissions an asset.
+    /// Accessible by storekeeper, manager, and administrator.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [HasPermission(Permissions.AssetsCreate)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RetireAsset(Guid id, [FromQuery] string? reason = null)
+    {
+        try
+        {
+            var userId = GetCurrentUserId();
+            var userName = User.Identity?.Name ?? "StoreManager";
+
+            var success = await _mediator.Send(new RetireAssetCommand(id, reason, userId, userName));
+            return Ok(new { message = "Asset retired successfully.", assetId = id });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Logs preventive maintenance or workshop service for an asset and updates next service due date.
+    /// Accessible by storekeeper, manager, and technician.
+    /// </summary>
+    [HttpPost("{id:guid}/maintenance")]
+    [HasPermission(Permissions.AssetsCreate)]
+    [ProducesResponseType(typeof(AssetItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> LogMaintenance(Guid id, [FromBody] LogAssetMaintenanceRequest request)
+    {
+        try
+        {
+            var userId = GetCurrentUserId();
+            var userName = User.Identity?.Name ?? "Technician";
+
+            var asset = await _mediator.Send(new LogAssetMaintenanceCommand(
+                id,
+                request.TaskDescription,
+                request.TechnicianName,
+                request.CostTzs,
+                request.NextServiceDueDate,
+                request.InvoiceRef,
+                userId,
+                userName
+            ));
+
+            return Ok(asset);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Updates an existing asset's core specifications (name, serial, category, value, shelf, kit, etc.).
+    /// Accessible by storekeeper, manager, and administrator.
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    [HasPermission(Permissions.AssetsCreate)]
+    [ProducesResponseType(typeof(AssetItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> UpdateAsset(Guid id, [FromBody] UpdateAssetRequest request)
+    {
+        try
+        {
+            var userId = GetCurrentUserId();
+            var userName = User.Identity?.Name ?? "StoreManager";
+
+            var asset = await _mediator.Send(new UpdateAssetCommand(
+                id,
+                request.Name,
+                request.SerialNumber,
+                request.Category,
+                request.ValueTzs,
+                request.StorageLocationNote,
+                request.TrackingType,
+                request.AssetClass,
+                request.ClassAttributesJson,
+                request.TotalQuantity,
+                request.SalvageValueTzs,
+                request.UsefulLifeMonths,
+                userId,
+                userName
+            ));
+
+            return Ok(asset);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {

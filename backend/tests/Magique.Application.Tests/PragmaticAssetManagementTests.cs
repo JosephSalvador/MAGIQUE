@@ -100,7 +100,7 @@ public class PragmaticAssetManagementTests
 
         Assert.NotNull(result);
         Assert.Equal("Sony Alpha A7 IV Camera", result.Name);
-        Assert.StartsWith("MQ-", result.ShortTag);
+        Assert.Equal("MQ-0101", result.ShortTag);
         Assert.Equal(AssetTrackingType.Serialized, result.TrackingType);
         Assert.Equal(1, result.TotalQuantity);
         Assert.Equal(1, result.AvailableQuantity);
@@ -141,8 +141,47 @@ public class PragmaticAssetManagementTests
         Assert.Equal(AssetTrackingType.BulkQuantity, result.TrackingType);
         Assert.Equal(50, result.TotalQuantity);
         Assert.Equal(50, result.AvailableQuantity);
-        Assert.StartsWith("MQ-", result.ShortTag);
+        Assert.Equal("MQ-CAB-101", result.ShortTag);
         Assert.Equal("Flight Case Cable Trunk #1", result.StorageLocationNote);
+    }
+
+    [Fact]
+    public async Task QuickRegister_Should_Persist_AssetClass_Valuation_And_ClassAttributes()
+    {
+        using var context = CreateInMemoryDbContext();
+        var audit = CreateAuditService(context);
+        var (bu, _, storeKeeper) = await SeedBaseContextAsync(context);
+
+        var handler = new QuickRegisterAssetCommandHandler(context, audit);
+        var command = new QuickRegisterAssetCommand(
+            BusinessUnitId: bu.Id,
+            Name: "Toyota HiAce Delivery Van",
+            SerialNumber: "T 482 DXP",
+            Category: "Vehicles & Fleet",
+            ValueTzs: 38000000m,
+            OfficeLocation: bu.OfficeLocation,
+            TrackingType: AssetTrackingType.Serialized,
+            TotalQuantity: 1,
+            StorageLocationNote: "Mikocheni Yard",
+            ConditionNotes: "Serviced and insured",
+            RegisteredByUserId: storeKeeper.Id,
+            RegisteredByName: storeKeeper.FullName,
+            AssetClass: AssetClass.VehiclesAndFleet,
+            DepreciationMethod: DepreciationMethod.DecliningBalance,
+            UsefulLifeMonths: 60,
+            SalvageValueTzs: 5000000m,
+            ClassAttributesJson: "{\"plateNumber\":\"T 482 DXP\",\"mileageKm\":64200}"
+        );
+
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        Assert.Equal(AssetClass.VehiclesAndFleet, result.AssetClass);
+        Assert.Equal(DepreciationMethod.DecliningBalance, result.DepreciationMethod);
+        Assert.Equal(60, result.UsefulLifeMonths);
+        Assert.Equal(5000000m, result.SalvageValueTzs);
+        Assert.Equal(38000000m, result.CurrentBookValueTzs);
+        Assert.Equal("{\"plateNumber\":\"T 482 DXP\",\"mileageKm\":64200}", result.ClassAttributesJson);
+        Assert.Equal("Serviced and insured", result.ConditionNotes);
     }
 
     [Fact]

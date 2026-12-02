@@ -48,4 +48,7 @@ public static class Permissions
     public const string SettingsNotificationsManage = "settings:notifications-manage";
     public const string HardwareBindLocal = "hardware:bind-local";
     public const string HardwareRegistryManage = "hardware:registry-manage";
+
+    // External Client Portal (Strictly scoped to ClientProfile.PortalUserId)
+    public const string ClientPortalRead = "client-portal:read";
 }

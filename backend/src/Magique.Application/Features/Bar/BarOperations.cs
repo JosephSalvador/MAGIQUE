@@ -24,7 +24,8 @@ public record BarProductDto(
     int FrontBarOpenMl,
     int MinReorderPoint,
     bool NeedsRestock,
-    bool IsActive
+    bool IsActive,
+    bool RequiresEmptyBottleReturn = true
 );
 
 public record DrinkRecipeIngredientDto(
@@ -97,7 +98,7 @@ public class GetBarProductsQueryHandler : IRequestHandler<GetBarProductsQuery, L
                 p.Id, p.BusinessUnitId, p.BusinessUnitName, p.OfficeLocation,
                 p.Code, p.Name, p.Category, p.UnitType, p.VolumeMl, p.PriceTzs,
                 p.MainStoreUnits, p.FrontBarUnits, p.FrontBarOpenMl, p.MinReorderPoint,
-                p.FrontBarUnits <= p.MinReorderPoint, p.IsActive))
+                p.FrontBarUnits <= p.MinReorderPoint, p.IsActive, p.RequiresEmptyBottleReturn))
             .ToListAsync(cancellationToken);
     }
 }
@@ -152,7 +153,16 @@ public record CreateBarProductCommand(
     int InitialMainStoreUnits,
     int InitialFrontBarUnits,
     int MinReorderPoint,
-    Guid ActorUserId
+    Guid ActorUserId,
+    Guid? DefaultStationId = null,
+    string? TrackingMode = null,
+    int UnitsPerCrate = 24,
+    int TotsPerBottle = 25,
+    bool AllowWholeBottleSale = true,
+    bool AllowTotSale = false,
+    bool RequiresEmptyBottleReturn = true,
+    decimal CostPriceTzs = 0m,
+    decimal TotSellingPriceTzs = 0m
 ) : IRequest<BarProductDto>;
 
 public class CreateBarProductCommandHandler : IRequestHandler<CreateBarProductCommand, BarProductDto>
@@ -179,17 +189,33 @@ public class CreateBarProductCommandHandler : IRequestHandler<CreateBarProductCo
             throw new InvalidOperationException($"Bar product code '{cleanCode}' already exists in this business unit.");
         }
 
+        if (!Enum.TryParse<BarProductTrackingMode>(request.TrackingMode, true, out var trackingMode))
+        {
+            trackingMode = request.AllowTotSale
+                ? BarProductTrackingMode.BottleAndTot
+                : BarProductTrackingMode.CrateAndUnit;
+        }
+
         var product = new BarProduct
         {
             BusinessUnitId = bu.Id,
+            DefaultStationId = request.DefaultStationId,
             BusinessUnitName = bu.Name,
             OfficeLocation = bu.OfficeLocation,
             Code = cleanCode,
             Name = request.Name.Trim(),
             Category = request.Category.Trim(),
             UnitType = request.UnitType.Trim().ToUpperInvariant(),
+            TrackingMode = trackingMode,
             VolumeMl = request.VolumeMl,
+            UnitsPerCrate = request.UnitsPerCrate > 0 ? request.UnitsPerCrate : 24,
+            TotsPerBottle = request.TotsPerBottle > 0 ? request.TotsPerBottle : 25,
+            AllowWholeBottleSale = request.AllowWholeBottleSale,
+            AllowTotSale = request.AllowTotSale,
+            RequiresEmptyBottleReturn = request.RequiresEmptyBottleReturn,
+            CostPriceTzs = request.CostPriceTzs,
             PriceTzs = request.PriceTzs,
+            TotSellingPriceTzs = request.TotSellingPriceTzs,
             MainStoreUnits = request.InitialMainStoreUnits,
             FrontBarUnits = request.InitialFrontBarUnits,
             MinReorderPoint = request.MinReorderPoint,
@@ -197,6 +223,21 @@ public class CreateBarProductCommandHandler : IRequestHandler<CreateBarProductCo
         };
 
         await _dbContext.BarProducts.AddAsync(product, cancellationToken);
+
+        if (request.DefaultStationId.HasValue)
+        {
+            await _dbContext.StationStockBalances.AddAsync(new StationStockBalance
+            {
+                BusinessUnitId = bu.Id,
+                BarStationId = request.DefaultStationId.Value,
+                BarProductId = product.Id,
+                SealedUnits = request.InitialFrontBarUnits,
+                OpenFraction = 0m,
+                EmptyBottlesOnHand = 0,
+                MinReorderPoint = request.MinReorderPoint
+            }, cancellationToken);
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         var actor = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.ActorUserId, cancellationToken);
@@ -217,7 +258,7 @@ public class CreateBarProductCommandHandler : IRequestHandler<CreateBarProductCo
             product.Id, product.BusinessUnitId, product.BusinessUnitName, product.OfficeLocation,
             product.Code, product.Name, product.Category, product.UnitType, product.VolumeMl, product.PriceTzs,
             product.MainStoreUnits, product.FrontBarUnits, product.FrontBarOpenMl, product.MinReorderPoint,
-            product.FrontBarUnits <= product.MinReorderPoint, product.IsActive);
+            product.FrontBarUnits <= product.MinReorderPoint, product.IsActive, product.RequiresEmptyBottleReturn);
     }
 }
 
@@ -304,7 +345,7 @@ public class ReceiveBarStockCommandHandler : IRequestHandler<ReceiveBarStockComm
             product.Id, product.BusinessUnitId, product.BusinessUnitName, product.OfficeLocation,
             product.Code, product.Name, product.Category, product.UnitType, product.VolumeMl, product.PriceTzs,
             product.MainStoreUnits, product.FrontBarUnits, product.FrontBarOpenMl, product.MinReorderPoint,
-            product.FrontBarUnits <= product.MinReorderPoint, product.IsActive);
+            product.FrontBarUnits <= product.MinReorderPoint, product.IsActive, product.RequiresEmptyBottleReturn);
     }
 }
 
@@ -389,7 +430,7 @@ public class TransferToFrontBarCommandHandler : IRequestHandler<TransferToFrontB
             product.Id, product.BusinessUnitId, product.BusinessUnitName, product.OfficeLocation,
             product.Code, product.Name, product.Category, product.UnitType, product.VolumeMl, product.PriceTzs,
             product.MainStoreUnits, product.FrontBarUnits, product.FrontBarOpenMl, product.MinReorderPoint,
-            product.FrontBarUnits <= product.MinReorderPoint, product.IsActive);
+            product.FrontBarUnits <= product.MinReorderPoint, product.IsActive, product.RequiresEmptyBottleReturn);
     }
 }
 

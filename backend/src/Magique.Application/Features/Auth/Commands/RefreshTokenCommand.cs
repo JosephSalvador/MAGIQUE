@@ -123,7 +123,9 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, R
         await _dbContext.RefreshTokens.AddAsync(newRefreshTokenEntity, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
+        var authorizedModules = user.UserType == UserType.ClientPortal
+            ? Array.Empty<AppModule>()
+            : RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
         var newAccessToken = _jwtTokenGenerator.GenerateToken(user, authorizedModules);
 
         return new RefreshTokenResponse(newAccessToken, newPlainRefreshToken);

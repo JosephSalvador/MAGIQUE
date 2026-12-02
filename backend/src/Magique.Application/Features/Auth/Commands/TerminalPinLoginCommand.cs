@@ -77,6 +77,11 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             throw new UnauthorizedAccessException("Staff identifier not found. Please verify your Employee Code.");
         }
 
+        if (user.UserType == UserType.ClientPortal)
+        {
+            throw new UnauthorizedAccessException("Client Portal accounts cannot sign in at internal workstation terminals.");
+        }
+
         if (user.AccountStatus != AccountStatus.Active)
         {
             throw new UnauthorizedAccessException($"Account is not active (Status: {user.AccountStatus}). Terminal access denied.");

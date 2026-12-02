@@ -3,6 +3,7 @@ using Magique.Application.Features.Assets.Commands;
 using Magique.Application.Features.Auth.Commands;
 using Magique.Application.Features.Bar;
 using Magique.Application.Features.Invoices.Commands;
+using Magique.Application.Features.Invoices.Queries;
 using Magique.Domain.Entities;
 using Magique.Domain.Enums;
 using Magique.Infrastructure.Persistence;
@@ -228,6 +229,62 @@ public class EnterpriseDatabaseArchitectureTests
         var payment = Assert.Single(updated.Payments);
         Assert.Equal(bu.Id, payment.BusinessUnitId);
         Assert.Equal(accountant.Id, payment.RecordedByUserId);
+    }
+
+    [Fact]
+    public async Task InvoiceLifecycle_ShouldGuardVoidAndDraftPayments_AndReturnEnrichedDtos()
+    {
+        using var db = CreateDbContext();
+        var audit = CreateAuditService(db);
+        var seqGen = new StubInvoiceSequenceGenerator();
+
+        var bu = new BusinessUnit { Code = "MQ-EVENTS", Name = "Magique Events", BusinessType = "Events", OfficeLocation = "Masaki" };
+        var accountant = new EmployeeUser { EmployeeCode = "EMP-011", FullName = "Billing Lead", Initials = "BL", Email = "billing@test.tz", Role = UserRole.AccountantBilling, AccountStatus = AccountStatus.Active, BusinessUnitId = bu.Id };
+        db.BusinessUnits.Add(bu);
+        db.Users.Add(accountant);
+        await db.SaveChangesAsync();
+
+        var createHandler = new CreateInvoiceCommandHandler(db, seqGen, audit);
+        var draftId = await createHandler.Handle(new CreateInvoiceCommand(
+            BusinessUnitId: bu.Id,
+            ActorUserId: accountant.Id,
+            ClientProfileId: null,
+            WalkInClientName: "Draft Client",
+            WalkInClientTin: "111-222-333",
+            WalkInClientAddress: "Oysterbay",
+            CurrencyCode: "TZS",
+            ExchangeRate: 1m,
+            ClientPoNumber: "PO-DRAFT",
+            DocumentType: DocumentType.TaxInvoice,
+            Items: new List<CreateInvoiceLineItemCommand> { new("Stage Canopy", 1, 1000000m, true, 100000m) },
+            Notes: "Initial draft note",
+            DueDate: DateTime.UtcNow.AddDays(-2),
+            SaveAsDraft: true
+        ), CancellationToken.None);
+
+        // Payment must be rejected while invoice is Draft
+        var payHandler = new RegisterPaymentCommandHandler(db, audit);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            payHandler.Handle(new RegisterPaymentCommand(draftId, accountant.Id, 500000m, "Cash"), CancellationToken.None));
+
+        // Void draft and verify subsequent payment and duplicate void are blocked
+        var voidHandler = new VoidInvoiceCommandHandler(db, audit);
+        Assert.True(await voidHandler.Handle(new VoidInvoiceCommand(draftId, accountant.Id, "Cancelled by client"), CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            voidHandler.Handle(new VoidInvoiceCommand(draftId, accountant.Id, "Again"), CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            payHandler.Handle(new RegisterPaymentCommand(draftId, accountant.Id, 500000m, "Cash"), CancellationToken.None));
+
+        // Verify query DTO returns enriched fields and IsOverdue == false on cancelled invoice
+        var queryHandler = new GetInvoicesByBusinessUnitQueryHandler(db);
+        var dtos = await queryHandler.Handle(new GetInvoicesByBusinessUnitQuery(accountant.Id, bu.Id), CancellationToken.None);
+        var dto = Assert.Single(dtos);
+        Assert.Equal("Cancelled", dto.Status);
+        Assert.False(dto.IsOverdue);
+        Assert.Equal("111-222-333", dto.WalkInClientTin);
+        Assert.Contains("Initial draft note", dto.Notes);
+        Assert.Equal(900000m, dto.Subtotal);
+        Assert.Equal(162000m, dto.TotalVat);
     }
 
     [Fact]

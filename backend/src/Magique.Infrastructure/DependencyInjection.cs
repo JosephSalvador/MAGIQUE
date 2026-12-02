@@ -101,7 +101,15 @@ public static class DependencyInjection
             };
         });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy("ClientPortalOnly", policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireClaim("account_status", Magique.Domain.Enums.AccountStatus.Active.ToString());
+                policy.RequireClaim("user_type", Magique.Domain.Enums.UserType.ClientPortal.ToString());
+            });
+        });
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, Magique.Infrastructure.Security.Authorization.PermissionPolicyProvider>();
         services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Magique.Infrastructure.Security.Authorization.PermissionAuthorizationHandler>();
 

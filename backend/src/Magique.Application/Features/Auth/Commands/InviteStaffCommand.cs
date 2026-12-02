@@ -14,24 +14,29 @@ public record InviteStaffCommand(
     string Email,
     string Department,
     Guid BusinessUnitId,
-    string? Role = null
+    string? Role = null,
+    string? Password = null,
+    string? InitialPin = null
 ) : IRequest<UserPersonaDto>;
 
 public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, UserPersonaDto>
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IPinHasher _pinHasher;
     private readonly ISecurityAuditService _auditService;
     private readonly IEmployeeCodeGenerator _codeGenerator;
 
     public InviteStaffCommandHandler(
         IMagiqueDbContext dbContext,
         IPasswordHasher passwordHasher,
+        IPinHasher pinHasher,
         ISecurityAuditService auditService,
         IEmployeeCodeGenerator codeGenerator)
     {
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
+        _pinHasher = pinHasher;
         _auditService = auditService;
         _codeGenerator = codeGenerator;
     }
@@ -98,7 +103,17 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
                 ? $"{parts[0][0]}{parts[1][0]}".ToUpper()
                 : parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
 
-            var (passwordHash, passwordSalt) = _passwordHasher.HashPassword($"Mgq@{Guid.NewGuid():N}!");
+            var rawPassword = string.IsNullOrWhiteSpace(request.Password) ? $"Mgq@{Guid.NewGuid():N}!" : request.Password;
+            var (passwordHash, passwordSalt) = _passwordHasher.HashPassword(rawPassword);
+
+            var pinHash = string.Empty;
+            var pinSalt = string.Empty;
+            bool pinResetDue = true;
+            if (!string.IsNullOrWhiteSpace(request.InitialPin) && request.InitialPin.Trim().Length == 4)
+            {
+                (pinHash, pinSalt) = _pinHasher.HashPin(request.InitialPin.Trim());
+                pinResetDue = false;
+            }
 
             userToActivate = new EmployeeUser
             {
@@ -115,8 +130,10 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
                 OfficeLocation = business.OfficeLocation ?? "Masaki Creative Hub",
                 PasswordHash = passwordHash,
                 PasswordSalt = passwordSalt,
+                PinHash = pinHash,
+                PinSalt = pinSalt,
                 IsLocked = false,
-                PinResetDue = true,
+                PinResetDue = pinResetDue,
                 CreatedAt = DateTime.UtcNow
             };
 

@@ -1084,6 +1084,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("PriceTzs")
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<bool>("RequiresEmptyBottleReturn")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid?>("SupplierVendorId")
                         .HasColumnType("uuid");
 
@@ -1182,6 +1185,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ReceivedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ReceiverPinConfirmed")
+                        .HasColumnType("text");
+
                     b.Property<string>("RequestedByName")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -1246,6 +1252,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("OpenedAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<decimal>("OpeningCashFloatTzs")
+                        .HasColumnType("numeric");
+
                     b.Property<Guid>("OutgoingUserId")
                         .HasColumnType("uuid");
 
@@ -1253,6 +1262,12 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
+
+                    b.Property<decimal>("OvernightVarianceCostTzs")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("OvernightVarianceUnits")
+                        .HasColumnType("numeric");
 
                     b.Property<string>("ShiftCode")
                         .IsRequired()

@@ -71,6 +71,8 @@ public class QuickRegisterAssetCommandValidator : AbstractValidator<QuickRegiste
         RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Category).NotEmpty().MaximumLength(100);
         RuleFor(x => x.ValueTzs).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.SalvageValueTzs).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.UsefulLifeMonths).GreaterThan(0);
         RuleFor(x => x.TotalQuantity).GreaterThan(0);
     }
 }
@@ -121,7 +123,7 @@ public class CreateBarProductCommandValidator : AbstractValidator<CreateBarProdu
         RuleFor(x => x.Code).NotEmpty().MaximumLength(64);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Category).NotEmpty().MaximumLength(80);
-        RuleFor(x => x.VolumeMl).GreaterThan(0);
+        RuleFor(x => x.VolumeMl).GreaterThanOrEqualTo(0);
         RuleFor(x => x.PriceTzs).GreaterThanOrEqualTo(0);
         RuleFor(x => x.InitialMainStoreUnits).GreaterThanOrEqualTo(0);
         RuleFor(x => x.InitialFrontBarUnits).GreaterThanOrEqualTo(0);

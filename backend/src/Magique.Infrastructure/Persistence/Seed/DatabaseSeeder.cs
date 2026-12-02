@@ -62,8 +62,8 @@ public static class DatabaseSeeder
             await context.SaveChangesAsync();
         }
 
-        // 2. Seed Users if table is empty (unique random salt per user; PinResetDue = true forces first-login rotation)
-        if (!await context.Users.AnyAsync())
+        // 2. Seed Users if starter demo personas are not present yet
+        if (!await context.Users.AnyAsync(u => u.EmployeeCode == "EMP-001"))
         {
             var seedPassword = string.IsNullOrWhiteSpace(initialPassword) ? "Magique@2026!" : initialPassword;
             var seedPin = string.IsNullOrWhiteSpace(initialPin) ? "4829" : initialPin;

@@ -32,9 +32,14 @@ public class ConvertProFormaToTaxInvoiceCommandHandler : IRequestHandler<Convert
         var invoice = await _context.Invoices.FirstOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken);
         if (invoice == null) throw new KeyNotFoundException("Invoice not found.");
 
-        if (invoice.DocumentType != DocumentType.ProForma)
+        if (invoice.Status == InvoiceStatus.Cancelled || invoice.IsDeleted)
         {
-            throw new InvalidOperationException("Only Pro-Forma invoices can be converted to Tax Invoices.");
+            throw new InvalidOperationException("Cannot convert a cancelled or deleted document.");
+        }
+
+        if (invoice.DocumentType != DocumentType.ProForma && invoice.DocumentType != DocumentType.Quotation)
+        {
+            throw new InvalidOperationException("Only Pro-Forma invoices or Quotations can be converted to Tax Invoices.");
         }
 
         var actor = await _context.Users.FindAsync(new object[] { request.ActorUserId }, cancellationToken);
