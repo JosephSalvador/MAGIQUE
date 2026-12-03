@@ -660,7 +660,7 @@ class ApiService {
 
       final response = await _authenticatedRequest(() => http
           .get(uri, headers: _headers())
-          .timeout(const Duration(seconds: 6)));
+          .timeout(const Duration(seconds: 15)));
 
       if (response.statusCode == 200) {
         final List<dynamic> list = jsonDecode(response.body);
@@ -973,7 +973,7 @@ class ApiService {
 
       final response = await _authenticatedRequest(() => http
           .get(uri, headers: _headers())
-          .timeout(const Duration(seconds: 6)));
+          .timeout(const Duration(seconds: 15)));
 
       if (response.statusCode == 200) {
         final List<dynamic> list = jsonDecode(response.body);
@@ -2033,7 +2033,7 @@ class ApiService {
       final uri = Uri.parse('$baseUrl/api/v1/notifications?unreadOnly=$unreadOnly&limit=$limit');
       final response = await _authenticatedRequest(() => http
           .get(uri, headers: _headers())
-          .timeout(const Duration(seconds: 6)));
+          .timeout(const Duration(seconds: 15)));
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }

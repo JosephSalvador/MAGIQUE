@@ -36,22 +36,122 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   String _printStatusMessage = '';
   SmartPrintResult? _lastPrintResult;
 
+  bool _didRequestAssetsRefresh = false;
+
   @override
   void initState() {
     super.initState();
+    widget.state.addListener(_onStateChanged);
     _selectedAsset = widget.inspectedAsset ?? widget.state.assets.firstOrNull;
+    _maybeTriggerAssetHydration();
   }
 
   @override
   void didUpdateWidget(covariant IndustrialLabelTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.state != widget.state) {
+      oldWidget.state.removeListener(_onStateChanged);
+      widget.state.addListener(_onStateChanged);
+      _didRequestAssetsRefresh = false;
+    }
     if (widget.inspectedAsset != null && widget.inspectedAsset != _selectedAsset) {
       _selectedAsset = widget.inspectedAsset;
     }
+    _maybeTriggerAssetHydration();
+  }
+
+  void _onStateChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_selectedAsset == null && widget.state.assets.isNotEmpty) {
+        _selectedAsset = widget.inspectedAsset ?? widget.state.assets.firstOrNull;
+      }
+    });
+  }
+
+  void _maybeTriggerAssetHydration() {
+    if (_didRequestAssetsRefresh || widget.state.assets.isNotEmpty) return;
+    _didRequestAssetsRefresh = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.state.refreshAssetsFromApi();
+    });
+  }
+
+  List<AssetItem> _dedupedAssets() {
+    final seenIds = <String>{};
+    final result = <AssetItem>[];
+    if (_selectedAsset != null && seenIds.add(_selectedAsset!.id)) {
+      result.add(_selectedAsset!);
+    }
+    for (final a in widget.state.assets) {
+      if (seenIds.add(a.id)) {
+        result.add(a);
+      }
+    }
+    return result;
+  }
+
+  Widget _buildEmptyOrLoadingState(bool isSwahili) {
+    final isLoading = widget.state.isSyncingLiveData || widget.state.isRefreshingAssets;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLoading)
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          else
+            Icon(Icons.qr_code_2_rounded, size: 42, color: Colors.grey.shade400),
+          const SizedBox(height: 12),
+          Text(
+            isLoading
+                ? (isSwahili ? 'Inapakia vifaa kwa ajili ya stika...' : 'Loading assets for Sticker Studio...')
+                : (isSwahili ? 'Hakuna kifaa kilichopatikana kwa stika' : 'No assets available for Sticker Studio'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isLoading
+                ? (isSwahili
+                    ? 'Tafadhali subiri sekunde chache wakati mfumo unavuta majedwali ya vifaa.'
+                    : 'Please wait a moment while live inventory tags sync.')
+                : (isSwahili
+                    ? 'Sajili kifaa kwanza au bonyeza Refresh kupakia vifaa kutoka server.'
+                    : 'Register an asset first or click Refresh to load your inventory tags.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+          ),
+          if (!isLoading) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () {
+                _didRequestAssetsRefresh = false;
+                widget.state.refreshAssetsFromApi();
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(isSwahili ? 'Pakia Tena' : 'Refresh Assets'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
   void dispose() {
+    widget.state.removeListener(_onStateChanged);
     _contactController.dispose();
     super.dispose();
   }
@@ -133,7 +233,14 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
     final isSwahili = widget.state.isSwahili;
-    final asset = _selectedAsset ?? widget.state.assets.first;
+    final availableAssets = _dedupedAssets();
+    if (availableAssets.isEmpty) {
+      return _buildEmptyOrLoadingState(isSwahili);
+    }
+    final selectedId = _selectedAsset?.id;
+    final asset = (selectedId != null && availableAssets.any((a) => a.id == selectedId))
+        ? availableAssets.firstWhere((a) => a.id == selectedId)
+        : availableAssets.first;
     final zplCode = IndustrialLabelService.generateZpl(asset, _selectedFormat, options: _options);
     final tsplCode = IndustrialLabelService.generateTspl(asset, _selectedFormat, options: _options);
 
@@ -202,7 +309,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                           prefixIcon: const Icon(Icons.inventory_2_outlined, size: 18),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         ),
-                        items: widget.state.assets.map((a) {
+                        items: availableAssets.map((a) {
                           return DropdownMenuItem(
                             value: a.id,
                             child: Text(
@@ -214,9 +321,12 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         }).toList(),
                         onChanged: (val) {
                           if (val != null) {
-                            setState(() {
-                              _selectedAsset = widget.state.assets.firstWhere((a) => a.id == val);
-                            });
+                            final nextAsset = availableAssets.where((a) => a.id == val).firstOrNull;
+                            if (nextAsset != null) {
+                              setState(() {
+                                _selectedAsset = nextAsset;
+                              });
+                            }
                           }
                         },
                       ),

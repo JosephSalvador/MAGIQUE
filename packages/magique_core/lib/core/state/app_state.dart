@@ -966,6 +966,30 @@ class AppState extends ChangeNotifier {
     await syncNotificationsFromApi();
   }
 
+  bool _isRefreshingAssets = false;
+  bool get isRefreshingAssets => _isRefreshingAssets;
+
+  /// Lightweight on-demand asset catalog hydration for Sticker Studio / Dispatch
+  /// when `/api/v1/assets` hasn't finished or timed out during bulk startup sync.
+  Future<void> refreshAssetsFromApi() async {
+    if (!ApiService.hasActiveSession || _isRefreshingAssets || _isSyncingLiveData) return;
+    _isRefreshingAssets = true;
+    notifyListeners();
+    try {
+      final liveAssets = await ApiService.fetchAssets();
+      if (liveAssets != null) {
+        assets
+          ..clear()
+          ..addAll(liveAssets.map(_assetFromJson));
+      }
+    } catch (_) {
+      // Preserve existing state gracefully on network failure
+    } finally {
+      _isRefreshingAssets = false;
+      notifyListeners();
+    }
+  }
+
   /// Local-First Restoration: Loads persisted disk cache from SharedPreferences
   /// so that the user immediately has full data access in 0ms, even when completely offline.
   Future<void> restoreFromLocalDiskCache() async {

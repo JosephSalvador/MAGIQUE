@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_hardware/services/industrial_label_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
+import 'package:magique_portal/features/assets/asset_management_screen.dart';
 import 'package:magique_portal/features/assets/presentation/components/asset_sticker_preview.dart';
 import 'package:magique_portal/features/assets/presentation/tabs/industrial_label_tab.dart';
 
@@ -12,6 +14,7 @@ void main() {
     late AppState state;
 
     setUp(() {
+      SharedPreferences.setMockInitialValues({});
       state = AppState();
       state.assets.addAll([
         const AssetItem(
@@ -154,6 +157,85 @@ void main() {
       await tester.enterText(find.byType(TextField), '+255 712 000 111');
       await tester.pumpAndSettle();
       expect(find.text('PROPERTY OF MAGIQUE GROUP • +255 712 000 111'), findsOneWidget);
+    });
+
+    testWidgets('AssetManagementScreen Sticker Studio handles empty assets without crashing and updates when synced', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final emptyState = AppState();
+      emptyState.navigateToModule(AppModule.assetManagement, subScreenIndex: 5);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AssetManagementScreen(state: emptyState),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Barcode & Sticker Studio'), findsOneWidget);
+      expect(find.text('No assets available for Sticker Studio'), findsOneWidget);
+
+      // Simulate background sync completing after tab is already open
+      emptyState.assets.add(
+        const AssetItem(
+          id: 'sync-1',
+          code: 'AST-1011',
+          shortTag: 'MQ-1011',
+          name: 'Shure ULXD4D Receiver',
+          serialNumber: 'SH-9988',
+          category: 'Audio Gear',
+          status: 'Available',
+          valueTzs: 4200000,
+        ),
+      );
+      emptyState.toggleLanguage();
+      emptyState.toggleLanguage();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('PROPERTY OF MAGIQUE GROUP'), findsOneWidget);
+      expect(find.text('MQ-1011'), findsAtLeastNWidgets(1));
+    });
+
+    testWidgets('IndustrialLabelTab tolerates inspectedAsset absent from state.assets and duplicate IDs', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      const inspected = AssetItem(
+        id: 'paged-only-id',
+        code: 'AST-900',
+        shortTag: 'MQ-CBL-01',
+        name: 'XLR Stage Snake 50m × 24ch',
+        serialNumber: '',
+        category: 'Cables',
+        status: 'Available',
+        valueTzs: 650000,
+      );
+
+      // Duplicate entry sharing id '1' plus missing inspected id
+      state.assets.add(state.assets.first);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: IndustrialLabelTab(
+                state: state,
+                inspectedAsset: inspected,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('MQ-CBL-01'), findsAtLeastNWidgets(1));
+      expect(find.text('PROPERTY OF MAGIQUE GROUP'), findsOneWidget);
     });
   });
 }

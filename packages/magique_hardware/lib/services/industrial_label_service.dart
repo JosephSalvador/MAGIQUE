@@ -1216,29 +1216,34 @@ class _RealQrPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final safeData = data.trim().isEmpty ? 'MQ-0001' : data.trim();
     final blackPaint = Paint()
       ..color = Colors.black
       ..style = PaintingStyle.fill;
 
-    final qr = pw.Barcode.qrCode(
-      errorCorrectLevel: pw.BarcodeQRCorrectionLevel.high,
-    );
-    final elements = qr.make(
-      safeData,
-      width: size.width,
-      height: size.height,
-      drawText: false,
-    );
+    try {
+      final qr = pw.Barcode.qrCode(
+        errorCorrectLevel: pw.BarcodeQRCorrectionLevel.high,
+      );
+      final elements = qr.make(
+        safeData,
+        width: size.width,
+        height: size.height,
+        drawText: false,
+      );
 
-    for (final elem in elements) {
-      if (elem is pw.BarcodeBar && elem.black) {
-        // Add tiny 0.2px overlap to prevent hairline sub-pixel gaps on scaled canvases
-        canvas.drawRect(
-          Rect.fromLTWH(elem.left, elem.top, elem.width + 0.2, elem.height + 0.2),
-          blackPaint,
-        );
+      for (final elem in elements) {
+        if (elem is pw.BarcodeBar && elem.black) {
+          // Add tiny 0.2px overlap to prevent hairline sub-pixel gaps on scaled canvases
+          canvas.drawRect(
+            Rect.fromLTWH(elem.left, elem.top, elem.width + 0.2, elem.height + 0.2),
+            blackPaint,
+          );
+        }
       }
+    } catch (_) {
+      // Leave quiet zone intact if malformed characters prevent QR matrix generation
     }
   }
 
