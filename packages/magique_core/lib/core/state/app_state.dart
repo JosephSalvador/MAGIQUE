@@ -29,7 +29,18 @@ class AppState extends ChangeNotifier {
       }
     };
     unawaited(_loadPersistedRequisitionStatuses());
+    unawaited(_loadPreferredLanguage());
     unawaited(restoreFromLocalDiskCache());
+  }
+
+  Future<void> _loadPreferredLanguage() async {
+    final code = await LocalFirstStorageService.loadPreferredLanguage();
+    if (code == null || code.isEmpty) return;
+    final loaded = code == 'en' ? AppLanguage.english : AppLanguage.swahili;
+    if (_currentLanguage != loaded) {
+      _currentLanguage = loaded;
+      notifyListeners();
+    }
   }
 
   final Set<String> _locallyApprovedRequestIds = {};
@@ -123,6 +134,28 @@ class AppState extends ChangeNotifier {
   bool _requiresPinSetup = false;
   bool get requiresPinSetup => _requiresPinSetup;
 
+  // --- Shared Bar POS Terminal Config (Never-Blank Idle Timeout & Provisioning) ---
+  bool _posTerminalProvisioned = false;
+  bool get posTerminalProvisioned => _posTerminalProvisioned;
+
+  String _posTerminalCode = 'POS-BAR-01';
+  String get posTerminalCode => _posTerminalCode;
+
+  String? _posBusinessUnitId;
+  String? get posBusinessUnitId => _posBusinessUnitId;
+
+  int _posIdleTimeoutSeconds = LocalFirstStorageService.defaultPosIdleTimeoutSeconds;
+  int get posIdleTimeoutSeconds => _posIdleTimeoutSeconds;
+
+  bool _posLockAfterOrder = false;
+  bool get posLockAfterOrder => _posLockAfterOrder;
+
+  bool _isPosDarkMode = true;
+  bool get isPosDarkMode => _isPosDarkMode;
+
+  Map<String, int> _posStaffUsageCounts = {};
+  Map<String, int> get posStaffUsageCounts => Map.unmodifiable(_posStaffUsageCounts);
+
   bool _isSyncingLiveData = false;
   bool get isSyncingLiveData => _isSyncingLiveData;
 
@@ -160,21 +193,28 @@ class AppState extends ChangeNotifier {
   UserRole _currentRole = UserRole.managingDirector;
   UserRole get currentRole => _currentRole;
 
-  AppLanguage _currentLanguage = AppLanguage.english;
+  AppLanguage _currentLanguage = AppLanguage.swahili;
   AppLanguage get currentLanguage => _currentLanguage;
   bool get isSwahili => _currentLanguage == AppLanguage.swahili;
   bool get isEnglish => _currentLanguage == AppLanguage.english;
+  Locale get currentLocale => Locale(isSwahili ? 'sw' : 'en');
 
   void setLanguage(AppLanguage lang) {
     if (_currentLanguage != lang) {
       _currentLanguage = lang;
+      unawaited(LocalFirstStorageService.savePreferredLanguage(
+        lang == AppLanguage.swahili ? 'sw' : 'en',
+      ));
       notifyListeners();
     }
   }
 
   void toggleLanguage() {
-    _currentLanguage = _currentLanguage == AppLanguage.english ? AppLanguage.swahili : AppLanguage.english;
-    notifyListeners();
+    setLanguage(
+      _currentLanguage == AppLanguage.english
+          ? AppLanguage.swahili
+          : AppLanguage.english,
+    );
   }
 
   AppModule _activeModule = AppModule.systemHub;
@@ -260,6 +300,67 @@ class AppState extends ChangeNotifier {
 
   List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits);
 
+  /// Generates a unique uppercase company code (e.g. `MQ-CATER`, `MQ-EVENTS-ARU`,
+  /// or `MQ-EVENTS-2`) from [name] and optional [location], avoiding collisions
+  /// with existing [_businessUnits] codes.
+  String generateCompanyCode(String name, {String? location}) {
+    const stopWords = {
+      'magique',
+      'ltd',
+      'limited',
+      'inc',
+      'llc',
+      'co',
+      'company',
+      'group',
+      'holding',
+      'holdings',
+      'the',
+      'and',
+      'of',
+      'for',
+    };
+
+    final existingCodes = _businessUnits
+        .map((b) => b.code.trim().toUpperCase())
+        .toSet();
+
+    final words = name
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty && !stopWords.contains(w.toLowerCase()))
+        .toList();
+
+    final rawKeyword = words.isNotEmpty
+        ? words.first
+        : name.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+    final keyword = rawKeyword.isEmpty
+        ? 'UNIT'
+        : (rawKeyword.length > 6 ? rawKeyword.substring(0, 6) : rawKeyword);
+
+    final baseCode = 'MQ-$keyword';
+    if (!existingCodes.contains(baseCode)) return baseCode;
+
+    if (location != null && location.trim().isNotEmpty) {
+      final locClean = location
+          .toUpperCase()
+          .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      if (locClean.isNotEmpty) {
+        final locTag = locClean.length > 3 ? locClean.substring(0, 3) : locClean;
+        final locCode = '$baseCode-$locTag';
+        if (!existingCodes.contains(locCode)) return locCode;
+      }
+    }
+
+    var counter = 2;
+    while (existingCodes.contains('$baseCode-$counter')) {
+      counter++;
+    }
+    return '$baseCode-$counter';
+  }
+
   void registerBusinessUnit({
     required String name,
     required String code,
@@ -273,9 +374,13 @@ class AppState extends ChangeNotifier {
         ? departments
         : ['Operations', 'Finance & Billing', 'General Administration'];
 
+    final normalizedCode = code.trim().isEmpty
+        ? generateCompanyCode(name, location: officeLocation)
+        : code.trim().toUpperCase();
+
     final newUnit = BusinessUnit(
       id: 'bu-${DateTime.now().millisecondsSinceEpoch}',
-      code: code.trim().toUpperCase(),
+      code: normalizedCode,
       name: name.trim(),
       businessType: businessType.trim(),
       officeLocation: officeLocation.trim(),
@@ -326,6 +431,8 @@ class AppState extends ChangeNotifier {
         AppModule.assetManagement,
         AppModule.barInventory,
         AppModule.invoiceManagement,
+        AppModule.financeAccounting,
+        AppModule.auditLogs,
         AppModule.usersAccess,
         AppModule.settings,
       ],
@@ -345,6 +452,7 @@ class AppState extends ChangeNotifier {
       authorizedModules: [
         AppModule.systemHub,
         AppModule.assetManagement,
+        AppModule.financeAccounting,
         AppModule.settings,
       ],
     ),
@@ -363,6 +471,7 @@ class AppState extends ChangeNotifier {
       authorizedModules: [
         AppModule.systemHub,
         AppModule.assetManagement,
+        AppModule.financeAccounting,
         AppModule.settings,
       ],
     ),
@@ -469,6 +578,7 @@ class AppState extends ChangeNotifier {
       authorizedModules: [
         AppModule.systemHub,
         AppModule.invoiceManagement,
+        AppModule.financeAccounting,
         AppModule.settings,
       ],
     ),
@@ -486,6 +596,8 @@ class AppState extends ChangeNotifier {
       authorizedModules: [
         AppModule.systemHub,
         AppModule.barInventory,
+        AppModule.financeAccounting,
+        AppModule.auditLogs,
         AppModule.settings,
       ],
     ),
@@ -502,7 +614,63 @@ class AppState extends ChangeNotifier {
       officeLocation: 'Group HQ, Masaki',
       authorizedModules: [
         AppModule.systemHub,
+        AppModule.financeAccounting,
+        AppModule.auditLogs,
         AppModule.usersAccess,
+        AppModule.settings,
+      ],
+    ),
+    // 12. Magique Lounge: Bar Cashier
+    UserRole.barCashier: const RolePersona(
+      role: UserRole.barCashier,
+      title: 'Bar Cashier',
+      name: 'Grace Bar Cashier',
+      initials: 'GC',
+      email: 'cashier@magicalnetwork.co.tz',
+      department: 'Cashier',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 13. Magique Lounge: Kitchen Chef / Cooker
+    UserRole.kitchenChef: const RolePersona(
+      role: UserRole.kitchenChef,
+      title: 'Kitchen Chef / Jikoni',
+      name: 'Juma Jikoni',
+      initials: 'JJ',
+      email: 'kitchen@magicalnetwork.co.tz',
+      department: 'Kitchen',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
+        AppModule.settings,
+      ],
+    ),
+    // 14. Magique Lounge: Bar Supervisor
+    UserRole.barSupervisor: const RolePersona(
+      role: UserRole.barSupervisor,
+      title: 'Bar Supervisor',
+      name: 'Hassan Supervisor',
+      initials: 'HS',
+      email: 'supervisor@magicalnetwork.co.tz',
+      department: 'Bar Floor',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.barInventory,
         AppModule.settings,
       ],
     ),
@@ -510,6 +678,8 @@ class AppState extends ChangeNotifier {
 
   RolePersona? _customPersona;
   RolePersona get currentPersona => _customPersona ?? personas[_currentRole]!;
+
+  bool hasCapability(UserCapability cap) => currentPersona.hasCapability(cap);
 
   void loginWithUserData(Map<String, dynamic> userData) {
     _isLoggedIn = true;
@@ -770,12 +940,16 @@ class AppState extends ChangeNotifier {
             final displayRole = statusStr == 'PendingActivation'
                 ? 'Staff Applicant'
                 : _formatRoleTitle(rawRoleTitle);
+            final rawSec = u['secondaryRoles'] is List
+                ? (u['secondaryRoles'] as List).map((e) => e.toString()).toList()
+                : const <String>[];
 
             return EmployeeAccount(
               id: (u['id'] ?? '').toString(),
               code: (u['employeeCode'] ?? 'REG-PENDING').toString(),
               name: (u['fullName'] ?? 'Staff').toString(),
               roleTitle: displayRole,
+              secondaryRoles: rawSec,
               department: (u['department'] ?? 'Unassigned').toString(),
               lastLogin: u['lastLoginAt'] != null
                   ? u['lastLoginAt'].toString().split('.').first.replaceFirst('T', ' ')
@@ -1032,12 +1206,17 @@ class AppState extends ChangeNotifier {
                 ? UserScope.global
                 : UserScope.businessUnit;
 
+            final rawSec = u['secondaryRoles'] is List
+                ? (u['secondaryRoles'] as List).map((e) => e.toString()).toList()
+                : const <String>[];
+
             return EmployeeAccount(
               id: (u['id'] ?? '').toString(),
               code: (u['employeeCode'] ?? u['code'] ?? 'EMP-000').toString(),
               name: (u['fullName'] ?? u['name'] ?? 'Staff Member').toString(),
               email: (u['email'] ?? '').toString(),
               roleTitle: (u['roleName'] ?? u['roleTitle'] ?? 'Staff').toString(),
+              secondaryRoles: rawSec,
               department: (u['department'] ?? 'Operations').toString(),
               lastLogin: (u['lastLogin'] ?? 'Offline cached').toString(),
               status: isLocked ? 'Locked' : 'Active',
@@ -1329,6 +1508,180 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void lockToTerminalGrid() {
+    logout();
+  }
+
+  Future<void> loadPosTerminalConfig() async {
+    final cfg = await LocalFirstStorageService.loadPosTerminalConfig();
+    _posTerminalProvisioned = cfg['provisioned'] == true;
+    _posTerminalCode = (cfg['terminalCode']?.toString().trim().isNotEmpty ?? false)
+        ? cfg['terminalCode'].toString().trim()
+        : 'POS-BAR-01';
+    _posBusinessUnitId = cfg['businessUnitId']?.toString();
+    _posIdleTimeoutSeconds = LocalFirstStorageService.sanitizePosIdleTimeout(
+      cfg['idleTimeoutSeconds'] is int ? cfg['idleTimeoutSeconds'] as int : null,
+    );
+    _posLockAfterOrder = cfg['lockAfterOrder'] == true;
+    _isPosDarkMode = cfg['darkMode'] != false;
+    _posStaffUsageCounts = await LocalFirstStorageService.loadPosStaffUsageCounts();
+
+    if (employees.isEmpty) {
+      final cachedUsers = await LocalFirstStorageService.loadList(LocalFirstStorageService.keyEmployees);
+      if (cachedUsers != null && cachedUsers.isNotEmpty) {
+        employees.addAll(cachedUsers.map((u) {
+          final rawStatus = (u['accountStatusName'] ?? u['accountStatus'] ?? 'Active').toString();
+          final rawSec = u['secondaryRoles'] is List
+              ? (u['secondaryRoles'] as List).map((e) => e.toString()).toList()
+              : const <String>[];
+          return EmployeeAccount(
+            id: u['id']?.toString() ?? '',
+            code: u['employeeCode']?.toString() ?? 'EMP-000',
+            name: u['fullName']?.toString() ?? 'Staff',
+            roleTitle: u['roleName']?.toString() ?? 'Staff',
+            secondaryRoles: rawSec,
+            department: u['department']?.toString() ?? 'Operations',
+            email: u['email']?.toString() ?? '',
+            businessUnitId: u['businessUnitId']?.toString(),
+            businessUnitName: u['businessUnitName']?.toString(),
+            status: rawStatus == '1' ? 'Active' : (rawStatus == '2' ? 'Locked' : rawStatus),
+            lastLogin: u['lastLoginAt']?.toString() ?? 'Cached',
+          );
+        }));
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> provisionPosTerminal({
+    String? terminalCode,
+    String? businessUnitId,
+  }) async {
+    _posTerminalProvisioned = true;
+    if (terminalCode != null && terminalCode.trim().isNotEmpty) {
+      _posTerminalCode = terminalCode.trim();
+    }
+    if (businessUnitId != null && businessUnitId.trim().isNotEmpty) {
+      _posBusinessUnitId = businessUnitId.trim();
+    } else if (_posBusinessUnitId == null && selectedBusinessUnitId != null) {
+      _posBusinessUnitId = selectedBusinessUnitId;
+    }
+    await LocalFirstStorageService.savePosTerminalConfig(
+      provisioned: true,
+      terminalCode: _posTerminalCode,
+      businessUnitId: _posBusinessUnitId,
+      idleTimeoutSeconds: _posIdleTimeoutSeconds,
+      lockAfterOrder: _posLockAfterOrder,
+      darkMode: _isPosDarkMode,
+    );
+    notifyListeners();
+  }
+
+  Future<void> setPosIdleTimeoutSeconds(int seconds) async {
+    _posIdleTimeoutSeconds = LocalFirstStorageService.sanitizePosIdleTimeout(seconds);
+    await LocalFirstStorageService.savePosTerminalConfig(
+      provisioned: _posTerminalProvisioned,
+      terminalCode: _posTerminalCode,
+      businessUnitId: _posBusinessUnitId,
+      idleTimeoutSeconds: _posIdleTimeoutSeconds,
+      lockAfterOrder: _posLockAfterOrder,
+      darkMode: _isPosDarkMode,
+    );
+    notifyListeners();
+  }
+
+  Future<void> setPosLockAfterOrder(bool value) async {
+    _posLockAfterOrder = value;
+    await LocalFirstStorageService.savePosTerminalConfig(
+      provisioned: _posTerminalProvisioned,
+      terminalCode: _posTerminalCode,
+      businessUnitId: _posBusinessUnitId,
+      idleTimeoutSeconds: _posIdleTimeoutSeconds,
+      lockAfterOrder: _posLockAfterOrder,
+      darkMode: _isPosDarkMode,
+    );
+    notifyListeners();
+  }
+
+  Future<void> setPosDarkMode(bool isDark) async {
+    _isPosDarkMode = isDark;
+    await LocalFirstStorageService.savePosTerminalConfig(
+      provisioned: _posTerminalProvisioned,
+      terminalCode: _posTerminalCode,
+      businessUnitId: _posBusinessUnitId,
+      idleTimeoutSeconds: _posIdleTimeoutSeconds,
+      lockAfterOrder: _posLockAfterOrder,
+      darkMode: _isPosDarkMode,
+    );
+    notifyListeners();
+  }
+
+  Future<void> togglePosDarkMode() => setPosDarkMode(!_isPosDarkMode);
+
+  Future<void> unlinkPosTerminal() async {
+    _posTerminalProvisioned = false;
+    await LocalFirstStorageService.clearPosTerminalConfig();
+    logout();
+  }
+
+  Future<void> recordPosStaffUsage(String staffKey) async {
+    if (staffKey.trim().isEmpty) return;
+    _posStaffUsageCounts[staffKey] = (_posStaffUsageCounts[staffKey] ?? 0) + 1;
+    await LocalFirstStorageService.incrementPosStaffUsage(staffKey);
+    notifyListeners();
+  }
+
+  void addQuickRegisteredEmployee(Map<String, dynamic> u) {
+    final id = u['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString();
+    final code = u['employeeCode']?.toString() ?? 'BAR-${(employees.length + 1).toString().padLeft(3, '0')}';
+    final name = u['fullName']?.toString() ?? 'Staff';
+    final roleTitle = u['roleName']?.toString() ?? u['role']?.toString() ?? 'WaiterFloorStaff';
+    final dept = u['department']?.toString() ?? 'Bar';
+    final email = u['email']?.toString() ?? '';
+    final buId = u['businessUnitId']?.toString();
+    final buName = u['businessUnitName']?.toString();
+    final rawSec = u['secondaryRoles'] is List
+        ? (u['secondaryRoles'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
+
+    employees.removeWhere((e) => e.id == id || (code.isNotEmpty && e.code == code));
+    employees.add(
+      EmployeeAccount(
+        id: id,
+        code: code,
+        name: name,
+        roleTitle: roleTitle,
+        secondaryRoles: rawSec,
+        department: dept,
+        email: email,
+        businessUnitId: buId,
+        businessUnitName: buName,
+        status: 'Active',
+        lastLogin: 'Just now',
+      ),
+    );
+    unawaited(
+      LocalFirstStorageService.saveList(
+        LocalFirstStorageService.keyEmployees,
+        employees
+            .map((e) => {
+                  'id': e.id,
+                  'employeeCode': e.code,
+                  'fullName': e.name,
+                  'roleName': e.roleTitle,
+                  'secondaryRoles': e.secondaryRoles,
+                  'department': e.department,
+                  'email': e.email,
+                  'businessUnitId': e.businessUnitId,
+                  'businessUnitName': e.businessUnitName,
+                  'accountStatusName': e.status,
+                })
+            .toList(),
+      ),
+    );
+    notifyListeners();
+  }
+
   void logout() {
     stopRealtimeNotificationStream();
     _notifications.clear();
@@ -1413,7 +1766,7 @@ class AppState extends ChangeNotifier {
         assetClass: AssetClass.mediaAndProduction,
         name: 'Sony FX3 Cinema Line Full-Frame Camera',
         serialNumber: 'SN-FX3-88214',
-        category: 'Camera Gear',
+        category: 'Cameras',
         status: 'Available',
         valueTzs: 11500000,
         storageLocationNote: 'Rack A-01 (Cinema Vault)',
@@ -1428,7 +1781,7 @@ class AppState extends ChangeNotifier {
         assetClass: AssetClass.mediaAndProduction,
         name: 'Sony FE 24-70mm f/2.8 GM II Lens',
         serialNumber: 'SN-GM2-99042',
-        category: 'Camera Gear',
+        category: 'Cameras',
         status: 'Available',
         valueTzs: 5400000,
         storageLocationNote: 'Rack A-02 (Optics Cabinet)',
@@ -1458,7 +1811,7 @@ class AppState extends ChangeNotifier {
         assetClass: AssetClass.mediaAndProduction,
         name: 'Shure Axient Digital Dual Receiver + 2x Handheld',
         serialNumber: 'SN-AD4D-77123',
-        category: 'Audio Gear',
+        category: 'Audio Equipment',
         status: 'In Use',
         valueTzs: 14800000,
         assignedTo: 'Juma Mgaza (Sound Engineer)',
@@ -1492,7 +1845,7 @@ class AppState extends ChangeNotifier {
         assetClass: AssetClass.mediaAndProduction,
         name: 'Yamaha CL5 72-Channel Digital Mixing Console',
         serialNumber: 'SN-CL5-55018',
-        category: 'Audio Gear',
+        category: 'Audio Equipment',
         status: 'Workshop Repair',
         valueTzs: 28500000,
         damagePendingAssessment: true,
@@ -1831,6 +2184,10 @@ class AppState extends ChangeNotifier {
       assignedTo: assignedUser,
       currentPurpose: a['currentPurpose']?.toString(),
       currentProjectName: a['currentProjectName']?.toString(),
+      currentDueReturnAtUtc: a['currentDueReturnAtUtc'] != null
+          ? DateTime.tryParse(a['currentDueReturnAtUtc'].toString())
+          : null,
+      isLongTermCustody: a['isLongTermCustody'] == true,
       conditionNotes: a['conditionNotes']?.toString(),
       damagePendingAssessment: isDamaged,
       pendingRepairNotes: a['pendingRepairNotes']?.toString(),
@@ -2068,6 +2425,7 @@ class AppState extends ChangeNotifier {
     String? borrowingBusinessUnitName,
     DateTime? expectedReturnDate,
     String? waybillNumber,
+    String? durationLabel,
   }) {
     final idx = assets.indexWhere((a) => a.id == assetId || a.shortTag.toUpperCase() == assetId.toUpperCase() || a.code.toUpperCase() == assetId.toUpperCase());
     if (idx == -1) return false;
@@ -2075,6 +2433,8 @@ class AppState extends ChangeNotifier {
     final asset = assets[idx];
     final qty = quantity < 1 ? 1 : quantity;
     final isLoan = purpose == 'InterCompanyLending';
+    final isLongTerm = purpose == 'PersonalWorkTool' || purpose == 'FacilityArea';
+    final dueUtc = isLongTerm ? null : expectedReturnDate;
 
     if (asset.trackingType == AssetTrackingType.serialized) {
       if (asset.availableQuantity < 1) return false;
@@ -2087,6 +2447,8 @@ class AppState extends ChangeNotifier {
         assignedTo: custodianName,
         currentPurpose: purpose,
         currentProjectName: projectName,
+        currentDueReturnAtUtc: dueUtc,
+        isLongTermCustody: isLongTerm,
         loanedToBusinessUnitId: isLoan ? borrowingBusinessUnitId : null,
         loanedToBusinessUnitName: isLoan ? borrowingBusinessUnitName : null,
       );
@@ -2099,6 +2461,8 @@ class AppState extends ChangeNotifier {
         assignedTo: custodianName,
         currentPurpose: purpose,
         currentProjectName: projectName,
+        currentDueReturnAtUtc: dueUtc,
+        isLongTermCustody: isLongTerm,
         loanedToBusinessUnitId: isLoan ? borrowingBusinessUnitId : null,
         loanedToBusinessUnitName: isLoan ? borrowingBusinessUnitName : null,
       );
@@ -2120,8 +2484,10 @@ class AppState extends ChangeNotifier {
         dispatchedAt: DateTime.now(),
         borrowingBusinessUnitId: borrowingBusinessUnitId,
         borrowingBusinessUnitName: borrowingBusinessUnitName,
-        expectedReturnDate: expectedReturnDate,
+        expectedReturnDate: dueUtc,
         waybillNumber: passNum,
+        isLongTermCustody: isLongTerm,
+        durationLabel: isLongTerm ? 'Long-Term' : durationLabel,
       ),
     );
 
@@ -2183,6 +2549,9 @@ class AppState extends ChangeNotifier {
       'projectName': projectName,
       'quantity': qty,
       'dispatchNotes': notes,
+      if (dueUtc != null) 'expectedReturnAtUtc': dueUtc.toUtc().toIso8601String(),
+      if (isLongTerm || durationLabel != null)
+        'durationLabel': isLongTerm ? 'Long-Term' : durationLabel,
     };
 
     if (ApiService.hasActiveSession) {
@@ -2193,6 +2562,8 @@ class AppState extends ChangeNotifier {
         projectName: projectName,
         quantity: qty,
         dispatchNotes: notes,
+        expectedReturnAtUtc: dueUtc,
+        durationLabel: isLongTerm ? 'Long-Term' : durationLabel,
       ).then((res) {
         if (res != null) {
           syncAllLiveDataFromApi();
@@ -2219,6 +2590,7 @@ class AppState extends ChangeNotifier {
     String? borrowingBusinessUnitName,
     DateTime? expectedReturnDate,
     String? waybillNumber,
+    String? durationLabel,
   }) {
     int dispatchedCount = 0;
     final passNum = waybillNumber ?? 'WB-${DateTime.now().year}-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
@@ -2234,6 +2606,7 @@ class AppState extends ChangeNotifier {
         borrowingBusinessUnitName: borrowingBusinessUnitName,
         expectedReturnDate: expectedReturnDate,
         waybillNumber: passNum,
+        durationLabel: durationLabel,
       );
       if (success) dispatchedCount++;
     }

@@ -222,55 +222,55 @@ class AppSidebar extends StatelessWidget {
                         ? [
                             _SidebarSubItem(
                               index: 0,
-                              label: state.isSwahili ? 'Vifaa Vyangu' : 'My Equipment',
+                              label: state.isSwahili ? 'Vifaa Vyangu' : 'With Me',
                             ),
                             _SidebarSubItem(
                               index: 1,
-                              label: state.isSwahili ? 'Katalogi ya Stoo' : 'Store Catalog',
+                              label: state.isSwahili ? 'Vifaa Vyote' : 'All Assets',
                             ),
                           ]
                         : [
                             _SidebarSubItem(
                               index: 0,
-                              label: state.isSwahili ? 'Katalogi ya Vifaa' : 'Asset Directory',
+                              label: state.isSwahili ? 'Vifaa Vyote' : 'All Assets',
                               isVisible: persona.hasCapability(UserCapability.viewAssets) || persona.isGroupOwner,
                             ),
                             _SidebarSubItem(
                               index: 1,
-                              label: state.isSwahili ? 'Maombi ya Vifaa' : 'Requisitions',
+                              label: state.isSwahili ? 'Maombi' : 'Asset Requests',
                               badgeText: state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').isNotEmpty
-                                  ? '${state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').length} New'
+                                  ? '${state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').length}'
                                   : null,
                               badgeColor: AppColors.warningAmber,
                               isVisible: canManageRequisitions,
                             ),
                             _SidebarSubItem(
                               index: 2,
-                              label: state.isSwahili ? 'Toa Kifaa' : 'Check Out',
+                              label: state.isSwahili ? 'Toa Kazini' : 'Check Out',
                               isVisible: canDispatch,
                             ),
                             _SidebarSubItem(
                               index: 3,
-                              label: state.isSwahili ? 'Kupokea (Returns)' : 'Receive Returns',
+                              label: state.isSwahili ? 'Rudisha Haraka' : 'Quick Return',
                               isVisible: canCheckIn,
                             ),
                             _SidebarSubItem(
                               index: 4,
-                              label: state.isSwahili ? 'Matengenezo (Fundi)' : 'Workshop Repairs',
+                              label: state.isSwahili ? 'Matengenezo' : 'In Repair',
                               badgeText: state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair || a.isServiceDue).isNotEmpty
-                                  ? '${state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair || a.isServiceDue).length} ATTN'
+                                  ? '${state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair || a.isServiceDue).length}'
                                   : null,
                               badgeColor: AppColors.dangerRed,
                               isVisible: canRepair,
                             ),
                             _SidebarSubItem(
                               index: 5,
-                              label: state.isSwahili ? 'Stika Studio' : 'Sticker Studio',
+                              label: state.isSwahili ? 'Chapa Stika' : 'Print Tags',
                               isVisible: canPrintLabels,
                             ),
                             _SidebarSubItem(
                               index: 6,
-                              label: state.isSwahili ? 'Thamani ya Vifaa' : 'Portfolio Valuation',
+                              label: state.isSwahili ? 'Thamani' : 'Book Value',
                               isVisible: canViewValuation,
                             ),
                           ],
@@ -283,38 +283,43 @@ class AppSidebar extends StatelessWidget {
                     subItems: [
                       _SidebarSubItem(
                         index: 0,
-                        label: state.isSwahili ? 'POS Terminal' : 'POS Terminal',
+                        label: s.barOrderTab,
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 1,
-                        label: state.isSwahili ? 'Cashier & Malipo' : 'Cashier & Payments',
+                        label: s.barCashierTab,
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 2,
-                        label: state.isSwahili ? 'Foleni ya Kaunta (BDS)' : 'Counter Queue (BDS)',
+                        label: s.barQueueTab,
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 3,
-                        label: state.isSwahili ? 'Bidhaa, Stoo & GRN' : 'Stock, Items & GRN',
+                        label: s.barStockTab,
                         isVisible: isBarManagerOrStore,
                       ),
                       _SidebarSubItem(
                         index: 4,
-                        label: state.isSwahili ? 'Fungua Shift' : 'Open Shift',
+                        label: s.barOpenShift,
                         isVisible: canConductBarAudit,
                       ),
                       _SidebarSubItem(
                         index: 5,
-                        label: state.isSwahili ? 'Funga Shift & Breakage' : 'Close Shift & Breakage',
+                        label: s.barCloseShift,
                         isVisible: canConductBarAudit,
                       ),
                       _SidebarSubItem(
                         index: 6,
-                        label: state.isSwahili ? 'Z-Report & Hesabu' : 'Z-Report & Settlement',
+                        label: s.barShiftCash,
                         isVisible: canViewBarVariance,
+                      ),
+                      _SidebarSubItem(
+                        index: 7,
+                        label: s.barGuestsTab,
+                        isVisible: isBarManagerOrStore,
                       ),
                     ],
                   ),
@@ -331,38 +336,95 @@ class AppSidebar extends StatelessWidget {
                       ),
                       _SidebarSubItem(
                         index: 1,
-                        label: state.isSwahili ? 'Zinazosubiri Malipo' : 'Awaiting Payment',
+                        label: state.isSwahili ? 'Zinasubiri' : 'Unpaid Bills',
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 2,
-                        label: state.isSwahili ? 'Zilizochelewa' : 'Overdue Invoices',
+                        label: state.isSwahili ? 'Zimechelewa' : 'Overdue',
                         badgeText: state.invoices.where((i) => i.status.toLowerCase() == 'overdue').isNotEmpty
-                            ? '${state.invoices.where((i) => i.status.toLowerCase() == 'overdue').length} Late'
+                            ? '${state.invoices.where((i) => i.status.toLowerCase() == 'overdue').length}'
                             : null,
                         badgeColor: AppColors.dangerRed,
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 3,
-                        label: state.isSwahili ? 'Mapato Yaliyolipwa' : 'Collected Revenue',
+                        label: state.isSwahili ? 'Zilizolipwa' : 'Paid',
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 4,
-                        label: state.isSwahili ? 'Orodha ya Wateja' : 'Client Directory',
+                        label: s.clientsLabel,
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 5,
-                        label: state.isSwahili ? 'Uchambuzi wa Fedha' : 'AR Analytics',
+                        label: state.isSwahili ? 'Fedha' : 'Totals',
                         isVisible: persona.isGroupOwner ||
                             persona.hasCapability(UserCapability.viewAssetFinancials) ||
                             persona.role == UserRole.accountantBilling,
                       ),
                       _SidebarSubItem(
                         index: 6,
-                        label: state.isSwahili ? 'Tengeneza Ankara Mpya' : 'New Invoice',
+                        label: state.isSwahili ? 'Ankara Mpya' : 'New Invoice',
+                        isVisible: true,
+                      ),
+                    ],
+                  ),
+                  _buildNavItem(
+                    module: AppModule.financeAccounting,
+                    icon: Icons.account_balance_wallet_outlined,
+                    label: state.isSwahili ? 'Fedha & Vocha' : 'Finance & Vouchers',
+                    collapsed: collapsed,
+                    subItems: [
+                      _SidebarSubItem(
+                        index: 0,
+                        label: state.isSwahili ? 'Maombi Yangu' : 'My Requests',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 1,
+                        label: state.isSwahili ? 'Idhini & Malipo' : 'Approvals Queue',
+                        isVisible: persona.role == UserRole.departmentHead ||
+                            persona.role == UserRole.barOperationsManager ||
+                            persona.role == UserRole.barSupervisor ||
+                            persona.role == UserRole.accountantBilling ||
+                            persona.isGroupOwner,
+                      ),
+                      _SidebarSubItem(
+                        index: 2,
+                        label: state.isSwahili ? 'Madeni (AR Aging)' : 'AR Aging',
+                        isVisible: persona.role == UserRole.accountantBilling || persona.isGroupOwner,
+                      ),
+                      _SidebarSubItem(
+                        index: 3,
+                        label: state.isSwahili ? 'Ripoti & GL' : 'Auto Reports & GL',
+                        isVisible: persona.role == UserRole.accountantBilling ||
+                            persona.role == UserRole.inventoryAuditor ||
+                            persona.isGroupOwner,
+                      ),
+                    ],
+                  ),
+                  _buildNavItem(
+                    module: AppModule.auditLogs,
+                    icon: Icons.verified_user_outlined,
+                    label: state.isSwahili ? 'Kumbukumbu (Audit)' : 'Audit & Activity',
+                    collapsed: collapsed,
+                    subItems: [
+                      _SidebarSubItem(
+                        index: 0,
+                        label: state.isSwahili ? 'Mabadiliko Yote' : 'System Changes',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 1,
+                        label: state.isSwahili ? 'Usalama & API' : 'Security & API',
+                        isVisible: true,
+                      ),
+                      _SidebarSubItem(
+                        index: 2,
+                        label: state.isSwahili ? 'Hakiki Mnyororo' : 'Verify Integrity',
                         isVisible: true,
                       ),
                     ],
@@ -375,30 +437,30 @@ class AppSidebar extends StatelessWidget {
                     subItems: [
                       _SidebarSubItem(
                         index: 0,
-                        label: state.isSwahili ? 'Wafanyakazi Hai' : 'Active Directory',
+                        label: s.usersTabActive,
                         isVisible: canViewUsers,
                       ),
                       _SidebarSubItem(
                         index: 1,
-                        label: state.isSwahili ? 'Kusubiri Idhini' : 'Pending Activation',
+                        label: s.usersTabPending,
                         badgeText: state.employees.where((e) => e.status == 'PendingActivation').isNotEmpty
-                            ? '${state.employees.where((e) => e.status == 'PendingActivation').length} Queued'
+                            ? '${state.employees.where((e) => e.status == 'PendingActivation').length}'
                             : null,
                         badgeColor: AppColors.warningAmber,
                         isVisible: canActivateUsers,
                       ),
                       _SidebarSubItem(
                         index: 2,
-                        label: state.isSwahili ? 'Akaunti Zilizofungwa' : 'Locked Accounts',
+                        label: s.usersTabLocked,
                         badgeText: state.employees.where((e) => e.status == 'Locked').isNotEmpty
-                            ? '${state.employees.where((e) => e.status == 'Locked').length} Locked'
+                            ? '${state.employees.where((e) => e.status == 'Locked').length}'
                             : null,
                         badgeColor: AppColors.dangerRed,
                         isVisible: canUnlockUsers,
                       ),
                       _SidebarSubItem(
                         index: 3,
-                        label: state.isSwahili ? 'Kumbukumbu za Usalama' : 'Security Audit Log',
+                        label: s.usersTabAudit,
                         isVisible: canViewAuditLogs,
                       ),
                     ],

@@ -7,6 +7,8 @@ public enum AppModule
     AssetManagement,
     BarInventory,
     InvoiceManagement,
+    FinanceAccounting,
+    AuditLogs,
     UsersAccess,
     Settings
 }

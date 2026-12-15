@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_hardware/services/hardware_scanner_service.dart';
@@ -13,8 +14,10 @@ import 'package:magique_ui/shared/widgets/top_header_bar.dart';
 import '../../shared/widgets/command_palette_dialog.dart';
 import '../../shared/widgets/mobile_downloads_dialog.dart';
 import '../assets/asset_management_screen.dart';
+import '../audit/audit_logs_screen.dart';
 import '../bar/bar_inventory_screen.dart';
 import '../executive/executive_dashboard_screen.dart';
+import '../finance/finance_accounting_screen.dart';
 import '../hub/system_hub_screen.dart';
 import '../invoices/invoice_management_screen.dart';
 import '../settings/settings_screen.dart';
@@ -107,6 +110,8 @@ class _MainShellState extends State<MainShell> {
 
   void _showMandatoryPinSetupDialog() {
     final isFirstTime = !widget.state.hasPin;
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final oldPinCtrl = TextEditingController();
     final newPinCtrl = TextEditingController();
     final confirmPinCtrl = TextEditingController();
@@ -128,74 +133,73 @@ class _MainShellState extends State<MainShell> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    isFirstTime
-                        ? (widget.state.isSwahili ? 'Weka PIN Yako ya Usalama' : 'Set Your 4-Digit Security PIN')
-                        : (widget.state.isSwahili ? 'Badilisha PIN ya Awali' : 'Update Your Initial Security PIN'),
+                    isFirstTime ? s.loginSetPinTitle : (sw ? 'Badilisha PIN' : 'Change PIN'),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
             ),
             content: SizedBox(
-              width: Responsive.dialogWidth(ctx, maxWidth: 400),
+              width: Responsive.dialogWidth(ctx, maxWidth: 360),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                  Text(
-                    isFirstTime
-                        ? 'Welcome! Your account is active. Choose a private 4-digit Security PIN for asset handshakes and approvals (avoid 1234, 0000, or repeating digits).'
-                        : 'For security, please replace your initial PIN with your own private 4-digit PIN before continuing.',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
-                  ),
-                  const SizedBox(height: 14),
-                  if (!isFirstTime) ...[
+                    Text(
+                      s.loginSetPinSubtitle,
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 14),
+                    if (!isFirstTime) ...[
+                      TextField(
+                        controller: oldPinCtrl,
+                        obscureText: true,
+                        maxLength: 4,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: InputDecoration(
+                          labelText: sw ? 'PIN ya Sasa *' : 'Current PIN *',
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
-                      controller: oldPinCtrl,
+                      controller: newPinCtrl,
                       obscureText: true,
                       maxLength: 4,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Current / Initial 4-Digit PIN *',
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: sw ? 'PIN Mpya *' : 'New PIN *',
                         counterText: '',
                       ),
                     ),
                     const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: newPinCtrl,
-                    obscureText: true,
-                    maxLength: 4,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'New 4-Digit PIN *',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: confirmPinCtrl,
-                    obscureText: true,
-                    maxLength: 4,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Confirm 4-Digit PIN *',
-                      counterText: '',
-                    ),
-                  ),
-                  if (errorMsg != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      errorMsg!,
-                      style: const TextStyle(
-                        color: AppColors.dangerRed,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    TextField(
+                      controller: confirmPinCtrl,
+                      obscureText: true,
+                      maxLength: 4,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Rudia PIN *' : 'Repeat PIN *',
+                        counterText: '',
                       ),
                     ),
+                    if (errorMsg != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorMsg!,
+                        style: const TextStyle(
+                          color: AppColors.dangerRed,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
                 ),
               ),
             ),
@@ -210,15 +214,15 @@ class _MainShellState extends State<MainShell> {
                         final pinRegex = RegExp(r'^[0-9]{4}$');
 
                         if (!isFirstTime && !pinRegex.hasMatch(oldPin)) {
-                          setDlgState(() => errorMsg = 'Enter your current 4-digit PIN.');
+                          setDlgState(() => errorMsg = sw ? 'Weka tarakimu 4' : 'Enter 4 digits');
                           return;
                         }
                         if (!pinRegex.hasMatch(newPin)) {
-                          setDlgState(() => errorMsg = 'New PIN must be exactly 4 numeric digits.');
+                          setDlgState(() => errorMsg = sw ? 'Weka tarakimu 4' : 'Enter 4 digits');
                           return;
                         }
                         if (newPin != confirmPin) {
-                          setDlgState(() => errorMsg = 'PIN confirmation does not match.');
+                          setDlgState(() => errorMsg = sw ? 'PIN hazifanani' : 'PINs do not match');
                           return;
                         }
 
@@ -239,8 +243,8 @@ class _MainShellState extends State<MainShell> {
                           Navigator.pop(ctx);
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Security PIN set successfully!'),
+                              SnackBar(
+                                content: Text(sw ? 'PIN imehifadhiwa' : 'PIN saved'),
                                 backgroundColor: AppColors.successGreen,
                               ),
                             );
@@ -248,7 +252,7 @@ class _MainShellState extends State<MainShell> {
                         } else {
                           setDlgState(() {
                             isSaving = false;
-                            errorMsg = (res['error'] ?? 'Could not save Security PIN.').toString();
+                            errorMsg = (res['error'] ?? (sw ? 'Imeshindikana' : 'Save failed')).toString();
                           });
                         }
                       },
@@ -258,7 +262,7 @@ class _MainShellState extends State<MainShell> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
-                    : Text(isFirstTime ? 'Set Security PIN' : 'Update Security PIN'),
+                    : Text(s.saveLabel),
               ),
             ],
           ),
@@ -346,7 +350,7 @@ class _MainShellState extends State<MainShell> {
                   isScannerConnected: HardwareScannerService.instance.isEnabled,
                   scannerName: 'HID Laser Scanner',
                   isPrinterConnected: true,
-                  printerName: 'ESC/POS Thermal',
+                  printerName: 'Thermal Printer',
                   isOnline: ApiService.hasActiveSession,
                   pendingOfflineSyncCount: OfflineSyncQueue().pendingCount,
                   isSseConnected: widget.state.isNotificationStreamConnected,
@@ -370,6 +374,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _buildMobileBottomBar() {
+    final s = AppStrings.of(widget.state.currentLanguage);
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -391,7 +396,7 @@ class _MainShellState extends State<MainShell> {
               Expanded(
                 child: _MobileBarItem(
                   icon: Icons.home_rounded,
-                  label: 'Hub',
+                  label: s.menuSystemHub,
                   isSelected: widget.state.activeModule == AppModule.systemHub,
                   onTap: () => widget.state.setActiveModule(AppModule.systemHub),
                 ),
@@ -400,7 +405,7 @@ class _MainShellState extends State<MainShell> {
                 child: _MobileBarItem(
                   icon: Icons.inventory_2_outlined,
                   activeIcon: Icons.inventory_2_rounded,
-                  label: widget.state.isSwahili ? 'Vifaa' : 'Assets',
+                  label: s.menuAssetManagement,
                   isSelected: widget.state.activeModule == AppModule.assetManagement,
                   onTap: () => widget.state.setActiveModule(AppModule.assetManagement),
                 ),
@@ -409,7 +414,7 @@ class _MainShellState extends State<MainShell> {
                 child: _MobileBarItem(
                   icon: Icons.receipt_long_outlined,
                   activeIcon: Icons.receipt_long_rounded,
-                  label: widget.state.isSwahili ? 'Ankara' : 'Invoices',
+                  label: s.menuInvoices,
                   isSelected: widget.state.activeModule == AppModule.invoiceManagement,
                   onTap: () => widget.state.setActiveModule(AppModule.invoiceManagement),
                 ),
@@ -418,7 +423,7 @@ class _MainShellState extends State<MainShell> {
                 child: _MobileBarItem(
                   icon: Icons.local_bar_outlined,
                   activeIcon: Icons.local_bar_rounded,
-                  label: widget.state.isSwahili ? 'Baa' : 'Bar Stock',
+                  label: s.menuBarStock,
                   isSelected: widget.state.activeModule == AppModule.barInventory,
                   onTap: () => widget.state.setActiveModule(AppModule.barInventory),
                 ),
@@ -450,6 +455,10 @@ class _MainShellState extends State<MainShell> {
         return BarInventoryScreen(key: const ValueKey('Bar'), state: widget.state);
       case AppModule.invoiceManagement:
         return InvoiceManagementScreen(key: const ValueKey('Invoices'), appState: widget.state);
+      case AppModule.financeAccounting:
+        return FinanceAccountingScreen(key: const ValueKey('Finance'), state: widget.state);
+      case AppModule.auditLogs:
+        return AuditLogsScreen(key: const ValueKey('Audit'), state: widget.state);
       case AppModule.usersAccess:
         return UsersAccessScreen(key: const ValueKey('Users'), state: widget.state);
       case AppModule.settings:

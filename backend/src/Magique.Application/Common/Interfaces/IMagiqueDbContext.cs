@@ -38,6 +38,14 @@ public interface IMagiqueDbContext
     DbSet<InvoiceLineItem> InvoiceLineItems { get; }
     DbSet<PaymentRecord> PaymentRecords { get; }
     DbSet<InvoiceSequence> InvoiceSequences { get; }
+    DbSet<ChartOfAccount> ChartOfAccounts { get; }
+    DbSet<FiscalPeriod> FiscalPeriods { get; }
+    DbSet<TaxCode> TaxCodes { get; }
+    DbSet<FinancialAccount> FinancialAccounts { get; }
+    DbSet<JournalEntry> JournalEntries { get; }
+    DbSet<JournalLine> JournalLines { get; }
+    DbSet<FinanceRequest> FinanceRequests { get; }
+    DbSet<ImprestRetirementLine> ImprestRetirementLines { get; }
 
     // Hospitality, Bar POS & Stock Ledger (hospitality)
     DbSet<BarStation> BarStations { get; }
@@ -57,9 +65,14 @@ public interface IMagiqueDbContext
     DbSet<BarShiftCountLine> BarShiftCountLines { get; }
     DbSet<DrinkRecipe> DrinkRecipes { get; }
     DbSet<DrinkRecipeIngredient> DrinkRecipeIngredients { get; }
+    DbSet<BarVenueGuestConfig> BarVenueGuestConfigs { get; }
+    DbSet<BarGuestProfile> BarGuestProfiles { get; }
+    DbSet<BarGuestFeedback> BarGuestFeedbacks { get; }
+    DbSet<BarOfferVoucher> BarOfferVouchers { get; }
 
     // Security Audit & Notifications (audit)
     DbSet<SecurityAuditLog> SecurityAuditLogs { get; }
+    DbSet<EntityChangeAuditLog> EntityChangeAuditLogs { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<UserDeviceToken> UserDeviceTokens { get; }
 

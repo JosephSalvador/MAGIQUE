@@ -43,6 +43,14 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<InvoiceLineItem> InvoiceLineItems => Set<InvoiceLineItem>();
     public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
     public DbSet<InvoiceSequence> InvoiceSequences => Set<InvoiceSequence>();
+    public DbSet<ChartOfAccount> ChartOfAccounts => Set<ChartOfAccount>();
+    public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
+    public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
+    public DbSet<FinancialAccount> FinancialAccounts => Set<FinancialAccount>();
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+    public DbSet<FinanceRequest> FinanceRequests => Set<FinanceRequest>();
+    public DbSet<ImprestRetirementLine> ImprestRetirementLines => Set<ImprestRetirementLine>();
 
     // Hospitality, Bar POS & Stock Ledger (hospitality)
     public DbSet<BarStation> BarStations => Set<BarStation>();
@@ -62,9 +70,14 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<BarShiftCountLine> BarShiftCountLines => Set<BarShiftCountLine>();
     public DbSet<DrinkRecipe> DrinkRecipes => Set<DrinkRecipe>();
     public DbSet<DrinkRecipeIngredient> DrinkRecipeIngredients => Set<DrinkRecipeIngredient>();
+    public DbSet<BarVenueGuestConfig> BarVenueGuestConfigs => Set<BarVenueGuestConfig>();
+    public DbSet<BarGuestProfile> BarGuestProfiles => Set<BarGuestProfile>();
+    public DbSet<BarGuestFeedback> BarGuestFeedbacks => Set<BarGuestFeedback>();
+    public DbSet<BarOfferVoucher> BarOfferVouchers => Set<BarOfferVoucher>();
 
     // Security Audit & Notifications (audit)
     public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
+    public DbSet<EntityChangeAuditLog> EntityChangeAuditLogs => Set<EntityChangeAuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
 
@@ -81,6 +94,8 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
             modelBuilder.Entity<StationStockBalance>().Property<uint>("xmin").IsRowVersion();
             modelBuilder.Entity<Invoice>().Property<uint>("xmin").IsRowVersion();
             modelBuilder.Entity<IdentityCodeSequence>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<FinancialAccount>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<FinanceRequest>().Property<uint>("xmin").IsRowVersion();
         }
     }
 }

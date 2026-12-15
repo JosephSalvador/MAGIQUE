@@ -135,10 +135,19 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
 
+                    b.Property<string>("DurationLabel")
+                        .HasColumnType("text");
+
                     b.Property<decimal?>("EstimatedRepairCostTzs")
                         .HasColumnType("numeric(15,2)");
 
+                    b.Property<DateTime?>("ExpectedReturnAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<bool>("IsDamagedReturn")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsLongTermCustody")
                         .HasColumnType("boolean");
 
                     b.Property<string>("OfficeLocation")
@@ -309,6 +318,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(15,2)")
                         .HasDefaultValue(0.0m);
 
+                    b.Property<DateTime?>("CurrentDueReturnAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<string>("CurrentProjectName")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -327,6 +339,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsLongTermCustody")
                         .HasColumnType("boolean");
 
                     b.Property<decimal?>("LastRepairCostTzs")
@@ -793,10 +808,182 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.ToTable("bar_grn_receipts", "hospitality");
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.BarGuestFeedback", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Acknowledged")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("OrderNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TableLabel")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid?>("VenueTableId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId", "CreatedAt");
+
+                    b.ToTable("bar_guest_feedback", "hospitality");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.BarGuestProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("BirthdayDay")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("BirthdayMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("FavoriteCategory")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<DateTime?>("LastVisitAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("MarketingOptIn")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("StampCount")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("TotalSpentTzs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<int>("TotalVisits")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId", "PhoneNumber")
+                        .IsUnique();
+
+                    b.HasIndex("BusinessUnitId", "BirthdayMonth", "BirthdayDay");
+
+                    b.ToTable("bar_guest_profiles", "hospitality");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.BarOfferVoucher", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BarGuestProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("IsRedeemed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("RedeemedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("RedeemedOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("VoucherCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BarGuestProfileId");
+
+                    b.HasIndex("BusinessUnitId", "VoucherCode")
+                        .IsUnique();
+
+                    b.ToTable("bar_offer_vouchers", "hospitality");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.BarOrder", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AppliedVoucherCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("BarGuestProfileId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("BartenderUserId")
@@ -1001,6 +1188,10 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AllergenTags")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<bool>("AllowTotSale")
                         .HasColumnType("boolean");
 
@@ -1051,10 +1242,17 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<int?>("FullBottleWeightGrams")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPopularQuickPick")
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("LocationId")
@@ -1537,6 +1735,70 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.ToTable("bar_stock_movements", "hospitality");
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.BarVenueGuestConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowGuestOrdering")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GoogleReviewUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("LipaNambaCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("LipaNambaName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("LoyaltyRewardTitle")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("LoyaltyTargetStamps")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("VenueDisplayName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("VenueQrToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("WifiPassword")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("WifiSsid")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId")
+                        .IsUnique();
+
+                    b.HasIndex("VenueQrToken")
+                        .IsUnique();
+
+                    b.ToTable("bar_venue_guest_configs", "hospitality");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.BusinessUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1597,6 +1859,55 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("business_units", "org");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.ChartOfAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSystemAccount")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("NormalBalance")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ParentAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PlainLabel")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId", "AccountCode")
+                        .IsUnique();
+
+                    b.ToTable("chart_of_accounts", "finance");
                 });
 
             modelBuilder.Entity("Magique.Domain.Entities.ClientProfile", b =>
@@ -1919,6 +2230,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ActivatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AdditionalBusinessUnitIdsCsv")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("BusinessUnitId")
                         .HasColumnType("uuid");
 
@@ -2027,6 +2341,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("SecondaryRolesCsv")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("SecurityStamp")
                         .HasColumnType("uuid");
 
@@ -2049,6 +2366,343 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("users", "iam");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.EntityChangeAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorEmployeeCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChangedColumns")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("EntityName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("NewValuesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OldValuesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("EntityName", "EntityId");
+
+                    b.HasIndex("Module", "Timestamp");
+
+                    b.ToTable("entity_change_audit_logs", "audit");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.FinanceRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AccountantVerifiedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("AccountantVerifierUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ChartOfAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DepartmentName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("DeptApprovedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("DeptApproverUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("DisbursedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("DisbursedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("FinalApprovedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("FinalApproverUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ImprestDueDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PayeeName")
+                        .HasMaxLength(180)
+                        .HasColumnType("character varying(180)");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("PlainCategory")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("RejectedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("RequestNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("RequestType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RequesterName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("RequesterUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresFinalApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("RetiredAmountTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<decimal>("ReturnedCashTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("TaxCodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("VendorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestNumber")
+                        .IsUnique();
+
+                    b.HasIndex("RequesterUserId", "Status");
+
+                    b.HasIndex("BusinessUnitId", "Status", "CreatedAt");
+
+                    b.ToTable("finance_requests", "finance");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.FinancialAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("AccountType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BankOrProvider")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChartOfAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("CurrentBalanceTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("financial_accounts", "finance");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.FiscalPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId", "Year", "Month")
+                        .IsUnique();
+
+                    b.ToTable("fiscal_periods", "finance");
                 });
 
             modelBuilder.Entity("Magique.Domain.Entities.HardwareDevice", b =>
@@ -2188,6 +2842,45 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.ToTable("identity_code_sequences", "org");
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.ImprestRetirementLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ChartOfAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("FinanceRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReceiptNumber")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinanceRequestId");
+
+                    b.ToTable("imprest_retirement_lines", "finance");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2244,6 +2937,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("IssueDate")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Notes")
                         .HasColumnType("text");
@@ -2392,6 +3088,122 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.ToTable("invoice_sequences", "finance");
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.JournalEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<DateTime>("EntryDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("EntryNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<Guid?>("FiscalPeriodId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PostedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("PostedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid?>("ReversedEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SourceEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryNumber")
+                        .IsUnique();
+
+                    b.HasIndex("BusinessUnitId", "EntryDate");
+
+                    b.HasIndex("SourceType", "SourceEntityId");
+
+                    b.ToTable("journal_entries", "finance");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.JournalLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChartOfAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CostCenter")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<decimal>("CreditTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("DebitTzs")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("JournalEntryId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChartOfAccountId");
+
+                    b.HasIndex("JournalEntryId");
+
+                    b.ToTable("journal_lines", "finance");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.Location", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2534,11 +3346,17 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsVoided")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime>("PaymentDate")
                         .HasColumnType("timestamp without time zone");
@@ -2561,6 +3379,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("VoidedAt")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<decimal>("WithholdingTaxTzs")
+                        .HasColumnType("numeric");
 
                     b.HasKey("Id");
 
@@ -2982,6 +3803,55 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.ToTable("system_settings", "org");
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.TaxCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessUnitId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("InputAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("OutputAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("RatePercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)");
+
+                    b.Property<int>("TaxType")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessUnitId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("tax_codes", "finance");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.UserBusinessUnitRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3153,11 +4023,19 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("BillRequested")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("BusinessUnitId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Capacity")
                         .HasColumnType("integer");
+
+                    b.Property<string>("FloorStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -3167,10 +4045,30 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTime?>("LastOrderAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("QrToken")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("SeatedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("ServiceRequestedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<Guid>("VenueZoneId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("WaiterCallRequested")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("QrToken")
+                        .IsUnique();
 
                     b.HasIndex("VenueZoneId");
 
@@ -3185,6 +4083,9 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowGuestSelfOrder")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("BusinessUnitId")
                         .HasColumnType("uuid");
@@ -3209,6 +4110,11 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)");
 
                     b.Property<string>("PaymentMode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("ZoneMode")
                         .IsRequired()
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
@@ -3337,6 +4243,16 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("BarProduct");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.BarOfferVoucher", b =>
+                {
+                    b.HasOne("Magique.Domain.Entities.BarGuestProfile", "BarGuestProfile")
+                        .WithMany()
+                        .HasForeignKey("BarGuestProfileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("BarGuestProfile");
                 });
 
             modelBuilder.Entity("Magique.Domain.Entities.BarOrder", b =>
@@ -3631,6 +4547,17 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.ImprestRetirementLine", b =>
+                {
+                    b.HasOne("Magique.Domain.Entities.FinanceRequest", "FinanceRequest")
+                        .WithMany("RetirementLines")
+                        .HasForeignKey("FinanceRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FinanceRequest");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.Invoice", b =>
                 {
                     b.HasOne("Magique.Domain.Entities.BusinessUnit", null)
@@ -3675,6 +4602,25 @@ namespace Magique.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BusinessUnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.JournalLine", b =>
+                {
+                    b.HasOne("Magique.Domain.Entities.ChartOfAccount", "ChartOfAccount")
+                        .WithMany()
+                        .HasForeignKey("ChartOfAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Magique.Domain.Entities.JournalEntry", "JournalEntry")
+                        .WithMany("Lines")
+                        .HasForeignKey("JournalEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChartOfAccount");
+
+                    b.Navigation("JournalEntry");
                 });
 
             modelBuilder.Entity("Magique.Domain.Entities.Location", b =>
@@ -3857,11 +4803,21 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Navigation("EmployeeProfile");
                 });
 
+            modelBuilder.Entity("Magique.Domain.Entities.FinanceRequest", b =>
+                {
+                    b.Navigation("RetirementLines");
+                });
+
             modelBuilder.Entity("Magique.Domain.Entities.Invoice", b =>
                 {
                     b.Navigation("Items");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("Magique.Domain.Entities.JournalEntry", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Magique.Domain.Entities.VenueZone", b =>

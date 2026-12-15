@@ -29,15 +29,17 @@ public static class DependencyInjection
             connectionString = "Host=localhost;Port=5432;Database=magique_business_os;Username=postgres;Password=SecretPostgresPassword123!";
         }
 
-        services.AddDbContext<MagiqueDbContext>(options =>
+        services.AddHttpContextAccessor();
+        services.AddScoped<AuditSaveChangesInterceptor>();
+
+        services.AddDbContext<MagiqueDbContext>((sp, options) =>
         {
             options.UseNpgsql(connectionString, b => b.MigrationsAssembly(typeof(MagiqueDbContext).Assembly.FullName));
+            options.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
             options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
         });
 
         services.AddScoped<IMagiqueDbContext>(provider => provider.GetRequiredService<MagiqueDbContext>());
-
-        services.AddHttpContextAccessor();
 
         services.AddSingleton<IPinHasher, Argon2PinHasher>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();

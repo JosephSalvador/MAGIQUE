@@ -63,6 +63,22 @@ public class AuditController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("changes/paged")]
+    [HasPermission(Permissions.AuditRead)]
+    [ProducesResponseType(typeof(PagedResult<EntityChangeAuditLogDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPagedEntityChanges(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? module = null,
+        [FromQuery] string? operation = null,
+        [FromQuery] Guid? businessUnitId = null,
+        [FromQuery] string? search = null)
+    {
+        var result = await _mediator.Send(new GetPagedEntityChangeAuditLogsQuery(
+            page, pageSize, module, operation, businessUnitId, search));
+        return Ok(result);
+    }
+
     /// <summary>
     /// Performs full cryptographic SHA-256 hash-chain verification across all stored audit records.
     /// Mathematically proves zero tampering, deletion, or backdating.

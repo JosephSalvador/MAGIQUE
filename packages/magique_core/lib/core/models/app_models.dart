@@ -10,6 +10,9 @@ enum UserRole {
   accountantBilling,
   inventoryAuditor,
   systemAdministrator,
+  barCashier,
+  kitchenChef,
+  barSupervisor,
 }
 
 enum AppModule {
@@ -18,6 +21,8 @@ enum AppModule {
   assetManagement,
   barInventory,
   invoiceManagement,
+  financeAccounting,
+  auditLogs,
   usersAccess,
   settings,
 }
@@ -340,6 +345,8 @@ class AssetItem {
   final String? loanedToBusinessUnitId;
   final String? loanedToBusinessUnitName;
   final double? totalLifetimeRepairCostTzs;
+  final DateTime? currentDueReturnAtUtc;
+  final bool isLongTermCustody;
 
   const AssetItem({
     required this.id,
@@ -377,6 +384,8 @@ class AssetItem {
     this.loanedToBusinessUnitId,
     this.loanedToBusinessUnitName,
     this.totalLifetimeRepairCostTzs,
+    this.currentDueReturnAtUtc,
+    this.isLongTermCustody = false,
   }) : currentBookValueTzs = currentBookValueTzs ?? valueTzs;
 
   String get displayTag => shortTag.isNotEmpty ? shortTag : code;
@@ -506,6 +515,8 @@ class AssetItem {
     String? loanedToBusinessUnitId,
     String? loanedToBusinessUnitName,
     double? totalLifetimeRepairCostTzs,
+    DateTime? currentDueReturnAtUtc,
+    bool? isLongTermCustody,
   }) {
     return AssetItem(
       id: id ?? this.id,
@@ -543,6 +554,8 @@ class AssetItem {
       loanedToBusinessUnitId: loanedToBusinessUnitId ?? this.loanedToBusinessUnitId,
       loanedToBusinessUnitName: loanedToBusinessUnitName ?? this.loanedToBusinessUnitName,
       totalLifetimeRepairCostTzs: totalLifetimeRepairCostTzs ?? this.totalLifetimeRepairCostTzs,
+      currentDueReturnAtUtc: currentDueReturnAtUtc ?? this.currentDueReturnAtUtc,
+      isLongTermCustody: isLongTermCustody ?? this.isLongTermCustody,
     );
   }
 }
@@ -610,6 +623,8 @@ class AssetCheckoutRecord {
   final String? borrowingBusinessUnitName;
   final DateTime? expectedReturnDate;
   final String? waybillNumber;
+  final bool isLongTermCustody;
+  final String? durationLabel;
 
   AssetCheckoutRecord({
     required this.id,
@@ -630,6 +645,8 @@ class AssetCheckoutRecord {
     this.borrowingBusinessUnitName,
     this.expectedReturnDate,
     this.waybillNumber,
+    this.isLongTermCustody = false,
+    this.durationLabel,
   });
 }
 
@@ -796,6 +813,7 @@ class EmployeeAccount {
   final String? businessUnitId;
   final String? businessUnitName;
   final String? officeLocation;
+  final List<String> secondaryRoles;
   Set<UserCapability> customCapabilities;
 
   EmployeeAccount({
@@ -813,8 +831,21 @@ class EmployeeAccount {
     this.businessUnitId,
     this.businessUnitName,
     this.officeLocation,
+    this.secondaryRoles = const [],
     Set<UserCapability>? customCapabilities,
   }) : customCapabilities = customCapabilities ?? {};
+
+  List<String> get allRoles {
+    final result = <String>[];
+    if (roleTitle.trim().isNotEmpty) result.add(roleTitle.trim());
+    for (final sec in secondaryRoles) {
+      final clean = sec.trim();
+      if (clean.isNotEmpty && !result.any((r) => r.toLowerCase() == clean.toLowerCase())) {
+        result.add(clean);
+      }
+    }
+    return result;
+  }
 
   Set<UserCapability> get effectiveCapabilities {
     if (customCapabilities.isNotEmpty) {
@@ -876,7 +907,12 @@ class EmployeeAccount {
         UserCapability.settleRepairPayment,
       };
     }
-    if (role == UserRole.barOperationsManager || role == UserRole.frontBarBartender || role == UserRole.waiterFloorStaff) {
+    if (role == UserRole.barOperationsManager ||
+        role == UserRole.frontBarBartender ||
+        role == UserRole.waiterFloorStaff ||
+        role == UserRole.barCashier ||
+        role == UserRole.kitchenChef ||
+        role == UserRole.barSupervisor) {
       return {
         UserCapability.accessBarInventory,
       };

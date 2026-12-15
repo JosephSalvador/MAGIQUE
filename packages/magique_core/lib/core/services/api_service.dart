@@ -241,16 +241,21 @@ class ApiService {
     required String employeeCodeOrEmail,
     required String pin,
     String? terminalCode,
+    String? selectedRole,
   }) async {
     try {
+      final payload = <String, dynamic>{
+        'employeeCodeOrEmail': employeeCodeOrEmail.trim(),
+        'pin': pin.trim(),
+        'terminalCode': terminalCode ?? 'POS-BAR-SHARED',
+      };
+      if (selectedRole != null && selectedRole.trim().isNotEmpty) {
+        payload['selectedRole'] = selectedRole.trim();
+      }
       final response = await http.post(
         Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
         headers: _headers(requiresAuth: false),
-        body: jsonEncode({
-          'employeeCodeOrEmail': employeeCodeOrEmail.trim(),
-          'pin': pin.trim(),
-          'terminalCode': terminalCode ?? 'POS-BAR-SHARED',
-        }),
+        body: jsonEncode(payload),
       ).timeout(const Duration(seconds: 8));
 
       if (response.statusCode == 200) {
@@ -352,6 +357,8 @@ class ApiService {
     String? role,
     String? password,
     String? initialPin,
+    List<String>? secondaryRoles,
+    List<String>? additionalBusinessUnitIds,
   }) async {
     try {
       final body = <String, dynamic>{
@@ -362,6 +369,12 @@ class ApiService {
       };
       if (role != null && role.trim().isNotEmpty) {
         body['role'] = role.trim();
+      }
+      if (secondaryRoles != null && secondaryRoles.isNotEmpty) {
+        body['secondaryRoles'] = secondaryRoles;
+      }
+      if (additionalBusinessUnitIds != null && additionalBusinessUnitIds.isNotEmpty) {
+        body['additionalBusinessUnitIds'] = additionalBusinessUnitIds;
       }
       if (password != null && password.isNotEmpty) {
         body['password'] = password;
@@ -571,6 +584,8 @@ class ApiService {
     String? scope,
     String? businessUnitId,
     String? officeLocation,
+    List<String>? secondaryRoles,
+    List<String>? additionalBusinessUnitIds,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.put(
@@ -584,6 +599,8 @@ class ApiService {
               if (scope != null) 'scope': scope.trim(),
               if (businessUnitId != null) 'businessUnitId': businessUnitId.trim(),
               if (officeLocation != null) 'officeLocation': officeLocation.trim(),
+              if (secondaryRoles != null) 'secondaryRoles': secondaryRoles,
+              if (additionalBusinessUnitIds != null) 'additionalBusinessUnitIds': additionalBusinessUnitIds,
             }),
           ).timeout(const Duration(seconds: 8)));
 
@@ -593,6 +610,46 @@ class ApiService {
       return {'success': false, 'error': _extractError(response, 'Staff update failed')};
     } catch (_) {
       return {'success': false, 'error': 'Network error while updating staff profile.'};
+    }
+  }
+
+  /// Admin/Manager lock of an employee account with Step-Up PIN verification.
+  static Future<Map<String, dynamic>> lockUser({
+    required String userId,
+    required String adminPin,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/users/$userId/lock'),
+            headers: _headers(),
+            body: jsonEncode({'adminPin': adminPin.trim()}),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to lock account')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error while locking account.'};
+    }
+  }
+
+  /// Admin/Manager reset of another staff member's 4-digit PIN (no old PIN required).
+  static Future<Map<String, dynamic>> adminResetStaffPin({
+    required String userId,
+    required String newPin,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/users/$userId/reset-pin'),
+            headers: _headers(),
+            body: jsonEncode({'newPin': newPin.trim()}),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true};
+      }
+      return {'success': false, 'error': _extractError(response, 'PIN reset failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error while resetting staff PIN.'};
     }
   }
 
@@ -830,6 +887,8 @@ class ApiService {
     String? projectName,
     int quantity = 1,
     String? dispatchNotes,
+    DateTime? expectedReturnAtUtc,
+    String? durationLabel,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -842,6 +901,9 @@ class ApiService {
               'projectName': projectName,
               'quantity': quantity,
               'dispatchNotes': dispatchNotes,
+              if (expectedReturnAtUtc != null)
+                'expectedReturnAtUtc': expectedReturnAtUtc.toUtc().toIso8601String(),
+              if (durationLabel != null) 'durationLabel': durationLabel,
             }),
           ).timeout(const Duration(seconds: 6)));
 
@@ -1519,6 +1581,9 @@ class ApiService {
     bool allowWholeBottleSale = true,
     bool allowTotSale = false,
     bool requiresEmptyBottleReturn = true,
+    String? imageUrl,
+    String? allergenTags,
+    bool isPopularQuickPick = false,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -1544,6 +1609,9 @@ class ApiService {
               'allowWholeBottleSale': allowWholeBottleSale,
               'allowTotSale': allowTotSale,
               'requiresEmptyBottleReturn': requiresEmptyBottleReturn,
+              if (imageUrl != null && imageUrl.trim().isNotEmpty) 'imageUrl': imageUrl.trim(),
+              if (allergenTags != null && allergenTags.trim().isNotEmpty) 'allergenTags': allergenTags.trim(),
+              'isPopularQuickPick': isPopularQuickPick,
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 201 || response.statusCode == 200) {
@@ -1598,6 +1666,8 @@ class ApiService {
     double? maxTabLimitTzs,
     int tableCount = 4,
     String? tablePrefix,
+    String zoneMode = 'TableTracked',
+    bool allowGuestSelfOrder = false,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -1611,6 +1681,8 @@ class ApiService {
               if (maxTabLimitTzs != null) 'maxTabLimitTzs': maxTabLimitTzs,
               'tableCount': tableCount,
               if (tablePrefix != null && tablePrefix.trim().isNotEmpty) 'tablePrefix': tablePrefix.trim(),
+              'zoneMode': zoneMode,
+              'allowGuestSelfOrder': allowGuestSelfOrder,
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 201 || response.statusCode == 200) {
@@ -1619,6 +1691,97 @@ class ApiService {
       return {'success': false, 'error': _extractError(response, 'Failed to create venue zone')};
     } catch (_) {
       return {'success': false, 'error': 'Network error creating venue zone.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> addSingleBarTable({
+    required String venueZoneId,
+    String? label,
+    int capacity = 4,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/tables'),
+            headers: _headers(),
+            body: jsonEncode({
+              'venueZoneId': venueZoneId,
+              if (label != null && label.trim().isNotEmpty) 'label': label.trim(),
+              'capacity': capacity,
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to add table')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error adding table.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> updateBarTable({
+    required String tableId,
+    String? label,
+    int? capacity,
+    bool? isActive,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.patch(
+            Uri.parse('$baseUrl/api/v1/bar/tables/$tableId'),
+            headers: _headers(),
+            body: jsonEncode({
+              if (label != null) 'label': label.trim(),
+              if (capacity != null) 'capacity': capacity,
+              if (isActive != null) 'isActive': isActive,
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to update table')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error updating table.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> clearBarTableStatus({
+    required String tableId,
+    String action = 'MarkClean',
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/tables/$tableId/clear-status'),
+            headers: _headers(),
+            body: jsonEncode({'action': action}),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to update floor status')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error updating table status.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> moveBarOrderTable({
+    required String orderId,
+    String? targetVenueTableId,
+    String? targetTabLabel,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/move-table'),
+            headers: _headers(),
+            body: jsonEncode({
+              if (targetVenueTableId != null) 'targetVenueTableId': targetVenueTableId,
+              if (targetTabLabel != null) 'targetTabLabel': targetTabLabel.trim(),
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to move tab')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error moving tab.'};
     }
   }
 
@@ -1774,6 +1937,7 @@ class ApiService {
     required List<Map<String, dynamic>> items,
     String paymentMethod = 'Cash',
     String? referenceCode,
+    String? barGuestProfileId,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -1786,6 +1950,7 @@ class ApiService {
               'items': items,
               'paymentMethod': paymentMethod,
               if (referenceCode != null) 'referenceCode': referenceCode.trim(),
+              if (barGuestProfileId != null) 'barGuestProfileId': barGuestProfileId,
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -1832,6 +1997,8 @@ class ApiService {
     String? tableOrTabLabel,
     String? paymentModeOverride,
     required List<Map<String, dynamic>> items,
+    String? activeOrderId,
+    String? barGuestProfileId,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -1843,6 +2010,8 @@ class ApiService {
               'tableOrTabLabel': tableOrTabLabel,
               if (paymentModeOverride != null) 'paymentModeOverride': paymentModeOverride,
               'items': items,
+              if (activeOrderId != null) 'activeOrderId': activeOrderId,
+              if (barGuestProfileId != null) 'barGuestProfileId': barGuestProfileId,
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 201 || response.statusCode == 200) {
@@ -2020,6 +2189,305 @@ class ApiService {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  // --- Standalone Bar Guest CRM, Offers & Public QR Hub Endpoints ---
+
+  static Future<Map<String, dynamic>?> fetchBarGuestConfig(String businessUnitId) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/guest-config?businessUnitId=$businessUnitId'), headers: _headers())
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> upsertBarGuestConfig({
+    required String businessUnitId,
+    required String venueDisplayName,
+    String? wifiSsid,
+    String? wifiPassword,
+    String? lipaNambaCode,
+    String? lipaNambaName,
+    String? googleReviewUrl,
+    int loyaltyTargetStamps = 9,
+    String loyaltyRewardTitle = 'Free House Drink',
+    bool allowGuestOrdering = false,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.put(
+            Uri.parse('$baseUrl/api/v1/bar/guest-config'),
+            headers: _headers(),
+            body: jsonEncode({
+              'businessUnitId': businessUnitId,
+              'venueDisplayName': venueDisplayName.trim(),
+              'wifiSsid': wifiSsid,
+              'wifiPassword': wifiPassword,
+              'lipaNambaCode': lipaNambaCode,
+              'lipaNambaName': lipaNambaName,
+              'googleReviewUrl': googleReviewUrl,
+              'loyaltyTargetStamps': loyaltyTargetStamps,
+              'loyaltyRewardTitle': loyaltyRewardTitle.trim(),
+              'allowGuestOrdering': allowGuestOrdering,
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) return {'success': true, 'data': jsonDecode(response.body)};
+      return {'success': false, 'error': _extractError(response, 'Failed to save guest config')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error saving guest config.'};
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>?> fetchBarGuests({
+    required String businessUnitId,
+    String? search,
+    int? birthdayMonth,
+    int? inactiveDays,
+    String? favoriteCategory,
+    bool optInOnly = false,
+  }) async {
+    try {
+      final params = <String, String>{'businessUnitId': businessUnitId};
+      if (search != null && search.trim().isNotEmpty) params['search'] = search.trim();
+      if (birthdayMonth != null) params['birthdayMonth'] = '$birthdayMonth';
+      if (inactiveDays != null) params['inactiveDays'] = '$inactiveDays';
+      if (favoriteCategory != null && favoriteCategory.isNotEmpty) params['favoriteCategory'] = favoriteCategory;
+      if (optInOnly) params['optInOnly'] = 'true';
+      final uri = Uri.parse('$baseUrl/api/v1/bar/guests').replace(queryParameters: params);
+      final response = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return (jsonDecode(response.body) as List<dynamic>).cast<Map<String, dynamic>>();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> upsertBarGuest({
+    required String businessUnitId,
+    required String fullName,
+    required String phoneNumber,
+    String? email,
+    int? birthdayMonth,
+    int? birthdayDay,
+    bool marketingOptIn = true,
+    String? notes,
+    String? attachToOrderId,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/guests'),
+            headers: _headers(),
+            body: jsonEncode({
+              'businessUnitId': businessUnitId,
+              'fullName': fullName.trim(),
+              'phoneNumber': phoneNumber.trim(),
+              if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+              if (birthdayMonth != null) 'birthdayMonth': birthdayMonth,
+              if (birthdayDay != null) 'birthdayDay': birthdayDay,
+              'marketingOptIn': marketingOptIn,
+              if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+              if (attachToOrderId != null) 'attachToOrderId': attachToOrderId,
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) return {'success': true, 'data': jsonDecode(response.body)};
+      return {'success': false, 'error': _extractError(response, 'Failed to save guest')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error saving guest.'};
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>?> fetchBarVouchers(String businessUnitId) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/vouchers?businessUnitId=$businessUnitId'), headers: _headers())
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return (jsonDecode(response.body) as List<dynamic>).cast<Map<String, dynamic>>();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> createBarVoucher({
+    required String businessUnitId,
+    String? barGuestProfileId,
+    String? voucherCode,
+    required String title,
+    String discountType = 'FixedTzs',
+    double discountValue = 0,
+    int validDays = 30,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/vouchers'),
+            headers: _headers(),
+            body: jsonEncode({
+              'businessUnitId': businessUnitId,
+              if (barGuestProfileId != null) 'barGuestProfileId': barGuestProfileId,
+              if (voucherCode != null && voucherCode.trim().isNotEmpty) 'voucherCode': voucherCode.trim(),
+              'title': title.trim(),
+              'discountType': discountType,
+              'discountValue': discountValue,
+              'validDays': validDays,
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to create voucher')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error creating voucher.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> redeemBarVoucher({
+    required String orderId,
+    required String voucherCode,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/redeem-voucher'),
+            headers: _headers(),
+            body: jsonEncode({'voucherCode': voucherCode.trim()}),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) return {'success': true, 'data': jsonDecode(response.body)};
+      return {'success': false, 'error': _extractError(response, 'Failed to redeem voucher')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error redeeming voucher.'};
+    }
+  }
+
+  static Future<bool> acknowledgeBarFeedback(String feedbackId) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .post(Uri.parse('$baseUrl/api/v1/bar/feedback/$feedbackId/acknowledge'), headers: _headers())
+          .timeout(const Duration(seconds: 8)));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // --- Public Guest QR / NFC Hub Endpoints (No Staff Auth) ---
+
+  static Future<Map<String, dynamic>?> fetchPublicGuestHub(String qrToken) async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/v1/bar/guest/$qrToken/hub'), headers: {'Content-Type': 'application/json'})
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> lookupPublicGuestBill(String qrToken, String query) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/v1/bar/guest/$qrToken/bill/lookup').replace(queryParameters: {'query': query.trim()});
+      final response = await http.get(uri, headers: {'Content-Type': 'application/json'}).timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        return (jsonDecode(response.body) as List<dynamic>).cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<bool> sendPublicGuestPing(String qrToken, {String pingType = 'CallWaiter', String? orderId}) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/guest/$qrToken/ping'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'pingType': pingType, if (orderId != null) 'orderId': orderId}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> submitPublicGuestFeedback(String qrToken, {required int rating, String? comment, String? orderNumber}) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/guest/$qrToken/feedback'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'rating': rating, if (comment != null) 'comment': comment, if (orderNumber != null) 'orderNumber': orderNumber}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return response.statusCode == 201 || response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Map<String, dynamic>> joinPublicGuestLoyalty(
+    String qrToken, {
+    required String fullName,
+    required String phoneNumber,
+    String? email,
+    int? birthdayMonth,
+    int? birthdayDay,
+    bool marketingOptIn = true,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/guest/$qrToken/loyalty'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'fullName': fullName.trim(),
+              'phoneNumber': phoneNumber.trim(),
+              if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+              if (birthdayMonth != null) 'birthdayMonth': birthdayMonth,
+              if (birthdayDay != null) 'birthdayDay': birthdayDay,
+              'marketingOptIn': marketingOptIn,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) return {'success': true, 'data': jsonDecode(response.body)};
+      return {'success': false, 'error': _extractError(response, 'Could not join rewards')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error joining rewards.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> submitPublicGuestOrder(
+    String qrToken, {
+    String? activeOrderId,
+    String? guestTabLabel,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/guest/$qrToken/orders'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              if (activeOrderId != null) 'activeOrderId': activeOrderId,
+              if (guestTabLabel != null && guestTabLabel.trim().isNotEmpty) 'guestTabLabel': guestTabLabel.trim(),
+              'items': items,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Could not submit order')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error submitting guest order.'};
     }
   }
 
@@ -2665,6 +3133,26 @@ class ApiService {
         'search': search,
       });
 
+  static Future<Map<String, dynamic>?> fetchPagedEntityChanges({
+    int page = 1,
+    int pageSize = 25,
+    String? module,
+    String? operation,
+    String? businessUnitId,
+    String? search,
+  }) =>
+      _fetchPagedMap('/api/v1/audit/changes/paged', {
+        'page': '$page',
+        'pageSize': '$pageSize',
+        'module': module,
+        'operation': operation,
+        'businessUnitId': businessUnitId,
+        'search': search,
+      });
+
+  static Future<Map<String, dynamic>?> verifyAuditIntegrity() =>
+      fetchFinanceJson('/api/v1/audit/verify-integrity');
+
   static Future<Map<String, dynamic>?> fetchPagedClientPortalInvoices({
     int page = 1,
     int pageSize = 20,
@@ -2683,6 +3171,89 @@ class ApiService {
         'sortBy': sortBy,
         'sortDir': sortDir,
       });
+
+  // ── Finance, General Ledger & Staff Vouchers ─────────────────────────────
+
+  static Future<List<Map<String, dynamic>>> fetchFinanceRequests({
+    String? businessUnitId,
+    int? status,
+    bool ownOnly = false,
+  }) async {
+    final params = <String, String>{};
+    if (businessUnitId != null && businessUnitId.isNotEmpty) params['businessUnitId'] = businessUnitId;
+    if (status != null) params['status'] = '$status';
+    if (ownOnly) params['ownOnly'] = 'true';
+    final uri = Uri.parse('$baseUrl/api/v1/finance/requests').replace(queryParameters: params.isEmpty ? null : params);
+    final res = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 10)));
+    if (res.statusCode == 200) {
+      final list = jsonDecode(res.body);
+      if (list is List) return list.whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
+  }
+
+  static Future<Map<String, dynamic>> submitFinanceRequest({
+    required String businessUnitId,
+    required int requestType,
+    required String title,
+    required String plainCategory,
+    required double amountTzs,
+    String? description,
+    String? payeeName,
+  }) async {
+    final res = await _authenticatedRequest(() => http.post(
+      Uri.parse('$baseUrl/api/v1/finance/requests'),
+      headers: _headers(),
+      body: jsonEncode({
+        'businessUnitId': businessUnitId,
+        'requestType': requestType,
+        'title': title,
+        'plainCategory': plainCategory,
+        'amountTzs': amountTzs,
+        'description': description,
+        'payeeName': payeeName,
+      }),
+    ).timeout(const Duration(seconds: 10)));
+    if (res.statusCode == 200 || res.statusCode == 201) {
+      return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+    }
+    return {'success': false, 'error': _extractError(res, 'Failed to submit request')};
+  }
+
+  static Future<Map<String, dynamic>> postFinanceAction(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final res = await _authenticatedRequest(() => http.post(
+      Uri.parse('$baseUrl$path'),
+      headers: _headers(),
+      body: jsonEncode(body),
+    ).timeout(const Duration(seconds: 10)));
+    if (res.statusCode == 200) {
+      return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+    }
+    return {'success': false, 'error': _extractError(res, 'Action failed')};
+  }
+
+  static Future<Map<String, dynamic>?> fetchFinanceJson(String path, {Map<String, String>? params}) async {
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: params?.isEmpty == true ? null : params);
+    final res = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 10)));
+    if (res.statusCode == 200) {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    }
+    return null;
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchFinanceList(String path, {Map<String, String>? params}) async {
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: params?.isEmpty == true ? null : params);
+    final res = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 10)));
+    if (res.statusCode == 200) {
+      final decoded = jsonDecode(res.body);
+      if (decoded is List) return decoded.whereType<Map<String, dynamic>>().toList();
+    }
+    return [];
+  }
 
   /// Fetches the direct APK release catalog for the connected environment (Staging or Production).
   /// Falls back cleanly to deterministic endpoint URLs when offline or unreachable.

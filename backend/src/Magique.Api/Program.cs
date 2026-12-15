@@ -1,6 +1,7 @@
 using Magique.Api.Middleware;
 using Magique.Application;
 using Magique.Application.Common.Interfaces;
+using Magique.Api.Middleware;
 using Magique.Infrastructure;
 using Magique.Infrastructure.Persistence;
 using Magique.Infrastructure.Persistence.Seed;
@@ -84,6 +85,20 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             });
     });
+
+    options.AddPolicy("GuestQrRateLimit", httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "guest_loopback";
+        return System.Threading.RateLimiting.RateLimitPartition.GetSlidingWindowLimiter(
+            clientIp,
+            _ => new System.Threading.RateLimiting.SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0
+            });
+    });
 });
 
 // 6. Configure Swagger / OpenAPI (Development only)
@@ -156,11 +171,33 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""LastKnownDeviceName"" VARCHAR(128);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinSalt"" VARCHAR(128);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinHash"" VARCHAR(256);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""SecondaryRolesCsv"" VARCHAR(512);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""AdditionalBusinessUnitIdsCsv"" VARCHAR(1024);
                 ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""RequiresEmptyBottleReturn"" BOOLEAN NOT NULL DEFAULT TRUE;
                 ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OpeningCashFloatTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
                 ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceUnits"" NUMERIC(18,4) NOT NULL DEFAULT 0;
                 ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceCostTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
                 ALTER TABLE hospitality.bar_restock_transfers ADD COLUMN IF NOT EXISTS ""ReceiverPinConfirmed"" TEXT;
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""ImageUrl"" VARCHAR(1024);
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""AllergenTags"" VARCHAR(240);
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""IsPopularQuickPick"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_zones ADD COLUMN IF NOT EXISTS ""ZoneMode"" VARCHAR(24) NOT NULL DEFAULT 'TableTracked';
+                ALTER TABLE hospitality.venue_zones ADD COLUMN IF NOT EXISTS ""AllowGuestSelfOrder"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""FloorStatus"" VARCHAR(24) NOT NULL DEFAULT 'Free';
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""SeatedAtUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LastOrderAtUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""WaiterCallRequested"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""BillRequested"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""ServiceRequestedAtUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""QrToken"" VARCHAR(32) NOT NULL DEFAULT '';
+                UPDATE hospitality.venue_tables SET ""QrToken"" = UPPER(SUBSTR(MD5(random()::text || clock_timestamp()::text || ""Id""::text), 1, 12)) WHERE ""QrToken"" IS NULL OR ""QrToken"" = '';
+                ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""BarGuestProfileId"" UUID;
+                ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""AppliedVoucherCode"" VARCHAR(40);
+                ALTER TABLE assets.asset_items ADD COLUMN IF NOT EXISTS ""CurrentDueReturnAtUtc"" TIMESTAMP;
+                ALTER TABLE assets.asset_items ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""ExpectedReturnAtUtc"" TIMESTAMP;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""DurationLabel"" VARCHAR(64);
             ");
 
             // 3. Maintenance: Wipe all data when requested, retaining ONLY the SuperAdmin account
@@ -342,6 +379,7 @@ app.UseAuthentication();
 app.UseMiddleware<SecurityStampValidationMiddleware>();
 
 app.UseAuthorization();
+app.UseMiddleware<ApiAuditMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new
 {
