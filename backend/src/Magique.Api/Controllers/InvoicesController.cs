@@ -91,9 +91,42 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> RegisterPayment(Guid id, [FromBody] RegisterPaymentRequest request)
     {
-        var command = new RegisterPaymentCommand(id, GetCurrentUserId(), request.AmountTzs, request.PaymentMethod, request.ReferenceNote, request.Pin);
+        var command = new RegisterPaymentCommand(
+            id,
+            GetCurrentUserId(),
+            request.AmountTzs,
+            request.PaymentMethod,
+            request.ReferenceNote,
+            request.Pin,
+            request.WithholdingTaxTzs,
+            request.FinancialAccountId);
         await _mediator.Send(command);
         return Ok(new { message = "Payment registered successfully" });
+    }
+
+    [HttpGet("ar-aging")]
+    [HasPermission(Permissions.FinanceArAgingRead)]
+    [ProducesResponseType(typeof(ArAgingReportDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetArAging([FromQuery] Guid? businessUnitId = null)
+    {
+        var result = await _mediator.Send(new GetArAgingQuery(GetCurrentUserId(), businessUnitId));
+        return Ok(result);
+    }
+
+    [HttpPost("{id:guid}/credit-note")]
+    [HasPermission(Permissions.FinanceCreditNoteCreate)]
+    public async Task<IActionResult> CreateCreditNote(Guid id, [FromBody] CreateCreditNoteRequest request)
+    {
+        var cnId = await _mediator.Send(new CreateCreditNoteCommand(id, GetCurrentUserId(), request.AmountTzs, request.Reason, request.ApplyVat, request.Pin));
+        return Ok(new { id = cnId, message = "Credit Note issued successfully" });
+    }
+
+    [HttpPost("{id:guid}/payments/{paymentId:guid}/void")]
+    [HasPermission(Permissions.FinancePaymentVoid)]
+    public async Task<IActionResult> VoidPayment(Guid id, Guid paymentId, [FromBody] VoidPaymentRequest request)
+    {
+        await _mediator.Send(new VoidPaymentCommand(id, paymentId, GetCurrentUserId(), request.Reason, request.Pin));
+        return Ok(new { message = "Payment voided and reversed in General Ledger" });
     }
 
     [HttpPost("{id:guid}/convert")]
@@ -182,6 +215,10 @@ public class RegisterPaymentRequest
     public string PaymentMethod { get; set; } = string.Empty;
     public string? ReferenceNote { get; set; }
     public string? Pin { get; set; }
+    public decimal WithholdingTaxTzs { get; set; } = 0m;
+    public Guid? FinancialAccountId { get; set; }
 }
 
+public record CreateCreditNoteRequest(decimal AmountTzs, string Reason, bool ApplyVat = true, string? Pin = null);
+public record VoidPaymentRequest(string Reason, string? Pin = null);
 public record ConvertProFormaRequest(string? Pin = null);

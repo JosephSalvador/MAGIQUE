@@ -40,17 +40,20 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
     private readonly IInvoiceSequenceGenerator _sequenceGenerator;
     private readonly ISecurityAuditService? _auditService;
     private readonly ISystemSettingsProvider? _settingsProvider;
+    private readonly IGeneralLedgerService? _glService;
 
     public CreateInvoiceCommandHandler(
         IMagiqueDbContext context,
         IInvoiceSequenceGenerator sequenceGenerator,
         ISecurityAuditService? auditService = null,
-        ISystemSettingsProvider? settingsProvider = null)
+        ISystemSettingsProvider? settingsProvider = null,
+        IGeneralLedgerService? glService = null)
     {
         _context = context;
         _sequenceGenerator = sequenceGenerator;
         _auditService = auditService;
         _settingsProvider = settingsProvider;
+        _glService = glService;
     }
 
     public async Task<Guid> Handle(CreateInvoiceCommand request, CancellationToken cancellationToken)
@@ -164,6 +167,10 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
 
         invoice.SyncPersistedTotals();
         _context.Invoices.Add(invoice);
+        if (_glService != null && !request.SaveAsDraft && invoice.DocumentType == DocumentType.TaxInvoice)
+        {
+            await _glService.PostTaxInvoiceAsync(invoice, actor.Id, cancellationToken);
+        }
         await _context.SaveChangesAsync(cancellationToken);
 
         // 4. Hash-Chained Security Audit Log (preserves SHA-256 tamper-evident ledger)

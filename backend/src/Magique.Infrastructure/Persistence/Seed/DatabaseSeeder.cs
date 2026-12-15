@@ -1472,5 +1472,7 @@ public static class DatabaseSeeder
             }
             await context.SaveChangesAsync();
         }
+
+        await FinanceSeeder.SeedForAllBusinessUnitsAsync(context);
     }
 }

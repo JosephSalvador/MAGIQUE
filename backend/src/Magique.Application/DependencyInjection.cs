@@ -2,6 +2,8 @@ using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Magique.Application.Common.Behaviors;
+using Magique.Application.Common.Interfaces;
+using Magique.Application.Features.Finance.Services;
 
 namespace Magique.Application;
 
@@ -28,6 +30,8 @@ public static class DependencyInjection
                 services.AddTransient(iface, type);
             }
         }
+
+        services.AddScoped<IGeneralLedgerService, GeneralLedgerService>();
 
         return services;
     }

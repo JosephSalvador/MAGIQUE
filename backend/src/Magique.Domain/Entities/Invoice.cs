@@ -39,6 +39,7 @@ public class Invoice
     // Enterprise Fiscal & Linkage Fields
     public Guid? CreatedByUserId { get; set; }
     public Guid? ParentInvoiceId { get; set; } // For Credit Notes / Pro-Forma conversions
+    public Guid? JournalEntryId { get; set; } // Linked GL JournalEntry when posted
     public string? EfdReceiptCode { get; set; } // TRA EFD Fiscalization readiness
     public bool IsDeleted { get; set; } = false;
     public DateTime? DeletedAt { get; set; }

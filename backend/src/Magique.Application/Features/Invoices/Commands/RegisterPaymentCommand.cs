@@ -12,7 +12,9 @@ public record RegisterPaymentCommand(
     decimal Amount,
     string PaymentMethod,
     string? ReferenceNote = null,
-    string? Pin = null
+    string? Pin = null,
+    decimal WithholdingTaxTzs = 0m,
+    Guid? FinancialAccountId = null
 ) : IRequest<bool>;
 
 public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentCommand, bool>
@@ -20,15 +22,18 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
     private readonly IMagiqueDbContext _context;
     private readonly ISecurityAuditService? _auditService;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly IGeneralLedgerService? _glService;
 
     public RegisterPaymentCommandHandler(
         IMagiqueDbContext context,
         ISecurityAuditService? auditService = null,
-        IStepUpPinVerifier? pinVerifier = null)
+        IStepUpPinVerifier? pinVerifier = null,
+        IGeneralLedgerService? glService = null)
     {
         _context = context;
         _auditService = auditService;
         _pinVerifier = pinVerifier;
+        _glService = glService;
     }
 
     public async Task<bool> Handle(RegisterPaymentCommand request, CancellationToken cancellationToken)
@@ -101,6 +106,8 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
             BusinessUnitId = invoice.BusinessUnitId,
             InvoiceId = invoice.Id,
             Amount = request.Amount,
+            WithholdingTaxTzs = request.WithholdingTaxTzs,
+            FinancialAccountId = request.FinancialAccountId,
             PaymentMethod = request.PaymentMethod,
             ReferenceNote = request.ReferenceNote,
             RecordedByUserId = actor.Id,
@@ -109,6 +116,10 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
 
         invoice.RegisterPayment(payment);
         _context.PaymentRecords.Add(payment);
+        if (_glService != null)
+        {
+            await _glService.PostPaymentAsync(invoice, payment, actor.Id, cancellationToken);
+        }
         await _context.SaveChangesAsync(cancellationToken);
 
         if (_auditService != null)
