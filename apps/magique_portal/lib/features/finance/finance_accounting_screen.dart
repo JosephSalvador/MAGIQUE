@@ -792,28 +792,37 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     if (outlined) {
       return OutlinedButton.icon(
         onPressed: onTap,
-        icon: Icon(icon, size: 15, color: color),
-        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        icon: Icon(icon, size: 16, color: color),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w700),
+        ),
         style: OutlinedButton.styleFrom(
-          side: BorderSide(color: color.withValues(alpha: 0.45)),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: color.withValues(alpha: 0.07),
+          side: BorderSide(color: color.withValues(alpha: 0.35), width: 1.2),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minimumSize: const Size(0, 34),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
       );
     }
     return ElevatedButton.icon(
       onPressed: onTap,
-      icon: Icon(icon, size: 15, color: Colors.white),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      icon: Icon(icon, size: 16, color: Colors.white),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+      ),
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
         foregroundColor: Colors.white,
         elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        minimumSize: const Size(0, 34),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
