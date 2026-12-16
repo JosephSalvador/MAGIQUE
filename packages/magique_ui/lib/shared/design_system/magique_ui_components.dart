@@ -2,6 +2,7 @@
 // Standardized Atomic & Molecular components for international level enterprise software.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens/design_tokens.dart';
 import '../widgets/common_widgets.dart';
@@ -117,6 +118,33 @@ class MagiqueButton extends StatelessWidget {
   }
 }
 
+/// Traffic-light semantic color tiers shared across all Magique apps.
+enum TrafficLightTone { green, amber, red }
+
+extension TrafficLightToneColors on TrafficLightTone {
+  Color get foreground {
+    switch (this) {
+      case TrafficLightTone.green:
+        return AppColors.successGreen;
+      case TrafficLightTone.amber:
+        return AppColors.warningAmber;
+      case TrafficLightTone.red:
+        return AppColors.dangerRed;
+    }
+  }
+
+  Color get background {
+    switch (this) {
+      case TrafficLightTone.green:
+        return AppColors.successGreenBg;
+      case TrafficLightTone.amber:
+        return AppColors.warningAmberBg;
+      case TrafficLightTone.red:
+        return AppColors.dangerRedBg;
+    }
+  }
+}
+
 /// Canonical Magique status badge delegating to [StatusBadge]
 class MagiqueStatusBadge extends StatelessWidget {
   final String status;
@@ -130,12 +158,363 @@ class MagiqueStatusBadge extends StatelessWidget {
     this.backgroundColor,
   });
 
+  /// Creates a badge strictly styled with traffic-light semantic colors.
+  factory MagiqueStatusBadge.trafficLight({
+    Key? key,
+    required String status,
+    required TrafficLightTone tone,
+  }) {
+    return MagiqueStatusBadge(
+      key: key,
+      status: status,
+      color: tone.foreground,
+      backgroundColor: tone.background,
+    );
+  }
+
+  /// Resolves a [TrafficLightTone] for common operational/billing/bar states.
+  static TrafficLightTone toneForStatus(String raw) {
+    final lower = raw.trim().toLowerCase();
+    if (lower.contains('locked') ||
+        lower.contains('overdue') ||
+        lower.contains('imechelewa') ||
+        lower.contains('unpaid') ||
+        lower.contains('haijalipwa') ||
+        lower.contains('outstanding') ||
+        lower.contains('repair') ||
+        lower.contains('maintenance') ||
+        lower.contains('matengenezo') ||
+        lower.contains('rejected') ||
+        lower.contains('damaged') ||
+        lower.contains('out of stock') ||
+        lower.contains('offline') ||
+        lower.contains('retired') ||
+        lower.contains('cancelled')) {
+      return TrafficLightTone.red;
+    }
+    if (lower.contains('partial') ||
+        lower.contains('nusu') ||
+        lower.contains('waiting') ||
+        lower.contains('pending') ||
+        lower.contains('inasubiri') ||
+        lower.contains('low') ||
+        lower.contains('dirty') ||
+        lower.contains('safisha') ||
+        lower.contains('kwenye kazi') ||
+        lower.contains('kwa mfanyakazi')) {
+      return TrafficLightTone.amber;
+    }
+    if ((lower.contains('active') && !lower.contains('inactive')) ||
+        lower.contains('available') ||
+        lower.contains('in store') ||
+        lower.contains('instore') ||
+        lower.contains('kipo stoo') ||
+        (lower.contains('paid') && !lower.contains('unpaid') && !lower.contains('partial')) ||
+        lower.contains('imelipwa') ||
+        lower.contains('ready') ||
+        lower.contains('tayari') ||
+        lower.contains('served') ||
+        (lower.contains('clean') && !lower.contains('unclean')) ||
+        lower.contains('safi') ||
+        lower.contains('online') ||
+        lower.contains('mkondoni') ||
+        lower.contains('approved') ||
+        lower.contains('verified') ||
+        lower.contains('completed') ||
+        lower.contains('returned')) {
+      return TrafficLightTone.green;
+    }
+    return TrafficLightTone.amber;
+  }
+
   @override
   Widget build(BuildContext context) {
     return StatusBadge(
       status: status,
       color: color,
       backgroundColor: backgroundColor,
+    );
+  }
+}
+
+/// Touch-friendly quick count stepper (`minHeight: 48`) with `-` / `+` buttons
+/// and optional quick preset chips (e.g. `[1, 5, 12]`).
+class MagiqueQuickStepper extends StatefulWidget {
+  final int value;
+  final int min;
+  final int? max;
+  final int step;
+  final ValueChanged<int> onChanged;
+  final List<int> presets;
+  final bool additivePresets;
+  final String? label;
+  final String? unitLabel;
+  final String presetSuffix;
+
+  const MagiqueQuickStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max,
+    this.step = 1,
+    this.presets = const [],
+    this.additivePresets = true,
+    this.label,
+    this.unitLabel,
+    this.presetSuffix = '',
+  });
+
+  @override
+  State<MagiqueQuickStepper> createState() => _MagiqueQuickStepperState();
+}
+
+class _MagiqueQuickStepperState extends State<MagiqueQuickStepper> {
+  late final TextEditingController _ctrl;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: '${widget.value}');
+    _focusNode = FocusNode()
+      ..addListener(() {
+        if (_focusNode.hasFocus) {
+          _ctrl.selection = TextSelection(baseOffset: 0, extentOffset: _ctrl.text.length);
+        } else {
+          final parsed = int.tryParse(_ctrl.text.trim()) ?? widget.min;
+          final clamped = _clamp(parsed);
+          if (_ctrl.text != '$clamped') {
+            _ctrl.text = '$clamped';
+          }
+          if (clamped != widget.value) {
+            widget.onChanged(clamped);
+          }
+        }
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant MagiqueQuickStepper oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && !_focusNode.hasFocus) {
+      _ctrl.text = '${widget.value}';
+    } else if (oldWidget.value != widget.value && _ctrl.text != '${widget.value}') {
+      _ctrl.text = '${widget.value}';
+      _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  int _clamp(int candidate) {
+    final lower = candidate < widget.min ? widget.min : candidate;
+    if (widget.max != null && lower > widget.max!) return widget.max!;
+    return lower;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canDecrement = widget.value > widget.min;
+    final canIncrement = widget.max == null || widget.value < widget.max!;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.label != null && widget.label!.trim().isNotEmpty) ...[
+          Text(
+            widget.label!,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+        Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: AppRadius.radiusMd,
+            border: Border.all(color: AppColors.borderLight, width: 1.2),
+          ),
+          child: Row(
+            children: [
+              _StepperButton(
+                icon: Icons.remove_rounded,
+                enabled: canDecrement,
+                onTap: () => widget.onChanged(_clamp(widget.value - widget.step)),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: TextField(
+                          controller: _ctrl,
+                          focusNode: _focusNode,
+                          textAlign: TextAlign.center,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          style: AppTypography.tabularStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(vertical: 8),
+                          ),
+                          onChanged: (raw) {
+                            final parsed = int.tryParse(raw.trim());
+                            if (parsed != null) {
+                              widget.onChanged(_clamp(parsed));
+                            }
+                          },
+                        ),
+                      ),
+                      if (widget.unitLabel != null && widget.unitLabel!.trim().isNotEmpty) ...[
+                        const SizedBox(width: 4),
+                        Text(
+                          widget.unitLabel!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              _StepperButton(
+                icon: Icons.add_rounded,
+                enabled: canIncrement,
+                isPrimary: true,
+                onTap: () => widget.onChanged(_clamp(widget.value + widget.step)),
+              ),
+            ],
+          ),
+        ),
+        if (widget.presets.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ...widget.presets.map((preset) {
+                final nextValue = widget.additivePresets ? _clamp(widget.value + preset) : _clamp(preset);
+                final isSelected = !widget.additivePresets && widget.value == preset;
+                final chipText = widget.additivePresets ? '+$preset${widget.presetSuffix}' : '$preset${widget.presetSuffix}';
+                return InkWell(
+                  onTap: () => widget.onChanged(nextValue),
+                  borderRadius: AppRadius.radiusPill,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primaryBlueTint : AppColors.subtleSurface,
+                      borderRadius: AppRadius.radiusPill,
+                      border: Border.all(
+                        color: isSelected ? AppColors.primaryBlue : AppColors.borderLight,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          chipText,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected ? AppColors.primaryBlue : AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              if (widget.additivePresets && widget.value > widget.min)
+                InkWell(
+                  onTap: () => widget.onChanged(widget.min),
+                  borderRadius: AppRadius.radiusPill,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.dangerRedBg,
+                      borderRadius: AppRadius.radiusPill,
+                      border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.3)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '0',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.dangerRed,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StepperButton extends StatelessWidget {
+  final IconData icon;
+  final bool enabled;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  const _StepperButton({
+    required this.icon,
+    required this.enabled,
+    this.isPrimary = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = !enabled
+        ? AppColors.subtleSurface
+        : (isPrimary ? AppColors.primaryBlueTint : AppColors.subtleSurface);
+    final fg = !enabled
+        ? AppColors.textMuted.withValues(alpha: 0.45)
+        : (isPrimary ? AppColors.primaryBlue : AppColors.textPrimary);
+
+    return Material(
+      color: bg,
+      borderRadius: AppRadius.radiusMd,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: AppRadius.radiusMd,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Icon(icon, size: 22, color: fg),
+        ),
+      ),
     );
   }
 }
@@ -483,10 +862,16 @@ class MagiqueInteractiveKpiCard extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Theme.of(context).colorScheme.surface
+              : Colors.white,
           borderRadius: AppRadius.radiusLg,
           border: Border.all(
-            color: isSelected ? iconColor : AppColors.borderLight,
+            color: isSelected
+                ? iconColor
+                : (Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF1E3A5F)
+                    : AppColors.borderLight),
             width: isSelected ? 2.0 : 1.0,
           ),
           boxShadow: isSelected
@@ -565,20 +950,24 @@ class MagiqueInteractiveKpiCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.onSurface
+                    : AppColors.textPrimary,
                 letterSpacing: -0.5,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.onSurface
+                    : AppColors.textPrimary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

@@ -486,12 +486,17 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
 
     final isBusy = _effectiveLoading;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? Theme.of(context).colorScheme.surface : AppColors.cardSurface;
+    final brdColor = isDark ? const Color(0xFF1E3A5F) : AppColors.borderLight;
+    final subtleBg = isDark ? const Color(0xFF0A1628) : AppColors.subtleSurface;
+
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cardSurface,
+        color: cardBg,
         borderRadius: AppRadius.radiusLg,
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: AppShadows.card,
+        border: Border.all(color: brdColor),
+        boxShadow: isDark ? const [] : AppShadows.card,
       ),
       child: ClipRRect(
         borderRadius: AppRadius.radiusLg,
@@ -513,9 +518,9 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
                   horizontal: AppSpacing.base,
                   vertical: AppSpacing.sm,
                 ),
-                decoration: const BoxDecoration(
-                  color: AppColors.subtleSurface,
-                  border: Border(bottom: BorderSide(color: AppColors.borderLight)),
+                decoration: BoxDecoration(
+                  color: subtleBg,
+                  border: Border(bottom: BorderSide(color: brdColor)),
                 ),
                 child: widget.filterBar!,
               ),
@@ -1213,6 +1218,10 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
     required bool isMobile,
   }) {
     final visiblePages = _computeVisiblePages(currentPage, totalPages);
+    final dynamicPageSizes = _computeDynamicPageSizes(totalCount);
+    final selectedPageSize = dynamicPageSizes.contains(rowsPerPage)
+        ? rowsPerPage
+        : (rowsPerPage > totalCount ? dynamicPageSizes.last : dynamicPageSizes.first);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.md),
@@ -1267,16 +1276,14 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
                     ),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<int>(
-                        value: widget.availablePageSizes.contains(rowsPerPage)
-                            ? rowsPerPage
-                            : widget.availablePageSizes.first,
+                        value: selectedPageSize,
                         isDense: true,
                         style: AppTypography.tabularStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
-                        items: widget.availablePageSizes.map((size) {
+                        items: dynamicPageSizes.map((size) {
                           return DropdownMenuItem<int>(
                             value: size,
                             child: Text('$size'),
@@ -1362,6 +1369,28 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
         ],
       ),
     );
+  }
+
+  List<int> _computeDynamicPageSizes(int totalCount) {
+    if (totalCount <= 0) {
+      return [widget.availablePageSizes.first];
+    }
+    final base = {...widget.availablePageSizes, if (totalCount > 100) 100}.toList()..sort();
+    final sizes = <int>[];
+    for (final s in base) {
+      if (s < totalCount) {
+        sizes.add(s);
+      }
+    }
+    if (totalCount <= 200 && !sizes.contains(totalCount)) {
+      sizes.add(totalCount);
+    } else if (totalCount > 200 && !sizes.contains(200)) {
+      sizes.add(200);
+    }
+    if (sizes.isEmpty) {
+      sizes.add(totalCount);
+    }
+    return sizes;
   }
 
   /// Returns 0-based page indexes to display, using `-1` to denote an ellipsis.

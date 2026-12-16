@@ -1,18 +1,20 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_core/core/models/bar_models.dart';
 import '../bar_ui_kit.dart';
 
-/// Counter BDS (Bar Display System) Ticket Queue View
+/// Counter Drink & Kitchen Queue View.
 class PosBdsQueueView extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool isSwahili;
   final bool canAcceptRestockDelivery;
   final bool canRequestRestock;
+  final String initialStationFilterMode;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
 
@@ -22,6 +24,7 @@ class PosBdsQueueView extends StatefulWidget {
     required this.isSwahili,
     this.canAcceptRestockDelivery = false,
     this.canRequestRestock = false,
+    this.initialStationFilterMode = 'ALL',
     required this.onRefresh,
     required this.onNotify,
   });
@@ -32,23 +35,39 @@ class PosBdsQueueView extends StatefulWidget {
 
 class _PosBdsQueueViewState extends State<PosBdsQueueView> {
   String? _selectedStationId;
+  late String _stationFilterMode;
   final Map<String, DateTime> _firstSeen = {};
-  Timer? _slaTimer;
+  Timer? _waitTimer;
+  Timer? _pollTimer;
+  bool _polling = false;
+  int _lastQueuedCount = 0;
 
   @override
   void initState() {
     super.initState();
-    if (widget.snapshot.stations.isNotEmpty) {
+    _stationFilterMode = widget.initialStationFilterMode;
+    if (_stationFilterMode == 'ALL' && widget.snapshot.stations.isNotEmpty) {
       _selectedStationId = widget.snapshot.stations.first.id;
     }
-    _slaTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _lastQueuedCount = widget.snapshot.stationTickets.where((t) => t.status == 'Queued').length;
+    _waitTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) setState(() {});
+    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 12), (_) async {
+      if (!mounted || _polling) return;
+      _polling = true;
+      try {
+        await widget.onRefresh();
+      } finally {
+        _polling = false;
+      }
     });
   }
 
   @override
   void dispose() {
-    _slaTimer?.cancel();
+    _waitTimer?.cancel();
+    _pollTimer?.cancel();
     super.dispose();
   }
 
@@ -58,24 +77,23 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  Widget _buildSlaBadge(BarStationTicketModel t) {
+  Widget _buildWaitBadge(BarStationTicketModel t, bool sw) {
     if (t.status == 'Issued') {
-      return BarClassic.tag('DONE', bg: AppColors.successBg, fg: AppColors.successGreen);
+      return MagiqueStatusBadge.trafficLight(
+        status: sw ? 'Tayari' : 'Ready',
+        tone: TrafficLightTone.green,
+      );
     }
     final mins = _ticketAge(t).inMinutes;
-    final Color bg;
-    final Color fg;
+    final TrafficLightTone tone;
     if (mins >= 7) {
-      bg = AppColors.dangerBg;
-      fg = AppColors.dangerRed;
+      tone = TrafficLightTone.red;
     } else if (mins >= 3) {
-      bg = AppColors.warningBg;
-      fg = AppColors.warningAmber;
+      tone = TrafficLightTone.amber;
     } else {
-      bg = AppColors.successBg;
-      fg = AppColors.successGreen;
+      tone = TrafficLightTone.green;
     }
-    return BarClassic.tag('${mins}m SLA', bg: bg, fg: fg, borderColor: fg.withValues(alpha: 0.35));
+    return MagiqueStatusBadge.trafficLight(status: '${mins}m', tone: tone);
   }
 
   @override
@@ -84,6 +102,11 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     if (_selectedStationId == null && widget.snapshot.stations.isNotEmpty) {
       _selectedStationId = widget.snapshot.stations.first.id;
     }
+    final nextQueued = widget.snapshot.stationTickets.where((t) => t.status == 'Queued').length;
+    if (nextQueued > _lastQueuedCount) {
+      SystemSound.play(SystemSoundType.alert);
+    }
+    _lastQueuedCount = nextQueued;
   }
 
   Future<void> _issueTicket(BarStationTicketModel ticket) async {
@@ -91,10 +114,13 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     if (res['success'] == true) {
       await widget.onRefresh();
       widget.onNotify(
-        widget.isSwahili ? 'Tiketi ${ticket.ticketNumber} imetolewa.' : 'Ticket ${ticket.ticketNumber} issued.',
+        widget.isSwahili ? '${ticket.ticketNumber} tayari' : '${ticket.ticketNumber} ready',
       );
     } else {
-      widget.onNotify(res['error']?.toString() ?? 'Cannot issue ticket', isError: true);
+      widget.onNotify(
+        res['error']?.toString() ?? (widget.isSwahili ? 'Imeshindwa' : 'Failed'),
+        isError: true,
+      );
     }
   }
 
@@ -102,10 +128,8 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     final sw = widget.isSwahili;
     final pin = await BarClassic.promptPin(
       context,
-      title: sw ? 'Thibitisha Kupokea Mzigo · ${transfer.transferCode}' : 'Confirm Counter Stock Receipt · ${transfer.transferCode}',
-      subtitle: sw
-          ? 'Umepokea ${transfer.issuedUnits}x ${transfer.productName} kaunta ya ${transfer.stationName}'
-          : 'Confirm physical receipt of ${transfer.issuedUnits}x ${transfer.productName} at ${transfer.stationName}',
+      title: sw ? 'Pokea Mzigo' : 'Accept Stock',
+      subtitle: '${transfer.issuedUnits}x ${transfer.productName}',
       isSwahili: sw,
     );
     if (pin == null || !mounted) return;
@@ -113,79 +137,84 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     final res = await ApiService.confirmBarRestockReceipt(transferId: transfer.id, pin: pin);
     if (res['success'] == true) {
       await widget.onRefresh();
-      widget.onNotify(
-        sw
-            ? 'Mzigo ${transfer.transferCode} umepokelewa na kuongezwa kaunta!'
-            : 'Delivery ${transfer.transferCode} confirmed & credited to counter stock!',
-      );
+      widget.onNotify(sw ? 'Mzigo umepokelewa' : 'Stock accepted');
     } else {
-      widget.onNotify(res['error']?.toString() ?? 'Could not confirm receipt', isError: true);
+      widget.onNotify(
+        res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'),
+        isError: true,
+      );
     }
   }
 
   Future<void> _openRequestRestockDialog() async {
     final sw = widget.isSwahili;
+    final s = BarClassic.strings(sw);
     final stockItems = widget.snapshot.products.where((p) => !p.isPortion).toList();
-    final stockStations = widget.snapshot.stations.where((s) => s.tracksStock).toList();
+    final stockStations = widget.snapshot.stations.where((st) => st.tracksStock).toList();
     if (stockItems.isEmpty || stockStations.isEmpty) {
-      widget.onNotify(sw ? 'Hakuna kaunta au bidhaa za kuomba restock.' : 'No stock-tracked items or counters available.', isError: true);
+      widget.onNotify(sw ? 'Hakuna bidhaa' : 'No items', isError: true);
       return;
     }
 
     var selectedProduct = stockItems.first;
-    final qtyCtrl = TextEditingController(text: '${selectedProduct.isCrateAndUnit ? selectedProduct.unitsPerCrate : 6}');
+    var requestedQty = selectedProduct.isCrateAndUnit ? selectedProduct.unitsPerCrate : 6;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
           backgroundColor: BarClassic.surface,
-          title: Text(sw ? 'Omba Mzigo Kutoka Stoo' : 'Request Stock from Main Store', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          title: Text(sw ? 'Omba Mzigo' : 'Request Stock', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           content: SizedBox(
             width: 380,
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<BarCatalogItem>(
                   value: selectedProduct,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: sw ? 'Chagua Kinywaji' : 'Select Product',
+                    labelText: sw ? 'Kinywaji' : 'Item',
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
                   ),
                   items: stockItems
                       .map((p) => DropdownMenuItem(
                             value: p,
-                            child: Text('${p.name} (Kaunta: ${p.counterSealedUnits})', overflow: TextOverflow.ellipsis),
+                            child: Text('${p.name} (${p.counterSealedUnits})', overflow: TextOverflow.ellipsis),
                           ))
                       .toList(),
                   onChanged: (val) {
                     if (val == null) return;
                     setDlgState(() {
                       selectedProduct = val;
-                      qtyCtrl.text = '${val.isCrateAndUnit ? val.unitsPerCrate : 6}';
+                      requestedQty = val.isCrateAndUnit ? val.unitsPerCrate : 6;
                     });
                   },
                 ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: qtyCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: sw ? 'Idadi ya Chupa Zinazohitajika' : 'Requested Units',
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                  ),
+                MagiqueQuickStepper(
+                  value: requestedQty,
+                  min: 1,
+                  presets: const [6, 12, 24],
+                  label: sw ? 'Idadi' : 'Quantity',
+                  onChanged: (v) => setDlgState(() => requestedQty = v),
                 ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(sw ? 'Ghairi' : 'Cancel')),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
-              child: Text(sw ? 'Tuma Ombi' : 'Send Request'),
+            SizedBox(
+              height: 48,
+              child: TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancelLabel)),
+            ),
+            SizedBox(
+              height: 48,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
+                child: Text(sw ? 'Tuma' : 'Send'),
+              ),
             ),
           ],
         ),
@@ -193,34 +222,48 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     );
 
     if (ok == true) {
-      final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
       final stationId = selectedProduct.defaultStationId ?? stockStations.first.id;
       final res = await ApiService.createBarRestockRequest(
         barStationId: stationId,
         barProductId: selectedProduct.id,
-        requestedUnits: qty,
+        requestedUnits: requestedQty,
       );
       if (res['success'] == true) {
         await widget.onRefresh();
-        widget.onNotify(sw ? 'Ombi la restock limetumwa kwa Store / Meneja.' : 'Restock request sent to Main Store / Bar Manager.');
+        widget.onNotify(sw ? 'Ombi limetumwa' : 'Request sent');
       } else {
-        widget.onNotify(res['error']?.toString() ?? 'Restock request failed', isError: true);
+        widget.onNotify(
+          res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'),
+          isError: true,
+        );
       }
     }
-    qtyCtrl.dispose();
+  }
+
+  bool _matchesStationMode(String stationId) {
+    if (_stationFilterMode == 'ALL') return true;
+    final st = widget.snapshot.stations.where((s) => s.id == stationId).firstOrNull;
+    if (st == null) return true;
+    final combined = '${st.stationType} ${st.name}'.toLowerCase();
+    final isKitchen = combined.contains('kitchen') ||
+        combined.contains('jikoni') ||
+        combined.contains('food') ||
+        combined.contains('grill');
+    return _stationFilterMode == 'KITCHEN' ? isKitchen : !isKitchen;
   }
 
   @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
+    final s = BarClassic.strings(sw);
     final tickets = widget.snapshot.stationTickets.where((t) {
-      if (_selectedStationId == null) return true;
-      return t.stationId == _selectedStationId;
+      if (_selectedStationId != null) return t.stationId == _selectedStationId;
+      return _matchesStationMode(t.stationId);
     }).toList();
     final incomingDeliveries = widget.snapshot.restockTransfers.where((r) {
       if (r.status != 'Dispatched') return false;
-      if (_selectedStationId == null) return true;
-      return r.barStationId == _selectedStationId;
+      if (_selectedStationId != null) return r.barStationId == _selectedStationId;
+      return _matchesStationMode(r.barStationId);
     }).toList();
     final queuedCount = widget.snapshot.stationTickets.where((t) => t.status == 'Queued').length;
     final issuedCount = widget.snapshot.stationTickets.where((t) => t.status == 'Issued').length;
@@ -229,10 +272,11 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SizedBox(height: AppSpacing.sm),
         MagiqueInteractiveKpiStrip(
           cards: [
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Jumla ya Tiketi' : 'All Station Tickets',
+              label: sw ? 'Tiketi Zote' : 'All Tickets',
               value: '${widget.snapshot.stationTickets.length}',
               icon: Icons.receipt_rounded,
               iconColor: AppColors.primaryBlue,
@@ -241,9 +285,9 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
               onTap: () => setState(() => _selectedStationId = null),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Zinasubiri Kumiminwa' : 'Queued for Pour',
+              label: sw ? 'Zinasubiri' : 'Waiting',
               value: '$queuedCount',
-              badgeText: queuedCount > 0 ? (sw ? 'HARAKA' : 'ACTIVE') : null,
+              badgeText: queuedCount > 0 ? (sw ? 'SASA' : 'NOW') : null,
               badgeColor: AppColors.warningAmber,
               icon: Icons.hourglass_top_rounded,
               iconColor: AppColors.warningAmber,
@@ -252,16 +296,16 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
               onTap: () {},
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Zinasubiri Malipo' : 'Awaiting Payment',
+              label: sw ? 'Haijalipwa' : 'Unpaid',
               value: '$awaitingPayCount',
               icon: Icons.payments_outlined,
-              iconColor: AppColors.purpleAccent,
-              iconBg: AppColors.purpleAccent.withValues(alpha: 0.1),
+              iconColor: AppColors.dangerRed,
+              iconBg: AppColors.dangerBg,
               isSelected: false,
               onTap: () {},
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Zilizotolewa (Issued)' : 'Dispensed Today',
+              label: sw ? 'Tayari' : 'Ready',
               value: '$issuedCount',
               icon: Icons.check_circle_outline_rounded,
               iconColor: AppColors.successGreen,
@@ -277,7 +321,9 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.cardSurface,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Theme.of(context).colorScheme.surface
+                  : AppColors.cardSurface,
               borderRadius: AppRadius.radiusLg,
               border: Border.all(
                 color: (widget.canAcceptRestockDelivery ? AppColors.successGreen : AppColors.warningAmber)
@@ -299,8 +345,8 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                     Expanded(
                       child: Text(
                         sw
-                            ? 'Mzigo Unaoingia Kaunta (${incomingDeliveries.length} Unasubiri Uthibitisho)'
-                            : 'Incoming Counter Stock Deliveries (${incomingDeliveries.length} In Transit)',
+                            ? 'Mzigo Mpya (${incomingDeliveries.length})'
+                            : 'Incoming Stock (${incomingDeliveries.length})',
                         style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                       ),
                     ),
@@ -319,18 +365,21 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                       ),
                       child: Row(
                         children: [
-                          BarClassic.tag('IN TRANSIT', bg: AppColors.warningBg, fg: AppColors.warningAmber),
+                          MagiqueStatusBadge.trafficLight(
+                            status: sw ? 'Njiani' : 'In Transit',
+                            tone: TrafficLightTone.amber,
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '${r.productName} · ${r.issuedUnits > 0 ? r.issuedUnits : r.requestedUnits} units → ${r.stationName}',
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                                  '${r.productName} · ${r.issuedUnits > 0 ? r.issuedUnits : r.requestedUnits}x → ${r.stationName}',
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                                 ),
                                 Text(
-                                  '${r.transferCode}${r.dispatchedByName != null ? ' · Dispatched by ${r.dispatchedByName}' : ''}',
+                                  r.transferCode,
                                   style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
                                 ),
                               ],
@@ -338,26 +387,28 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                           ),
                           const SizedBox(width: 8),
                           if (widget.canAcceptRestockDelivery)
-                            ElevatedButton.icon(
-                              onPressed: () => _confirmRestockReceipt(r),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.successGreen,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
-                              ),
-                              icon: const Icon(Icons.verified_outlined, size: 15),
-                              label: Text(
-                                sw ? 'Kubali Nimepokea (PIN)' : 'Accept Stock (PIN)',
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                            SizedBox(
+                              height: 48,
+                              child: ElevatedButton.icon(
+                                onPressed: () => _confirmRestockReceipt(r),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.successGreen,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+                                ),
+                                icon: const Icon(Icons.verified_outlined, size: 16),
+                                label: Text(
+                                  sw ? 'Pokea (PIN)' : 'Accept (PIN)',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                                ),
                               ),
                             )
                           else
-                            BarClassic.tag(
-                              sw ? 'Inasubiri Bartender' : 'Awaiting Bartender',
-                              bg: AppColors.warningBg,
-                              fg: AppColors.warningAmber,
+                            MagiqueStatusBadge.trafficLight(
+                              status: sw ? 'Inasubiri' : 'Pending',
+                              tone: TrafficLightTone.amber,
                             ),
                         ],
                       ),
@@ -372,28 +423,30 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
         MagiqueDataTable<BarStationTicketModel>(
           items: tickets,
           itemId: (t) => t.id,
-          title: sw ? 'Foleni ya Kaunta (BDS Tickets)' : 'Counter Fulfillment Queue',
+          title: s.barQueueTab,
           isSwahili: sw,
           toolbarActions: widget.canRequestRestock
               ? [
-                  OutlinedButton.icon(
-                    onPressed: _openRequestRestockDialog,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.borderLight),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    icon: const Icon(Icons.add_shopping_cart_rounded, size: 15),
-                    label: Text(
-                      sw ? 'Omba Restock' : 'Request Restock',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _openRequestRestockDialog,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.borderLight),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
+                      label: Text(
+                        sw ? 'Omba Mzigo' : 'Request Stock',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ]
               : const [],
-          searchHint: sw ? 'Tafuta tiketi, meza au kinywaji...' : 'Search ticket #, table or counter...',
+          searchHint: sw ? 'Tafuta tiketi au meza...' : 'Search ticket or table...',
           searchMatcher: (t, q) =>
               t.ticketNumber.toLowerCase().contains(q) ||
               t.tableOrTabLabel.toLowerCase().contains(q) ||
@@ -407,23 +460,31 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                   padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
                     showCheckmark: false,
-                    label: Text(sw ? 'Kaunta Zote' : 'All Counters', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    label: Text(sw ? 'Zote' : 'All', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     selected: _selectedStationId == null,
                     onSelected: (_) => setState(() => _selectedStationId = null),
                     selectedColor: AppColors.primaryBlue,
-                    labelStyle: TextStyle(color: _selectedStationId == null ? Colors.white : AppColors.textPrimary),
+                    labelStyle: TextStyle(
+                      color: _selectedStationId == null
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                 ),
-                for (final s in widget.snapshot.stations)
+                for (final st in widget.snapshot.stations)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
                       showCheckmark: false,
-                      label: Text(s.name, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      selected: _selectedStationId == s.id,
-                      onSelected: (_) => setState(() => _selectedStationId = s.id),
+                      label: Text(st.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      selected: _selectedStationId == st.id,
+                      onSelected: (_) => setState(() => _selectedStationId = st.id),
                       selectedColor: AppColors.primaryBlue,
-                      labelStyle: TextStyle(color: _selectedStationId == s.id ? Colors.white : AppColors.textPrimary),
+                      labelStyle: TextStyle(
+                        color: _selectedStationId == st.id
+                            ? Colors.white
+                            : Theme.of(context).colorScheme.onSurface,
+                      ),
                     ),
                   ),
               ],
@@ -432,14 +493,12 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
           onClearExternalFilters: _selectedStationId != null ? () => setState(() => _selectedStationId = null) : null,
           availablePageSizes: const [10, 20, 50],
           initialPageSize: 10,
-          emptyTitle: sw ? 'Hakuna tiketi za kumimina kwa sasa.' : 'No queued tickets for this counter.',
-          emptySubtitle: sw
-              ? 'Oda zinazolipiwa au kutumwa kaunta zitaonekana hapa papo hapo.'
-              : 'Released bar and kitchen tickets will appear here immediately.',
+          emptyTitle: sw ? 'Hakuna oda' : 'No tickets',
+          emptySubtitle: '',
           columns: [
             MagiqueTableColumn<BarStationTicketModel>(
               id: 'ticket',
-              label: sw ? 'TIKETI / ODA' : 'TICKET / ORDER',
+              label: sw ? 'TIKETI' : 'TICKET',
               sortable: true,
               comparator: (a, b) => a.ticketNumber.compareTo(b.ticketNumber),
               cellBuilder: (ctx, t) => Column(
@@ -453,7 +512,7 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
             ),
             MagiqueTableColumn<BarStationTicketModel>(
               id: 'table',
-              label: sw ? 'MEZA / MHUDUMU' : 'TABLE / SERVER',
+              label: sw ? 'MEZA' : 'TABLE',
               cellBuilder: (ctx, t) => Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,47 +529,48 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                 t.items.map((i) => '${i.quantity}x ${i.itemName}').join(', '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
+                style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurface),
               ),
             ),
             MagiqueTableColumn<BarStationTicketModel>(
-              id: 'sla',
-              label: 'SLA',
-              cellBuilder: (ctx, t) => _buildSlaBadge(t),
+              id: 'wait',
+              label: sw ? 'MUDA' : 'WAIT',
+              cellBuilder: (ctx, t) => _buildWaitBadge(t, sw),
             ),
             MagiqueTableColumn<BarStationTicketModel>(
               id: 'status',
               label: sw ? 'HALI' : 'STATUS',
               cellBuilder: (ctx, t) {
-                final isQueued = t.status == 'Queued';
                 final isIssued = t.status == 'Issued';
-                return BarClassic.tag(
-                  t.status,
-                  bg: isIssued
-                      ? AppColors.successBg
-                      : (isQueued ? AppColors.warningBg : AppColors.subtleSurface),
-                  fg: isIssued
-                      ? AppColors.successGreen
-                      : (isQueued ? AppColors.warningAmber : AppColors.textSecondary),
-                );
+                final isUnpaid = t.status == 'AwaitingPayment';
+                final tone = isIssued
+                    ? TrafficLightTone.green
+                    : (isUnpaid ? TrafficLightTone.red : TrafficLightTone.amber);
+                final label = isIssued
+                    ? (sw ? 'Tayari' : 'Ready')
+                    : (isUnpaid ? (sw ? 'Haijalipwa' : 'Unpaid') : (sw ? 'Inasubiri' : 'Waiting'));
+                return MagiqueStatusBadge.trafficLight(status: label, tone: tone);
               },
             ),
             MagiqueTableColumn<BarStationTicketModel>(
               id: 'actions',
-              label: sw ? 'HATUA' : 'ACTIONS',
+              label: sw ? 'HATUA' : 'ACTION',
               isActionColumn: true,
               cellBuilder: (ctx, t) => t.status == 'Queued'
-                  ? ElevatedButton.icon(
-                      onPressed: () => _issueTicket(t),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryBlue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+                  ? SizedBox(
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _issueTicket(t),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.successGreen,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+                        ),
+                        icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
+                        label: Text(sw ? 'Tayari' : 'Ready', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                       ),
-                      icon: const Icon(Icons.check_rounded, size: 14),
-                      label: Text(sw ? 'Toa Mzigo' : 'Dispense', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                     )
                   : const Text('—', style: TextStyle(color: AppColors.textMuted)),
             ),
