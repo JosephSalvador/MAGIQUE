@@ -285,6 +285,8 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text('TZS ${_fmtNum(amount)} • ${r['requesterName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                const SizedBox(height: 8),
+                _buildRequestActionButtons(r, approvalsMode: approvalsMode, sw: sw),
               ],
             ),
           ),
@@ -330,35 +332,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
         MagiqueTableColumn<Map<String, dynamic>>(
           id: 'actions',
           label: sw ? 'HATUA' : 'ACTIONS',
-          cellBuilder: (context, r) {
-            final status = _parseRequestStatus(r['status']);
-            final type = _parseRequestType(r['requestType']);
-            final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
-            final reqId = r['id'].toString();
-            final isOwn = r['requesterUserId']?.toString() == ApiService.currentUserId;
-            return Wrap(
-              spacing: 6,
-              children: [
-                _actionBtn(sw ? 'Angalia' : 'View', AppColors.textSecondary, () => _openRequestDetailDialog(r)),
-                if (approvalsMode && status == 1 && !isOwn && _canDeptApprove()) ...[
-                  _actionBtn('Dept Approve', AppColors.primaryBlue, () => _runDeptApprove(reqId, true)),
-                  _actionBtn(sw ? 'Kataa' : 'Reject', AppColors.dangerRed, () => _openRejectDialog(reqId, stage: 'dept')),
-                ],
-                if (approvalsMode && (status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling) ...[
-                  _actionBtn('Verify GL', Colors.indigo, () => _runAccountantVerify(reqId, true)),
-                  _actionBtn(sw ? 'Kataa' : 'Reject', AppColors.dangerRed, () => _openRejectDialog(reqId, stage: 'verify')),
-                ],
-                if (approvalsMode && status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner) ...[
-                  _actionBtn('Final Approve', AppColors.successGreen, () => _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': true})),
-                  _actionBtn(sw ? 'Kataa' : 'Reject', AppColors.dangerRed, () => _openRejectDialog(reqId, stage: 'final')),
-                ],
-                if (approvalsMode && status == 4 && widget.state.currentPersona.role == UserRole.accountantBilling)
-                  _actionBtn('Disburse', AppColors.successGreen, () => _runDisburse(reqId)),
-                if (!approvalsMode && status == 6 && type == 2)
-                  _actionBtn('Retire Imprest', AppColors.warningAmber, () => _openRetireImprestDialog(reqId, amount)),
-              ],
-            );
-          },
+          cellBuilder: (context, r) => _buildRequestActionButtons(r, approvalsMode: approvalsMode, sw: sw),
         ),
       ],
       ),
@@ -450,6 +424,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   }
 
   Widget _buildTreasuryAndApView() {
+    final sw = widget.state.isSwahili;
     final accounts = (_cashFlow?['accounts'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
     return SingleChildScrollView(
       child: Column(
@@ -498,9 +473,9 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                   title: Text('${b['billNumber']} • ${b['vendorName']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('Total: ${_fmtNum((b['grandTotalTzs'] as num).toDouble())} | WHT: ${_fmtNum((b['whtTzs'] as num).toDouble())} | Due: ${_fmtNum(bal)}'),
                   trailing: status == 1
-                      ? _actionBtn('Approve (PIN)', AppColors.primaryBlue, () => _runPinAction('/api/v1/finance/vendor-bills/${b['id']}/approve', {}))
+                      ? _actionBtn(sw ? 'Idhinisha' : 'Approve', Icons.verified_outlined, AppColors.primaryBlue, () => _runPinAction('/api/v1/finance/vendor-bills/${b['id']}/approve', {}))
                       : (bal > 0
-                          ? _actionBtn('Pay (PIN)', AppColors.successGreen, () => _runPinAction('/api/v1/finance/vendor-bills/${b['id']}/pay', {'amountTzs': bal, 'paymentMethod': 'Bank Transfer'}))
+                          ? _actionBtn(sw ? 'Lipa' : 'Pay', Icons.payments_outlined, AppColors.successGreen, () => _runPinAction('/api/v1/finance/vendor-bills/${b['id']}/pay', {'amountTzs': bal, 'paymentMethod': 'Bank Transfer'}))
                           : const Text('PAID', style: TextStyle(color: AppColors.successGreen, fontWeight: FontWeight.w800))),
                 ),
               );
@@ -511,6 +486,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   }
 
   Widget _buildPayrollAndBudgetsView() {
+    final sw = widget.state.isSwahili;
     final buId = _buId;
     final now = DateTime.now();
     return SingleChildScrollView(
@@ -565,7 +541,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                   title: Text('${p['runNumber']} (${p['year']}-${p['month']})', style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('Gross: ${_fmtNum((p['totalGrossTzs'] as num).toDouble())} | PAYE: ${_fmtNum((p['totalPayeTzs'] as num).toDouble())} | Net: ${_fmtNum((p['totalNetPayTzs'] as num).toDouble())}'),
                   trailing: status == 1 && widget.state.currentPersona.isGroupOwner
-                      ? _actionBtn('Approve (PIN)', AppColors.successGreen, () => _runPinAction('/api/v1/finance/payroll/runs/${p['id']}/approve', {}))
+                      ? _actionBtn(sw ? 'Idhinisha' : 'Approve', Icons.verified_outlined, AppColors.successGreen, () => _runPinAction('/api/v1/finance/payroll/runs/${p['id']}/approve', {}))
                       : Text(status == 1 ? 'DRAFT' : 'APPROVED', style: const TextStyle(fontWeight: FontWeight.w800)),
                 ),
               );
@@ -774,17 +750,74 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     );
   }
 
-  Widget _actionBtn(String label, Color color, VoidCallback onTap) => ElevatedButton(
-        onPressed: onTap,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          minimumSize: Size.zero,
-          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+  Widget _buildRequestActionButtons(Map<String, dynamic> r, {required bool approvalsMode, required bool sw}) {
+    final status = _parseRequestStatus(r['status']);
+    final type = _parseRequestType(r['requestType']);
+    final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
+    final reqId = r['id'].toString();
+    final isOwn = r['requesterUserId']?.toString() == ApiService.currentUserId;
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _actionBtn(
+          sw ? 'Angalia' : 'View',
+          Icons.visibility_outlined,
+          AppColors.primaryBlue,
+          () => _openRequestDetailPanel(r),
+          outlined: true,
         ),
-        child: Text(label),
+        if (approvalsMode && status == 1 && !isOwn && _canDeptApprove()) ...[
+          _actionBtn(sw ? 'Idhinisha' : 'Approve', Icons.check_circle_outline, AppColors.primaryBlue, () => _runDeptApprove(reqId, true)),
+          _actionBtn(sw ? 'Kataa' : 'Reject', Icons.cancel_outlined, AppColors.dangerRed, () => _openRejectPanel(reqId, stage: 'dept')),
+        ],
+        if (approvalsMode && (status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling) ...[
+          _actionBtn(sw ? 'Hakiki GL' : 'Verify GL', Icons.fact_check_outlined, Colors.indigo, () => _runAccountantVerify(reqId, true)),
+          _actionBtn(sw ? 'Kataa' : 'Reject', Icons.cancel_outlined, AppColors.dangerRed, () => _openRejectPanel(reqId, stage: 'verify')),
+        ],
+        if (approvalsMode && status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner) ...[
+          _actionBtn(sw ? 'Idhini Kuu' : 'Final', Icons.verified_outlined, AppColors.successGreen, () => _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': true})),
+          _actionBtn(sw ? 'Kataa' : 'Reject', Icons.cancel_outlined, AppColors.dangerRed, () => _openRejectPanel(reqId, stage: 'final')),
+        ],
+        if (approvalsMode && status == 4 && widget.state.currentPersona.role == UserRole.accountantBilling)
+          _actionBtn(sw ? 'Lipa' : 'Disburse', Icons.payments_outlined, AppColors.successGreen, () => _runDisburse(reqId)),
+        if (!approvalsMode && status == 6 && type == 2)
+          _actionBtn(sw ? 'Rejesha' : 'Retire', Icons.receipt_long_outlined, AppColors.warningAmber, () => _openRetireImprestDialog(reqId, amount)),
+      ],
+    );
+  }
+
+  Widget _actionBtn(String label, IconData icon, Color color, VoidCallback onTap, {bool outlined = false}) {
+    if (outlined) {
+      return OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 15, color: color),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: color.withValues(alpha: 0.45)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       );
+    }
+    return ElevatedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 15, color: Colors.white),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
 
   bool _canDeptApprove() =>
       widget.state.currentPersona.role == UserRole.departmentHead ||
@@ -819,85 +852,424 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     );
   }
 
-  Future<void> _openRejectDialog(String reqId, {required String stage}) async {
+  Future<void> _openRejectPanel(String reqId, {required String stage}) async {
+    final sw = widget.state.isSwahili;
     final reasonCtrl = TextEditingController();
-    final reason = await showDialog<String>(
+    final pinCtrl = TextEditingController();
+    String? errorMsg;
+    bool submitting = false;
+
+    await MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reject Financial Request'),
-        content: TextField(
-          controller: reasonCtrl,
-          maxLines: 2,
-          decoration: const InputDecoration(labelText: 'Rejection Reason'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerRed, foregroundColor: Colors.white),
-            onPressed: () => Navigator.pop(ctx, reasonCtrl.text.trim()),
-            child: const Text('Reject'),
+      width: 440,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setPanel) => Material(
+          color: Colors.white,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.cancel_outlined, color: AppColors.dangerRed),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(sw ? 'Kataa Ombi la Fedha' : 'Reject Financial Request', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  if (errorMsg != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.dangerRed.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
+                      child: Text(errorMsg!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5)),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: reasonCtrl,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: sw ? 'Sababu ya Kukataliwa *' : 'Rejection Reason *',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  if (stage == 'final') ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: pinCtrl,
+                      obscureText: true,
+                      maxLength: 4,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'PIN ya Uthibitisho (Tarakimu 4)' : 'Step-Up PIN (4 digits)',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  ElevatedButton.icon(
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            final reason = reasonCtrl.text.trim();
+                            if (reason.isEmpty) {
+                              setPanel(() => errorMsg = sw ? 'Weka sababu ya kukataa.' : 'Please enter a rejection reason.');
+                              return;
+                            }
+                            setPanel(() => submitting = true);
+                            final path = stage == 'dept'
+                                ? '/api/v1/finance/requests/$reqId/dept-approve'
+                                : (stage == 'verify'
+                                    ? '/api/v1/finance/requests/$reqId/verify'
+                                    : '/api/v1/finance/requests/$reqId/final-approve');
+                            final res = await ApiService.postFinanceAction(path, {
+                              'approve': false,
+                              'rejectionReason': reason,
+                              if (stage == 'final') 'pin': pinCtrl.text.trim(),
+                            });
+                            if (!ctx.mounted) return;
+                            setPanel(() => submitting = false);
+                            if (res['success'] == true) {
+                              Navigator.pop(ctx);
+                              _showResult(res);
+                            } else {
+                              setPanel(() => errorMsg = res['error']?.toString() ?? 'Failed');
+                            }
+                          },
+                    icon: const Icon(Icons.cancel_outlined, size: 18),
+                    label: Text(sw ? 'Thibitisha Kukataa' : 'Confirm Rejection'),
+                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerRed, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       ),
     );
-    if (reason == null) return;
-    if (stage == 'dept') {
-      final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$reqId/dept-approve', {'approve': false, 'rejectionReason': reason});
-      _showResult(res);
-    } else if (stage == 'verify') {
-      final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$reqId/verify', {'approve': false, 'rejectionReason': reason});
-      _showResult(res);
-    } else {
-      await _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': false, 'rejectionReason': reason});
-    }
+    reasonCtrl.dispose();
+    pinCtrl.dispose();
   }
 
-  void _openRequestDetailDialog(Map<String, dynamic> r) {
+  Future<void> _openRequestDetailPanel(Map<String, dynamic> r) async {
     final status = _parseRequestStatus(r['status']);
     final type = _parseRequestType(r['requestType']);
     final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
     final sw = widget.state.isSwahili;
+    final reqId = r['id'].toString();
+    final isOwn = r['requesterUserId']?.toString() == ApiService.currentUserId;
 
-    showDialog(
+    await MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Expanded(child: Text('${r['requestNumber'] ?? ''} • ${r['title'] ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-            _statusChip(status),
-          ],
-        ),
-        content: SizedBox(
-          width: 460,
+      width: 520,
+      builder: (ctx) => Material(
+        color: Colors.white,
+        child: SafeArea(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _detailRow(sw ? 'Aina' : 'Type', _typeLabel(type)),
-              _detailRow(sw ? 'Kipengele' : 'Category', (r['plainCategory'] ?? '').toString()),
-              _detailRow(sw ? 'Kiasi' : 'Amount', 'TZS ${_fmtNum(amount)}'),
-              _detailRow(sw ? 'Mlipwaji' : 'Payee', (r['payeeName'] ?? '-').toString()),
-              _detailRow(sw ? 'Mwombaji' : 'Requester', '${r['requesterName'] ?? ''} (${r['departmentName'] ?? ''})'),
-              if ((r['description'] ?? '').toString().isNotEmpty)
-                _detailRow(sw ? 'Maelezo' : 'Notes', r['description'].toString()),
-              if ((r['paymentMethod'] ?? '').toString().isNotEmpty)
-                _detailRow(sw ? 'Malipo' : 'Payment', '${r['paymentMethod']} • ${r['paymentReference'] ?? ''}'),
-              if ((r['rejectionReason'] ?? '').toString().isNotEmpty)
-                _detailRow(sw ? 'Sababu ya Kukataliwa' : 'Rejection Reason', r['rejectionReason'].toString()),
-              const SizedBox(height: 10),
-              Text(
-                r['requiresFinalApproval'] == true
-                    ? (sw ? 'Mtiririko: Ombi -> Mkuu wa Idara -> Mhasibu -> Mkurugenzi (PIN) -> Malipo' : 'Flow: Submitted -> Dept Head -> Accountant -> MD (PIN) -> Disbursed')
-                    : (sw ? 'Mtiririko: Ombi -> Mkuu wa Idara -> Mhasibu -> Malipo' : 'Flow: Submitted -> Dept Head -> Accountant -> Disbursed'),
-                style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+              // Panel Header
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(bottom: BorderSide(color: AppColors.borderLight)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primaryBlue, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${r['requestNumber'] ?? ''}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryBlue)),
+                          Text('${r['title'] ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                        ],
+                      ),
+                    ),
+                    _statusChip(status),
+                    const SizedBox(width: 6),
+                    IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                  ],
+                ),
+              ),
+              // Scrollable Body
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Amount Highlight Card
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [AppColors.primaryBlue.withValues(alpha: 0.08), const Color(0xFFF8FAFC)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.2)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(sw ? 'KIASI KILICHOOMBWA' : 'REQUESTED AMOUNT', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                                const SizedBox(height: 4),
+                                Text('TZS ${_fmtNum(amount)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AppColors.primaryBlue)),
+                              ],
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(_typeLabel(type), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                Text('${r['plainCategory'] ?? ''}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Visual Workflow Stepper (Shows exactly where request has reached)
+                      Text(
+                        sw ? 'Hatua za Idhini (Workflow)' : 'Approval Workflow Progress',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildWorkflowStepper(r, status, type, sw),
+
+                      const SizedBox(height: 20),
+                      const Divider(),
+                      const SizedBox(height: 12),
+                      Text(
+                        sw ? 'Taarifa za Ombi' : 'Request Details',
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 8),
+                      _detailRow(sw ? 'Mwombaji' : 'Requester', '${r['requesterName'] ?? ''} (${r['departmentName'] ?? ''})'),
+                      _detailRow(sw ? 'Mlipwaji' : 'Payee', (r['payeeName'] ?? '-').toString()),
+                      _detailRow(sw ? 'Aina' : 'Type', _typeLabel(type)),
+                      _detailRow(sw ? 'Kipengele' : 'Category', (r['plainCategory'] ?? '').toString()),
+                      if ((r['description'] ?? '').toString().isNotEmpty)
+                        _detailRow(sw ? 'Maelezo' : 'Notes', r['description'].toString()),
+                      if ((r['paymentMethod'] ?? '').toString().isNotEmpty)
+                        _detailRow(sw ? 'Malipo' : 'Payment', '${r['paymentMethod']} • ${r['paymentReference'] ?? ''}'),
+                      if ((r['rejectionReason'] ?? '').toString().isNotEmpty)
+                        Container(
+                          margin: const EdgeInsets.only(top: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerRed.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.3)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.error_outline, color: AppColors.dangerRed, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text('${sw ? "Sababu ya Kukataliwa" : "Rejected"}: ${r['rejectionReason']}', style: const TextStyle(color: AppColors.dangerRed, fontWeight: FontWeight.w600, fontSize: 12.5))),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              // Panel Footer Actions
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF8FAFC),
+                  border: Border(top: BorderSide(color: AppColors.borderLight)),
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (status == 1 && !isOwn && _canDeptApprove()) ...[
+                      _actionBtn(sw ? 'Idhinisha' : 'Dept Approve', Icons.check_circle_outline, AppColors.primaryBlue, () {
+                        Navigator.pop(ctx);
+                        _runDeptApprove(reqId, true);
+                      }),
+                      _actionBtn(sw ? 'Kataa' : 'Reject', Icons.cancel_outlined, AppColors.dangerRed, () {
+                        Navigator.pop(ctx);
+                        _openRejectPanel(reqId, stage: 'dept');
+                      }),
+                    ],
+                    if ((status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling) ...[
+                      _actionBtn(sw ? 'Hakiki GL' : 'Verify GL', Icons.fact_check_outlined, Colors.indigo, () {
+                        Navigator.pop(ctx);
+                        _runAccountantVerify(reqId, true);
+                      }),
+                      _actionBtn(sw ? 'Kataa' : 'Reject', Icons.cancel_outlined, AppColors.dangerRed, () {
+                        Navigator.pop(ctx);
+                        _openRejectPanel(reqId, stage: 'verify');
+                      }),
+                    ],
+                    if (status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner) ...[
+                      _actionBtn(sw ? 'Idhini Kuu (PIN)' : 'Final Approve (PIN)', Icons.verified_outlined, AppColors.successGreen, () {
+                        Navigator.pop(ctx);
+                        _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': true});
+                      }),
+                      _actionBtn(sw ? 'Kataa' : 'Reject', Icons.cancel_outlined, AppColors.dangerRed, () {
+                        Navigator.pop(ctx);
+                        _openRejectPanel(reqId, stage: 'final');
+                      }),
+                    ],
+                    if (status == 4 && widget.state.currentPersona.role == UserRole.accountantBilling)
+                      _actionBtn(sw ? 'Lipa (PIN)' : 'Disburse (PIN)', Icons.payments_outlined, AppColors.successGreen, () {
+                        Navigator.pop(ctx);
+                        _runDisburse(reqId);
+                      }),
+                    if (status == 6 && type == 2)
+                      _actionBtn(sw ? 'Rejesha Masurufu' : 'Retire Imprest', Icons.receipt_long_outlined, AppColors.warningAmber, () {
+                        Navigator.pop(ctx);
+                        _openRetireImprestDialog(reqId, amount);
+                      }),
+                    OutlinedButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Funga' : 'Close')),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Funga' : 'Close')),
-        ],
       ),
+    );
+  }
+
+  Widget _buildWorkflowStepper(Map<String, dynamic> r, int status, int type, bool sw) {
+    final requiresMd = r['requiresFinalApproval'] == true;
+    final isRejected = status == 8;
+    final isCancelled = status == 9;
+
+    final steps = <({String title, String subtitle, bool done, bool active, bool failed})>[
+      (
+        title: sw ? '1. Ombi Limewasilishwa' : '1. Submitted',
+        subtitle: '${r['requesterName'] ?? ''} (${r['departmentName'] ?? ''})',
+        done: status > 1 && !isCancelled,
+        active: status == 1,
+        failed: false,
+      ),
+      (
+        title: sw ? '2. Mkuu wa Idara' : '2. Department Head',
+        subtitle: status >= 2 && !isRejected ? (sw ? 'Imeidhinishwa na idara' : 'Department approved') : (sw ? 'Inasubiri idhini ya idara' : 'Awaiting department head'),
+        done: status >= 2 && !isRejected && !isCancelled,
+        active: status == 1 && !isRejected,
+        failed: isRejected && status == 1,
+      ),
+      (
+        title: sw ? '3. Mhasibu (Uhakiki wa GL)' : '3. Accountant (GL Verify)',
+        subtitle: status >= 3 && !isRejected ? (sw ? 'Imehakikiwa na mhasibu' : 'Verified & coded to GL') : (sw ? 'Inasubiri uhakiki wa mhasibu' : 'Awaiting accountant verification'),
+        done: status >= 3 && !isRejected && !isCancelled,
+        active: status == 2,
+        failed: false,
+      ),
+      if (requiresMd)
+        (
+          title: sw ? '4. Mkurugenzi Mkuu (PIN)' : '4. Managing Director (PIN)',
+          subtitle: status >= 4 && !isRejected ? (sw ? 'Idhini kuu imetolewa' : 'Final approval granted') : (sw ? 'Kiasi kikubwa kinahitaji PIN ya MD' : 'High-value requires MD PIN'),
+          done: status >= 4 && !isRejected && !isCancelled,
+          active: status == 3,
+          failed: false,
+        ),
+      (
+        title: sw ? '${requiresMd ? 5 : 4}. Malipo (Disbursement)' : '${requiresMd ? 5 : 4}. Disbursement',
+        subtitle: status >= 5 && status <= 7 ? '${r['paymentMethod'] ?? 'Paid'} ${r['paymentReference'] ?? ''}'.trim() : (sw ? 'Inasubiri kulipwa na mhasibu' : 'Awaiting payout by accountant'),
+        done: status >= 5 && status <= 7,
+        active: status == 4,
+        failed: false,
+      ),
+      if (type == 2)
+        (
+          title: sw ? '${requiresMd ? 6 : 5}. Marejesho ya Masurufu' : '${requiresMd ? 6 : 5}. Imprest Retirement',
+          subtitle: status == 7 ? (sw ? 'Risiti zimefungwa' : 'Retired with receipts') : (sw ? 'Inasubiri risiti za matumizi' : 'Awaiting receipt retirement'),
+          done: status == 7,
+          active: status == 6,
+          failed: false,
+        ),
+    ];
+
+    return Column(
+      children: List.generate(steps.length, (i) {
+        final s = steps[i];
+        final isLast = i == steps.length - 1;
+        final Color dotColor = s.failed || isRejected && s.active
+            ? AppColors.dangerRed
+            : (s.done ? AppColors.successGreen : (s.active ? AppColors.primaryBlue : AppColors.textMuted.withValues(alpha: 0.4)));
+        final IconData icon = s.done ? Icons.check_rounded : (s.active ? Icons.hourglass_top_rounded : Icons.circle_outlined);
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 28,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: s.done || s.active ? dotColor.withValues(alpha: 0.15) : Colors.transparent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: dotColor, width: 1.8),
+                      ),
+                      child: Icon(icon, size: 14, color: dotColor),
+                    ),
+                    if (!isLast)
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          margin: const EdgeInsets.symmetric(vertical: 2),
+                          color: s.done ? AppColors.successGreen.withValues(alpha: 0.5) : AppColors.borderLight,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.title,
+                        style: TextStyle(
+                          fontWeight: s.active || s.done ? FontWeight.w800 : FontWeight.w600,
+                          fontSize: 13,
+                          color: s.active ? AppColors.primaryBlue : (s.done ? AppColors.textPrimary : AppColors.textSecondary),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(s.subtitle, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
     );
   }
 
@@ -950,24 +1322,58 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   }
 
   Future<String?> _askPinDialog() async {
+    final sw = widget.state.isSwahili;
     final ctrl = TextEditingController();
-    return showDialog<String>(
+    String? result;
+    await MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Step-Up PIN Verification'),
-        content: TextField(
-          controller: ctrl,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          maxLength: 4,
-          decoration: const InputDecoration(labelText: 'Enter 4-digit PIN'),
+      width: 400,
+      builder: (ctx) => Material(
+        color: Colors.white,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.lock_outline, color: AppColors.primaryBlue),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(sw ? 'Uthibitisho wa PIN' : 'Step-Up PIN Verification', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                    IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                  ],
+                ),
+                const Divider(height: 20),
+                TextField(
+                  controller: ctrl,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: sw ? 'Weka PIN ya tarakimu 4' : 'Enter 4-digit PIN',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    result = ctrl.text.trim();
+                    Navigator.pop(ctx);
+                  },
+                  icon: const Icon(Icons.verified_user_outlined, size: 18),
+                  label: Text(sw ? 'Thibitisha' : 'Confirm'),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+                ),
+              ],
+            ),
+          ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Confirm')),
-        ],
       ),
     );
+    ctrl.dispose();
+    return result;
   }
 
   Future<void> _openNewRequestDialog() async {
