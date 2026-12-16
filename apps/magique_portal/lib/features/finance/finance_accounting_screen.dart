@@ -40,13 +40,6 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     return widget.state.businessUnits.isNotEmpty ? widget.state.businessUnits.first.id : null;
   }
 
-  bool get _isApprover =>
-      widget.state.currentPersona.role == UserRole.departmentHead ||
-      widget.state.currentPersona.role == UserRole.barOperationsManager ||
-      widget.state.currentPersona.role == UserRole.barSupervisor ||
-      widget.state.currentPersona.role == UserRole.accountantBilling ||
-      widget.state.currentPersona.isGroupOwner;
-
   bool get _isAccountantOrMd =>
       widget.state.currentPersona.role == UserRole.accountantBilling ||
       widget.state.currentPersona.isGroupOwner;
@@ -73,7 +66,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
 
     final reqs = await ApiService.fetchFinanceRequests(
       businessUnitId: buId,
-      ownOnly: _tabIndex == 0 && !_isApprover,
+      ownOnly: _tabIndex == 0,
     );
 
     Map<String, dynamic>? aging;
@@ -244,10 +237,21 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   }
 
   Widget _buildRequestsList({required bool approvalsMode}) {
+    final currentUid = ApiService.currentUserId;
     final items = approvalsMode
         ? _requests.where((r) {
             final status = _parseRequestStatus(r['status']);
-            return status >= 1 && status <= 4; // Submitted -> FinalApproved
+            final isOwn = currentUid != null && r['requesterUserId']?.toString() == currentUid;
+            if (isOwn) return false; // Maker-Checker: never show own requests in Approvals Queue
+            if (status < 1 || status > 4) return false;
+            if (widget.state.currentPersona.role == UserRole.accountantBilling) {
+              return status == 1 || status == 2 || status == 4;
+            }
+            if (widget.state.currentPersona.isGroupOwner) {
+              return status == 3 || status == 1 || status == 2 || status == 4;
+            }
+            // Dept Head / Bar Manager / Bar Supervisor: only Submitted requests awaiting Dept approval
+            return status == 1;
           }).toList()
         : _requests;
 
