@@ -27,6 +27,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   Map<String, dynamic>? _vat;
   Map<String, dynamic>? _trialBalance;
   List<Map<String, dynamic>> _vendorBills = [];
+  List<Map<String, dynamic>> _vendors = [];
   List<Map<String, dynamic>> _payrollRuns = [];
   List<Map<String, dynamic>> _budgetVariance = [];
   List<Map<String, dynamic>> _journals = [];
@@ -76,6 +77,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     Map<String, dynamic>? vat;
     Map<String, dynamic>? tb;
     List<Map<String, dynamic>> bills = [];
+    List<Map<String, dynamic>> vendors = [];
     List<Map<String, dynamic>> payrolls = [];
     List<Map<String, dynamic>> budgets = [];
     List<Map<String, dynamic>> journals = [];
@@ -87,9 +89,11 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
       final results = await Future.wait([
         ApiService.fetchFinanceJson('/api/v1/finance/reports/cash-flow', params: params),
         ApiService.fetchFinanceList('/api/v1/finance/vendor-bills', params: params),
+        ApiService.fetchFinanceVendors(businessUnitId: buId),
       ]);
       cf = results[0] as Map<String, dynamic>?;
       bills = results[1] as List<Map<String, dynamic>>;
+      vendors = results[2] as List<Map<String, dynamic>>;
     } else if (_tabIndex == 4 && _isAccountantOrMd) {
       final results = await Future.wait([
         ApiService.fetchFinanceList('/api/v1/finance/payroll/runs', params: params),
@@ -124,6 +128,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
       _vat = vat;
       _trialBalance = tb;
       _vendorBills = bills;
+      _vendors = vendors;
       _payrollRuns = payrolls;
       _budgetVariance = budgets;
       _journals = journals;
@@ -445,14 +450,6 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             ],
           ),
           const SizedBox(height: 18),
-          _buildIntegrationNotReadyBanner(
-            title: 'External Treasury Integrations (Pending)',
-            items: const [
-              ('Live Bank Feeds (CRDB / NMB / NBC)', 'Not Ready — Use manual reconciliation & reference numbers'),
-              ('Mobile Money Gateway (M-Pesa / Mixx / Airtel Auto-Payout)', 'Not Ready — Record manual M-Pesa references on payouts'),
-            ],
-          ),
-          const SizedBox(height: 18),
           const Text('Cash, Bank & Mobile Money Accounts', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           ...accounts.map((a) => ListTile(
@@ -461,6 +458,86 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                 title: Text('${a['name']} (${a['bankOrProvider'] ?? 'Internal'})', style: const TextStyle(fontWeight: FontWeight.w600)),
                 trailing: Text('TZS ${_fmtNum((a['currentBalanceTzs'] as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800)),
               )),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  sw ? 'Wasambazaji Waliosajiliwa (Suppliers)' : 'Registered Suppliers (Vendors)',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: _openAddVendorPanel,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: Text(sw ? '+ Sajili Msambazaji' : '+ Register Supplier'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          MagiqueDataTable<Map<String, dynamic>>(
+            items: _vendors,
+            itemId: (v) => (v['id'] ?? v['vendorCode'] ?? '').toString(),
+            title: sw ? 'Wasambazaji (Inatumika pia Stoo ya Baa)' : 'Approved Suppliers',
+            isSwahili: sw,
+            searchHint: sw ? 'Tafuta msambazaji...' : 'Search supplier...',
+            searchMatcher: (v, q) =>
+                (v['name'] ?? '').toString().toLowerCase().contains(q) ||
+                (v['vendorCode'] ?? '').toString().toLowerCase().contains(q) ||
+                (v['phone'] ?? '').toString().toLowerCase().contains(q),
+            columns: [
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'code',
+                label: sw ? 'NAMBA' : 'CODE',
+                cellBuilder: (_, v) => Text(
+                  (v['vendorCode'] ?? '—').toString(),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                ),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'name',
+                label: sw ? 'MSAMBAZAJI' : 'SUPPLIER',
+                cellBuilder: (_, v) => Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        (v['name'] ?? '').toString(),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (v['isGeneralDefault'] == true) ...[
+                      const SizedBox(width: 6),
+                      MagiqueStatusBadge.trafficLight(
+                        status: sw ? 'Chaguo la Jumla' : 'Default',
+                        tone: TrafficLightTone.green,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'category',
+                label: sw ? 'KUNDI' : 'CATEGORY',
+                cellBuilder: (_, v) => Text((v['category'] ?? '—').toString(), style: const TextStyle(fontSize: 12.5)),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'contact',
+                label: sw ? 'SIMU / TIN' : 'PHONE / TIN',
+                cellBuilder: (_, v) {
+                  final phone = (v['phone'] ?? '').toString();
+                  final tin = (v['tinNumber'] ?? '').toString();
+                  final label = [if (phone.isNotEmpty) phone, if (tin.isNotEmpty) 'TIN: $tin'].join(' · ');
+                  return Text(label.isEmpty ? '—' : label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary));
+                },
+              ),
+            ],
+          ),
           const SizedBox(height: 18),
           const Text('Vendor Bills (Accounts Payable)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -586,14 +663,6 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             ],
           ),
           const SizedBox(height: 20),
-          _buildIntegrationNotReadyBanner(
-            title: 'Tax & Regulatory Portals (Pending)',
-            items: const [
-              ('TRA VFD / EFD Auto-Fiscalization', 'Not Ready — Direct TRA EFD signing is not connected yet'),
-              ('TRA & NSSF Direct e-Filing', 'Not Ready — Use the VAT & Payroll summaries above for manual filing'),
-            ],
-          ),
-          const SizedBox(height: 20),
           const Text('Automatic Trial Balance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           MagiqueDataTable<Map<String, dynamic>>(
@@ -677,56 +746,6 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                 title: Text('${j['entryNumber']} • ${j['description']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text('Source: ${j['sourceType']} • Ref: ${j['referenceNumber'] ?? '-'}'),
                 trailing: Text('TZS ${_fmtNum((j['totalDebitTzs'] as num).toDouble())}'),
-              )),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildIntegrationNotReadyBanner({
-    required String title,
-    required List<(String, String)> items,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.warningAmber.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.warningAmber.withValues(alpha: 0.35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.link_off_rounded, size: 18, color: AppColors.warningAmber),
-              const SizedBox(width: 8),
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppColors.textPrimary)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ...items.map((item) => Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.textMuted.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text('NOT READY', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${item.$1} — ${item.$2}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
               )),
         ],
       ),
@@ -1390,6 +1409,147 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     );
     ctrl.dispose();
     return result;
+  }
+
+  Future<void> _openAddVendorPanel() async {
+    final sw = widget.state.isSwahili;
+    int step = 0;
+    String category = 'BeverageSupplier';
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final contactCtrl = TextEditingController();
+    final tinCtrl = TextEditingController();
+    String? errorMsg;
+    bool submitting = false;
+
+    await MagiqueFormPanel.show<void>(
+      context: context,
+      width: 500,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Sajili Msambazaji Mpya' : 'Register New Supplier',
+          subtitle: sw ? 'Atapatikana kwenye Fedha na Stoo ya Baa' : 'Available across Finance & Bar Stock Receiving',
+          icon: Icons.local_shipping_outlined,
+          steps: sw
+              ? const ['Jina & Kundi', 'Mawasiliano & TIN', 'Tayari']
+              : const ['Name & Category', 'Contact & TIN', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Hifadhi Msambazaji' : 'Save Supplier',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () {
+            if (nameCtrl.text.trim().isEmpty) {
+              setDlg(() => errorMsg = sw ? 'Weka jina la msambazaji.' : 'Enter supplier name.');
+              return;
+            }
+            setDlg(() {
+              errorMsg = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.createFinanceVendor(
+              name: nameCtrl.text.trim(),
+              category: category,
+              phone: phoneCtrl.text.trim(),
+              contactPerson: contactCtrl.text.trim(),
+              tinNumber: tinCtrl.text.trim(),
+              businessUnitId: _buId,
+            );
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
+              await _loadData();
+              setDlg(() => step = 2);
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa kuhifadhi.' : 'Failed to save.'));
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Jina la Msambazaji *' : 'Supplier Name *',
+                        hintText: 'mf. Tanzania Breweries Ltd (TBL)',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    DropdownButtonFormField<String>(
+                      initialValue: category,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Kundi la Msambazaji' : 'Category',
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        DropdownMenuItem(value: 'BeverageSupplier', child: Text(sw ? 'Vinywaji & Chakula (Baa/Jiko)' : 'Beverage & Food Supplier')),
+                        DropdownMenuItem(value: 'EquipmentVendor', child: Text(sw ? 'Vifaa & Mitambo' : 'Equipment Vendor')),
+                        DropdownMenuItem(value: 'RepairWorkshop', child: Text(sw ? 'Karakana / Matengenezo' : 'Repair Workshop')),
+                        DropdownMenuItem(value: 'Logistics', child: Text(sw ? 'Usafirishaji' : 'Logistics')),
+                        DropdownMenuItem(value: 'GeneralServices', child: Text(sw ? 'Huduma za Jumla' : 'General Services')),
+                      ],
+                      onChanged: (v) => setDlg(() => category = v ?? 'BeverageSupplier'),
+                    ),
+                  ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Namba ya Simu (Hiari)' : 'Phone (Optional)',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: contactCtrl,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Mtu wa Mawasiliano (Hiari)' : 'Contact Person (Optional)',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: tinCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'TIN (Hiari)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Msambazaji Amesajiliwa!' : 'Supplier Registered!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Msambazaji' : 'Supplier', nameCtrl.text.trim()),
+                        MapEntry(sw ? 'Kundi' : 'Category', category),
+                        if (phoneCtrl.text.trim().isNotEmpty) MapEntry(sw ? 'Simu' : 'Phone', phoneCtrl.text.trim()),
+                      ],
+                    ),
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    contactCtrl.dispose();
+    tinCtrl.dispose();
   }
 
   Future<void> _openNewRequestDialog() async {
