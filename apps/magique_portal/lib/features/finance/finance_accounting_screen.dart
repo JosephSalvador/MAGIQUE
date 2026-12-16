@@ -203,10 +203,50 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     );
   }
 
+  static int _parseRequestStatus(dynamic v) {
+    if (v is int) return v;
+    switch (v?.toString().toLowerCase()) {
+      case 'submitted': return 1;
+      case 'deptapproved': return 2;
+      case 'accountantverified': return 3;
+      case 'finalapproved': return 4;
+      case 'disbursed': return 5;
+      case 'pendingretirement': return 6;
+      case 'retired': return 7;
+      case 'rejected': return 8;
+      case 'cancelled': return 9;
+      default: return int.tryParse(v?.toString() ?? '') ?? 1;
+    }
+  }
+
+  static int _parseRequestType(dynamic v) {
+    if (v is int) return v;
+    switch (v?.toString().toLowerCase()) {
+      case 'paymentvoucher': return 1;
+      case 'imprestadvance': return 2;
+      case 'expenseclaim': return 3;
+      case 'purchaserequisition': return 4;
+      case 'salaryadvance': return 5;
+      case 'billingrequest': return 6;
+      default: return int.tryParse(v?.toString() ?? '') ?? 1;
+    }
+  }
+
+  static int _parseSimpleStatus(dynamic v) {
+    if (v is int) return v;
+    switch (v?.toString().toLowerCase()) {
+      case 'draft': return 1;
+      case 'approved': return 2;
+      case 'paid': return 3;
+      case 'locked': return 3;
+      default: return int.tryParse(v?.toString() ?? '') ?? 1;
+    }
+  }
+
   Widget _buildRequestsList({required bool approvalsMode}) {
     final items = approvalsMode
         ? _requests.where((r) {
-            final status = (r['status'] ?? 0) as int;
+            final status = _parseRequestStatus(r['status']);
             return status >= 1 && status <= 4; // Submitted -> FinalApproved
           }).toList()
         : _requests;
@@ -226,7 +266,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
           (r['requesterName'] ?? '').toString().toLowerCase().contains(q) ||
           (r['plainCategory'] ?? '').toString().toLowerCase().contains(q),
       mobileCardBuilder: (context, r) {
-        final status = (r['status'] ?? 1) as int;
+        final status = _parseRequestStatus(r['status']);
         final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
         return Card(
           elevation: 0,
@@ -261,7 +301,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('${r['requestNumber'] ?? ''} • ${r['title'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-              Text('${_typeLabel((r['requestType'] ?? 1) as int)} • ${r['plainCategory'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              Text('${_typeLabel(_parseRequestType(r['requestType']))} • ${r['plainCategory'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
             ],
           ),
         ),
@@ -276,8 +316,8 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
           id: 'status',
           label: sw ? 'HALI' : 'STATUS',
           sortable: true,
-          comparator: (a, b) => ((a['status'] ?? 1) as int).compareTo((b['status'] ?? 1) as int),
-          cellBuilder: (context, r) => _statusChip((r['status'] ?? 1) as int),
+          comparator: (a, b) => _parseRequestStatus(a['status']).compareTo(_parseRequestStatus(b['status'])),
+          cellBuilder: (context, r) => _statusChip(_parseRequestStatus(r['status'])),
         ),
         MagiqueTableColumn<Map<String, dynamic>>(
           id: 'amount',
@@ -291,8 +331,8 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
           id: 'actions',
           label: sw ? 'HATUA' : 'ACTIONS',
           cellBuilder: (context, r) {
-            final status = (r['status'] ?? 1) as int;
-            final type = (r['requestType'] ?? 1) as int;
+            final status = _parseRequestStatus(r['status']);
+            final type = _parseRequestType(r['requestType']);
             final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
             final reqId = r['id'].toString();
             final isOwn = r['requesterUserId']?.toString() == ApiService.currentUserId;
@@ -443,7 +483,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
           else
             ..._vendorBills.map((b) {
               final bal = ((b['balanceDueTzs'] ?? 0) as num).toDouble();
-              final status = (b['status'] ?? 1) as int;
+              final status = _parseSimpleStatus(b['status']);
               return Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: AppColors.borderLight)),
@@ -510,7 +550,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             const Text('No payroll runs yet.', style: TextStyle(color: AppColors.textMuted))
           else
             ..._payrollRuns.map((p) {
-              final status = (p['status'] ?? 1) as int;
+              final status = _parseSimpleStatus(p['status']);
               return Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: AppColors.borderLight)),
@@ -633,7 +673,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             Wrap(
               spacing: 8,
               children: _periods.map((p) {
-                final isLocked = p['status'] == 3;
+                final isLocked = _parseSimpleStatus(p['status']) == 3;
                 return Chip(
                   label: Text('${p['name']} (${isLocked ? 'Locked' : 'Open'})'),
                   deleteIcon: !isLocked && widget.state.currentPersona.isGroupOwner ? const Icon(Icons.lock_outline, size: 16) : null,
