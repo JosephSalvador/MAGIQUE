@@ -133,16 +133,19 @@ public record ApproveDeptFinanceRequestCommand(
     Guid RequestId,
     Guid ActorUserId,
     bool Approve,
-    string? RejectionReason = null
+    string? RejectionReason = null,
+    string? Pin = null
 ) : IRequest<bool>;
 
 public class ApproveDeptFinanceRequestCommandHandler : IRequestHandler<ApproveDeptFinanceRequestCommand, bool>
 {
     private readonly IMagiqueDbContext _context;
+    private readonly IStepUpPinVerifier? _pinVerifier;
 
-    public ApproveDeptFinanceRequestCommandHandler(IMagiqueDbContext context)
+    public ApproveDeptFinanceRequestCommandHandler(IMagiqueDbContext context, IStepUpPinVerifier? pinVerifier = null)
     {
         _context = context;
+        _pinVerifier = pinVerifier;
     }
 
     public async Task<bool> Handle(ApproveDeptFinanceRequestCommand request, CancellationToken cancellationToken)
@@ -161,6 +164,19 @@ public class ApproveDeptFinanceRequestCommandHandler : IRequestHandler<ApproveDe
 
         if (actor.Scope == UserScope.BusinessUnit && actor.BusinessUnitId != entity.BusinessUnitId)
             throw new UnauthorizedAccessException("Not authorized for this Business Unit.");
+
+        if (_pinVerifier != null)
+        {
+            await _pinVerifier.VerifyAndAuditAsync(
+                actorUserId: actor.Id,
+                pin: request.Pin,
+                actionName: request.Approve ? "DEPT_APPROVE_FINANCE_REQUEST" : "DEPT_REJECT_FINANCE_REQUEST",
+                category: "FINANCE",
+                resource: "FinanceRequest",
+                resourceId: entity.Id.ToString(),
+                notes: $"Department {(request.Approve ? "approval" : "rejection")} on {entity.RequestNumber} ({entity.AmountTzs:N2} TZS)",
+                cancellationToken: cancellationToken);
+        }
 
         if (request.Approve)
         {
@@ -188,16 +204,19 @@ public record VerifyAccountantFinanceRequestCommand(
     Guid? ChartOfAccountId = null,
     Guid? TaxCodeId = null,
     Guid? FinancialAccountId = null,
-    string? RejectionReason = null
+    string? RejectionReason = null,
+    string? Pin = null
 ) : IRequest<bool>;
 
 public class VerifyAccountantFinanceRequestCommandHandler : IRequestHandler<VerifyAccountantFinanceRequestCommand, bool>
 {
     private readonly IMagiqueDbContext _context;
+    private readonly IStepUpPinVerifier? _pinVerifier;
 
-    public VerifyAccountantFinanceRequestCommandHandler(IMagiqueDbContext context)
+    public VerifyAccountantFinanceRequestCommandHandler(IMagiqueDbContext context, IStepUpPinVerifier? pinVerifier = null)
     {
         _context = context;
+        _pinVerifier = pinVerifier;
     }
 
     public async Task<bool> Handle(VerifyAccountantFinanceRequestCommand request, CancellationToken cancellationToken)
@@ -216,6 +235,19 @@ public class VerifyAccountantFinanceRequestCommandHandler : IRequestHandler<Veri
 
         if (actor.Scope == UserScope.BusinessUnit && actor.BusinessUnitId != entity.BusinessUnitId)
             throw new UnauthorizedAccessException("Not authorized for this Business Unit.");
+
+        if (_pinVerifier != null)
+        {
+            await _pinVerifier.VerifyAndAuditAsync(
+                actorUserId: actor.Id,
+                pin: request.Pin,
+                actionName: request.Approve ? "ACCOUNTANT_VERIFY_FINANCE_REQUEST" : "ACCOUNTANT_REJECT_FINANCE_REQUEST",
+                category: "FINANCE",
+                resource: "FinanceRequest",
+                resourceId: entity.Id.ToString(),
+                notes: $"Accountant {(request.Approve ? "verification" : "rejection")} on {entity.RequestNumber} ({entity.AmountTzs:N2} TZS)",
+                cancellationToken: cancellationToken);
+        }
 
         if (request.Approve)
         {

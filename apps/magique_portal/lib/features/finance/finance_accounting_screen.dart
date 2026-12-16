@@ -905,7 +905,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                       border: const OutlineInputBorder(),
                     ),
                   ),
-                  if (stage == 'final') ...[
+                  if (stage == 'final' || stage == 'dept' || stage == 'verify') ...[
                     const SizedBox(height: 12),
                     TextField(
                       controller: pinCtrl,
@@ -928,6 +928,11 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                               setPanel(() => errorMsg = sw ? 'Weka sababu ya kukataa.' : 'Please enter a rejection reason.');
                               return;
                             }
+                            final pin = pinCtrl.text.trim();
+                            if (pin.length != 4) {
+                              setPanel(() => errorMsg = sw ? 'Weka PIN ya tarakimu 4.' : 'Enter your 4-digit PIN.');
+                              return;
+                            }
                             setPanel(() => submitting = true);
                             final path = stage == 'dept'
                                 ? '/api/v1/finance/requests/$reqId/dept-approve'
@@ -937,7 +942,7 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                             final res = await ApiService.postFinanceAction(path, {
                               'approve': false,
                               'rejectionReason': reason,
-                              if (stage == 'final') 'pin': pinCtrl.text.trim(),
+                              'pin': pin,
                             });
                             if (!ctx.mounted) return;
                             setPanel(() => submitting = false);
@@ -1294,13 +1299,11 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
       );
 
   Future<void> _runDeptApprove(String id, bool approve) async {
-    final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$id/dept-approve', {'approve': approve});
-    _showResult(res);
+    await _runPinAction('/api/v1/finance/requests/$id/dept-approve', {'approve': approve});
   }
 
   Future<void> _runAccountantVerify(String id, bool approve) async {
-    final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$id/verify', {'approve': approve});
-    _showResult(res);
+    await _runPinAction('/api/v1/finance/requests/$id/verify', {'approve': approve});
   }
 
   Future<void> _runPinAction(String path, Map<String, dynamic> payload) async {

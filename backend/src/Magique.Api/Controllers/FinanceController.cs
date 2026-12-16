@@ -64,7 +64,7 @@ public class FinanceController : ControllerBase
     [HasPermission(Permissions.FinanceRequestApproveDept)]
     public async Task<IActionResult> DeptApprove(Guid id, [FromBody] ApprovalDecisionBody body)
     {
-        await _mediator.Send(new ApproveDeptFinanceRequestCommand(id, GetCurrentUserId(), body.Approve, body.RejectionReason));
+        await _mediator.Send(new ApproveDeptFinanceRequestCommand(id, GetCurrentUserId(), body.Approve, body.RejectionReason, body.Pin));
         return Ok(new { message = body.Approve ? "Department approval recorded" : "Request rejected" });
     }
 
@@ -73,7 +73,7 @@ public class FinanceController : ControllerBase
     public async Task<IActionResult> AccountantVerify(Guid id, [FromBody] AccountantVerifyBody body)
     {
         await _mediator.Send(new VerifyAccountantFinanceRequestCommand(
-            id, GetCurrentUserId(), body.Approve, body.ChartOfAccountId, body.TaxCodeId, body.FinancialAccountId, body.RejectionReason));
+            id, GetCurrentUserId(), body.Approve, body.ChartOfAccountId, body.TaxCodeId, body.FinancialAccountId, body.RejectionReason, body.Pin));
         return Ok(new { message = body.Approve ? "Request verified by Accountant" : "Request rejected" });
     }
 
@@ -336,8 +336,8 @@ public record SubmitFinanceRequestBody(
     DateTime? ImprestDueDate = null
 );
 
-public record ApprovalDecisionBody(bool Approve, string? RejectionReason = null);
-public record AccountantVerifyBody(bool Approve, Guid? ChartOfAccountId = null, Guid? TaxCodeId = null, Guid? FinancialAccountId = null, string? RejectionReason = null);
+public record ApprovalDecisionBody(bool Approve, string? RejectionReason = null, string? Pin = null);
+public record AccountantVerifyBody(bool Approve, Guid? ChartOfAccountId = null, Guid? TaxCodeId = null, Guid? FinancialAccountId = null, string? RejectionReason = null, string? Pin = null);
 public record FinalApprovalBody(bool Approve, string? Pin = null, string? RejectionReason = null);
 public record DisburseVoucherBody(string PaymentMethod, Guid? FinancialAccountId = null, string? PaymentReference = null, string? Pin = null);
 public record RetireImprestBody(List<RetireImprestLineInput> Lines, decimal ReturnedCashTzs = 0m);
