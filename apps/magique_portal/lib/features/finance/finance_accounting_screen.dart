@@ -419,6 +419,14 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             ],
           ),
           const SizedBox(height: 18),
+          _buildIntegrationNotReadyBanner(
+            title: 'External Treasury Integrations (Pending)',
+            items: const [
+              ('Live Bank Feeds (CRDB / NMB / NBC)', 'Not Ready — Use manual reconciliation & reference numbers'),
+              ('Mobile Money Gateway (M-Pesa / Mixx / Airtel Auto-Payout)', 'Not Ready — Record manual M-Pesa references on payouts'),
+            ],
+          ),
+          const SizedBox(height: 18),
           const Text('Cash, Bank & Mobile Money Accounts', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           ...accounts.map((a) => ListTile(
@@ -551,6 +559,14 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             ],
           ),
           const SizedBox(height: 20),
+          _buildIntegrationNotReadyBanner(
+            title: 'Tax & Regulatory Portals (Pending)',
+            items: const [
+              ('TRA VFD / EFD Auto-Fiscalization', 'Not Ready — Direct TRA EFD signing is not connected yet'),
+              ('TRA & NSSF Direct e-Filing', 'Not Ready — Use the VAT & Payroll summaries above for manual filing'),
+            ],
+          ),
+          const SizedBox(height: 20),
           const Text('Automatic Trial Balance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           MagiqueDataTable<Map<String, dynamic>>(
@@ -634,6 +650,56 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                 title: Text('${j['entryNumber']} • ${j['description']}', style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text('Source: ${j['sourceType']} • Ref: ${j['referenceNumber'] ?? '-'}'),
                 trailing: Text('TZS ${_fmtNum((j['totalDebitTzs'] as num).toDouble())}'),
+              )),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIntegrationNotReadyBanner({
+    required String title,
+    required List<(String, String)> items,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warningAmber.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.warningAmber.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.link_off_rounded, size: 18, color: AppColors.warningAmber),
+              const SizedBox(width: 8),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppColors.textPrimary)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...items.map((item) => Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.textMuted.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text('NOT READY', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${item.$1} — ${item.$2}',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
               )),
         ],
       ),
