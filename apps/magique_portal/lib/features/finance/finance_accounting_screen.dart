@@ -339,12 +339,19 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
             return Wrap(
               spacing: 6,
               children: [
-                if (approvalsMode && status == 1 && !isOwn && _canDeptApprove())
+                _actionBtn(sw ? 'Angalia' : 'View', AppColors.textSecondary, () => _openRequestDetailDialog(r)),
+                if (approvalsMode && status == 1 && !isOwn && _canDeptApprove()) ...[
                   _actionBtn('Dept Approve', AppColors.primaryBlue, () => _runDeptApprove(reqId, true)),
-                if (approvalsMode && (status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling)
+                  _actionBtn(sw ? 'Kataa' : 'Reject', AppColors.dangerRed, () => _openRejectDialog(reqId, stage: 'dept')),
+                ],
+                if (approvalsMode && (status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling) ...[
                   _actionBtn('Verify GL', Colors.indigo, () => _runAccountantVerify(reqId, true)),
-                if (approvalsMode && status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner)
+                  _actionBtn(sw ? 'Kataa' : 'Reject', AppColors.dangerRed, () => _openRejectDialog(reqId, stage: 'verify')),
+                ],
+                if (approvalsMode && status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner) ...[
                   _actionBtn('Final Approve', AppColors.successGreen, () => _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': true})),
+                  _actionBtn(sw ? 'Kataa' : 'Reject', AppColors.dangerRed, () => _openRejectDialog(reqId, stage: 'final')),
+                ],
                 if (approvalsMode && status == 4 && widget.state.currentPersona.role == UserRole.accountantBilling)
                   _actionBtn('Disburse', AppColors.successGreen, () => _runDisburse(reqId)),
                 if (!approvalsMode && status == 6 && type == 2)
@@ -811,6 +818,99 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
       child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
     );
   }
+
+  Future<void> _openRejectDialog(String reqId, {required String stage}) async {
+    final reasonCtrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reject Financial Request'),
+        content: TextField(
+          controller: reasonCtrl,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'Rejection Reason'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerRed, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, reasonCtrl.text.trim()),
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
+    if (reason == null) return;
+    if (stage == 'dept') {
+      final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$reqId/dept-approve', {'approve': false, 'rejectionReason': reason});
+      _showResult(res);
+    } else if (stage == 'verify') {
+      final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$reqId/verify', {'approve': false, 'rejectionReason': reason});
+      _showResult(res);
+    } else {
+      await _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': false, 'rejectionReason': reason});
+    }
+  }
+
+  void _openRequestDetailDialog(Map<String, dynamic> r) {
+    final status = _parseRequestStatus(r['status']);
+    final type = _parseRequestType(r['requestType']);
+    final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
+    final sw = widget.state.isSwahili;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Expanded(child: Text('${r['requestNumber'] ?? ''} • ${r['title'] ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+            _statusChip(status),
+          ],
+        ),
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _detailRow(sw ? 'Aina' : 'Type', _typeLabel(type)),
+              _detailRow(sw ? 'Kipengele' : 'Category', (r['plainCategory'] ?? '').toString()),
+              _detailRow(sw ? 'Kiasi' : 'Amount', 'TZS ${_fmtNum(amount)}'),
+              _detailRow(sw ? 'Mlipwaji' : 'Payee', (r['payeeName'] ?? '-').toString()),
+              _detailRow(sw ? 'Mwombaji' : 'Requester', '${r['requesterName'] ?? ''} (${r['departmentName'] ?? ''})'),
+              if ((r['description'] ?? '').toString().isNotEmpty)
+                _detailRow(sw ? 'Maelezo' : 'Notes', r['description'].toString()),
+              if ((r['paymentMethod'] ?? '').toString().isNotEmpty)
+                _detailRow(sw ? 'Malipo' : 'Payment', '${r['paymentMethod']} • ${r['paymentReference'] ?? ''}'),
+              if ((r['rejectionReason'] ?? '').toString().isNotEmpty)
+                _detailRow(sw ? 'Sababu ya Kukataliwa' : 'Rejection Reason', r['rejectionReason'].toString()),
+              const SizedBox(height: 10),
+              Text(
+                r['requiresFinalApproval'] == true
+                    ? (sw ? 'Mtiririko: Ombi -> Mkuu wa Idara -> Mhasibu -> Mkurugenzi (PIN) -> Malipo' : 'Flow: Submitted -> Dept Head -> Accountant -> MD (PIN) -> Disbursed')
+                    : (sw ? 'Mtiririko: Ombi -> Mkuu wa Idara -> Mhasibu -> Malipo' : 'Flow: Submitted -> Dept Head -> Accountant -> Disbursed'),
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Funga' : 'Close')),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 120, child: Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12.5, fontWeight: FontWeight.w600))),
+            Expanded(child: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+          ],
+        ),
+      );
 
   Future<void> _runDeptApprove(String id, bool approve) async {
     final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$id/dept-approve', {'approve': approve});
