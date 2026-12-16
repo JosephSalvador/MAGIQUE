@@ -455,6 +455,232 @@ public class GeneralLedgerService : IGeneralLedgerService
             cancellationToken);
     }
 
+    public async Task<JournalEntry?> PostCashTransferAsync(CashTransfer transfer, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (transfer.AmountTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(transfer.BusinessUnitId, cancellationToken);
+        var period = await EnsureOpenPeriodAsync(transfer.BusinessUnitId, transfer.TransferDate, cancellationToken);
+
+        var fromFin = await _context.FinancialAccounts.FirstOrDefaultAsync(f => f.Id == transfer.FromFinancialAccountId, cancellationToken)
+            ?? throw new KeyNotFoundException("Source financial account not found.");
+        var toFin = await _context.FinancialAccounts.FirstOrDefaultAsync(f => f.Id == transfer.ToFinancialAccountId, cancellationToken)
+            ?? throw new KeyNotFoundException("Destination financial account not found.");
+
+        var lines = new List<JournalLine>
+        {
+            new() { ChartOfAccountId = toFin.ChartOfAccountId, Description = $"Transfer In from {fromFin.Name}", DebitTzs = transfer.AmountTzs, CreditTzs = 0m },
+            new() { ChartOfAccountId = fromFin.ChartOfAccountId, Description = $"Transfer Out to {toFin.Name}", DebitTzs = 0m, CreditTzs = transfer.AmountTzs }
+        };
+
+        var entry = await CreateBalancedEntryAsync(
+            transfer.BusinessUnitId, transfer.TransferDate, period.Id, "CashTransfer", transfer.Id,
+            transfer.TransferNumber, $"Internal Cash Transfer: {fromFin.Name} -> {toFin.Name}",
+            actorUserId, actorUserId, lines, cancellationToken);
+
+        fromFin.CurrentBalanceTzs -= transfer.AmountTzs;
+        toFin.CurrentBalanceTzs += transfer.AmountTzs;
+        transfer.JournalEntryId = entry.Id;
+        return entry;
+    }
+
+    public async Task<JournalEntry?> PostVendorBillAsync(VendorBill bill, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (bill.GrandTotalTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(bill.BusinessUnitId, cancellationToken);
+        var period = await EnsureOpenPeriodAsync(bill.BusinessUnitId, bill.IssueDate, cancellationToken);
+
+        var apAccount = await GetAccountByCodeAsync(bill.BusinessUnitId, "2000", cancellationToken);
+        var vatInAccount = await GetAccountByCodeAsync(bill.BusinessUnitId, "2110", cancellationToken);
+        var whtPayAccount = await GetAccountByCodeAsync(bill.BusinessUnitId, "2120", cancellationToken);
+        var defaultExp = await GetAccountByCodeAsync(bill.BusinessUnitId, "6000", cancellationToken);
+
+        var lines = new List<JournalLine>();
+        foreach (var l in bill.Lines)
+        {
+            if (l.SubtotalTzs <= 0) continue;
+            var accId = l.ChartOfAccountId ?? defaultExp.Id;
+            lines.Add(new JournalLine
+            {
+                ChartOfAccountId = accId,
+                Description = $"Vendor Bill {bill.BillNumber}: {l.Description}",
+                DebitTzs = l.SubtotalTzs,
+                CreditTzs = 0m
+            });
+        }
+
+        if (bill.InputVatTzs > 0)
+        {
+            lines.Add(new JournalLine
+            {
+                ChartOfAccountId = vatInAccount.Id,
+                Description = $"Input VAT - {bill.BillNumber}",
+                DebitTzs = bill.InputVatTzs,
+                CreditTzs = 0m
+            });
+        }
+
+        var netPayable = bill.GrandTotalTzs - bill.WhtTzs;
+        if (netPayable > 0)
+        {
+            lines.Add(new JournalLine
+            {
+                ChartOfAccountId = apAccount.Id,
+                Description = $"AP Payable - {bill.BillNumber}",
+                DebitTzs = 0m,
+                CreditTzs = netPayable
+            });
+        }
+
+        if (bill.WhtTzs > 0)
+        {
+            lines.Add(new JournalLine
+            {
+                ChartOfAccountId = whtPayAccount.Id,
+                Description = $"WHT Payable - {bill.BillNumber}",
+                DebitTzs = 0m,
+                CreditTzs = bill.WhtTzs
+            });
+        }
+
+        var entry = await CreateBalancedEntryAsync(
+            bill.BusinessUnitId, bill.IssueDate, period.Id, "VendorBill", bill.Id,
+            bill.BillNumber, $"Vendor Bill approved: {bill.BillNumber}",
+            bill.CreatedByUserId, actorUserId, lines, cancellationToken);
+
+        bill.JournalEntryId = entry.Id;
+        return entry;
+    }
+
+    public async Task<JournalEntry?> PostVendorPaymentAsync(VendorBill bill, VendorPayment payment, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (payment.AmountTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(bill.BusinessUnitId, cancellationToken);
+        var period = await EnsureOpenPeriodAsync(bill.BusinessUnitId, payment.PaymentDate, cancellationToken);
+
+        var apAccount = await GetAccountByCodeAsync(bill.BusinessUnitId, "2000", cancellationToken);
+        var cashAccount = await ResolvePaymentCoaAsync(bill.BusinessUnitId, payment.FinancialAccountId, payment.PaymentMethod, cancellationToken);
+
+        var lines = new List<JournalLine>
+        {
+            new() { ChartOfAccountId = apAccount.Id, Description = $"Pay Vendor Bill {bill.BillNumber}", DebitTzs = payment.AmountTzs, CreditTzs = 0m },
+            new() { ChartOfAccountId = cashAccount.Id, Description = $"Payout ({payment.PaymentMethod}) - {bill.BillNumber}", DebitTzs = 0m, CreditTzs = payment.AmountTzs }
+        };
+
+        var entry = await CreateBalancedEntryAsync(
+            bill.BusinessUnitId, payment.PaymentDate, period.Id, "VendorPayment", payment.Id,
+            payment.Reference ?? bill.BillNumber, $"Vendor payout for {bill.BillNumber}",
+            actorUserId, actorUserId, lines, cancellationToken);
+
+        payment.JournalEntryId = entry.Id;
+        if (payment.FinancialAccountId.HasValue)
+        {
+            var finAcc = await _context.FinancialAccounts.FirstOrDefaultAsync(f => f.Id == payment.FinancialAccountId.Value, cancellationToken);
+            if (finAcc != null) finAcc.CurrentBalanceTzs -= payment.AmountTzs;
+        }
+        return entry;
+    }
+
+    public async Task<JournalEntry?> PostDepreciationRunAsync(Guid businessUnitId, int year, int month, decimal totalDepreciationTzs, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (totalDepreciationTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(businessUnitId, cancellationToken);
+        var entryDate = new DateTime(year, month, DateTime.DaysInMonth(year, month), 23, 59, 0, DateTimeKind.Utc);
+        var period = await EnsureOpenPeriodAsync(businessUnitId, entryDate, cancellationToken);
+
+        var depExp = await GetAccountByCodeAsync(businessUnitId, "6500", cancellationToken);
+        var accDep = await GetAccountByCodeAsync(businessUnitId, "1410", cancellationToken);
+
+        var lines = new List<JournalLine>
+        {
+            new() { ChartOfAccountId = depExp.Id, Description = $"Monthly Asset Depreciation {year:D4}-{month:D2}", DebitTzs = totalDepreciationTzs, CreditTzs = 0m },
+            new() { ChartOfAccountId = accDep.Id, Description = $"Accumulated Depreciation {year:D4}-{month:D2}", DebitTzs = 0m, CreditTzs = totalDepreciationTzs }
+        };
+
+        return await CreateBalancedEntryAsync(
+            businessUnitId, entryDate, period.Id, "AssetDepreciation", null,
+            $"DEP-{year:D4}{month:D2}", $"Asset Depreciation Run {year:D4}-{month:D2}",
+            actorUserId, actorUserId, lines, cancellationToken);
+    }
+
+    public async Task<JournalEntry?> PostInventoryCogsAsync(Guid businessUnitId, string reference, decimal amountTzs, bool isPurchaseReceipt, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (amountTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(businessUnitId, cancellationToken);
+        var now = DateTime.UtcNow;
+        var period = await EnsureOpenPeriodAsync(businessUnitId, now, cancellationToken);
+
+        var invAcc = await GetAccountByCodeAsync(businessUnitId, "1300", cancellationToken);
+        var cogsAcc = await GetAccountByCodeAsync(businessUnitId, "5000", cancellationToken);
+        var apAcc = await GetAccountByCodeAsync(businessUnitId, "2000", cancellationToken);
+
+        var lines = isPurchaseReceipt
+            ? new List<JournalLine>
+            {
+                new() { ChartOfAccountId = invAcc.Id, Description = $"Stock Receipt {reference}", DebitTzs = amountTzs, CreditTzs = 0m },
+                new() { ChartOfAccountId = apAcc.Id, Description = $"GRN Payable {reference}", DebitTzs = 0m, CreditTzs = amountTzs }
+            }
+            : new List<JournalLine>
+            {
+                new() { ChartOfAccountId = cogsAcc.Id, Description = $"Bar COGS / Depletion {reference}", DebitTzs = amountTzs, CreditTzs = 0m },
+                new() { ChartOfAccountId = invAcc.Id, Description = $"Inventory Reduction {reference}", DebitTzs = 0m, CreditTzs = amountTzs }
+            };
+
+        return await CreateBalancedEntryAsync(
+            businessUnitId, now, period.Id, isPurchaseReceipt ? "BarGRN" : "BarCOGS", null,
+            reference, isPurchaseReceipt ? $"Inventory GRN: {reference}" : $"Bar COGS: {reference}",
+            actorUserId, actorUserId, lines, cancellationToken);
+    }
+
+    public async Task<JournalEntry?> PostPayrollRunAsync(PayrollRun run, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (run.TotalGrossTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(run.BusinessUnitId, cancellationToken);
+        var entryDate = new DateTime(run.Year, run.Month, DateTime.DaysInMonth(run.Year, run.Month), 23, 59, 0, DateTimeKind.Utc);
+        var period = await EnsureOpenPeriodAsync(run.BusinessUnitId, entryDate, cancellationToken);
+
+        var salExp = await GetAccountByCodeAsync(run.BusinessUnitId, "6400", cancellationToken);
+        var payrollPay = await GetAccountByCodeAsync(run.BusinessUnitId, "2300", cancellationToken);
+        var advAcc = await GetAccountByCodeAsync(run.BusinessUnitId, "1150", cancellationToken);
+
+        var totalExpense = run.TotalGrossTzs + run.TotalNssfEmployerTzs + run.TotalSdlTzs;
+        var totalPayable = totalExpense - run.TotalAdvanceDeductionsTzs;
+
+        var lines = new List<JournalLine>
+        {
+            new() { ChartOfAccountId = salExp.Id, Description = $"Payroll Gross + Employer NSSF/SDL ({run.RunNumber})", DebitTzs = totalExpense, CreditTzs = 0m }
+        };
+
+        if (run.TotalAdvanceDeductionsTzs > 0)
+        {
+            lines.Add(new JournalLine
+            {
+                ChartOfAccountId = advAcc.Id,
+                Description = $"Salary Advance Recovery ({run.RunNumber})",
+                DebitTzs = 0m,
+                CreditTzs = run.TotalAdvanceDeductionsTzs
+            });
+        }
+
+        if (totalPayable > 0)
+        {
+            lines.Add(new JournalLine
+            {
+                ChartOfAccountId = payrollPay.Id,
+                Description = $"Net Pay, PAYE, NSSF & SDL Payable ({run.RunNumber})",
+                DebitTzs = 0m,
+                CreditTzs = totalPayable
+            });
+        }
+
+        var entry = await CreateBalancedEntryAsync(
+            run.BusinessUnitId, entryDate, period.Id, "PayrollRun", run.Id,
+            run.RunNumber, $"Monthly Payroll Run {run.RunNumber}",
+            run.CreatedByUserId, actorUserId, lines, cancellationToken);
+
+        run.JournalEntryId = entry.Id;
+        return entry;
+    }
+
     public async Task<JournalEntry> PostManualJournalAsync(
         Guid businessUnitId,
         DateTime entryDate,
@@ -627,18 +853,26 @@ public class GeneralLedgerService : IGeneralLedgerService
             new() { BusinessUnitId = businessUnitId, AccountCode = "1100", Name = "Accounts Receivable", PlainLabel = "Customer Receivables", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "1150", Name = "Staff Imprest & Advances", PlainLabel = "Staff Cash Advances", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "1200", Name = "Withholding Tax Receivable", PlainLabel = "WHT Certificates", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "1300", Name = "Inventory Asset", PlainLabel = "Bar & Stock Inventory", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "1400", Name = "Fixed Assets - Cost", PlainLabel = "Equipment & Property", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "1410", Name = "Accumulated Depreciation", PlainLabel = "Accumulated Depreciation", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "2000", Name = "Accounts Payable", PlainLabel = "Supplier Payables", Category = AccountCategory.Liability, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "2100", Name = "VAT Output Payable", PlainLabel = "VAT Collected", Category = AccountCategory.Liability, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "2110", Name = "VAT Input Claimable", PlainLabel = "VAT Paid on Purchases", Category = AccountCategory.Asset, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "2120", Name = "Withholding Tax Payable", PlainLabel = "WHT Payable to TRA", Category = AccountCategory.Liability, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "2300", Name = "Payroll & Statutory Payable", PlainLabel = "Salaries, PAYE & NSSF Payable", Category = AccountCategory.Liability, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "3000", Name = "Retained Earnings", PlainLabel = "Owner Equity & Retained Earnings", Category = AccountCategory.Equity, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "4000", Name = "General & Service Revenue", PlainLabel = "Service & General Sales", Category = AccountCategory.Revenue, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "4100", Name = "Bar & Hospitality Revenue", PlainLabel = "Bar & Lounge Sales", Category = AccountCategory.Revenue, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "4200", Name = "Equipment & Asset Rental Revenue", PlainLabel = "Equipment Rental", Category = AccountCategory.Revenue, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "4300", Name = "Damage & Repair Recovery", PlainLabel = "Damage & Repair Recovery", Category = AccountCategory.Revenue, NormalBalance = NormalBalance.Credit, IsSystemAccount = true },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "5000", Name = "Cost of Goods Sold", PlainLabel = "Stock & Bar COGS", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit, IsSystemAccount = true },
             new() { BusinessUnitId = businessUnitId, AccountCode = "6000", Name = "Office & General Supplies", PlainLabel = "Office & General Supplies", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit },
             new() { BusinessUnitId = businessUnitId, AccountCode = "6100", Name = "Fuel, Travel & Logistics", PlainLabel = "Fuel & Transport", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit },
             new() { BusinessUnitId = businessUnitId, AccountCode = "6200", Name = "Repairs & Maintenance", PlainLabel = "Repairs & Maintenance", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit },
             new() { BusinessUnitId = businessUnitId, AccountCode = "6300", Name = "Utilities, Rent & Internet", PlainLabel = "Utilities & Rent", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit },
-            new() { BusinessUnitId = businessUnitId, AccountCode = "6400", Name = "Staff Welfare & Salaries", PlainLabel = "Staff Welfare & Payroll", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit }
+            new() { BusinessUnitId = businessUnitId, AccountCode = "6400", Name = "Staff Welfare & Salaries", PlainLabel = "Staff Welfare & Payroll", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit },
+            new() { BusinessUnitId = businessUnitId, AccountCode = "6500", Name = "Depreciation Expense", PlainLabel = "Asset Depreciation", Category = AccountCategory.Expense, NormalBalance = NormalBalance.Debit, IsSystemAccount = true }
         };
 
         foreach (var acc in defaults)

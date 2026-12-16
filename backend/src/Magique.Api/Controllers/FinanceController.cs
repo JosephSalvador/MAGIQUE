@@ -162,7 +162,166 @@ public class FinanceController : ControllerBase
     {
         return Ok(await _mediator.Send(new GetVatSummaryQuery(GetCurrentUserId(), businessUnitId, year, month)));
     }
+
+    [HttpGet("reports/vat-return")]
+    [HasPermission(Permissions.FinanceTaxRead)]
+    public async Task<IActionResult> GetFullVatReturn([FromQuery] Guid? businessUnitId = null, [FromQuery] int? year = null, [FromQuery] int? month = null)
+    {
+        return Ok(await _mediator.Send(new GetFullVatReturnQuery(GetCurrentUserId(), businessUnitId, year, month)));
+    }
+
+    [HttpGet("reports/balance-sheet")]
+    [HasPermission(Permissions.FinanceReportsRead)]
+    public async Task<IActionResult> GetBalanceSheet([FromQuery] Guid? businessUnitId = null, [FromQuery] DateTime? asOfDate = null)
+    {
+        return Ok(await _mediator.Send(new GetBalanceSheetQuery(GetCurrentUserId(), businessUnitId, asOfDate)));
+    }
+
+    [HttpGet("reports/cash-flow")]
+    [HasPermission(Permissions.FinanceReportsRead)]
+    public async Task<IActionResult> GetCashFlow([FromQuery] Guid? businessUnitId = null)
+    {
+        return Ok(await _mediator.Send(new GetCashFlowReportQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
+    [HttpGet("reports/budget-variance")]
+    [HasPermission(Permissions.FinanceReportsRead)]
+    public async Task<IActionResult> GetBudgetVariance([FromQuery] Guid? businessUnitId = null, [FromQuery] int? fiscalYear = null)
+    {
+        return Ok(await _mediator.Send(new GetBudgetVarianceQuery(GetCurrentUserId(), businessUnitId, fiscalYear)));
+    }
+
+    // ── Phase 2: Treasury & Bank Reconciliation ────────────────────────────────
+
+    [HttpPost("transfers")]
+    [HasPermission(Permissions.FinanceTreasuryManage)]
+    public async Task<IActionResult> CreateCashTransfer([FromBody] CreateCashTransferBody body)
+    {
+        var id = await _mediator.Send(new CreateCashTransferCommand(
+            GetCurrentUserId(), body.BusinessUnitId, body.FromFinancialAccountId, body.ToFinancialAccountId, body.AmountTzs, body.ReferenceNote, body.Pin));
+        return Ok(new { id, message = "Cash transfer posted to General Ledger" });
+    }
+
+    [HttpGet("reconciliations")]
+    [HasPermission(Permissions.FinanceReconcile)]
+    public async Task<IActionResult> GetReconciliations([FromQuery] Guid? businessUnitId = null)
+    {
+        return Ok(await _mediator.Send(new GetBankReconciliationsQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
+    [HttpPost("reconciliations")]
+    [HasPermission(Permissions.FinanceReconcile)]
+    public async Task<IActionResult> CreateReconciliation([FromBody] CreateReconciliationBody body)
+    {
+        var id = await _mediator.Send(new CreateBankReconciliationCommand(
+            GetCurrentUserId(), body.BusinessUnitId, body.FinancialAccountId, body.StatementClosingBalanceTzs, body.Lines, body.Notes));
+        return Ok(new { id, message = "Bank reconciliation recorded" });
+    }
+
+    // ── Phase 2: Accounts Payable (Vendor Bills) ───────────────────────────────
+
+    [HttpGet("vendor-bills")]
+    [HasPermission(Permissions.FinanceApRead)]
+    public async Task<IActionResult> GetVendorBills([FromQuery] Guid? businessUnitId = null)
+    {
+        return Ok(await _mediator.Send(new GetVendorBillsQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
+    [HttpPost("vendor-bills")]
+    [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> CreateVendorBill([FromBody] CreateVendorBillBody body)
+    {
+        var id = await _mediator.Send(new CreateVendorBillCommand(
+            GetCurrentUserId(), body.BusinessUnitId, body.VendorId, body.Lines, body.DueDate, body.PurchaseOrderId, body.Notes));
+        return Ok(new { id, message = "Vendor bill drafted" });
+    }
+
+    [HttpPost("vendor-bills/{id:guid}/approve")]
+    [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> ApproveVendorBill(Guid id, [FromBody] PinOnlyBody? body = null)
+    {
+        await _mediator.Send(new ApproveVendorBillCommand(id, GetCurrentUserId(), body?.Pin));
+        return Ok(new { message = "Vendor bill approved and posted to General Ledger" });
+    }
+
+    [HttpPost("vendor-bills/{id:guid}/pay")]
+    [HasPermission(Permissions.FinanceApPay)]
+    public async Task<IActionResult> PayVendorBill(Guid id, [FromBody] PayVendorBillBody body)
+    {
+        await _mediator.Send(new PayVendorBillCommand(id, GetCurrentUserId(), body.AmountTzs, body.PaymentMethod, body.FinancialAccountId, body.Reference, body.Pin));
+        return Ok(new { message = "Vendor bill payment posted to General Ledger" });
+    }
+
+    // ── Phase 3: Asset Depreciation & Bar COGS -> GL ───────────────────────────
+
+    [HttpPost("depreciation/post-gl")]
+    [HasPermission(Permissions.FinanceJournalPost)]
+    public async Task<IActionResult> RunDepreciationToGl([FromBody] PeriodRunBody body)
+    {
+        var total = await _mediator.Send(new RunMonthlyDepreciationToGlCommand(GetCurrentUserId(), body.BusinessUnitId, body.Year, body.Month));
+        return Ok(new { totalDepreciationTzs = total, message = "Asset depreciation posted to General Ledger" });
+    }
+
+    [HttpPost("inventory/post-gl")]
+    [HasPermission(Permissions.FinanceJournalPost)]
+    public async Task<IActionResult> PostInventoryToGl([FromBody] InventoryGlBody body)
+    {
+        var entryId = await _mediator.Send(new PostBarInventoryToGlCommand(GetCurrentUserId(), body.BusinessUnitId, body.Reference, body.AmountTzs, body.IsPurchaseReceipt));
+        return Ok(new { journalEntryId = entryId, message = "Inventory movement posted to General Ledger" });
+    }
+
+    // ── Phase 4: Payroll & Statutory ───────────────────────────────────────────
+
+    [HttpPost("payroll/compensation")]
+    [HasPermission(Permissions.FinancePayrollRun)]
+    public async Task<IActionResult> UpsertCompensation([FromBody] UpsertCompensationProfileCommand body)
+    {
+        var id = await _mediator.Send(body);
+        return Ok(new { id, message = "Employee compensation profile saved" });
+    }
+
+    [HttpGet("payroll/runs")]
+    [HasPermission(Permissions.FinancePayrollRun)]
+    public async Task<IActionResult> GetPayrollRuns([FromQuery] Guid? businessUnitId = null)
+    {
+        return Ok(await _mediator.Send(new GetPayrollRunsQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
+    [HttpPost("payroll/runs")]
+    [HasPermission(Permissions.FinancePayrollRun)]
+    public async Task<IActionResult> CreatePayrollRun([FromBody] PeriodRunBody body)
+    {
+        var id = await _mediator.Send(new CreatePayrollRunCommand(GetCurrentUserId(), body.BusinessUnitId, body.Year, body.Month));
+        return Ok(new { id, message = "Payroll run calculated" });
+    }
+
+    [HttpPost("payroll/runs/{id:guid}/approve")]
+    [HasPermission(Permissions.FinancePayrollApprove)]
+    public async Task<IActionResult> ApprovePayrollRun(Guid id, [FromBody] PinOnlyBody? body = null)
+    {
+        await _mediator.Send(new ApprovePayrollRunCommand(id, GetCurrentUserId(), body?.Pin));
+        return Ok(new { message = "Payroll run approved and posted to General Ledger" });
+    }
+
+    // ── Phase 5: Budgets ───────────────────────────────────────────────────────
+
+    [HttpPost("budgets")]
+    [HasPermission(Permissions.FinanceBudgetsManage)]
+    public async Task<IActionResult> CreateBudget([FromBody] CreateBudgetBody body)
+    {
+        var id = await _mediator.Send(new CreateBudgetCommand(GetCurrentUserId(), body.BusinessUnitId, body.FiscalYear, body.Name, body.Lines, body.DepartmentId));
+        return Ok(new { id, message = "Budget created" });
+    }
 }
+
+public record PinOnlyBody(string? Pin = null);
+public record CreateCashTransferBody(Guid BusinessUnitId, Guid FromFinancialAccountId, Guid ToFinancialAccountId, decimal AmountTzs, string? ReferenceNote = null, string? Pin = null);
+public record CreateReconciliationBody(Guid BusinessUnitId, Guid FinancialAccountId, decimal StatementClosingBalanceTzs, List<BankReconciliationLineInput> Lines, string? Notes = null);
+public record CreateVendorBillBody(Guid BusinessUnitId, Guid VendorId, List<VendorBillLineInput> Lines, DateTime? DueDate = null, Guid? PurchaseOrderId = null, string? Notes = null);
+public record PayVendorBillBody(decimal AmountTzs, string PaymentMethod, Guid? FinancialAccountId = null, string? Reference = null, string? Pin = null);
+public record PeriodRunBody(Guid BusinessUnitId, int Year, int Month);
+public record InventoryGlBody(Guid BusinessUnitId, string Reference, decimal AmountTzs, bool IsPurchaseReceipt);
+public record CreateBudgetBody(Guid BusinessUnitId, int FiscalYear, string Name, List<BudgetLineInput> Lines, Guid? DepartmentId = null);
 
 public record SubmitFinanceRequestBody(
     Guid BusinessUnitId,

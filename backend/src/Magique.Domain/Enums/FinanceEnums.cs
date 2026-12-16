@@ -67,3 +67,36 @@ public enum FinanceRequestStatus
     Rejected = 8,
     Cancelled = 9
 }
+
+public enum ReconciliationStatus
+{
+    InProgress = 1,
+    Reconciled = 2
+}
+
+public enum PurchaseOrderStatus
+{
+    Draft = 1,
+    Approved = 2,
+    Received = 3,
+    Billed = 4,
+    Cancelled = 5
+}
+
+public enum VendorBillStatus
+{
+    Draft = 1,
+    Approved = 2,
+    PartiallyPaid = 3,
+    Paid = 4,
+    Overdue = 5,
+    Cancelled = 6
+}
+
+public enum PayrollRunStatus
+{
+    Draft = 1,
+    Approved = 2,
+    Paid = 3
+}
+

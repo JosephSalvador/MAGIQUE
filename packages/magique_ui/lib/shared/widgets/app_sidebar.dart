@@ -78,9 +78,6 @@ class AppSidebar extends StatelessWidget {
 
     // Users & Access privileges
     final canViewUsers = persona.hasCapability(UserCapability.viewStaffList) || persona.isGroupOwner;
-    final canActivateUsers = persona.hasCapability(UserCapability.activateStaff) ||
-        persona.hasCapability(UserCapability.provisionStaff) ||
-        persona.isGroupOwner;
     final canUnlockUsers = persona.hasCapability(UserCapability.lockUnlockStaff) || persona.isGroupOwner;
     final canViewAuditLogs = persona.hasCapability(UserCapability.viewSecurityAuditLogs) || persona.isGroupOwner;
 
@@ -399,6 +396,16 @@ class AppSidebar extends StatelessWidget {
                       ),
                       _SidebarSubItem(
                         index: 3,
+                        label: state.isSwahili ? 'Hazina & Wasambazaji' : 'Treasury & Vendor Bills',
+                        isVisible: persona.role == UserRole.accountantBilling || persona.isGroupOwner,
+                      ),
+                      _SidebarSubItem(
+                        index: 4,
+                        label: state.isSwahili ? 'Mishahara & Bajeti' : 'Payroll & Budgets',
+                        isVisible: persona.role == UserRole.accountantBilling || persona.isGroupOwner,
+                      ),
+                      _SidebarSubItem(
+                        index: 5,
                         label: state.isSwahili ? 'Ripoti & GL' : 'Auto Reports & GL',
                         isVisible: persona.role == UserRole.accountantBilling ||
                             persona.role == UserRole.inventoryAuditor ||
@@ -439,15 +446,6 @@ class AppSidebar extends StatelessWidget {
                         index: 0,
                         label: s.usersTabActive,
                         isVisible: canViewUsers,
-                      ),
-                      _SidebarSubItem(
-                        index: 1,
-                        label: s.usersTabPending,
-                        badgeText: state.employees.where((e) => e.status == 'PendingActivation').isNotEmpty
-                            ? '${state.employees.where((e) => e.status == 'PendingActivation').length}'
-                            : null,
-                        badgeColor: AppColors.warningAmber,
-                        isVisible: canActivateUsers,
                       ),
                       _SidebarSubItem(
                         index: 2,

@@ -32,10 +32,16 @@ public static class FinanceSeeder
                 Coa(businessUnitId, "1100", "Accounts Receivable", "Customer Receivables", AccountCategory.Asset, NormalBalance.Debit, true),
                 Coa(businessUnitId, "1150", "Staff Imprest & Advances", "Staff Cash Advances", AccountCategory.Asset, NormalBalance.Debit, true),
                 Coa(businessUnitId, "1200", "Withholding Tax Receivable", "WHT Certificates", AccountCategory.Asset, NormalBalance.Debit, true),
+                Coa(businessUnitId, "1300", "Inventory Asset", "Bar & Stock Inventory", AccountCategory.Asset, NormalBalance.Debit, true),
+                Coa(businessUnitId, "1400", "Fixed Assets - Cost", "Equipment & Property", AccountCategory.Asset, NormalBalance.Debit, true),
+                Coa(businessUnitId, "1410", "Accumulated Depreciation", "Accumulated Depreciation", AccountCategory.Asset, NormalBalance.Credit, true),
                 Coa(businessUnitId, "2000", "Accounts Payable", "Supplier Payables", AccountCategory.Liability, NormalBalance.Credit, true),
                 Coa(businessUnitId, "2100", "VAT Output Payable", "VAT Collected", AccountCategory.Liability, NormalBalance.Credit, true),
                 Coa(businessUnitId, "2110", "VAT Input Claimable", "VAT Paid on Purchases", AccountCategory.Asset, NormalBalance.Debit, true),
+                Coa(businessUnitId, "2120", "Withholding Tax Payable", "WHT Payable to TRA", AccountCategory.Liability, NormalBalance.Credit, true),
                 Coa(businessUnitId, "2200", "Customer Unapplied Credits", "Customer Deposits", AccountCategory.Liability, NormalBalance.Credit, true),
+                Coa(businessUnitId, "2300", "Payroll & Statutory Payable", "Salaries, PAYE & NSSF Payable", AccountCategory.Liability, NormalBalance.Credit, true),
+                Coa(businessUnitId, "3000", "Retained Earnings", "Owner Equity & Retained Earnings", AccountCategory.Equity, NormalBalance.Credit, true),
                 Coa(businessUnitId, "4000", "General & Service Revenue", "Service & General Sales", AccountCategory.Revenue, NormalBalance.Credit, true),
                 Coa(businessUnitId, "4100", "Bar & Hospitality Revenue", "Bar & Lounge Sales", AccountCategory.Revenue, NormalBalance.Credit, true),
                 Coa(businessUnitId, "4200", "Equipment & Asset Rental Revenue", "Equipment Rental", AccountCategory.Revenue, NormalBalance.Credit, true),
@@ -45,7 +51,8 @@ public static class FinanceSeeder
                 Coa(businessUnitId, "6100", "Fuel, Travel & Logistics", "Fuel & Transport", AccountCategory.Expense, NormalBalance.Debit, false),
                 Coa(businessUnitId, "6200", "Repairs & Maintenance", "Repairs & Maintenance", AccountCategory.Expense, NormalBalance.Debit, false),
                 Coa(businessUnitId, "6300", "Utilities, Rent & Internet", "Utilities & Rent", AccountCategory.Expense, NormalBalance.Debit, false),
-                Coa(businessUnitId, "6400", "Staff Welfare & Salaries", "Staff Welfare & Payroll", AccountCategory.Expense, NormalBalance.Debit, false)
+                Coa(businessUnitId, "6400", "Staff Welfare & Salaries", "Staff Welfare & Payroll", AccountCategory.Expense, NormalBalance.Debit, false),
+                Coa(businessUnitId, "6500", "Depreciation Expense", "Asset Depreciation", AccountCategory.Expense, NormalBalance.Debit, true)
             };
 
             await context.ChartOfAccounts.AddRangeAsync(accounts, cancellationToken);

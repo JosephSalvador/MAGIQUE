@@ -46,6 +46,19 @@ public interface IMagiqueDbContext
     DbSet<JournalLine> JournalLines { get; }
     DbSet<FinanceRequest> FinanceRequests { get; }
     DbSet<ImprestRetirementLine> ImprestRetirementLines { get; }
+    DbSet<CashTransfer> CashTransfers { get; }
+    DbSet<BankReconciliation> BankReconciliations { get; }
+    DbSet<BankReconciliationLine> BankReconciliationLines { get; }
+    DbSet<PurchaseOrder> PurchaseOrders { get; }
+    DbSet<PurchaseOrderLine> PurchaseOrderLines { get; }
+    DbSet<VendorBill> VendorBills { get; }
+    DbSet<VendorBillLine> VendorBillLines { get; }
+    DbSet<VendorPayment> VendorPayments { get; }
+    DbSet<EmployeeCompensationProfile> EmployeeCompensationProfiles { get; }
+    DbSet<PayrollRun> PayrollRuns { get; }
+    DbSet<PayrollPayslip> PayrollPayslips { get; }
+    DbSet<Budget> Budgets { get; }
+    DbSet<BudgetLine> BudgetLines { get; }
 
     // Hospitality, Bar POS & Stock Ledger (hospitality)
     DbSet<BarStation> BarStations { get; }

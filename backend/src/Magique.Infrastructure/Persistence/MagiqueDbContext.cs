@@ -51,6 +51,19 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<FinanceRequest> FinanceRequests => Set<FinanceRequest>();
     public DbSet<ImprestRetirementLine> ImprestRetirementLines => Set<ImprestRetirementLine>();
+    public DbSet<CashTransfer> CashTransfers => Set<CashTransfer>();
+    public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
+    public DbSet<BankReconciliationLine> BankReconciliationLines => Set<BankReconciliationLine>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<VendorBill> VendorBills => Set<VendorBill>();
+    public DbSet<VendorBillLine> VendorBillLines => Set<VendorBillLine>();
+    public DbSet<VendorPayment> VendorPayments => Set<VendorPayment>();
+    public DbSet<EmployeeCompensationProfile> EmployeeCompensationProfiles => Set<EmployeeCompensationProfile>();
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PayrollPayslip> PayrollPayslips => Set<PayrollPayslip>();
+    public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
 
     // Hospitality, Bar POS & Stock Ledger (hospitality)
     public DbSet<BarStation> BarStations => Set<BarStation>();

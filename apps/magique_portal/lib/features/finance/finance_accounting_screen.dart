@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/magique_ui.dart';
 
 class FinanceAccountingScreen extends StatefulWidget {
   final AppState state;
@@ -22,12 +22,17 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   List<Map<String, dynamic>> _requests = [];
   Map<String, dynamic>? _arAging;
   Map<String, dynamic>? _pnl;
+  Map<String, dynamic>? _balanceSheet;
+  Map<String, dynamic>? _cashFlow;
   Map<String, dynamic>? _vat;
   Map<String, dynamic>? _trialBalance;
+  List<Map<String, dynamic>> _vendorBills = [];
+  List<Map<String, dynamic>> _payrollRuns = [];
+  List<Map<String, dynamic>> _budgetVariance = [];
   List<Map<String, dynamic>> _journals = [];
   List<Map<String, dynamic>> _periods = [];
 
-  int get _tabIndex => widget.state.subScreenIndex.clamp(0, 3);
+  int get _tabIndex => widget.state.subScreenIndex.clamp(0, 5);
 
   String? get _buId {
     final bu = widget.state.currentPersona.businessUnitId;
@@ -73,26 +78,47 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
 
     Map<String, dynamic>? aging;
     Map<String, dynamic>? pnl;
+    Map<String, dynamic>? bs;
+    Map<String, dynamic>? cf;
     Map<String, dynamic>? vat;
     Map<String, dynamic>? tb;
+    List<Map<String, dynamic>> bills = [];
+    List<Map<String, dynamic>> payrolls = [];
+    List<Map<String, dynamic>> budgets = [];
     List<Map<String, dynamic>> journals = [];
     List<Map<String, dynamic>> periods = [];
 
     if (_tabIndex == 2 && _isAccountantOrMd) {
       aging = await ApiService.fetchFinanceJson('/api/v1/invoices/ar-aging', params: params);
-    } else if (_tabIndex == 3 && (_isAccountantOrMd || widget.state.currentPersona.role == UserRole.inventoryAuditor)) {
+    } else if (_tabIndex == 3 && _isAccountantOrMd) {
+      final results = await Future.wait([
+        ApiService.fetchFinanceJson('/api/v1/finance/reports/cash-flow', params: params),
+        ApiService.fetchFinanceList('/api/v1/finance/vendor-bills', params: params),
+      ]);
+      cf = results[0] as Map<String, dynamic>?;
+      bills = results[1] as List<Map<String, dynamic>>;
+    } else if (_tabIndex == 4 && _isAccountantOrMd) {
+      final results = await Future.wait([
+        ApiService.fetchFinanceList('/api/v1/finance/payroll/runs', params: params),
+        ApiService.fetchFinanceList('/api/v1/finance/reports/budget-variance', params: params),
+      ]);
+      payrolls = results[0];
+      budgets = results[1];
+    } else if (_tabIndex == 5 && (_isAccountantOrMd || widget.state.currentPersona.role == UserRole.inventoryAuditor)) {
       final results = await Future.wait([
         ApiService.fetchFinanceJson('/api/v1/finance/reports/profit-and-loss', params: params),
-        ApiService.fetchFinanceJson('/api/v1/finance/reports/vat-summary', params: params),
+        ApiService.fetchFinanceJson('/api/v1/finance/reports/balance-sheet', params: params),
+        ApiService.fetchFinanceJson('/api/v1/finance/reports/vat-return', params: params),
         ApiService.fetchFinanceJson('/api/v1/finance/reports/trial-balance', params: params),
         ApiService.fetchFinanceList('/api/v1/finance/journals', params: params),
         ApiService.fetchFinanceList('/api/v1/finance/periods', params: params),
       ]);
       pnl = results[0] as Map<String, dynamic>?;
-      vat = results[1] as Map<String, dynamic>?;
-      tb = results[2] as Map<String, dynamic>?;
-      journals = results[3] as List<Map<String, dynamic>>;
-      periods = results[4] as List<Map<String, dynamic>>;
+      bs = results[1] as Map<String, dynamic>?;
+      vat = results[2] as Map<String, dynamic>?;
+      tb = results[3] as Map<String, dynamic>?;
+      journals = results[4] as List<Map<String, dynamic>>;
+      periods = results[5] as List<Map<String, dynamic>>;
     }
 
     if (!mounted) return;
@@ -100,8 +126,13 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
       _requests = reqs;
       _arAging = aging;
       _pnl = pnl;
+      _balanceSheet = bs;
+      _cashFlow = cf;
       _vat = vat;
       _trialBalance = tb;
+      _vendorBills = bills;
+      _payrollRuns = payrolls;
+      _budgetVariance = budgets;
       _journals = journals;
       _periods = periods;
       _loading = false;
@@ -162,6 +193,8 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
                     0 => _buildRequestsList(approvalsMode: false),
                     1 => _buildRequestsList(approvalsMode: true),
                     2 => _buildArAgingView(),
+                    3 => _buildTreasuryAndApView(),
+                    4 => _buildPayrollAndBudgetsView(),
                     _ => _buildAutoReportsView(),
                   },
           ),
@@ -178,93 +211,110 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
           }).toList()
         : _requests;
 
-    if (items.isEmpty) {
-      return Center(
-        child: Text(
-          approvalsMode ? 'No pending requests in your approval queue.' : 'No financial requests yet. Tap "New Request" to submit one.',
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, idx) {
-        final r = items[idx];
+    final sw = widget.state.isSwahili;
+    return SingleChildScrollView(
+      child: MagiqueDataTable<Map<String, dynamic>>(
+      items: items,
+      itemId: (r) => (r['id'] ?? r['requestNumber'] ?? '').toString(),
+      title: approvalsMode ? (sw ? 'Foleni ya Idhini' : 'Approval Queue') : (sw ? 'Maombi ya Fedha' : 'Financial Requests'),
+      availablePageSizes: const [10, 20, 50],
+      initialPageSize: 10,
+      searchHint: sw ? 'Tafuta namba, kichwa, au mwombaji...' : 'Search ref, title, or requester...',
+      searchMatcher: (r, q) =>
+          (r['requestNumber'] ?? '').toString().toLowerCase().contains(q) ||
+          (r['title'] ?? '').toString().toLowerCase().contains(q) ||
+          (r['requesterName'] ?? '').toString().toLowerCase().contains(q) ||
+          (r['plainCategory'] ?? '').toString().toLowerCase().contains(q),
+      mobileCardBuilder: (context, r) {
         final status = (r['status'] ?? 1) as int;
-        final type = (r['requestType'] ?? 1) as int;
         final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
-        final reqId = r['id'].toString();
-        final isOwn = r['requesterUserId']?.toString() == ApiService.currentUserId;
-
         return Card(
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: AppColors.borderLight),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.borderLight)),
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.1),
-                  child: const Icon(Icons.receipt_long_rounded, color: AppColors.primaryBlue, size: 20),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '${r['requestNumber'] ?? ''} • ${r['title'] ?? ''}',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                          ),
-                          const SizedBox(width: 8),
-                          _statusChip(status),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_typeLabel(type)} • ${r['plainCategory'] ?? ''} • By ${r['requesterName'] ?? ''} (${r['departmentName'] ?? ''})',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'TZS ${_fmtNum(amount)}',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        if (approvalsMode && status == 1 && !isOwn && _canDeptApprove())
-                          _actionBtn('Dept Approve', AppColors.primaryBlue, () => _runDeptApprove(reqId, true)),
-                        if (approvalsMode && (status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling)
-                          _actionBtn('Verify GL', Colors.indigo, () => _runAccountantVerify(reqId, true)),
-                        if (approvalsMode && status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner)
-                          _actionBtn('Final Approve (PIN)', AppColors.successGreen, () => _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': true})),
-                        if (approvalsMode && status == 4 && widget.state.currentPersona.role == UserRole.accountantBilling)
-                          _actionBtn('Disburse (PIN)', AppColors.successGreen, () => _runDisburse(reqId)),
-                        if (!approvalsMode && status == 6 && type == 2)
-                          _actionBtn('Retire Imprest', AppColors.warningAmber, () => _openRetireImprestDialog(reqId, amount)),
-                      ],
-                    ),
+                    Expanded(child: Text('${r['requestNumber'] ?? ''} • ${r['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                    _statusChip(status),
                   ],
                 ),
+                const SizedBox(height: 6),
+                Text('TZS ${_fmtNum(amount)} • ${r['requesterName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
               ],
             ),
           ),
         );
       },
+      columns: [
+        MagiqueTableColumn<Map<String, dynamic>>(
+          id: 'ref',
+          label: sw ? 'OMBI' : 'REQUEST',
+          sortable: true,
+          comparator: (a, b) => (a['requestNumber'] ?? '').toString().compareTo((b['requestNumber'] ?? '').toString()),
+          cellBuilder: (context, r) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${r['requestNumber'] ?? ''} • ${r['title'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+              Text('${_typeLabel((r['requestType'] ?? 1) as int)} • ${r['plainCategory'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+            ],
+          ),
+        ),
+        MagiqueTableColumn<Map<String, dynamic>>(
+          id: 'requester',
+          label: sw ? 'MWOMBAJI' : 'REQUESTER',
+          sortable: true,
+          comparator: (a, b) => (a['requesterName'] ?? '').toString().compareTo((b['requesterName'] ?? '').toString()),
+          cellBuilder: (context, r) => Text('${r['requesterName'] ?? ''} (${r['departmentName'] ?? ''})', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+        ),
+        MagiqueTableColumn<Map<String, dynamic>>(
+          id: 'status',
+          label: sw ? 'HALI' : 'STATUS',
+          sortable: true,
+          comparator: (a, b) => ((a['status'] ?? 1) as int).compareTo((b['status'] ?? 1) as int),
+          cellBuilder: (context, r) => _statusChip((r['status'] ?? 1) as int),
+        ),
+        MagiqueTableColumn<Map<String, dynamic>>(
+          id: 'amount',
+          label: sw ? 'KIASI (TZS)' : 'AMOUNT (TZS)',
+          numeric: true,
+          sortable: true,
+          comparator: (a, b) => ((a['amountTzs'] ?? 0) as num).compareTo((b['amountTzs'] ?? 0) as num),
+          cellBuilder: (context, r) => Text('TZS ${_fmtNum(((r['amountTzs'] ?? 0) as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+        ),
+        MagiqueTableColumn<Map<String, dynamic>>(
+          id: 'actions',
+          label: sw ? 'HATUA' : 'ACTIONS',
+          cellBuilder: (context, r) {
+            final status = (r['status'] ?? 1) as int;
+            final type = (r['requestType'] ?? 1) as int;
+            final amount = ((r['amountTzs'] ?? 0) as num).toDouble();
+            final reqId = r['id'].toString();
+            final isOwn = r['requesterUserId']?.toString() == ApiService.currentUserId;
+            return Wrap(
+              spacing: 6,
+              children: [
+                if (approvalsMode && status == 1 && !isOwn && _canDeptApprove())
+                  _actionBtn('Dept Approve', AppColors.primaryBlue, () => _runDeptApprove(reqId, true)),
+                if (approvalsMode && (status == 1 || status == 2) && !isOwn && widget.state.currentPersona.role == UserRole.accountantBilling)
+                  _actionBtn('Verify GL', Colors.indigo, () => _runAccountantVerify(reqId, true)),
+                if (approvalsMode && status == 3 && !isOwn && widget.state.currentPersona.isGroupOwner)
+                  _actionBtn('Final Approve', AppColors.successGreen, () => _runPinAction('/api/v1/finance/requests/$reqId/final-approve', {'approve': true})),
+                if (approvalsMode && status == 4 && widget.state.currentPersona.role == UserRole.accountantBilling)
+                  _actionBtn('Disburse', AppColors.successGreen, () => _runDisburse(reqId)),
+                if (!approvalsMode && status == 6 && type == 2)
+                  _actionBtn('Retire Imprest', AppColors.warningAmber, () => _openRetireImprestDialog(reqId, amount)),
+              ],
+            );
+          },
+        ),
+      ],
+      ),
     );
   }
 
@@ -289,22 +339,196 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: lines.isEmpty
-              ? const Center(child: Text('All Tax Invoices are settled!', style: TextStyle(color: AppColors.textMuted)))
-              : ListView.separated(
-                  itemCount: lines.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final l = lines[i];
-                    return ListTile(
-                      title: Text('${l['invoiceNumber']} • ${l['clientName']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('Bucket: ${l['bucket']} • ${l['daysOverdue']} days overdue'),
-                      trailing: Text('TZS ${_fmtNum((l['balanceDue'] as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                    );
-                  },
-                ),
+          child: SingleChildScrollView(
+            child: MagiqueDataTable<Map<String, dynamic>>(
+            items: lines,
+            itemId: (l) => (l['invoiceNumber'] ?? '').toString(),
+            title: widget.state.isSwahili ? 'Ankara Zinazodaiwa (AR Aging)' : 'AR Aging Invoices',
+            availablePageSizes: const [10, 20, 50],
+            initialPageSize: 10,
+            searchHint: widget.state.isSwahili ? 'Tafuta ankara au mteja...' : 'Search invoice or client...',
+            searchMatcher: (l, q) =>
+                (l['invoiceNumber'] ?? '').toString().toLowerCase().contains(q) ||
+                (l['clientName'] ?? '').toString().toLowerCase().contains(q) ||
+                (l['bucket'] ?? '').toString().toLowerCase().contains(q),
+            mobileCardBuilder: (context, l) => ListTile(
+              title: Text('${l['invoiceNumber']} • ${l['clientName']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text('${l['bucket']} • ${l['daysOverdue']} days overdue'),
+              trailing: Text('TZS ${_fmtNum((l['balanceDue'] as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+            columns: [
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'invoice',
+                label: 'INVOICE #',
+                sortable: true,
+                comparator: (a, b) => (a['invoiceNumber'] ?? '').toString().compareTo((b['invoiceNumber'] ?? '').toString()),
+                cellBuilder: (context, l) => Text((l['invoiceNumber'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'client',
+                label: 'CLIENT',
+                sortable: true,
+                comparator: (a, b) => (a['clientName'] ?? '').toString().compareTo((b['clientName'] ?? '').toString()),
+                cellBuilder: (context, l) => Text((l['clientName'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'bucket',
+                label: 'BUCKET',
+                sortable: true,
+                comparator: (a, b) => (a['bucket'] ?? '').toString().compareTo((b['bucket'] ?? '').toString()),
+                cellBuilder: (context, l) => Text((l['bucket'] ?? '').toString()),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'overdue',
+                label: 'DAYS OVERDUE',
+                numeric: true,
+                sortable: true,
+                comparator: (a, b) => ((a['daysOverdue'] ?? 0) as num).compareTo((b['daysOverdue'] ?? 0) as num),
+                cellBuilder: (context, l) => Text('${l['daysOverdue'] ?? 0}d'),
+              ),
+              MagiqueTableColumn<Map<String, dynamic>>(
+                id: 'balance',
+                label: 'BALANCE DUE (TZS)',
+                numeric: true,
+                sortable: true,
+                comparator: (a, b) => ((a['balanceDue'] ?? 0) as num).compareTo((b['balanceDue'] ?? 0) as num),
+                cellBuilder: (context, l) => Text('TZS ${_fmtNum(((l['balanceDue'] ?? 0) as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ],
+            ),
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _buildTreasuryAndApView() {
+    final accounts = (_cashFlow?['accounts'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _kpiCard('Live Cash & Bank', _cashFlow?['currentTotalCashTzs'] ?? 0, AppColors.primaryBlue),
+              _kpiCard('30d Expected Inflow', _cashFlow?['expectedArInflow30DaysTzs'] ?? 0, AppColors.successGreen),
+              _kpiCard('30d Expected Outflow', _cashFlow?['expectedApOutflow30DaysTzs'] ?? 0, AppColors.warningAmber),
+              _kpiCard('30d Projected Net', _cashFlow?['projectedNetCash30DaysTzs'] ?? 0, Colors.indigo),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text('Cash, Bank & Mobile Money Accounts', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          ...accounts.map((a) => ListTile(
+                dense: true,
+                leading: const Icon(Icons.account_balance_outlined, size: 18),
+                title: Text('${a['name']} (${a['bankOrProvider'] ?? 'Internal'})', style: const TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Text('TZS ${_fmtNum((a['currentBalanceTzs'] as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800)),
+              )),
+          const SizedBox(height: 18),
+          const Text('Vendor Bills (Accounts Payable)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          if (_vendorBills.isEmpty)
+            const Text('No vendor bills recorded yet.', style: TextStyle(color: AppColors.textMuted))
+          else
+            ..._vendorBills.map((b) {
+              final bal = ((b['balanceDueTzs'] ?? 0) as num).toDouble();
+              final status = (b['status'] ?? 1) as int;
+              return Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: AppColors.borderLight)),
+                child: ListTile(
+                  title: Text('${b['billNumber']} • ${b['vendorName']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('Total: ${_fmtNum((b['grandTotalTzs'] as num).toDouble())} | WHT: ${_fmtNum((b['whtTzs'] as num).toDouble())} | Due: ${_fmtNum(bal)}'),
+                  trailing: status == 1
+                      ? _actionBtn('Approve (PIN)', AppColors.primaryBlue, () => _runPinAction('/api/v1/finance/vendor-bills/${b['id']}/approve', {}))
+                      : (bal > 0
+                          ? _actionBtn('Pay (PIN)', AppColors.successGreen, () => _runPinAction('/api/v1/finance/vendor-bills/${b['id']}/pay', {'amountTzs': bal, 'paymentMethod': 'Bank Transfer'}))
+                          : const Text('PAID', style: TextStyle(color: AppColors.successGreen, fontWeight: FontWeight.w800))),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPayrollAndBudgetsView() {
+    final buId = _buId;
+    final now = DateTime.now();
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            children: [
+              ElevatedButton.icon(
+                onPressed: buId == null
+                    ? null
+                    : () async {
+                        final res = await ApiService.postFinanceAction('/api/v1/finance/payroll/runs', {
+                          'businessUnitId': buId,
+                          'year': now.year,
+                          'month': now.month,
+                        });
+                        _showResult(res);
+                      },
+                icon: const Icon(Icons.payments_outlined, size: 18),
+                label: Text('Generate ${now.year}-${now.month.toString().padLeft(2, '0')} Payroll'),
+              ),
+              ElevatedButton.icon(
+                onPressed: buId == null
+                    ? null
+                    : () async {
+                        final res = await ApiService.postFinanceAction('/api/v1/finance/depreciation/post-gl', {
+                          'businessUnitId': buId,
+                          'year': now.year,
+                          'month': now.month,
+                        });
+                        _showResult(res);
+                      },
+                icon: const Icon(Icons.trending_down_rounded, size: 18),
+                label: const Text('Post Monthly Asset Depreciation to GL'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text('Payroll Runs (PAYE, NSSF, SDL & Advance Recovery)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          if (_payrollRuns.isEmpty)
+            const Text('No payroll runs yet.', style: TextStyle(color: AppColors.textMuted))
+          else
+            ..._payrollRuns.map((p) {
+              final status = (p['status'] ?? 1) as int;
+              return Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: AppColors.borderLight)),
+                child: ListTile(
+                  title: Text('${p['runNumber']} (${p['year']}-${p['month']})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('Gross: ${_fmtNum((p['totalGrossTzs'] as num).toDouble())} | PAYE: ${_fmtNum((p['totalPayeTzs'] as num).toDouble())} | Net: ${_fmtNum((p['totalNetPayTzs'] as num).toDouble())}'),
+                  trailing: status == 1 && widget.state.currentPersona.isGroupOwner
+                      ? _actionBtn('Approve (PIN)', AppColors.successGreen, () => _runPinAction('/api/v1/finance/payroll/runs/${p['id']}/approve', {}))
+                      : Text(status == 1 ? 'DRAFT' : 'APPROVED', style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              );
+            }),
+          const SizedBox(height: 18),
+          const Text('Budget vs. Actual Variance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          if (_budgetVariance.isEmpty)
+            const Text('No budgets configured for this year.', style: TextStyle(color: AppColors.textMuted))
+          else
+            ..._budgetVariance.map((b) => ListTile(
+                  dense: true,
+                  title: Text('${b['accountCode']} • ${b['accountName']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text('Budget: ${_fmtNum((b['budgetLimitTzs'] as num).toDouble())} | Actual: ${_fmtNum((b['actualSpendTzs'] as num).toDouble())}'),
+                  trailing: Text('${b['utilizationPercent']}% used', style: const TextStyle(fontWeight: FontWeight.w800)),
+                )),
+        ],
+      ),
     );
   }
 
@@ -321,26 +545,71 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
               _kpiCard('Total Revenue (P&L)', _pnl?['totalRevenueTzs'] ?? 0, AppColors.successGreen),
               _kpiCard('Total Expenses (P&L)', _pnl?['totalExpensesTzs'] ?? 0, AppColors.warningAmber),
               _kpiCard('Net Profit (P&L)', _pnl?['netProfitTzs'] ?? 0, AppColors.primaryBlue),
+              _kpiCard('Total Assets (BS)', _balanceSheet?['totalAssetsTzs'] ?? 0, Colors.teal),
+              _kpiCard('Total Liabilities (BS)', _balanceSheet?['totalLiabilitiesTzs'] ?? 0, Colors.deepOrange),
               _kpiCard('Net VAT Payable', _vat?['netVatPayableTzs'] ?? 0, Colors.indigo),
             ],
           ),
           const SizedBox(height: 20),
           const Text('Automatic Trial Balance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.borderLight)),
-            child: tbRows.isEmpty
-                ? const Padding(padding: EdgeInsets.all(16), child: Text('No posted General Ledger entries yet.'))
-                : Column(
-                    children: tbRows.map((r) => ListTile(
-                      dense: true,
-                      title: Text('${r['accountCode']} • ${r['accountName']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('Debit: ${_fmtNum((r['totalDebitTzs'] as num).toDouble())} | Credit: ${_fmtNum((r['totalCreditTzs'] as num).toDouble())}'),
-                      trailing: Text('Net: TZS ${_fmtNum((r['netBalanceTzs'] as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    )).toList(),
-                  ),
-          ),
+          MagiqueDataTable<Map<String, dynamic>>(
+              items: tbRows,
+              itemId: (r) => (r['accountCode'] ?? r['accountName'] ?? '').toString(),
+              title: 'Automatic Trial Balance',
+              availablePageSizes: const [10, 20, 50],
+              initialPageSize: 10,
+              searchHint: 'Search account code or name...',
+              searchMatcher: (r, q) =>
+                  (r['accountCode'] ?? '').toString().toLowerCase().contains(q) ||
+                  (r['accountName'] ?? '').toString().toLowerCase().contains(q),
+              mobileCardBuilder: (context, r) => ListTile(
+                dense: true,
+                title: Text('${r['accountCode']} • ${r['accountName']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text('Debit: ${_fmtNum((r['totalDebitTzs'] as num).toDouble())} | Credit: ${_fmtNum((r['totalCreditTzs'] as num).toDouble())}'),
+                trailing: Text('Net: TZS ${_fmtNum((r['netBalanceTzs'] as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              columns: [
+                MagiqueTableColumn<Map<String, dynamic>>(
+                  id: 'code',
+                  label: 'CODE',
+                  sortable: true,
+                  comparator: (a, b) => (a['accountCode'] ?? '').toString().compareTo((b['accountCode'] ?? '').toString()),
+                  cellBuilder: (context, r) => Text((r['accountCode'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                MagiqueTableColumn<Map<String, dynamic>>(
+                  id: 'name',
+                  label: 'ACCOUNT',
+                  sortable: true,
+                  comparator: (a, b) => (a['accountName'] ?? '').toString().compareTo((b['accountName'] ?? '').toString()),
+                  cellBuilder: (context, r) => Text((r['accountName'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                MagiqueTableColumn<Map<String, dynamic>>(
+                  id: 'debit',
+                  label: 'DEBIT (TZS)',
+                  numeric: true,
+                  sortable: true,
+                  comparator: (a, b) => ((a['totalDebitTzs'] ?? 0) as num).compareTo((b['totalDebitTzs'] ?? 0) as num),
+                  cellBuilder: (context, r) => Text(_fmtNum(((r['totalDebitTzs'] ?? 0) as num).toDouble())),
+                ),
+                MagiqueTableColumn<Map<String, dynamic>>(
+                  id: 'credit',
+                  label: 'CREDIT (TZS)',
+                  numeric: true,
+                  sortable: true,
+                  comparator: (a, b) => ((a['totalCreditTzs'] ?? 0) as num).compareTo((b['totalCreditTzs'] ?? 0) as num),
+                  cellBuilder: (context, r) => Text(_fmtNum(((r['totalCreditTzs'] ?? 0) as num).toDouble())),
+                ),
+                MagiqueTableColumn<Map<String, dynamic>>(
+                  id: 'net',
+                  label: 'NET BALANCE (TZS)',
+                  numeric: true,
+                  sortable: true,
+                  comparator: (a, b) => ((a['netBalanceTzs'] ?? 0) as num).compareTo((b['netBalanceTzs'] ?? 0) as num),
+                  cellBuilder: (context, r) => Text('TZS ${_fmtNum(((r['netBalanceTzs'] ?? 0) as num).toDouble())}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ],
+            ),
           const SizedBox(height: 20),
           const Text('Fiscal Periods & Journal Feed', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
@@ -498,124 +767,290 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
   Future<void> _openNewRequestDialog() async {
     final buId = _buId;
     if (buId == null) return;
+    final sw = widget.state.isSwahili;
+    int step = 0;
     int reqType = 1;
     String category = 'Fuel & Transport';
     final titleCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     final payeeCtrl = TextEditingController();
+    String? errorMsg;
+    bool submitting = false;
 
-    await showDialog(
+    await MagiqueFormPanel.show<void>(
       context: context,
+      width: 540,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: const Text('Submit Financial Request'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  initialValue: reqType,
-                  decoration: const InputDecoration(labelText: 'Request Type'),
-                  items: const [
-                    DropdownMenuItem(value: 1, child: Text('Payment Request / Voucher')),
-                    DropdownMenuItem(value: 2, child: Text('Cash Advance / Imprest')),
-                    DropdownMenuItem(value: 3, child: Text('Expense Reimbursement')),
-                    DropdownMenuItem(value: 4, child: Text('Purchase Requisition')),
-                    DropdownMenuItem(value: 5, child: Text('Salary Advance')),
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Ombi Jipya la Fedha / Vocha' : 'Submit Financial Request',
+          subtitle: sw ? 'Jaza hatua kwa hatua kwa idhini ya fedha' : 'Step-by-step voucher & expense submission',
+          icon: Icons.account_balance_wallet_outlined,
+          steps: sw
+              ? const ['Mahitaji', 'Taarifa za Mlipwaji', 'Tayari']
+              : const ['Request items', 'Payee Information', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Wasilisha Ombi' : 'Submit Request',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() {
+            errorMsg = null;
+            step = i;
+          }),
+          onNext: () {
+            final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
+            if (titleCtrl.text.trim().isEmpty || amt <= 0) {
+              setDlg(() => errorMsg = sw
+                  ? 'Weka maelezo ya hitaji na kiasi sahihi (TZS).'
+                  : 'Enter request description and valid amount (TZS).');
+              return;
+            }
+            setDlg(() {
+              errorMsg = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.submitFinanceRequest(
+              businessUnitId: buId,
+              requestType: reqType,
+              title: titleCtrl.text.trim(),
+              plainCategory: category,
+              amountTzs: amt,
+              payeeName: payeeCtrl.text.trim().isEmpty ? null : payeeCtrl.text.trim(),
+            );
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
+              _showResult(res);
+              setDlg(() => step = 2);
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa kuwasilisha.' : 'Submission failed.'));
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<int>(
+                      initialValue: reqType,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Aina ya Ombi' : 'Request Type',
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        DropdownMenuItem(value: 1, child: Text(sw ? 'Ombi la Malipo / Vocha' : 'Payment Request / Voucher')),
+                        DropdownMenuItem(value: 2, child: Text(sw ? 'Masurufu (Cash Advance / Imprest)' : 'Cash Advance / Imprest')),
+                        DropdownMenuItem(value: 3, child: Text(sw ? 'Marejesho ya Gharama' : 'Expense Reimbursement')),
+                        DropdownMenuItem(value: 4, child: Text(sw ? 'Ombi la Manunuzi' : 'Purchase Requisition')),
+                        DropdownMenuItem(value: 5, child: Text(sw ? 'Mkopo wa Mshahara' : 'Salary Advance')),
+                      ],
+                      onChanged: (v) => setDlg(() => reqType = v ?? 1),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: category,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Kundi la Matumizi (GL Kiotomatiki)' : 'Category (Auto-mapped to GL)',
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Fuel & Transport', child: Text('Fuel & Transport')),
+                        DropdownMenuItem(value: 'Repairs & Maintenance', child: Text('Repairs & Maintenance')),
+                        DropdownMenuItem(value: 'Office & General Supplies', child: Text('Office & General Supplies')),
+                        DropdownMenuItem(value: 'Utilities & Rent', child: Text('Utilities & Rent')),
+                        DropdownMenuItem(value: 'Staff Welfare & Payroll', child: Text('Staff Welfare')),
+                      ],
+                      onChanged: (v) => setDlg(() => category = v ?? 'Fuel & Transport'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Maelezo ya Hitaji *' : 'What is it for? *',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Kiasi (TZS) *' : 'Amount (TZS) *',
+                        prefixText: 'TZS ',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
                   ],
-                  onChanged: (v) => setDlg(() => reqType = v ?? 1),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category (Auto-mapped to GL)'),
-                  items: const [
-                    DropdownMenuItem(value: 'Fuel & Transport', child: Text('Fuel & Transport')),
-                    DropdownMenuItem(value: 'Repairs & Maintenance', child: Text('Repairs & Maintenance')),
-                    DropdownMenuItem(value: 'Office & General Supplies', child: Text('Office & General Supplies')),
-                    DropdownMenuItem(value: 'Utilities & Rent', child: Text('Utilities & Rent')),
-                    DropdownMenuItem(value: 'Staff Welfare & Payroll', child: Text('Staff Welfare')),
-                  ],
-                  onChanged: (v) => setDlg(() => category = v ?? 'Fuel & Transport'),
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'What is it for?')),
-                const SizedBox(height: 10),
-                TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount (TZS)')),
-                const SizedBox(height: 10),
-                TextField(controller: payeeCtrl, decoration: const InputDecoration(labelText: 'Payee / Supplier (optional)')),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () async {
-                final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
-                if (titleCtrl.text.trim().isEmpty || amt <= 0) return;
-                Navigator.pop(ctx);
-                final res = await ApiService.submitFinanceRequest(
-                  businessUnitId: buId,
-                  requestType: reqType,
-                  title: titleCtrl.text.trim(),
-                  plainCategory: category,
-                  amountTzs: amt,
-                  payeeName: payeeCtrl.text.trim().isEmpty ? null : payeeCtrl.text.trim(),
-                );
-                _showResult(res);
-              },
-              child: const Text('Submit'),
-            ),
-          ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: payeeCtrl,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Jina la Mlipwaji / Msambazaji (Hiari)' : 'Payee / Supplier (optional)',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(sw ? 'Muhtasari wa Ombi' : 'Request Summary', style: const TextStyle(fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 8),
+                              Text('${sw ? "Hitaji" : "Item"}: ${titleCtrl.text.trim()}'),
+                              Text('${sw ? "Kundi" : "Category"}: $category'),
+                              Text(
+                                '${sw ? "Kiasi" : "Amount"}: TZS ${_fmtNum(double.tryParse(amountCtrl.text.trim()) ?? 0)}',
+                                style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Ombi Limewasilishwa!' : 'Financial Request Submitted!',
+                      subtitle: sw ? 'Linasubiri idhini ya uongozi/uhasibu.' : 'Queued for financial approval.',
+                      summaryItems: [
+                        MapEntry(sw ? 'Hitaji' : 'Request', titleCtrl.text.trim()),
+                        MapEntry(sw ? 'Kiasi' : 'Amount', 'TZS ${_fmtNum(double.tryParse(amountCtrl.text.trim()) ?? 0)}'),
+                        if (payeeCtrl.text.trim().isNotEmpty)
+                          MapEntry(sw ? 'Mlipwaji' : 'Payee', payeeCtrl.text.trim()),
+                      ],
+                    ),
         ),
       ),
     );
+    titleCtrl.dispose();
+    amountCtrl.dispose();
+    payeeCtrl.dispose();
   }
 
   Future<void> _openRetireImprestDialog(String reqId, double totalIssued) async {
+    final sw = widget.state.isSwahili;
+    int step = 0;
     final descCtrl = TextEditingController();
     final recCtrl = TextEditingController();
     final spentCtrl = TextEditingController(text: totalIssued.toStringAsFixed(0));
     final cashCtrl = TextEditingController(text: '0');
+    String? errorMsg;
+    bool submitting = false;
 
-    await showDialog(
+    await MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Retire Cash Advance / Imprest'),
-        content: SizedBox(
-          width: 400,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Issued Advance: TZS ${_fmtNum(totalIssued)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Receipt Description')),
-              TextField(controller: recCtrl, decoration: const InputDecoration(labelText: 'Receipt #')),
-              TextField(controller: spentCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Receipt Amount (TZS)')),
-              TextField(controller: cashCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Unspent Cash Returned (TZS)')),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              final spent = double.tryParse(spentCtrl.text.trim()) ?? 0;
-              final returned = double.tryParse(cashCtrl.text.trim()) ?? 0;
-              Navigator.pop(ctx);
-              final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$reqId/retire', {
-                'lines': [
-                  {'description': descCtrl.text.trim().isEmpty ? 'Operational Receipt' : descCtrl.text.trim(), 'receiptNumber': recCtrl.text.trim(), 'amountTzs': spent}
-                ],
-                'returnedCashTzs': returned,
-              });
+      width: 520,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Funga / Rejesha Masurufu' : 'Retire Cash Advance / Imprest',
+          subtitle: '${sw ? "Kiasi Kilichotolewa" : "Issued Advance"}: TZS ${_fmtNum(totalIssued)}',
+          icon: Icons.receipt_long_outlined,
+          steps: sw ? const ['Risiti & Matumizi', 'Chenji & Thibitisha', 'Tayari'] : const ['Receipts', 'Cash Return', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Funga Masurufu' : 'Retire Imprest',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () => setDlg(() {
+            errorMsg = null;
+            step = 1;
+          }),
+          onSubmit: () async {
+            final spent = double.tryParse(spentCtrl.text.trim()) ?? 0;
+            final returned = double.tryParse(cashCtrl.text.trim()) ?? 0;
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.postFinanceAction('/api/v1/finance/requests/$reqId/retire', {
+              'lines': [
+                {
+                  'description': descCtrl.text.trim().isEmpty ? 'Operational Receipt' : descCtrl.text.trim(),
+                  'receiptNumber': recCtrl.text.trim(),
+                  'amountTzs': spent
+                }
+              ],
+              'returnedCashTzs': returned,
+            });
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
               _showResult(res);
-            },
-            child: const Text('Retire Imprest'),
-          ),
-        ],
+              setDlg(() => step = 2);
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa kufunga masurufu.' : 'Retirement failed.'));
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: descCtrl,
+                      decoration: InputDecoration(labelText: sw ? 'Maelezo ya Risiti' : 'Receipt Description', border: const OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: recCtrl,
+                      decoration: InputDecoration(labelText: sw ? 'Namba ya Risiti' : 'Receipt #', border: const OutlineInputBorder()),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: spentCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(labelText: sw ? 'Kiasi cha Risiti (TZS)' : 'Receipt Amount (TZS)', prefixText: 'TZS ', border: const OutlineInputBorder()),
+                    ),
+                  ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: cashCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Chenji Iliyorudishwa (TZS)' : 'Unspent Cash Returned (TZS)',
+                            prefixText: 'TZS ',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Masurufu Yamefungwa!' : 'Imprest Retired!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Risiti' : 'Spent', 'TZS ${_fmtNum(double.tryParse(spentCtrl.text.trim()) ?? 0)}'),
+                        MapEntry(sw ? 'Chenji' : 'Returned', 'TZS ${_fmtNum(double.tryParse(cashCtrl.text.trim()) ?? 0)}'),
+                      ],
+                    ),
+        ),
       ),
     );
+    descCtrl.dispose();
+    recCtrl.dispose();
+    spentCtrl.dispose();
+    cashCtrl.dispose();
   }
 }
