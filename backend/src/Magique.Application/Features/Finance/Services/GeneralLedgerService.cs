@@ -631,6 +631,55 @@ public class GeneralLedgerService : IGeneralLedgerService
             actorUserId, actorUserId, lines, cancellationToken);
     }
 
+    public async Task<JournalEntry?> PostAssetRepairExpenseAsync(Guid businessUnitId, string reference, decimal costTzs, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (costTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(businessUnitId, cancellationToken);
+        var now = DateTime.UtcNow;
+        var period = await EnsureOpenPeriodAsync(businessUnitId, now, cancellationToken);
+
+        var repAcc = await GetAccountByCodeAsync(businessUnitId, "6200", cancellationToken);
+        var apAcc = await GetAccountByCodeAsync(businessUnitId, "2000", cancellationToken);
+
+        var lines = new List<JournalLine>
+        {
+            new() { ChartOfAccountId = repAcc.Id, Description = $"Asset Repair {reference}", DebitTzs = costTzs, CreditTzs = 0m },
+            new() { ChartOfAccountId = apAcc.Id, Description = $"Workshop Payable {reference}", DebitTzs = 0m, CreditTzs = costTzs }
+        };
+
+        return await CreateBalancedEntryAsync(
+            businessUnitId, now, period.Id, "AssetRepair", null,
+            reference, $"Asset Repair settled: {reference}",
+            actorUserId, actorUserId, lines, cancellationToken);
+    }
+
+    public async Task<JournalEntry?> PostAssetRetirementAsync(AssetItem asset, Guid actorUserId, CancellationToken cancellationToken = default)
+    {
+        if (asset.ValueTzs <= 0) return null;
+        await EnsureCoaForBusinessUnitAsync(asset.BusinessUnitId, cancellationToken);
+        var now = DateTime.UtcNow;
+        var period = await EnsureOpenPeriodAsync(asset.BusinessUnitId, now, cancellationToken);
+
+        var assetCostAcc = await GetAccountByCodeAsync(asset.BusinessUnitId, "1400", cancellationToken);
+        var accDepAcc = await GetAccountByCodeAsync(asset.BusinessUnitId, "1410", cancellationToken);
+        var lossAcc = await GetAccountByCodeAsync(asset.BusinessUnitId, "6500", cancellationToken);
+
+        var accDep = Math.Min(asset.AccumulatedDepreciationTzs, asset.ValueTzs);
+        var netBookLoss = Math.Max(0m, asset.ValueTzs - accDep);
+
+        var lines = new List<JournalLine>();
+        if (accDep > 0)
+            lines.Add(new JournalLine { ChartOfAccountId = accDepAcc.Id, Description = $"Clear Acc. Dep - {asset.Code}", DebitTzs = accDep, CreditTzs = 0m });
+        if (netBookLoss > 0)
+            lines.Add(new JournalLine { ChartOfAccountId = lossAcc.Id, Description = $"Write-off NBV - {asset.Code}", DebitTzs = netBookLoss, CreditTzs = 0m });
+        lines.Add(new JournalLine { ChartOfAccountId = assetCostAcc.Id, Description = $"Retire Asset {asset.Code}", DebitTzs = 0m, CreditTzs = asset.ValueTzs });
+
+        return await CreateBalancedEntryAsync(
+            asset.BusinessUnitId, now, period.Id, "AssetRetirement", asset.Id,
+            asset.Code, $"Asset Retired: {asset.Code} ({asset.Name})",
+            actorUserId, actorUserId, lines, cancellationToken);
+    }
+
     public async Task<JournalEntry?> PostPayrollRunAsync(PayrollRun run, Guid actorUserId, CancellationToken cancellationToken = default)
     {
         if (run.TotalGrossTzs <= 0) return null;

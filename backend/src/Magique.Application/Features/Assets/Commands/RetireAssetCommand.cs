@@ -16,11 +16,13 @@ public class RetireAssetCommandHandler : IRequestHandler<RetireAssetCommand, boo
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
+    private readonly IGeneralLedgerService? _glService;
 
-    public RetireAssetCommandHandler(IMagiqueDbContext dbContext, ISecurityAuditService auditService)
+    public RetireAssetCommandHandler(IMagiqueDbContext dbContext, ISecurityAuditService auditService, IGeneralLedgerService? glService = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
+        _glService = glService;
     }
 
     public async Task<bool> Handle(RetireAssetCommand request, CancellationToken cancellationToken)
@@ -42,6 +44,11 @@ public class RetireAssetCommandHandler : IRequestHandler<RetireAssetCommand, boo
         if (!string.IsNullOrWhiteSpace(request.Reason))
         {
             asset.ConditionNotes = $"Retired / Decommissioned: {request.Reason.Trim()}";
+        }
+
+        if (_glService != null && asset.ValueTzs > 0)
+        {
+            await _glService.PostAssetRetirementAsync(asset, request.ActorUserId ?? Guid.Empty, cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

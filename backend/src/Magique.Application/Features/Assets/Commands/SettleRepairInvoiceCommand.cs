@@ -22,15 +22,18 @@ public class SettleRepairInvoiceCommandHandler : IRequestHandler<SettleRepairInv
     private readonly IMagiqueDbContext _dbContext;
     private readonly ISecurityAuditService _auditService;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly IGeneralLedgerService? _glService;
 
     public SettleRepairInvoiceCommandHandler(
         IMagiqueDbContext dbContext,
         ISecurityAuditService auditService,
-        IStepUpPinVerifier? pinVerifier = null)
+        IStepUpPinVerifier? pinVerifier = null,
+        IGeneralLedgerService? glService = null)
     {
         _dbContext = dbContext;
         _auditService = auditService;
         _pinVerifier = pinVerifier;
+        _glService = glService;
     }
 
     public async Task<SettleRepairInvoiceResponse> Handle(SettleRepairInvoiceCommand request, CancellationToken cancellationToken)
@@ -93,6 +96,16 @@ public class SettleRepairInvoiceCommandHandler : IRequestHandler<SettleRepairInv
         if (openIncident != null)
         {
             openIncident.Settle(request.ActualRepairCostTzs, request.InvoiceRef, request.SettledByUserId, request.Notes);
+        }
+
+        if (_glService != null && request.ActualRepairCostTzs > 0)
+        {
+            await _glService.PostAssetRepairExpenseAsync(
+                asset.BusinessUnitId,
+                $"{asset.Code}/{request.InvoiceRef}",
+                request.ActualRepairCostTzs,
+                request.SettledByUserId ?? Guid.Empty,
+                cancellationToken);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
