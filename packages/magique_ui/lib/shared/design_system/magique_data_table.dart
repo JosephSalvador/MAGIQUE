@@ -653,11 +653,17 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
   }
 
   Widget _buildToolbar(BuildContext context, int totalCount, bool isMobile) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? Theme.of(context).colorScheme.surface : AppColors.cardSurface;
+    final brdColor = isDark ? const Color(0xFF1E3A5F) : AppColors.borderLight;
+    final subtleBg = isDark ? const Color(0xFF0A1628) : AppColors.subtleSurface;
+    final textCol = isDark ? Theme.of(context).colorScheme.onSurface : AppColors.textPrimary;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.md),
-      decoration: const BoxDecoration(
-        color: AppColors.cardSurface,
-        border: Border(bottom: BorderSide(color: AppColors.borderLight)),
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border(bottom: BorderSide(color: brdColor)),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -716,10 +722,10 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
                             child: Text(
                               widget.title!,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
+                                color: textCol,
                               ),
                             ),
                           ),
@@ -727,9 +733,9 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppColors.subtleSurface,
+                              color: subtleBg,
                               borderRadius: AppRadius.radiusPill,
-                              border: Border.all(color: AppColors.borderLight),
+                              border: Border.all(color: brdColor),
                             ),
                             child: Text(
                               '$totalCount',
@@ -1223,11 +1229,15 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
         ? rowsPerPage
         : (rowsPerPage > totalCount ? dynamicPageSizes.last : dynamicPageSizes.first);
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtleBg = isDark ? const Color(0xFF0A1628) : AppColors.subtleSurface;
+    final brdColor = isDark ? const Color(0xFF1E3A5F) : AppColors.borderLight;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base, vertical: AppSpacing.md),
-      decoration: const BoxDecoration(
-        color: AppColors.subtleSurface,
-        border: Border(top: BorderSide(color: AppColors.borderLight)),
+      decoration: BoxDecoration(
+        color: subtleBg,
+        border: Border(top: BorderSide(color: brdColor)),
       ),
       child: Wrap(
         spacing: AppSpacing.base,

@@ -27,10 +27,11 @@ class MagiqueEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaceBg = darkMode ? const Color(0xFF1E293B) : AppColors.subtleSurface;
-    final borderCol = darkMode ? const Color(0xFF334155) : AppColors.borderLight;
-    final titleColor = darkMode ? Colors.white : AppColors.textPrimary;
-    final subColor = darkMode ? const Color(0xFF94A3B8) : AppColors.textMuted;
+    final effectiveDark = darkMode || Theme.of(context).brightness == Brightness.dark;
+    final surfaceBg = effectiveDark ? const Color(0xFF1E293B) : AppColors.subtleSurface;
+    final borderCol = effectiveDark ? const Color(0xFF334155) : AppColors.borderLight;
+    final titleColor = effectiveDark ? Colors.white : AppColors.textPrimary;
+    final subColor = effectiveDark ? const Color(0xFF94A3B8) : AppColors.textMuted;
 
     return Padding(
       padding: const EdgeInsets.symmetric(
