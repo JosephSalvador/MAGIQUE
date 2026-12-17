@@ -15,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Register Clean Architecture Application & Infrastructure Layers (includes FluentValidation, PBAC, SecurityStamp revocation)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
+builder.Services.AddSingleton<Magique.Api.Security.PrivateFileStore>();
 
 // 2. Add API Controllers (accept both string and numeric enum values for clean REST interoperability)
 builder.Services.AddControllers()
@@ -375,11 +376,11 @@ app.UseRateLimiter();
 
 // Until private, tenant-authorized file delivery is configured, reject file uploads
 // and prevent direct access to the local public uploads directory.
-if (app.Configuration.GetValue<bool>("Storage:DisableUploads"))
+if (!app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Storage:DisableUploads"))
 {
     app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments("/uploads") || context.Request.HasFormContentType)
+        if (context.Request.Path.StartsWithSegments("/uploads") || (app.Configuration.GetValue<bool>("Storage:DisableUploads") && context.Request.HasFormContentType))
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             await context.Response.WriteAsJsonAsync(new { message = "File storage is temporarily unavailable." });

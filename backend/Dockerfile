@@ -28,7 +28,7 @@ EXPOSE 8080
 COPY --from=build /app/publish .
 
 # Ensure local fallback uploads directory exists and is writable
-RUN mkdir -p /app/wwwroot/uploads && chown -R app:app /app
+RUN mkdir -p /app/wwwroot/uploads /app/private-files && chown -R app:app /app
 USER app
 
 ENTRYPOINT ["dotnet", "Magique.Api.dll"]

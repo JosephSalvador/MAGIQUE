@@ -53,6 +53,10 @@ jobs:
           OWNER_PIN: ${{ secrets.OWNER_BOOTSTRAP_PIN }}
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRIVATE_R2_ACCESS_KEY_ID: ${{ secrets.PRIVATE_R2_ACCESS_KEY_ID }}
+          PRIVATE_R2_SECRET_ACCESS_KEY: ${{ secrets.PRIVATE_R2_SECRET_ACCESS_KEY }}
+          PRIVATE_R2_ENDPOINT: ${{ vars.PRIVATE_R2_ENDPOINT }}
+          PRIVATE_R2_BUCKET: ${{ vars.PRIVATE_R2_BUCKET }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -66,6 +70,19 @@ jobs:
           bundle=$(mktemp -d)
           trap 'rm -rf "$bundle"' EXIT
           chmod 700 "$bundle"
+          python3 - "$bundle/private-files.env" <<'PY'
+          import os, re, sys
+          names = ['PRIVATE_R2_ACCESS_KEY_ID', 'PRIVATE_R2_SECRET_ACCESS_KEY', 'PRIVATE_R2_ENDPOINT', 'PRIVATE_R2_BUCKET']
+          values = [os.environ.get(n, '') for n in names]
+          if any(values):
+              if not all(values) or not all(re.fullmatch(r'[A-Za-z0-9:/._-]+', v) for v in values):
+                  sys.exit('Private R2 configuration is incomplete or invalid')
+              if not re.fullmatch(r'https://[a-f0-9]+\.r2\.cloudflarestorage\.com', values[2]):
+                  sys.exit('Private R2 endpoint is invalid')
+              with open(sys.argv[1], 'w') as f:
+                  f.write('PRIVATE_FILES_PROVIDER=R2\n')
+                  for n, v in zip(names, values): f.write(n + '=' + v + '\n')
+          PY
           cp backend/docker-compose.prod.yml backend/Caddyfile deploy/hetzner/{bootstrap-production,deploy-production,release-production}.sh "$bundle/"
           printf '%s\n%s\n' "$REGISTRY_USER" "$REGISTRY_TOKEN" > "$bundle/registry.secret"
           printf '%s' "$OWNER_PASSWORD" | base64 -w0 > "$bundle/owner.secret"

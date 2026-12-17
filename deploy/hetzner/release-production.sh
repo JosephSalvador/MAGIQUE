@@ -14,6 +14,10 @@ mapfile -t registry < "$bundle/registry.secret"
 test "${#registry[@]}" -eq 2
 printf '%s' "${registry[1]}" | docker login ghcr.io -u "${registry[0]}" --password-stdin >/dev/null
 unset registry
+if [[ -f "$bundle/private-files.env" ]]; then
+  install -m 600 "$bundle/private-files.env" "$dir/private-files.env.new"
+  mv "$dir/private-files.env.new" "$dir/private-files.env"
+fi
 if [[ ! -e "$dir/.env" ]]; then
   bash "$bundle/bootstrap-production.sh" "$dir" "$image" "$bundle"
 else

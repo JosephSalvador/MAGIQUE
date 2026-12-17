@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Magique.Api.Security;
+using Microsoft.EntityFrameworkCore;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,12 +21,14 @@ namespace Magique.Api.Controllers;
 public class AssetsController : ControllerBase
 {
     private readonly IMediator _mediator;
-    private readonly IFileStorageService _fileStorage;
+    private readonly PrivateFileStore _fileStorage;
+    private readonly IMagiqueDbContext _db;
 
-    public AssetsController(IMediator mediator, IFileStorageService fileStorage)
+    public AssetsController(IMediator mediator, PrivateFileStore fileStorage, IMagiqueDbContext db)
     {
         _mediator = mediator;
         _fileStorage = fileStorage;
+        _db = db;
     }
 
     /// <summary>
@@ -141,10 +145,10 @@ public class AssetsController : ControllerBase
     /// </summary>
     [HttpPost("upload-photo")]
     [HasPermission(Permissions.AssetsCreate)]
-    [RequestSizeLimit(MaxUploadSizeBytes)]
+    [RequestSizeLimit(MaxUploadSizeBytes + 65536)]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> UploadPhoto(IFormFile file, [FromQuery] string subFolder = "master-photos")
+    public async Task<IActionResult> UploadPhoto(IFormFile file, [FromQuery] Guid? businessUnitId = null, [FromQuery] string subFolder = "master-photos", CancellationToken ct = default)
     {
         if (file == null || file.Length == 0)
         {
@@ -177,7 +181,15 @@ public class AssetsController : ControllerBase
         }
 
         memoryStream.Position = 0;
-        var (fileUrl, sha256) = await _fileStorage.SaveFileAsync(memoryStream, file.FileName, normalizedFolder);
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Unauthorized();
+        var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (actor == null || actor.IsLocked || actor.AccountStatus != AccountStatus.Active) return Forbid();
+        var unit = businessUnitId ?? actor.BusinessUnitId;
+        if (unit == null || unit == Guid.Empty) return BadRequest(new { message = "Select a business unit." });
+        if (actor.Scope != UserScope.Global && !actor.GetAllBusinessUnitIds().Contains(unit.Value)) return Forbid();
+        if (!await _db.BusinessUnits.AnyAsync(b => b.Id == unit.Value, ct)) return BadRequest(new { message = "Unknown business unit." });
+        var (reference, sha256) = await _fileStorage.SaveAsync(unit.Value, extension, header, ct);
+        var fileUrl = Url.ActionLink("Download", "PrivateFiles", new { reference });
 
         return Ok(new
         {
@@ -195,7 +207,7 @@ public class AssetsController : ControllerBase
         return extension switch
         {
             ".jpg" or ".jpeg" => bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF,
-            ".png" => bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47,
+            ".png" => bytes.Length >= 8 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
             ".webp" => bytes.Length >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
                        bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50,
             ".pdf" => bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46,
