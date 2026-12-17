@@ -32,6 +32,8 @@ jobs:
         run: |
           flutter build web --release --no-tree-shake-icons \
             --dart-define=API_URL=https://api.magiquegroup.com
+      - name: Wait for production API
+        run: curl -fsS --retry 60 --retry-delay 10 --retry-all-errors --max-time 15 https://api.magiquegroup.com/health >/dev/null
       - name: Ensure separate client production project
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

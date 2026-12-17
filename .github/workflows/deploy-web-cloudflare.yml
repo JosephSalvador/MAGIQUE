@@ -45,7 +45,9 @@ jobs:
           flutter build web --release --no-tree-shake-icons \
             --dart-define=API_URL=https://api.magiquegroup.com
 
-      - name: Deploy to Cloudflare Pages
+      - name: Wait for production API
+        run: curl -fsS --retry 60 --retry-delay 10 --retry-all-errors --max-time 15 https://api.magiquegroup.com/health >/dev/null
+      - name: Ensure staff production project
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
