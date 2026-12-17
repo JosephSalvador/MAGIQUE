@@ -1,0 +1,29 @@
+name: magique_pos
+description: "Magique Bar & POS Companion App — Fast floor ordering, front bar stock, shift handover, and receipts."
+publish_to: none
+version: 2.0.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  magique_core: ^2.0.0
+  magique_ui: ^2.0.0
+  magique_bar_ui: ^2.0.0
+  magique_hardware: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/magical_logo.png

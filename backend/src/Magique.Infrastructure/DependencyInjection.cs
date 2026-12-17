@@ -29,15 +29,17 @@ public static class DependencyInjection
             connectionString = "Host=localhost;Port=5432;Database=magique_business_os;Username=postgres;Password=SecretPostgresPassword123!";
         }
 
-        services.AddDbContext<MagiqueDbContext>(options =>
+        services.AddHttpContextAccessor();
+        services.AddScoped<AuditSaveChangesInterceptor>();
+
+        services.AddDbContext<MagiqueDbContext>((sp, options) =>
         {
             options.UseNpgsql(connectionString, b => b.MigrationsAssembly(typeof(MagiqueDbContext).Assembly.FullName));
+            options.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
             options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
         });
 
         services.AddScoped<IMagiqueDbContext>(provider => provider.GetRequiredService<MagiqueDbContext>());
-
-        services.AddHttpContextAccessor();
 
         services.AddSingleton<IPinHasher, Argon2PinHasher>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -46,11 +48,15 @@ public static class DependencyInjection
         var storageProvider = configuration["Storage:Provider"];
         if (string.Equals(storageProvider, "R2", StringComparison.OrdinalIgnoreCase))
         {
-            services.AddSingleton<IFileStorageService, R2FileStorageService>();
+            services.AddSingleton<R2FileStorageService>();
+            services.AddSingleton<IFileStorageService>(sp => sp.GetRequiredService<R2FileStorageService>());
+            services.AddSingleton<IAppReleaseStorageService>(sp => sp.GetRequiredService<R2FileStorageService>());
         }
         else
         {
-            services.AddScoped<IFileStorageService, LocalFileStorageService>();
+            services.AddScoped<LocalFileStorageService>();
+            services.AddScoped<IFileStorageService>(sp => sp.GetRequiredService<LocalFileStorageService>());
+            services.AddScoped<IAppReleaseStorageService>(sp => sp.GetRequiredService<LocalFileStorageService>());
         }
 
         services.AddScoped<ISecurityAuditService, SecurityAuditService>();
@@ -101,7 +107,15 @@ public static class DependencyInjection
             };
         });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy("ClientPortalOnly", policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireClaim("account_status", Magique.Domain.Enums.AccountStatus.Active.ToString());
+                policy.RequireClaim("user_type", Magique.Domain.Enums.UserType.ClientPortal.ToString());
+            });
+        });
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider, Magique.Infrastructure.Security.Authorization.PermissionPolicyProvider>();
         services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, Magique.Infrastructure.Security.Authorization.PermissionAuthorizationHandler>();
 

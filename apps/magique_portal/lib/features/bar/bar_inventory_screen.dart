@@ -1,0 +1,352 @@
+import 'package:flutter/material.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
+import 'package:magique_core/core/models/app_models.dart';
+import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_core/core/state/app_state.dart';
+import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/core/utils/responsive.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
+import 'package:magique_ui/shared/widgets/common_widgets.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_bar_ui/magique_bar_ui.dart';
+import 'tabs/reports_settlement_tab.dart';
+import 'tabs/stock_restock_tab.dart';
+import 'tabs/bar_guests_offers_tab.dart';
+import 'tabs/bar_receive_stock_tab.dart';
+import 'tabs/bar_venue_setup_tab.dart';
+
+/// Standalone Router for Bar Screens.
+/// Routes:
+///   0: Order
+///   1: Cashier
+///   2: Bar Queue
+///   3: Bar Stock
+///   4: Open Shift
+///   5: Close Shift
+///   6: Shift Cash
+///   7: Guests
+class BarInventoryScreen extends StatefulWidget {
+  final AppState state;
+
+  const BarInventoryScreen({super.key, required this.state});
+
+  @override
+  State<BarInventoryScreen> createState() => _BarInventoryScreenState();
+}
+
+class _BarInventoryScreenState extends State<BarInventoryScreen> {
+  int _activeScreen = 0;
+  ShiftAuditMode _shiftMode = ShiftAuditMode.open;
+  bool _loading = true;
+  bool _isOfflineFallback = false;
+  BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
+  BarReportsModel? _reports;
+
+  bool get _isManagerOrStore {
+    final role = widget.state.currentRole;
+    return role == UserRole.mainStoreManager ||
+        role == UserRole.barOperationsManager ||
+        widget.state.currentPersona.isGroupOwner;
+  }
+
+  bool get _canAuditOrReport =>
+      _isManagerOrStore || widget.state.currentRole == UserRole.inventoryAuditor;
+
+  int _resolveAuthorizedScreen(int requested) {
+    if ((requested == 3 || requested == 4 || requested == 7 || requested == 8) && !_isManagerOrStore) return 0;
+    if ((requested == 5 || requested == 6) && !_canAuditOrReport) return 0;
+    return requested.clamp(0, 8);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _activeScreen = _resolveAuthorizedScreen(widget.state.subScreenIndex);
+    _loadWorkspace();
+  }
+
+  @override
+  void didUpdateWidget(covariant BarInventoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = _resolveAuthorizedScreen(widget.state.subScreenIndex);
+    if (next != _activeScreen) {
+      setState(() => _activeScreen = next);
+      if (next == 6) _loadReportsOnly();
+    }
+  }
+
+  Future<void> _loadWorkspace() async {
+    if (mounted) setState(() => _loading = true);
+    final wsJson = await ApiService.fetchBarWorkspace();
+    Map<String, dynamic>? repJson;
+    if (_canAuditOrReport) {
+      repJson = await ApiService.fetchBarReports();
+    }
+    if (!mounted) return;
+    setState(() {
+      if (wsJson != null) {
+        _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
+        _isOfflineFallback = false;
+      } else {
+        _snapshot = BarClassic.offlineFallback();
+        _isOfflineFallback = true;
+      }
+      if (repJson != null) {
+        _reports = BarReportsModel.fromJson(repJson);
+      }
+      _loading = false;
+    });
+  }
+
+  Future<void> _loadReportsOnly() async {
+    if (!_canAuditOrReport) return;
+    final repJson = await ApiService.fetchBarReports();
+    if (mounted && repJson != null) {
+      setState(() => _reports = BarReportsModel.fromJson(repJson));
+    }
+  }
+
+  void _notify(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        backgroundColor: isError ? AppColors.dangerRed : BarClassic.ink,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  String _activeTitle(AppStrings s) {
+    final sw = widget.state.isSwahili;
+    switch (_activeScreen) {
+      case 0:
+        return sw ? 'Ukumbi & Oda' : 'Floor & Orders';
+      case 1:
+        return s.barCashierTab;
+      case 2:
+        return s.barQueueTab;
+      case 3:
+        return sw ? 'Menyu & Stoo' : 'Menu & Stock';
+      case 4:
+        return sw ? 'Pokea Mzigo' : 'Receive Stock';
+      case 5:
+        return sw ? 'Zamu (Fungua & Funga)' : 'Shifts';
+      case 6:
+        return s.barShiftCash;
+      case 7:
+        return s.barGuestsTab;
+      case 8:
+        return sw ? 'Ukumbi, Kaunta & QR' : 'Floor, Counters & QR';
+      default:
+        return s.menuBarStock;
+    }
+  }
+
+  Widget _buildSyncStatusPill(bool sw) {
+    final online = !_isOfflineFallback;
+    final tone = online ? TrafficLightTone.green : TrafficLightTone.amber;
+    return MagiqueStatusBadge.trafficLight(
+      status: online
+          ? (sw ? 'Mkondoni' : 'Online')
+          : (sw ? 'Nje ya Mtandao' : 'Offline'),
+      tone: tone,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
+    final resolvedBusinessUnitId = _snapshot.businessUnitId ??
+        widget.state.selectedBusinessUnitId ??
+        (widget.state.businessUnits.isNotEmpty ? widget.state.businessUnits.first.id : null);
+
+    return SingleChildScrollView(
+      padding: Responsive.pagePadding(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ModulePageHeader(
+            title: _activeTitle(s),
+            trailing: _buildSyncStatusPill(sw),
+            actions: [
+              BarDutyButton(snapshot: _snapshot, venue: resolvedBusinessUnitId, sw: sw, refresh: _loadWorkspace),
+              OutlinedButton.icon(
+                onPressed: _loading ? null : _loadWorkspace,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
+                      )
+                    : const Icon(Icons.sync_rounded, size: 16),
+                label: Text(
+                  s.refreshLabel,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.borderLight),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+              if (_activeScreen == 3 && _isManagerOrStore && resolvedBusinessUnitId != null)
+                ElevatedButton.icon(
+                  onPressed: () => AddBarProductDialog.show(
+                    context: context,
+                    businessUnitId: resolvedBusinessUnitId,
+                    stations: _snapshot.stations,
+                    isSwahili: sw,
+                    onSuccess: _loadWorkspace,
+                    onNotify: _notify,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: Text(sw ? 'Bidhaa Mpya' : 'Add Item', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                ),
+              if (_activeScreen == 4 && _isManagerOrStore)
+                ElevatedButton.icon(
+                  onPressed: () => BarReceiveStockTab.openReceivePanel(
+                    context: context,
+                    snapshot: _snapshot,
+                    businessUnitId: resolvedBusinessUnitId,
+                    isSwahili: sw,
+                    onRefresh: _loadWorkspace,
+                    onNotify: _notify,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  ),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 17),
+                  label: Text(sw ? '+ Pokea Mzigo' : '+ Receive Stock', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                ),
+            ],
+          ),
+
+          // DEDICATED SINGLE-PURPOSE WORKSPACE SCREEN (Zero Numbered Sub-Pills)
+          if (_activeScreen == 0)
+            BarFloorAndCockpitScreen(
+              snapshot: _snapshot,
+              fallbackBusinessUnitId: resolvedBusinessUnitId,
+              isSwahili: sw,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            )
+          else if (_activeScreen == 1)
+            PosCashierView(
+              snapshot: _snapshot,
+              isSwahili: sw,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            )
+          else if (_activeScreen == 2)
+            PosBdsQueueView(
+              snapshot: _snapshot,
+              isSwahili: sw,
+              canAcceptRestockDelivery: widget.state.currentRole == UserRole.frontBarBartender,
+              canRequestRestock: widget.state.currentRole == UserRole.frontBarBartender || _isManagerOrStore,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            )
+          else if (_activeScreen == 3)
+            StockRestockTab(
+              snapshot: _snapshot,
+              fallbackBusinessUnitId: resolvedBusinessUnitId,
+              isSwahili: sw,
+              canManageGrnAndRestock: _isManagerOrStore,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            )
+          else if (_activeScreen == 4)
+            BarReceiveStockTab(
+              snapshot: _snapshot,
+              fallbackBusinessUnitId: resolvedBusinessUnitId,
+              isSwahili: sw,
+              canApprove: _isManagerOrStore,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            )
+          else if (_activeScreen == 5)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SegmentedButton<ShiftAuditMode>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                        value: ShiftAuditMode.open,
+                        icon: const Icon(Icons.lock_open_rounded, size: 16),
+                        label: Text(s.barOpenShift),
+                      ),
+                      ButtonSegment(
+                        value: ShiftAuditMode.close,
+                        icon: const Icon(Icons.assignment_turned_in_outlined, size: 16),
+                        label: Text(s.barCloseShift),
+                      ),
+                    ],
+                    selected: {_shiftMode},
+                    onSelectionChanged: (sel) => setState(() => _shiftMode = sel.first),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ShiftHandoverTab(
+                  key: ValueKey('shift-${_shiftMode.name}'),
+                  snapshot: _snapshot,
+                  mode: _shiftMode,
+                  isSwahili: sw,
+                  canApproveBreakage: _canAuditOrReport,
+                  onRefresh: _loadWorkspace,
+                  onNotify: _notify,
+                ),
+              ],
+            )
+          else if (_activeScreen == 6)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ReportsSettlementTab(
+                  reports: _reports,
+                  fallbackShifts: _snapshot.recentShifts,
+                  isSwahili: sw,
+                ),
+                const SizedBox(height: 20),
+                BarEnterpriseOversightTab(
+                  businessUnitId: resolvedBusinessUnitId,
+                  isSwahili: sw,
+                  onNotify: _notify,
+                ),
+              ],
+            )
+          else if (_activeScreen == 7)
+            BarGuestsOffersTab(
+              snapshot: _snapshot,
+              fallbackBusinessUnitId: resolvedBusinessUnitId,
+              isSwahili: sw,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            )
+          else
+            BarVenueSetupTab(
+              snapshot: _snapshot,
+              fallbackBusinessUnitId: resolvedBusinessUnitId,
+              isSwahili: sw,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            ),
+        ],
+      ),
+    );
+  }
+}

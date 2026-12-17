@@ -43,6 +43,27 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<InvoiceLineItem> InvoiceLineItems => Set<InvoiceLineItem>();
     public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
     public DbSet<InvoiceSequence> InvoiceSequences => Set<InvoiceSequence>();
+    public DbSet<ChartOfAccount> ChartOfAccounts => Set<ChartOfAccount>();
+    public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
+    public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
+    public DbSet<FinancialAccount> FinancialAccounts => Set<FinancialAccount>();
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+    public DbSet<FinanceRequest> FinanceRequests => Set<FinanceRequest>();
+    public DbSet<ImprestRetirementLine> ImprestRetirementLines => Set<ImprestRetirementLine>();
+    public DbSet<CashTransfer> CashTransfers => Set<CashTransfer>();
+    public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
+    public DbSet<BankReconciliationLine> BankReconciliationLines => Set<BankReconciliationLine>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<VendorBill> VendorBills => Set<VendorBill>();
+    public DbSet<VendorBillLine> VendorBillLines => Set<VendorBillLine>();
+    public DbSet<VendorPayment> VendorPayments => Set<VendorPayment>();
+    public DbSet<EmployeeCompensationProfile> EmployeeCompensationProfiles => Set<EmployeeCompensationProfile>();
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PayrollPayslip> PayrollPayslips => Set<PayrollPayslip>();
+    public DbSet<Budget> Budgets => Set<Budget>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
 
     // Hospitality, Bar POS & Stock Ledger (hospitality)
     public DbSet<BarStation> BarStations => Set<BarStation>();
@@ -56,15 +77,29 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<BarOrder> BarOrders => Set<BarOrder>();
     public DbSet<BarOrderItem> BarOrderItems => Set<BarOrderItem>();
     public DbSet<BarStationTicket> BarStationTickets => Set<BarStationTicket>();
+    public DbSet<BarCashCustody> BarCashCustodies => Set<BarCashCustody>();
+    public DbSet<BarDuty> BarDuties => Set<BarDuty>();
+    public DbSet<BarCounterPolicy> BarCounterPolicies => Set<BarCounterPolicy>();
     public DbSet<BarOrderPayment> BarOrderPayments => Set<BarOrderPayment>();
     public DbSet<BarBreakageRecord> BarBreakageRecords => Set<BarBreakageRecord>();
     public DbSet<BarShift> BarShifts => Set<BarShift>();
     public DbSet<BarShiftCountLine> BarShiftCountLines => Set<BarShiftCountLine>();
     public DbSet<DrinkRecipe> DrinkRecipes => Set<DrinkRecipe>();
     public DbSet<DrinkRecipeIngredient> DrinkRecipeIngredients => Set<DrinkRecipeIngredient>();
+    public DbSet<BarVenueGuestConfig> BarVenueGuestConfigs => Set<BarVenueGuestConfig>();
+    public DbSet<BarGuestProfile> BarGuestProfiles => Set<BarGuestProfile>();
+    public DbSet<BarGuestFeedback> BarGuestFeedbacks => Set<BarGuestFeedback>();
+    public DbSet<BarOfferVoucher> BarOfferVouchers => Set<BarOfferVoucher>();
+    public DbSet<BarRevenueProtectionConfig> BarRevenueProtectionConfigs => Set<BarRevenueProtectionConfig>();
+    public DbSet<BarRevenueInvestigation> BarRevenueInvestigations => Set<BarRevenueInvestigation>();
+    public DbSet<BarDailyReportSignOff> BarDailyReportSignOffs => Set<BarDailyReportSignOff>();
+    public DbSet<BarInterVenueTransfer> BarInterVenueTransfers => Set<BarInterVenueTransfer>();
+    public DbSet<BarStockAdjustment> BarStockAdjustments => Set<BarStockAdjustment>();
+    public DbSet<BarOfflineSyncRecord> BarOfflineSyncRecords => Set<BarOfflineSyncRecord>();
 
     // Security Audit & Notifications (audit)
     public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
+    public DbSet<EntityChangeAuditLog> EntityChangeAuditLogs => Set<EntityChangeAuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
 
@@ -81,6 +116,10 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
             modelBuilder.Entity<StationStockBalance>().Property<uint>("xmin").IsRowVersion();
             modelBuilder.Entity<Invoice>().Property<uint>("xmin").IsRowVersion();
             modelBuilder.Entity<IdentityCodeSequence>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<FinancialAccount>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<FinanceRequest>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<BarOrder>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<BarCashCustody>().Property<uint>("xmin").IsRowVersion();
         }
     }
 }

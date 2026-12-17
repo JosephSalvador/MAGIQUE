@@ -24,6 +24,7 @@ public class BarProduct
     public int TotsPerBottle { get; set; } = 25; // Standard jigger yield per bottle (e.g. 25 tots for 750ml, 23 for 700ml)
     public bool AllowWholeBottleSale { get; set; } = true;
     public bool AllowTotSale { get; set; } = false;
+    public bool RequiresEmptyBottleReturn { get; set; } = true; // Selective empty bottle return toggle
     public decimal CostPriceTzs { get; set; } // Buying cost per unit for COGS & margin reporting
     public decimal PriceTzs { get; set; } // Selling price per bottle / plate / pot
     public decimal TotSellingPriceTzs { get; set; } // Selling price per single tot (if AllowTotSale)
@@ -36,6 +37,9 @@ public class BarProduct
     public int FrontBarUnits { get; set; } = 0;  // Active inventory stocked across counters
     public int FrontBarOpenMl { get; set; } = 0; // Legacy ml gauge retained for backward compatibility
     public int MinReorderPoint { get; set; } = 12; // When counter dips below this, restock alert generates
+    public string? ImageUrl { get; set; }
+    public string? AllergenTags { get; set; }
+    public bool IsPopularQuickPick { get; set; } = false;
 
     public bool IsActive { get; set; } = true;
     public bool IsDeleted { get; set; } = false;
@@ -56,6 +60,24 @@ public class BarProduct
             throw new InvalidOperationException($"Insufficient main store stock ({MainStoreUnits}) to transfer {units} units.");
         }
         MainStoreUnits -= units;
+        FrontBarUnits += units;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void DispatchFromMainStore(int units)
+    {
+        if (units <= 0) throw new InvalidOperationException("Dispatch units must be greater than zero.");
+        if (MainStoreUnits < units)
+        {
+            throw new InvalidOperationException($"Insufficient main store stock ({MainStoreUnits}) to dispatch {units} units.");
+        }
+        MainStoreUnits -= units;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ReceiveToFrontBar(int units)
+    {
+        if (units <= 0) return;
         FrontBarUnits += units;
         UpdatedAt = DateTime.UtcNow;
     }

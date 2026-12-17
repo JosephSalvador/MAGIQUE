@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Magique.Application.Common.Interfaces;
+using Magique.Domain.Constants;
 using Magique.Domain.Entities;
 using Magique.Domain.Enums;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +20,11 @@ public class JwtTokenGenerator : IJwtTokenGenerator
     }
 
     public string GenerateToken(EmployeeUser user, IReadOnlyList<AppModule> authorizedModules)
+        => GenerateToken(user, authorizedModules, null);
+
+    public string GenerateToken(EmployeeUser user, IReadOnlyList<AppModule> authorizedModules, UserRole? activeRoleOverride)
     {
+        var effectiveRole = activeRoleOverride ?? user.Role;
         var secret = _configuration["JwtSettings:Secret"];
         if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
         {
@@ -47,9 +52,10 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             new("initials", user.Initials),
             new("department", user.Department),
             new("account_status", user.AccountStatus.ToString()),
+            new("user_type", user.UserType.ToString()),
             new("scope", user.Scope.ToString()),
             new("security_stamp", user.SecurityStamp.ToString()),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, effectiveRole.ToString())
         };
 
         if (user.BusinessUnitId.HasValue)
@@ -66,15 +72,23 @@ public class JwtTokenGenerator : IJwtTokenGenerator
         // Zero-Trust: only add module and granular permission claims if AccountStatus == Active
         if (user.AccountStatus == AccountStatus.Active)
         {
-            foreach (var module in authorizedModules)
+            if (user.UserType == UserType.ClientPortal)
             {
-                claims.Add(new Claim("authorized_module", module.ToString()));
+                // External Client Portal accounts receive zero internal staff modules or permissions
+                claims.Add(new Claim("permission", Permissions.ClientPortalRead));
             }
-
-            var permissions = RolePermissionMatrix.GetPermissions(user.Role, user.AccountStatus);
-            foreach (var perm in permissions)
+            else
             {
-                claims.Add(new Claim("permission", perm));
+                foreach (var module in authorizedModules)
+                {
+                    claims.Add(new Claim("authorized_module", module.ToString()));
+                }
+
+                var permissions = RolePermissionMatrix.GetPermissions(effectiveRole, user.AccountStatus);
+                foreach (var perm in permissions)
+                {
+                    claims.Add(new Claim("permission", perm));
+                }
             }
         }
 

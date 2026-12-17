@@ -1,17 +1,19 @@
+using System.Net;
 using System.Security.Cryptography;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
 using Magique.Application.Common.Interfaces;
+using Magique.Application.Common.Releases;
 using Microsoft.Extensions.Configuration;
 
 namespace Magique.Infrastructure.Storage;
 
 /// <summary>
-/// Cloudflare R2 (S3-compatible) object storage implementation for Asset Master Photos
-/// and Incident Damage Evidence with SHA-256 tamper-proof hashing.
+/// Cloudflare R2 (S3-compatible) object storage implementation for Asset Master Photos,
+/// Incident Damage Evidence, and Direct Enterprise Mobile APK Releases.
 /// </summary>
-public class R2FileStorageService : IFileStorageService
+public class R2FileStorageService : IFileStorageService, IAppReleaseStorageService
 {
     private readonly IAmazonS3 _s3Client;
     private readonly string _bucketName;
@@ -98,7 +100,55 @@ public class R2FileStorageService : IFileStorageService
             ".webp" => "image/webp",
             ".gif" => "image/gif",
             ".pdf" => "application/pdf",
+            ".apk" => "application/vnd.android.package-archive",
             _ => "application/octet-stream"
         };
+    }
+
+    public async Task<AppReleaseManifestDocument?> TryGetManifestAsync(
+        string channel,
+        CancellationToken cancellationToken = default)
+    {
+        var cleanChannel = AppReleaseCatalog.ResolveChannel(channel == "prod" ? "Production" : "Staging");
+        var key = $"releases/{cleanChannel}/manifest.json";
+
+        try
+        {
+            using var response = await _s3Client.GetObjectAsync(_bucketName, key, cancellationToken);
+            return await AppReleaseCatalog.ParseManifestAsync(response.ResponseStream, cancellationToken);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task<AppBinaryStreamResult?> TryOpenApkStreamAsync(
+        string channel,
+        string appId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppReleaseCatalog.IsSupportedAppId(appId, out var normalizedAppId))
+        {
+            return null;
+        }
+
+        var cleanChannel = channel.Equals("prod", StringComparison.OrdinalIgnoreCase) ? "prod" : "staging";
+        var key = $"releases/{cleanChannel}/{normalizedAppId}.apk";
+
+        try
+        {
+            var response = await _s3Client.GetObjectAsync(_bucketName, key, cancellationToken);
+            return new AppBinaryStreamResult(
+                content: response.ResponseStream,
+                contentLength: response.ContentLength > 0 ? response.ContentLength : response.Headers.ContentLength,
+                fileName: $"{normalizedAppId}-{cleanChannel}.apk",
+                contentType: "application/vnd.android.package-archive",
+                ownerResource: response);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 }

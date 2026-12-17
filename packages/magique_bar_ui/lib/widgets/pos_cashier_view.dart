@@ -1,0 +1,300 @@
+import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
+import '../bar_ui_kit.dart';
+import 'pos_cashier_dialog.dart';
+
+/// Cashier & Bill Settlement Console.
+class PosCashierView extends StatefulWidget {
+  final BarWorkspaceSnapshot snapshot;
+  final bool isSwahili;
+  final VoidCallback onRefresh;
+  final void Function(String message, {bool isError}) onNotify;
+
+  const PosCashierView({
+    super.key,
+    required this.snapshot,
+    required this.isSwahili,
+    required this.onRefresh,
+    required this.onNotify,
+  });
+
+  @override
+  State<PosCashierView> createState() => _PosCashierViewState();
+}
+
+class _PosCashierViewState extends State<PosCashierView> {
+  String _statusFilter = 'ALL';
+
+  @override
+  Widget build(BuildContext context) {
+    final sw = widget.isSwahili;
+    final allOrders = widget.snapshot.activeOrders.where((o) => o.status != 'Voided').toList();
+
+    final unpaidOrders = allOrders.where((o) => o.paymentStatus != 'Paid').toList();
+    final paidOrders = allOrders.where((o) => o.paymentStatus == 'Paid').toList();
+    final tableTabOrders = allOrders.where((o) => o.paymentMode != 'PayFirst').toList();
+
+    final totalBilled = allOrders.fold<double>(0.0, (s, o) => s + o.totalAmountTzs);
+    final totalDue = unpaidOrders.fold<double>(0.0, (s, o) => s + o.balanceDueTzs);
+    final totalPaid = paidOrders.fold<double>(0.0, (s, o) => s + o.paidAmountTzs);
+
+    final filteredOrders = allOrders.where((o) {
+      if (_statusFilter == 'UNPAID') return o.paymentStatus != 'Paid';
+      if (_statusFilter == 'PAID') return o.paymentStatus == 'Paid';
+      if (_statusFilter == 'TAB') return o.paymentMode != 'PayFirst';
+      return true;
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MagiqueInteractiveKpiStrip(
+          cards: [
+            MagiqueInteractiveKpiCard(
+              label: sw ? 'Bili Zote' : 'All Bills',
+              value: '${allOrders.length}',
+              subtitle: BarClassic.tzs(totalBilled),
+              icon: Icons.point_of_sale_rounded,
+              iconColor: AppColors.primaryBlue,
+              iconBg: AppColors.primaryBlueTint,
+              isSelected: _statusFilter == 'ALL',
+              onTap: () => setState(() => _statusFilter = 'ALL'),
+            ),
+            MagiqueInteractiveKpiCard(
+              label: sw ? 'Zinasubiri' : 'Unpaid',
+              value: '${unpaidOrders.length}',
+              subtitle: BarClassic.tzs(totalDue),
+              badgeText: unpaidOrders.isNotEmpty ? (sw ? 'LIPIA' : 'DUE') : null,
+              badgeColor: AppColors.dangerRed,
+              icon: Icons.payments_outlined,
+              iconColor: AppColors.dangerRed,
+              iconBg: AppColors.dangerBg,
+              isSelected: _statusFilter == 'UNPAID',
+              onTap: () => setState(() => _statusFilter = _statusFilter == 'UNPAID' ? 'ALL' : 'UNPAID'),
+            ),
+            MagiqueInteractiveKpiCard(
+              label: sw ? 'Zimelipwa' : 'Paid',
+              value: '${paidOrders.length}',
+              subtitle: BarClassic.tzs(totalPaid),
+              icon: Icons.verified_rounded,
+              iconColor: AppColors.successGreen,
+              iconBg: AppColors.successBg,
+              isSelected: _statusFilter == 'PAID',
+              onTap: () => setState(() => _statusFilter = _statusFilter == 'PAID' ? 'ALL' : 'PAID'),
+            ),
+            MagiqueInteractiveKpiCard(
+              label: sw ? 'Bili za Meza' : 'Table Tabs',
+              value: '${tableTabOrders.length}',
+              icon: Icons.table_restaurant_outlined,
+              iconColor: AppColors.warningAmber,
+              iconBg: AppColors.warningBg,
+              isSelected: _statusFilter == 'TAB',
+              onTap: () => setState(() => _statusFilter = _statusFilter == 'TAB' ? 'ALL' : 'TAB'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.base),
+
+        MagiqueDataTable<BarOrderModel>(
+          items: filteredOrders,
+          itemId: (o) => o.id,
+          title: sw ? 'Bili & Malipo' : 'Bills',
+          isSwahili: sw,
+          showDensityToggle: true,
+          searchHint: sw ? 'Tafuta oda au meza...' : 'Search order or table...',
+          searchMatcher: (o, q) =>
+              o.orderNumber.toLowerCase().contains(q) ||
+              o.tableOrTabLabel.toLowerCase().contains(q) ||
+              o.waiterName.toLowerCase().contains(q),
+          filterBar: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in [
+                  ('ALL', sw ? 'Zote' : 'All'),
+                  ('UNPAID', sw ? 'Haijalipwa' : 'Unpaid'),
+                  ('PAID', sw ? 'Imelipwa' : 'Paid'),
+                  ('TAB', sw ? 'Meza' : 'Tabs'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(entry.$2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      selected: _statusFilter == entry.$1,
+                      onSelected: (_) => setState(() => _statusFilter = entry.$1),
+                      selectedColor: AppColors.primaryBlue,
+                      labelStyle: TextStyle(color: _statusFilter == entry.$1 ? Colors.white : AppColors.textPrimary),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          onClearExternalFilters: _statusFilter != 'ALL' ? () => setState(() => _statusFilter = 'ALL') : null,
+          availablePageSizes: const [10, 20, 50],
+          initialPageSize: 10,
+          emptyTitle: sw ? 'Hakuna bili' : 'No bills',
+          emptySubtitle: '',
+          onRowTap: (o) => _showOrderDrawer(context, o, sw),
+          columns: [
+            MagiqueTableColumn<BarOrderModel>(
+              id: 'order',
+              label: sw ? 'ODA' : 'ORDER',
+              sortable: true,
+              comparator: (a, b) => a.orderNumber.compareTo(b.orderNumber),
+              cellBuilder: (ctx, o) => Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(o.orderNumber, style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  Text('${o.items.length} · ${o.waiterName}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                ],
+              ),
+            ),
+            MagiqueTableColumn<BarOrderModel>(
+              id: 'table',
+              label: sw ? 'MEZA' : 'TABLE',
+              cellBuilder: (ctx, o) => BarClassic.tag(o.tableOrTabLabel),
+            ),
+            MagiqueTableColumn<BarOrderModel>(
+              id: 'total',
+              label: sw ? 'JUMLA' : 'TOTAL',
+              numeric: true,
+              sortable: true,
+              comparator: (a, b) => a.totalAmountTzs.compareTo(b.totalAmountTzs),
+              cellBuilder: (ctx, o) => Text(BarClassic.tzs(o.totalAmountTzs), style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+            ),
+            MagiqueTableColumn<BarOrderModel>(
+              id: 'status',
+              label: sw ? 'HALI' : 'STATUS',
+              cellBuilder: (ctx, o) {
+                final isPaid = o.paymentStatus == 'Paid';
+                return MagiqueStatusBadge.trafficLight(
+                  status: isPaid ? (sw ? 'Imelipwa' : 'Paid') : (sw ? 'Haijalipwa' : 'Unpaid'),
+                  tone: isPaid ? TrafficLightTone.green : TrafficLightTone.red,
+                );
+              },
+            ),
+            MagiqueTableColumn<BarOrderModel>(
+              id: 'actions',
+              label: sw ? 'HATUA' : 'ACTION',
+              isActionColumn: true,
+              cellBuilder: (ctx, o) {
+                final isPaid = o.paymentStatus == 'Paid';
+                if (isPaid) {
+                  return SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: () => _showOrderDrawer(context, o, sw),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        side: const BorderSide(color: AppColors.borderLight),
+                      ),
+                      child: Text(sw ? 'Angalia' : 'View', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                  );
+                }
+                return SizedBox(
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () => PosCashierPaymentDialog.show(
+                      context: context,
+                      order: o,
+                      businessUnitId: widget.snapshot.businessUnitId,
+                      isSwahili: sw,
+                      onSuccess: widget.onRefresh,
+                      onNotify: widget.onNotify,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.successGreen,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+                    ),
+                    icon: const Icon(Icons.payments_outlined, size: 15),
+                    label: Text(
+                      sw ? 'Lipa · ${BarClassic.tzs(o.balanceDueTzs)}' : 'Pay · ${BarClassic.tzs(o.balanceDueTzs)}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _showOrderDrawer(BuildContext context, BarOrderModel order, bool sw) {
+    final isPaid = order.paymentStatus == 'Paid';
+    MagiqueDetailDrawer.show(
+      context,
+      title: order.orderNumber,
+      subtitle: '${order.tableOrTabLabel} · ${order.waiterName}',
+      icon: Icons.receipt_long_rounded,
+      iconColor: AppColors.primaryBlue,
+      badge: MagiqueStatusBadge.trafficLight(
+        status: isPaid ? (sw ? 'Imelipwa' : 'Paid') : (sw ? 'Haijalipwa' : 'Unpaid'),
+        tone: isPaid ? TrafficLightTone.green : TrafficLightTone.red,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MagiqueDetailSection(
+            title: sw ? 'Malipo' : 'Payment',
+            children: [
+              MagiqueDetailKeyValueRow(label: sw ? 'Jumla' : 'Total', value: BarClassic.tzs(order.totalAmountTzs), isTabular: true),
+              MagiqueDetailKeyValueRow(label: sw ? 'Imelipwa' : 'Paid', value: BarClassic.tzs(order.paidAmountTzs), isTabular: true),
+              MagiqueDetailKeyValueRow(
+                label: sw ? 'Salio' : 'Balance',
+                value: BarClassic.tzs(order.balanceDueTzs),
+                isTabular: true,
+                valueColor: order.balanceDueTzs > 0 ? AppColors.dangerRed : AppColors.successGreen,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          MagiqueDetailSection(
+            title: '${sw ? 'Vinywaji' : 'Items'} (${order.items.length})',
+            children: [
+              for (final line in order.items)
+                MagiqueDetailKeyValueRow(
+                  label: '${line.quantity}x ${line.itemName}',
+                  value: BarClassic.tzs(line.lineTotalTzs),
+                  isTabular: true,
+                ),
+            ],
+          ),
+        ],
+      ),
+      footerActions: isPaid
+          ? null
+          : [
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    PosCashierPaymentDialog.show(
+                      context: context,
+                      order: order,
+                      businessUnitId: widget.snapshot.businessUnitId,
+                      isSwahili: sw,
+                      onSuccess: widget.onRefresh,
+                      onNotify: widget.onNotify,
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.successGreen, foregroundColor: Colors.white),
+                  icon: const Icon(Icons.payments_outlined, size: 16),
+                  label: Text(sw ? 'Pokea Malipo' : 'Collect Pay'),
+                ),
+              ),
+            ],
+    );
+  }
+}

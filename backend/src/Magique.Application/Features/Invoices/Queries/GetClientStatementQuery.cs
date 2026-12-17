@@ -58,9 +58,16 @@ public class GetClientStatementQueryHandler : IRequestHandler<GetClientStatement
             Phone: client.Phone
         );
 
-        // Fetch all invoices for this client
+        // Fetch all commercial invoices for this client (exclude cancelled, draft, pro-forma, quotation, delivery note)
         var invoices = await _context.Invoices
-            .Where(i => i.ClientProfileId == request.ClientId)
+            .Where(i => i.ClientProfileId == request.ClientId
+                && !i.IsDeleted
+                && i.Status != Magique.Domain.Enums.InvoiceStatus.Cancelled
+                && i.Status != Magique.Domain.Enums.InvoiceStatus.Draft
+                && i.Status != Magique.Domain.Enums.InvoiceStatus.ProForma
+                && i.DocumentType != Magique.Domain.Enums.DocumentType.ProForma
+                && i.DocumentType != Magique.Domain.Enums.DocumentType.Quotation
+                && i.DocumentType != Magique.Domain.Enums.DocumentType.DeliveryNote)
             .Include(i => i.Items)
             .Include(i => i.Payments)
             .AsNoTracking()
@@ -71,9 +78,16 @@ public class GetClientStatementQueryHandler : IRequestHandler<GetClientStatement
 
         foreach (var inv in invoices)
         {
-            entries.Add((inv.IssueDate, "INVOICE", inv.InvoiceNumber, $"Tax Invoice {inv.InvoiceNumber}", inv.GrandTotal));
+            if (inv.DocumentType == Magique.Domain.Enums.DocumentType.CreditNote)
+            {
+                entries.Add((inv.IssueDate, "CREDIT", inv.InvoiceNumber, $"Credit Note {inv.InvoiceNumber}", inv.GrandTotal));
+            }
+            else
+            {
+                entries.Add((inv.IssueDate, "INVOICE", inv.InvoiceNumber, $"Tax Invoice {inv.InvoiceNumber}", inv.GrandTotal));
+            }
 
-            foreach (var pay in inv.Payments)
+            foreach (var pay in inv.Payments.Where(p => !p.IsVoided))
             {
                 entries.Add((pay.PaymentDate, "PAYMENT", inv.InvoiceNumber, $"Payment via {pay.PaymentMethod} ({pay.ReferenceNote ?? "N/A"})", pay.Amount));
             }
@@ -92,7 +106,7 @@ public class GetClientStatementQueryHandler : IRequestHandler<GetClientStatement
         foreach (var entry in sortedEntries)
         {
             decimal debit = entry.Type == "INVOICE" ? entry.Amount : 0m;
-            decimal credit = entry.Type == "PAYMENT" ? entry.Amount : 0m;
+            decimal credit = (entry.Type == "PAYMENT" || entry.Type == "CREDIT") ? entry.Amount : 0m;
 
             if (entry.Date < request.StartDate)
             {

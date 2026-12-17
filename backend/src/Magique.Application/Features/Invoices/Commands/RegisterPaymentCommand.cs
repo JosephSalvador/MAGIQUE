@@ -12,7 +12,9 @@ public record RegisterPaymentCommand(
     decimal Amount,
     string PaymentMethod,
     string? ReferenceNote = null,
-    string? Pin = null
+    string? Pin = null,
+    decimal WithholdingTaxTzs = 0m,
+    Guid? FinancialAccountId = null
 ) : IRequest<bool>;
 
 public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentCommand, bool>
@@ -20,15 +22,18 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
     private readonly IMagiqueDbContext _context;
     private readonly ISecurityAuditService? _auditService;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly IGeneralLedgerService? _glService;
 
     public RegisterPaymentCommandHandler(
         IMagiqueDbContext context,
         ISecurityAuditService? auditService = null,
-        IStepUpPinVerifier? pinVerifier = null)
+        IStepUpPinVerifier? pinVerifier = null,
+        IGeneralLedgerService? glService = null)
     {
         _context = context;
         _auditService = auditService;
         _pinVerifier = pinVerifier;
+        _glService = glService;
     }
 
     public async Task<bool> Handle(RegisterPaymentCommand request, CancellationToken cancellationToken)
@@ -41,9 +46,27 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
         var invoice = await _context.Invoices
             .Include(i => i.Payments)
             .Include(i => i.Items)
-            .FirstOrDefaultAsync(i => i.Id == request.InvoiceId, cancellationToken);
+            .FirstOrDefaultAsync(i => i.Id == request.InvoiceId && !i.IsDeleted, cancellationToken);
 
         if (invoice == null) throw new KeyNotFoundException("Invoice not found.");
+
+        if (invoice.Status == InvoiceStatus.Cancelled)
+        {
+            throw new InvalidOperationException("Cannot register payment on a cancelled/voided invoice.");
+        }
+
+        if (invoice.Status == InvoiceStatus.Draft)
+        {
+            throw new InvalidOperationException("Cannot register payment on a draft invoice. Issue the invoice first.");
+        }
+
+        if (invoice.DocumentType == DocumentType.ProForma ||
+            invoice.DocumentType == DocumentType.Quotation ||
+            invoice.DocumentType == DocumentType.DeliveryNote ||
+            invoice.DocumentType == DocumentType.CreditNote)
+        {
+            throw new InvalidOperationException($"Cannot register payment against a {invoice.DocumentType}. Convert it to a Tax Invoice first.");
+        }
 
         var actor = await _context.Users.FindAsync(new object[] { request.ActorUserId }, cancellationToken);
         if (actor == null) throw new KeyNotFoundException("User not found.");
@@ -83,6 +106,8 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
             BusinessUnitId = invoice.BusinessUnitId,
             InvoiceId = invoice.Id,
             Amount = request.Amount,
+            WithholdingTaxTzs = request.WithholdingTaxTzs,
+            FinancialAccountId = request.FinancialAccountId,
             PaymentMethod = request.PaymentMethod,
             ReferenceNote = request.ReferenceNote,
             RecordedByUserId = actor.Id,
@@ -91,6 +116,10 @@ public class RegisterPaymentCommandHandler : IRequestHandler<RegisterPaymentComm
 
         invoice.RegisterPayment(payment);
         _context.PaymentRecords.Add(payment);
+        if (_glService != null)
+        {
+            await _glService.PostPaymentAsync(invoice, payment, actor.Id, cancellationToken);
+        }
         await _context.SaveChangesAsync(cancellationToken);
 
         if (_auditService != null)

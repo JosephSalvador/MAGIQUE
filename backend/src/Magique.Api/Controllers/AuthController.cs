@@ -99,7 +99,8 @@ public class AuthController : ControllerBase
                 request.EmployeeCodeOrEmail,
                 request.Pin,
                 request.TerminalCode,
-                clientIp
+                clientIp,
+                request.SelectedRole
             ));
             return Ok(response);
         }
@@ -226,6 +227,37 @@ public class AuthController : ControllerBase
             }
 
             return Ok(new { message = "PIN updated successfully." });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Allows an authenticated employee to change their password (clears MustChangePassword & initial credential).
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == Guid.Empty)
+        {
+            return Unauthorized(new { message = "Invalid authentication context." });
+        }
+
+        try
+        {
+            var success = await _mediator.Send(new ChangePasswordCommand(currentUserId, request.OldPassword, request.NewPassword));
+            if (!success)
+            {
+                return BadRequest(new { message = "Failed to update password. Verify your current password and try again." });
+            }
+
+            return Ok(new { message = "Password updated successfully." });
         }
         catch (ArgumentException ex)
         {

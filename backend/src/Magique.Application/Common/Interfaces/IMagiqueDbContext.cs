@@ -38,6 +38,27 @@ public interface IMagiqueDbContext
     DbSet<InvoiceLineItem> InvoiceLineItems { get; }
     DbSet<PaymentRecord> PaymentRecords { get; }
     DbSet<InvoiceSequence> InvoiceSequences { get; }
+    DbSet<ChartOfAccount> ChartOfAccounts { get; }
+    DbSet<FiscalPeriod> FiscalPeriods { get; }
+    DbSet<TaxCode> TaxCodes { get; }
+    DbSet<FinancialAccount> FinancialAccounts { get; }
+    DbSet<JournalEntry> JournalEntries { get; }
+    DbSet<JournalLine> JournalLines { get; }
+    DbSet<FinanceRequest> FinanceRequests { get; }
+    DbSet<ImprestRetirementLine> ImprestRetirementLines { get; }
+    DbSet<CashTransfer> CashTransfers { get; }
+    DbSet<BankReconciliation> BankReconciliations { get; }
+    DbSet<BankReconciliationLine> BankReconciliationLines { get; }
+    DbSet<PurchaseOrder> PurchaseOrders { get; }
+    DbSet<PurchaseOrderLine> PurchaseOrderLines { get; }
+    DbSet<VendorBill> VendorBills { get; }
+    DbSet<VendorBillLine> VendorBillLines { get; }
+    DbSet<VendorPayment> VendorPayments { get; }
+    DbSet<EmployeeCompensationProfile> EmployeeCompensationProfiles { get; }
+    DbSet<PayrollRun> PayrollRuns { get; }
+    DbSet<PayrollPayslip> PayrollPayslips { get; }
+    DbSet<Budget> Budgets { get; }
+    DbSet<BudgetLine> BudgetLines { get; }
 
     // Hospitality, Bar POS & Stock Ledger (hospitality)
     DbSet<BarStation> BarStations { get; }
@@ -51,15 +72,29 @@ public interface IMagiqueDbContext
     DbSet<BarOrder> BarOrders { get; }
     DbSet<BarOrderItem> BarOrderItems { get; }
     DbSet<BarStationTicket> BarStationTickets { get; }
+    DbSet<BarCashCustody> BarCashCustodies { get; }
+    DbSet<BarDuty> BarDuties { get; }
+    DbSet<BarCounterPolicy> BarCounterPolicies { get; }
     DbSet<BarOrderPayment> BarOrderPayments { get; }
     DbSet<BarBreakageRecord> BarBreakageRecords { get; }
     DbSet<BarShift> BarShifts { get; }
     DbSet<BarShiftCountLine> BarShiftCountLines { get; }
     DbSet<DrinkRecipe> DrinkRecipes { get; }
     DbSet<DrinkRecipeIngredient> DrinkRecipeIngredients { get; }
+    DbSet<BarVenueGuestConfig> BarVenueGuestConfigs { get; }
+    DbSet<BarGuestProfile> BarGuestProfiles { get; }
+    DbSet<BarGuestFeedback> BarGuestFeedbacks { get; }
+    DbSet<BarOfferVoucher> BarOfferVouchers { get; }
+    DbSet<BarRevenueProtectionConfig> BarRevenueProtectionConfigs { get; }
+    DbSet<BarRevenueInvestigation> BarRevenueInvestigations { get; }
+    DbSet<BarDailyReportSignOff> BarDailyReportSignOffs { get; }
+    DbSet<BarInterVenueTransfer> BarInterVenueTransfers { get; }
+    DbSet<BarStockAdjustment> BarStockAdjustments { get; }
+    DbSet<BarOfflineSyncRecord> BarOfflineSyncRecords { get; }
 
     // Security Audit & Notifications (audit)
     DbSet<SecurityAuditLog> SecurityAuditLogs { get; }
+    DbSet<EntityChangeAuditLog> EntityChangeAuditLogs { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<UserDeviceToken> UserDeviceTokens { get; }
 

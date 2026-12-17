@@ -33,9 +33,25 @@ public record DeactivateStaffRequest(string AdminPin = "");
 public record InviteStaffRequest(
     string FullName,
     string Email,
-    string Department,
     Guid BusinessUnitId,
-    string? Role = null
+    string? Department = null,
+    string? Role = null,
+    string? Password = null,
+    string? InitialPin = null,
+    List<string>? SecondaryRoles = null,
+    List<Guid>? AdditionalBusinessUnitIds = null
+);
+
+public record UpdateStaffRequest(
+    string? FullName = null,
+    string? PhoneNumber = null,
+    string? Department = null,
+    UserRole? Role = null,
+    UserScope? Scope = null,
+    Guid? BusinessUnitId = null,
+    string? OfficeLocation = null,
+    List<string>? SecondaryRoles = null,
+    List<Guid>? AdditionalBusinessUnitIds = null
 );
 
 public record UserPersonaDto(
@@ -60,7 +76,29 @@ public record UserPersonaDto(
     bool PinResetDue,
     DateTime? LastLoginAt,
     DateTime CreatedAt,
-    bool HasPin = true
+    bool HasPin = true,
+    UserType UserType = UserType.Employee,
+    IReadOnlyList<string>? SecondaryRoles = null,
+    IReadOnlyList<Guid>? AdditionalBusinessUnitIds = null,
+    bool MustChangePassword = false,
+    bool HasPendingInitialCredentials = false,
+    string? InitialPassword = null,
+    string? InitialPin = null
+);
+
+public record ChangePasswordRequest(string OldPassword, string NewPassword);
+
+public record AdminResetCredentialsRequest(bool ResetPassword = false, bool ResetPin = false);
+
+public record InitialCredentialsDto(
+    Guid UserId,
+    string EmployeeCode,
+    string FullName,
+    string Email,
+    string? InitialPassword,
+    string? InitialPin,
+    bool MustChangePassword,
+    bool PinResetDue
 );
 
 public record LoginResponse(
@@ -108,9 +146,14 @@ public record TerminalPinLoginRequest(
     string EmployeeCodeOrEmail,
     string Pin,
     string? TerminalCode = null,
-    string? ClientIp = null
+    string? ClientIp = null,
+    string? SelectedRole = null
 );
 
 public record SetInitialPinRequest(
     string Pin
+);
+
+public record AdminResetPinRequest(
+    string NewPin
 );

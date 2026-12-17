@@ -14,7 +14,7 @@ public class BarStation
     public string Code { get; set; } = string.Empty; // e.g. STN-BEER, STN-SPIRITS, STN-JIKO, STN-CHIPSI, STN-SHISHA
     public string Name { get; set; } = string.Empty;
     public BarStationType StationType { get; set; } = BarStationType.LocalBeerAndSoda;
-    public BarPaymentMode DefaultPaymentMode { get; set; } = BarPaymentMode.PayFirst;
+    public BarPaymentMode DefaultPaymentMode { get; set; } = BarPaymentMode.OpenTab;
 
     /// <summary>
     /// True when this counter (e.g. Jiko, Chipsi, Shisha) settles its own revenue independently.
@@ -36,7 +36,9 @@ public class VenueZone
     public Guid BusinessUnitId { get; set; }
     public string Code { get; set; } = string.Empty; // e.g. ZN-MAIN, ZN-VIP, ZN-GARDEN
     public string Name { get; set; } = string.Empty;
-    public BarPaymentMode PaymentMode { get; set; } = BarPaymentMode.PayFirst;
+    public BarPaymentMode PaymentMode { get; set; } = BarPaymentMode.OpenTab;
+    public VenueZoneMode ZoneMode { get; set; } = VenueZoneMode.TableTracked;
+    public bool AllowGuestSelfOrder { get; set; } = false;
     public decimal? MaxTabLimitTzs { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -56,6 +58,13 @@ public class VenueTable
     public string Label { get; set; } = string.Empty; // e.g. "T-01", "VIP-01"
     public int Capacity { get; set; } = 4;
     public bool IsActive { get; set; } = true;
+    public VenueTableFloorStatus FloorStatus { get; set; } = VenueTableFloorStatus.Free;
+    public DateTime? SeatedAtUtc { get; set; }
+    public DateTime? LastOrderAtUtc { get; set; }
+    public bool WaiterCallRequested { get; set; } = false;
+    public bool BillRequested { get; set; } = false;
+    public DateTime? ServiceRequestedAtUtc { get; set; }
+    public string QrToken { get; set; } = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
 }
 
 /// <summary>
@@ -151,6 +160,8 @@ public class BarGrnReceipt
     public Guid? ApprovedByUserId { get; set; }
     public string? ApprovedByName { get; set; }
     public string? Notes { get; set; }
+    public string? InvoiceAttachmentName { get; set; }
+    public string? InvoiceAttachmentDataUrl { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ApprovedAt { get; set; }
 }
@@ -177,6 +188,7 @@ public class BarRestockTransfer
     public string? DispatchedByName { get; set; }
     public Guid? ReceivedByUserId { get; set; }
     public string? ReceivedByName { get; set; }
+    public string? ReceiverPinConfirmed { get; set; } // Dual-PIN verification of receiving bartender
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DispatchedAt { get; set; }
@@ -189,6 +201,10 @@ public class BarRestockTransfer
 /// </summary>
 public class BarStationTicket
 {
+    public decimal RequiredPaymentTzs { get; set; }
+    public bool RequiresCreditApproval { get; set; }
+    public Guid? CreditApprovedBy { get; set; }
+    public string? CreditApprovalReason { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid BusinessUnitId { get; set; }
     public string TicketNumber { get; set; } = string.Empty; // e.g. TKT-BEER-0001
@@ -219,6 +235,11 @@ public class BarOrderPayment
     public Guid CashierUserId { get; set; }
     public string CashierName { get; set; } = string.Empty;
     public DateTime PaidAt { get; set; } = DateTime.UtcNow;
+    public string? ClientRequestId { get; set; }
+    public bool IsReversed { get; set; }
+    public DateTime? ReversedAtUtc { get; set; }
+    public Guid? ReversedByUserId { get; set; }
+    public string? ReversalReason { get; set; }
 }
 
 /// <summary>
@@ -261,6 +282,9 @@ public class BarShift
     public Guid? IncomingUserId { get; set; }
     public string? IncomingUserName { get; set; }
     public BarShiftStatus Status { get; set; } = BarShiftStatus.Active;
+    public decimal OpeningCashFloatTzs { get; set; } = 0m; // Cash float handed over at shift opening
+    public decimal OvernightVarianceUnits { get; set; } = 0m; // Stock gap between previous shift close and this shift opening
+    public decimal OvernightVarianceCostTzs { get; set; } = 0m; // Monetary loss of overnight shrinkage
     public decimal TotalVarianceCostTzs { get; set; } = 0m;
     public decimal TotalVarianceRetailTzs { get; set; } = 0m;
     public string? Notes { get; set; }
@@ -299,4 +323,83 @@ public class BarShiftCountLine
     public bool WithinTolerance { get; set; } = true;
     public decimal VarianceCostTzs { get; set; }
     public decimal VarianceRetailTzs { get; set; }
+}
+
+/// <summary>
+/// Venue-wide guest QR/NFC hub configuration (Wi-Fi, Lipa Namba, loyalty stamp target, guest self-order policy).
+/// </summary>
+public class BarVenueGuestConfig
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BusinessUnitId { get; set; }
+    public string VenueDisplayName { get; set; } = "Magique Lounge";
+    public string VenueQrToken { get; set; } = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+    public string? WifiSsid { get; set; }
+    public string? WifiPassword { get; set; }
+    public string? LipaNambaCode { get; set; }
+    public string? LipaNambaName { get; set; }
+    public string? GoogleReviewUrl { get; set; }
+    public int LoyaltyTargetStamps { get; set; } = 9;
+    public string LoyaltyRewardTitle { get; set; } = "Free House Drink";
+    public bool AllowGuestOrdering { get; set; } = false;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Standalone Bar & Lounge Guest Profile (strictly separate from finance ClientProfile / Invoices).
+/// </summary>
+public class BarGuestProfile
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BusinessUnitId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public int? BirthdayMonth { get; set; }
+    public int? BirthdayDay { get; set; }
+    public bool MarketingOptIn { get; set; } = true;
+    public int StampCount { get; set; } = 0;
+    public int TotalVisits { get; set; } = 0;
+    public decimal TotalSpentTzs { get; set; } = 0m;
+    public string? FavoriteCategory { get; set; }
+    public DateTime? LastVisitAtUtc { get; set; }
+    public string? Notes { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Quick 3-emoji feedback from table QR/NFC hub.
+/// </summary>
+public class BarGuestFeedback
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BusinessUnitId { get; set; }
+    public Guid? VenueTableId { get; set; }
+    public string? TableLabel { get; set; }
+    public string? OrderNumber { get; set; }
+    public int Rating { get; set; } = 3; // 1 = Unhappy, 2 = Neutral, 3 = Happy
+    public string? Comment { get; set; }
+    public bool Acknowledged { get; set; } = false;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Redeemable Bar promotional voucher issued to guests or campaigns (independent of Invoices).
+/// </summary>
+public class BarOfferVoucher
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BusinessUnitId { get; set; }
+    public Guid? BarGuestProfileId { get; set; }
+    public BarGuestProfile? BarGuestProfile { get; set; }
+    public string VoucherCode { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public BarDiscountType DiscountType { get; set; } = BarDiscountType.FreeDrink;
+    public decimal DiscountValue { get; set; } = 0m;
+    public bool IsRedeemed { get; set; } = false;
+    public DateTime? RedeemedAtUtc { get; set; }
+    public Guid? RedeemedOrderId { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

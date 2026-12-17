@@ -1,10 +1,11 @@
 using System.Security.Cryptography;
 using Magique.Application.Common.Interfaces;
+using Magique.Application.Common.Releases;
 using Microsoft.AspNetCore.Hosting;
 
 namespace Magique.Infrastructure.Storage;
 
-public class LocalFileStorageService : IFileStorageService
+public class LocalFileStorageService : IFileStorageService, IAppReleaseStorageService
 {
     private readonly IWebHostEnvironment _environment;
 
@@ -62,5 +63,48 @@ public class LocalFileStorageService : IFileStorageService
 
         var fileUrl = $"/uploads/{cleanFolder}/{uniqueFileName}";
         return (fileUrl, hash);
+    }
+
+    public async Task<AppReleaseManifestDocument?> TryGetManifestAsync(
+        string channel,
+        CancellationToken cancellationToken = default)
+    {
+        var cleanChannel = channel.Equals("prod", StringComparison.OrdinalIgnoreCase) ? "prod" : "staging";
+        var webRoot = Path.GetFullPath(_environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
+        var manifestPath = Path.Combine(webRoot, "releases", cleanChannel, "manifest.json");
+        if (!File.Exists(manifestPath))
+        {
+            return null;
+        }
+
+        await using var stream = File.OpenRead(manifestPath);
+        return await AppReleaseCatalog.ParseManifestAsync(stream, cancellationToken);
+    }
+
+    public Task<AppBinaryStreamResult?> TryOpenApkStreamAsync(
+        string channel,
+        string appId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppReleaseCatalog.IsSupportedAppId(appId, out var normalizedAppId))
+        {
+            return Task.FromResult<AppBinaryStreamResult?>(null);
+        }
+
+        var cleanChannel = channel.Equals("prod", StringComparison.OrdinalIgnoreCase) ? "prod" : "staging";
+        var webRoot = Path.GetFullPath(_environment.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"));
+        var apkPath = Path.Combine(webRoot, "releases", cleanChannel, $"{normalizedAppId}.apk");
+        if (!File.Exists(apkPath))
+        {
+            return Task.FromResult<AppBinaryStreamResult?>(null);
+        }
+
+        var info = new FileInfo(apkPath);
+        var stream = File.OpenRead(apkPath);
+        return Task.FromResult<AppBinaryStreamResult?>(new AppBinaryStreamResult(
+            content: stream,
+            contentLength: info.Length,
+            fileName: $"{normalizedAppId}-{cleanChannel}.apk",
+            contentType: "application/vnd.android.package-archive"));
     }
 }

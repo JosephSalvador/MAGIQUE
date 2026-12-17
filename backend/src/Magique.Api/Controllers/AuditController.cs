@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Magique.Infrastructure.Security.Authorization;
+using Magique.Application.Common.Models;
 using Magique.Application.Features.Audit.DTOs;
 using Magique.Application.Features.Audit.Queries;
 using Magique.Domain.Constants;
@@ -43,6 +44,39 @@ public class AuditController : ControllerBase
         ));
 
         return Ok(logs);
+    }
+
+    [HttpGet("paged")]
+    [HasPermission(Permissions.AuditRead)]
+    [ProducesResponseType(typeof(PagedResult<SecurityAuditLogDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPagedAuditLogs(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? category = null,
+        [FromQuery] string? action = null,
+        [FromQuery] Guid? businessUnitId = null,
+        [FromQuery] bool? isSuccess = null,
+        [FromQuery] string? search = null)
+    {
+        var result = await _mediator.Send(new GetPagedSecurityAuditLogsQuery(
+            page, pageSize, category, action, businessUnitId, isSuccess, search));
+        return Ok(result);
+    }
+
+    [HttpGet("changes/paged")]
+    [HasPermission(Permissions.AuditRead)]
+    [ProducesResponseType(typeof(PagedResult<EntityChangeAuditLogDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPagedEntityChanges(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        [FromQuery] string? module = null,
+        [FromQuery] string? operation = null,
+        [FromQuery] Guid? businessUnitId = null,
+        [FromQuery] string? search = null)
+    {
+        var result = await _mediator.Send(new GetPagedEntityChangeAuditLogsQuery(
+            page, pageSize, module, operation, businessUnitId, search));
+        return Ok(result);
     }
 
     /// <summary>

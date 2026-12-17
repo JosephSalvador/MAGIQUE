@@ -9,6 +9,9 @@ public class PaymentRecord
     public Invoice? Invoice { get; set; }
 
     public decimal Amount { get; set; }
+    public decimal WithholdingTaxTzs { get; set; } = 0m;
+    public Guid? FinancialAccountId { get; set; }
+    public Guid? JournalEntryId { get; set; }
     public DateTime PaymentDate { get; set; } = DateTime.UtcNow;
     public string PaymentMethod { get; set; } = string.Empty;
     public string? ExternalReference { get; set; } // M-Pesa / Bank Transfer confirmation reference

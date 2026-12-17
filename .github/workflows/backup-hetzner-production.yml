@@ -1,0 +1,48 @@
+name: Backup Hetzner Production PostgreSQL
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: magique-production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Stream encrypted database backup to private R2
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ vars.VPS_HOST }}
+          USER_NAME: ${{ vars.VPS_USER }}
+          DEPLOY_DIR: ${{ vars.VPS_DEPLOY_DIR }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ && "$USER_NAME" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$DEPLOY_DIR" =~ ^/[a-zA-Z0-9_./-]+$ && "$DEPLOY_DIR" != *..* ]]
+          test -n "$AGE_RECIPIENT"
+          sudo apt-get update -qq
+          sudo apt-get install -y age awscli
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          backup=$(mktemp)
+          trap 'rm -f "$backup"' EXIT
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" \
+            "cd '$DEPLOY_DIR' && docker compose --env-file .env -f docker-compose.prod.yml exec -T postgres sh -c 'pg_dump -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Fc'" \
+            | age -r "$AGE_RECIPIENT" > "$backup"
+          test -s "$backup"
+          aws s3 cp "$backup" "s3://magiquegroup-backups/postgres/$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_ID}.dump.age" --endpoint-url "$R2_ENDPOINT"

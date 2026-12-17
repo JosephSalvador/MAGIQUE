@@ -100,7 +100,7 @@ public class PragmaticAssetManagementTests
 
         Assert.NotNull(result);
         Assert.Equal("Sony Alpha A7 IV Camera", result.Name);
-        Assert.StartsWith("MQ-", result.ShortTag);
+        Assert.Equal("MQ-0101", result.ShortTag);
         Assert.Equal(AssetTrackingType.Serialized, result.TrackingType);
         Assert.Equal(1, result.TotalQuantity);
         Assert.Equal(1, result.AvailableQuantity);
@@ -141,8 +141,47 @@ public class PragmaticAssetManagementTests
         Assert.Equal(AssetTrackingType.BulkQuantity, result.TrackingType);
         Assert.Equal(50, result.TotalQuantity);
         Assert.Equal(50, result.AvailableQuantity);
-        Assert.StartsWith("MQ-", result.ShortTag);
+        Assert.Equal("MQ-CAB-101", result.ShortTag);
         Assert.Equal("Flight Case Cable Trunk #1", result.StorageLocationNote);
+    }
+
+    [Fact]
+    public async Task QuickRegister_Should_Persist_AssetClass_Valuation_And_ClassAttributes()
+    {
+        using var context = CreateInMemoryDbContext();
+        var audit = CreateAuditService(context);
+        var (bu, _, storeKeeper) = await SeedBaseContextAsync(context);
+
+        var handler = new QuickRegisterAssetCommandHandler(context, audit);
+        var command = new QuickRegisterAssetCommand(
+            BusinessUnitId: bu.Id,
+            Name: "Toyota HiAce Delivery Van",
+            SerialNumber: "T 482 DXP",
+            Category: "Vehicles & Fleet",
+            ValueTzs: 38000000m,
+            OfficeLocation: bu.OfficeLocation,
+            TrackingType: AssetTrackingType.Serialized,
+            TotalQuantity: 1,
+            StorageLocationNote: "Mikocheni Yard",
+            ConditionNotes: "Serviced and insured",
+            RegisteredByUserId: storeKeeper.Id,
+            RegisteredByName: storeKeeper.FullName,
+            AssetClass: AssetClass.VehiclesAndFleet,
+            DepreciationMethod: DepreciationMethod.DecliningBalance,
+            UsefulLifeMonths: 60,
+            SalvageValueTzs: 5000000m,
+            ClassAttributesJson: "{\"plateNumber\":\"T 482 DXP\",\"mileageKm\":64200}"
+        );
+
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        Assert.Equal(AssetClass.VehiclesAndFleet, result.AssetClass);
+        Assert.Equal(DepreciationMethod.DecliningBalance, result.DepreciationMethod);
+        Assert.Equal(60, result.UsefulLifeMonths);
+        Assert.Equal(5000000m, result.SalvageValueTzs);
+        Assert.Equal(38000000m, result.CurrentBookValueTzs);
+        Assert.Equal("{\"plateNumber\":\"T 482 DXP\",\"mileageKm\":64200}", result.ClassAttributesJson);
+        Assert.Equal("Serviced and insured", result.ConditionNotes);
     }
 
     [Fact]
@@ -517,5 +556,159 @@ public class PragmaticAssetManagementTests
         var r3 = await handler.Handle(new LookupAssetByTagQuery("yam-cl5-8812-tz"), CancellationToken.None);
         Assert.NotNull(r3);
         Assert.Equal("Yamaha CL5 Digital Mixing Console", r3.Asset.Name);
+    }
+
+    [Fact]
+    public async Task Dispatch_LongTerm_PersonalWorkTool_Clears_DueDate_And_Sets_IsLongTermCustody()
+    {
+        using var context = CreateInMemoryDbContext();
+        var audit = CreateAuditService(context);
+        var (bu, staff, storeKeeper) = await SeedBaseContextAsync(context);
+
+        var laptop = new AssetItem
+        {
+            Id = Guid.NewGuid(),
+            BusinessUnitId = bu.Id,
+            BusinessUnitName = bu.Name,
+            OfficeLocation = bu.OfficeLocation,
+            Code = "AST-IT-0101",
+            ShortTag = "MQ-0101",
+            TrackingType = AssetTrackingType.Serialized,
+            Name = "ThinkPad X1 Carbon",
+            Category = "IT & Office",
+            Status = AssetStatus.Available,
+            TotalQuantity = 1,
+            AvailableQuantity = 1,
+            ValueTzs = 3500000m
+        };
+        await context.Assets.AddAsync(laptop);
+        await context.SaveChangesAsync();
+
+        var handler = new DispatchAssetCommandHandler(context, audit);
+        var response = await handler.Handle(new DispatchAssetCommand(
+            AssetTagOrCode: "MQ-0101",
+            CustodianUserId: staff.Id,
+            Purpose: CheckoutPurposeType.PersonalWorkTool,
+            ProjectName: "Daily Work Device",
+            Quantity: 1,
+            StoreKeeperUserId: storeKeeper.Id,
+            StoreKeeperName: storeKeeper.FullName,
+            ExpectedReturnAtUtc: DateTime.UtcNow.AddHours(2),
+            DurationLabel: "2 hrs"
+        ), CancellationToken.None);
+
+        Assert.True(response.IsSuccess);
+        var dbAsset = await context.Assets.FirstAsync(a => a.ShortTag == "MQ-0101");
+        Assert.True(dbAsset.IsLongTermCustody);
+        Assert.Null(dbAsset.CurrentDueReturnAtUtc);
+        Assert.Equal(AssetStatus.PersonalCustody, dbAsset.Status);
+
+        var log = await context.AssetCheckoutLogs.FirstAsync(l => l.AssetId == laptop.Id);
+        Assert.True(log.IsLongTermCustody);
+        Assert.Null(log.ExpectedReturnAtUtc);
+        Assert.Equal("Long-Term", log.DurationLabel);
+    }
+
+    [Fact]
+    public async Task Dispatch_Hourly_Loan_Stores_ExpectedReturn_And_Clears_On_Return()
+    {
+        using var context = CreateInMemoryDbContext();
+        var audit = CreateAuditService(context);
+        var (bu, staff, storeKeeper) = await SeedBaseContextAsync(context);
+
+        var cam = new AssetItem
+        {
+            Id = Guid.NewGuid(),
+            BusinessUnitId = bu.Id,
+            BusinessUnitName = bu.Name,
+            OfficeLocation = bu.OfficeLocation,
+            Code = "AST-CAM-0202",
+            ShortTag = "MQ-0202",
+            TrackingType = AssetTrackingType.Serialized,
+            Name = "Sony A7S III",
+            Category = "Cameras",
+            Status = AssetStatus.Available,
+            TotalQuantity = 1,
+            AvailableQuantity = 1,
+            ValueTzs = 9500000m
+        };
+        await context.Assets.AddAsync(cam);
+        await context.SaveChangesAsync();
+
+        var dueAt = DateTime.UtcNow.AddHours(2);
+        var dispatchHandler = new DispatchAssetCommandHandler(context, audit);
+        var res = await dispatchHandler.Handle(new DispatchAssetCommand(
+            AssetTagOrCode: "MQ-0202",
+            CustodianUserId: staff.Id,
+            Purpose: CheckoutPurposeType.GigOrProject,
+            ProjectName: "Short Interview",
+            Quantity: 1,
+            StoreKeeperUserId: storeKeeper.Id,
+            StoreKeeperName: storeKeeper.FullName,
+            ExpectedReturnAtUtc: dueAt,
+            DurationLabel: "2 hrs"
+        ), CancellationToken.None);
+
+        Assert.True(res.IsSuccess);
+        var dbAsset = await context.Assets.FirstAsync(a => a.ShortTag == "MQ-0202");
+        Assert.False(dbAsset.IsLongTermCustody);
+        Assert.NotNull(dbAsset.CurrentDueReturnAtUtc);
+
+        var log = await context.AssetCheckoutLogs.FirstAsync(l => l.AssetId == cam.Id);
+        Assert.Equal("2 hrs", log.DurationLabel);
+        Assert.NotNull(log.ExpectedReturnAtUtc);
+
+        var checkinHandler = new PragmaticCheckInCommandHandler(context, audit);
+        var checkinRes = await checkinHandler.Handle(new PragmaticCheckInCommand(
+            AssetTagOrCode: "MQ-0202",
+            StoreKeeperUserId: storeKeeper.Id,
+            StoreKeeperName: storeKeeper.FullName
+        ), CancellationToken.None);
+
+        Assert.True(checkinRes.IsSuccess);
+        dbAsset = await context.Assets.FirstAsync(a => a.ShortTag == "MQ-0202");
+        Assert.Null(dbAsset.CurrentDueReturnAtUtc);
+        Assert.False(dbAsset.IsLongTermCustody);
+    }
+
+    [Fact]
+    public async Task CreateAssetRequest_SameDay_Hourly_Formats_Time_And_Blocks_Overlap()
+    {
+        using var context = CreateInMemoryDbContext();
+        var (bu, staff, _) = await SeedBaseContextAsync(context);
+
+        var mic = new AssetItem
+        {
+            Id = Guid.NewGuid(),
+            BusinessUnitId = bu.Id,
+            BusinessUnitName = bu.Name,
+            OfficeLocation = bu.OfficeLocation,
+            Code = "AST-MIC-0303",
+            ShortTag = "MQ-0303",
+            TrackingType = AssetTrackingType.Serialized,
+            Name = "Rode NTG5 Shotgun Mic",
+            Category = "Audio",
+            Status = AssetStatus.Available,
+            TotalQuantity = 1,
+            AvailableQuantity = 1,
+            ValueTzs = 1400000m
+        };
+        await context.Assets.AddAsync(mic);
+        await context.SaveChangesAsync();
+
+        var handler = new CreateAssetRequestCommandHandler(context);
+        var start = new DateTime(2026, 12, 7, 14, 0, 0, DateTimeKind.Utc);
+        var end = new DateTime(2026, 12, 7, 16, 0, 0, DateTimeKind.Utc);
+
+        var dto = await handler.Handle(new CreateAssetRequestCommand(
+            mic.Id,
+            staff.Id,
+            start,
+            end,
+            "Afternoon podcast"
+        ), CancellationToken.None);
+
+        Assert.Contains("14:00", dto.DateRangeText);
+        Assert.Contains("16:00", dto.DateRangeText);
     }
 }

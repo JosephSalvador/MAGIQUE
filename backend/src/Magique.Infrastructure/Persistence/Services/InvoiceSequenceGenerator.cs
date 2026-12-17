@@ -22,6 +22,8 @@ public class InvoiceSequenceGenerator : IInvoiceSequenceGenerator
             DocumentType.ProForma => "PRO",
             DocumentType.CreditNote => "CRN",
             DocumentType.Receipt => "REC",
+            DocumentType.Quotation => "QT",
+            DocumentType.DeliveryNote => "DN",
             _ => "DOC"
         };
 

@@ -18,7 +18,10 @@ public record CreateInvoiceCommand(
     string? ClientPoNumber,
     DocumentType DocumentType,
     List<CreateInvoiceLineItemCommand> Items,
-    string? Notes
+    string? Notes,
+    DateTime? DueDate = null,
+    bool SaveAsDraft = false,
+    Guid? ParentInvoiceId = null
 ) : IRequest<Guid>;
 
 public record CreateInvoiceLineItemCommand(
@@ -37,17 +40,20 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
     private readonly IInvoiceSequenceGenerator _sequenceGenerator;
     private readonly ISecurityAuditService? _auditService;
     private readonly ISystemSettingsProvider? _settingsProvider;
+    private readonly IGeneralLedgerService? _glService;
 
     public CreateInvoiceCommandHandler(
         IMagiqueDbContext context,
         IInvoiceSequenceGenerator sequenceGenerator,
         ISecurityAuditService? auditService = null,
-        ISystemSettingsProvider? settingsProvider = null)
+        ISystemSettingsProvider? settingsProvider = null,
+        IGeneralLedgerService? glService = null)
     {
         _context = context;
         _sequenceGenerator = sequenceGenerator;
         _auditService = auditService;
         _settingsProvider = settingsProvider;
+        _glService = glService;
     }
 
     public async Task<Guid> Handle(CreateInvoiceCommand request, CancellationToken cancellationToken)
@@ -80,22 +86,31 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
         var prefix = bu.Code.Length >= 3 ? bu.Code.Substring(0, 3).ToUpperInvariant() : bu.Code.ToUpperInvariant();
         var invoiceNumber = await _sequenceGenerator.GenerateNextSequenceAsync(bu.Id, prefix, request.DocumentType, cancellationToken);
 
-        // 2.5 Credit Limit Check (Only if corporate client & policy enabled)
-        if (enforceCreditHold && request.ClientProfileId.HasValue)
+        // 2.5 Credit Limit Check (Only for billable Tax Invoices when policy enabled)
+        var isBillableInvoice = !request.SaveAsDraft && request.DocumentType == DocumentType.TaxInvoice;
+        if (enforceCreditHold && isBillableInvoice && request.ClientProfileId.HasValue)
         {
             var client = await _context.ClientProfiles.FindAsync(new object[] { request.ClientProfileId.Value }, cancellationToken);
             if (client != null && client.MaxCreditLimit.HasValue)
             {
                 var outstandingInvoices = await _context.Invoices
-                    .Where(i => i.ClientProfileId == client.Id && i.Status != InvoiceStatus.Draft && i.Status != InvoiceStatus.ProForma && i.Status != InvoiceStatus.Cancelled)
+                    .Where(i => i.ClientProfileId == client.Id &&
+                        !i.IsDeleted &&
+                        i.Status != InvoiceStatus.Draft &&
+                        i.Status != InvoiceStatus.ProForma &&
+                        i.Status != InvoiceStatus.Cancelled &&
+                        i.DocumentType == DocumentType.TaxInvoice)
                     .Include(i => i.Items)
                     .Include(i => i.Payments)
                     .ToListAsync(cancellationToken);
 
                 var currentBalance = outstandingInvoices.Sum(i => i.BalanceDue);
                 var newInvoiceTotal = request.Items.Sum(item =>
-                    ((item.Quantity * item.UnitPrice) - item.Discount) * (item.ApplyVat ? vatMultiplier : 1m)
-                );
+                {
+                    var lineGross = item.Quantity * item.UnitPrice;
+                    var lineDiscount = item.IsDiscountPercentage ? lineGross * (item.DiscountPercentage / 100m) : item.Discount;
+                    return Math.Max(0m, lineGross - lineDiscount) * (item.ApplyVat ? vatMultiplier : 1m);
+                });
 
                 if (currentBalance + newInvoiceTotal > client.MaxCreditLimit.Value)
                 {
@@ -105,6 +120,15 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
         }
 
         // 3. Create Entity
+        var initialStatus = request.SaveAsDraft
+            ? InvoiceStatus.Draft
+            : (request.DocumentType == DocumentType.ProForma ? InvoiceStatus.ProForma : InvoiceStatus.Sent);
+
+        var issueDate = DateTime.UtcNow;
+        var dueDate = request.DueDate.HasValue
+            ? DateTime.SpecifyKind(request.DueDate.Value, DateTimeKind.Utc)
+            : issueDate.AddDays(paymentTermsDays);
+
         var invoice = new Invoice
         {
             BusinessUnitId = request.BusinessUnitId,
@@ -117,10 +141,11 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
             ExchangeRate = request.ExchangeRate,
             ClientPoNumber = request.ClientPoNumber,
             DocumentType = request.DocumentType,
-            Status = request.DocumentType == DocumentType.ProForma ? InvoiceStatus.ProForma : InvoiceStatus.Sent,
-            IssueDate = DateTime.UtcNow,
-            DueDate = DateTime.UtcNow.AddDays(paymentTermsDays),
+            Status = initialStatus,
+            IssueDate = issueDate,
+            DueDate = dueDate,
             Notes = request.Notes,
+            ParentInvoiceId = request.ParentInvoiceId,
             CreatedByUserId = actor.Id,
             CreatedBy = actor.Id.ToString()
         };
@@ -142,6 +167,10 @@ public class CreateInvoiceCommandHandler : IRequestHandler<CreateInvoiceCommand,
 
         invoice.SyncPersistedTotals();
         _context.Invoices.Add(invoice);
+        if (_glService != null && !request.SaveAsDraft && invoice.DocumentType == DocumentType.TaxInvoice)
+        {
+            await _glService.PostTaxInvoiceAsync(invoice, actor.Id, cancellationToken);
+        }
         await _context.SaveChangesAsync(cancellationToken);
 
         // 4. Hash-Chained Security Audit Log (preserves SHA-256 tamper-evident ledger)

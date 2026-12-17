@@ -1,0 +1,64 @@
+name: Build Magique Field & Asset Ops App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/**'
+      - 'apps/magique_ops/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/build-ops-app.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ops-android:
+    name: Build Magique Field Ops Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: cd apps/magique_ops && flutter test
+      - working-directory: apps/magique_ops
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=APP_VERSION=2.0.0+${{ github.run_number }} \
+            --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magique-ops-apk
+          path: apps/magique_ops/build/app/outputs/flutter-apk/app-release.apk
+      - name: Log in to Azure (Fetch Prod R2 Credentials)
+        if: github.ref == 'refs/heads/main'
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Publish Production Field Ops APK to Cloudflare R2
+        if: github.ref == 'refs/heads/main'
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt >/dev/null
+          R2_ACCESS_KEY=$(az containerapp secret show -n magique-api -g mbos-prod-rg --secret-name r2-access-key --query value -o tsv)
+          R2_SECRET_KEY=$(az containerapp secret show -n magique-api -g mbos-prod-rg --secret-name r2-secret-key --query value -o tsv)
+          R2_ENDPOINT=$(az containerapp show -n magique-api -g mbos-prod-rg --query "properties.template.containers[0].env[?name=='Storage__R2__Endpoint'].value | [0]" -o tsv)
+          R2_BUCKET=$(az containerapp show -n magique-api -g mbos-prod-rg --query "properties.template.containers[0].env[?name=='Storage__R2__BucketName'].value | [0]" -o tsv)
+          echo "::add-mask::$R2_ACCESS_KEY"
+          echo "::add-mask::$R2_SECRET_KEY"
+          AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY" \
+          AWS_SECRET_ACCESS_KEY="$R2_SECRET_KEY" \
+          AWS_DEFAULT_REGION="auto" \
+          python3 .github/scripts/publish_apk_release.py \
+            --channel prod \
+            --environment Production \
+            --bucket "${R2_BUCKET:-mbos-media}" \
+            --endpoint "$R2_ENDPOINT" \
+            --build-number "${{ github.run_number }}" \
+            --app "magique-ops=apps/magique_ops/build/app/outputs/flutter-apk/app-release.apk:apps/magique_ops/pubspec.yaml"

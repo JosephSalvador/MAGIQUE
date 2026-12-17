@@ -56,6 +56,8 @@ public class AssetItem
     public string? CurrentAssignedUserName { get; set; }
     public CheckoutPurposeType? CurrentPurpose { get; set; }
     public string? CurrentProjectName { get; set; } // e.g. "Mlimani City Concert", "Vodacom 5G Shoot" (no strict budget codes required)
+    public DateTime? CurrentDueReturnAtUtc { get; set; }
+    public bool IsLongTermCustody { get; set; } = false;
     public string? ConditionNotes { get; set; }
 
     // Deferred Workshop Repair Tracking
@@ -73,7 +75,9 @@ public class AssetItem
         CurrentAssignedUserId = user.Id;
         CurrentAssignedUserName = user.FullName;
         CurrentPurpose = CheckoutPurposeType.PersonalWorkTool;
-        Status = AssetStatus.InUse;
+        CurrentDueReturnAtUtc = null;
+        IsLongTermCustody = true;
+        Status = AssetStatus.PersonalCustody;
         if (TrackingType == AssetTrackingType.BulkQuantity && AvailableQuantity > 0)
         {
             AvailableQuantity -= 1;
@@ -85,7 +89,7 @@ public class AssetItem
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void Dispatch(int quantity, CheckoutPurposeType purpose, string? projectName, Guid custodianUserId, string custodianName)
+    public void Dispatch(int quantity, CheckoutPurposeType purpose, string? projectName, Guid custodianUserId, string custodianName, DateTime? dueReturnAtUtc = null)
     {
         if (TrackingType == AssetTrackingType.Serialized)
         {
@@ -109,10 +113,13 @@ public class AssetItem
             }
         }
 
+        var isLongTerm = purpose == CheckoutPurposeType.PersonalWorkTool || purpose == CheckoutPurposeType.FacilityArea;
         CurrentAssignedUserId = custodianUserId;
         CurrentAssignedUserName = custodianName;
         CurrentPurpose = purpose;
         CurrentProjectName = projectName;
+        IsLongTermCustody = isLongTerm;
+        CurrentDueReturnAtUtc = isLongTerm ? null : dueReturnAtUtc;
         UpdatedAt = DateTime.UtcNow;
     }
 
@@ -138,6 +145,8 @@ public class AssetItem
             CurrentAssignedUserName = null;
             CurrentPurpose = null;
             CurrentProjectName = null;
+            CurrentDueReturnAtUtc = null;
+            IsLongTermCustody = false;
         }
         else
         {
@@ -158,6 +167,8 @@ public class AssetItem
                 CurrentAssignedUserName = null;
                 CurrentPurpose = null;
                 CurrentProjectName = null;
+                CurrentDueReturnAtUtc = null;
+                IsLongTermCustody = false;
             }
         }
 

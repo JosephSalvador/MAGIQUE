@@ -1,0 +1,37 @@
+name: magique_portal
+description: "Magique Business OS — Back-Office Management & Executive Web/Desktop Portal."
+publish_to: none
+version: 2.0.0+20261128
+
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+  pdf: ^3.11.1
+  printing: ^5.13.1
+  google_fonts: ^6.1.0
+  shared_preferences: ^2.5.6
+  magique_core: ^2.0.0
+  magique_ui: ^2.0.0
+  magique_bar_ui: ^2.0.0
+  magique_ops_ui: ^2.0.0
+  magique_billing_ui: ^2.0.0
+  magique_hardware: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/magical_logo.png

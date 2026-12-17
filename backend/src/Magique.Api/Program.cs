@@ -38,6 +38,7 @@ var configuredOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
     .Select(o => o.TrimEnd('/'))
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 configuredOrigins.Add("https://magique.joberthix.xyz");
+configuredOrigins.Add("https://clients.joberthix.xyz");
 
 var isDev = builder.Environment.IsDevelopment();
 builder.Services.AddCors(options =>
@@ -78,6 +79,20 @@ builder.Services.AddRateLimiter(options =>
             _ => new System.Threading.RateLimiting.SlidingWindowRateLimiterOptions
             {
                 PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("GuestQrRateLimit", httpContext =>
+    {
+        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "guest_loopback";
+        return System.Threading.RateLimiting.RateLimitPartition.GetSlidingWindowLimiter(
+            clientIp,
+            _ => new System.Threading.RateLimiting.SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
                 Window = TimeSpan.FromMinutes(1),
                 SegmentsPerWindow = 6,
                 QueueLimit = 0
@@ -143,6 +158,10 @@ using (var scope = app.Services.CreateScope())
         }
         catch (Exception ex)
         {
+            if (!app.Environment.IsDevelopment())
+            {
+                throw;
+            }
             logger.LogWarning("EF Migration note (non-fatal): {Msg}", ex.Message);
         }
 
@@ -155,12 +174,48 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""LastKnownDeviceName"" VARCHAR(128);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinSalt"" VARCHAR(128);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PinHash"" VARCHAR(256);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""SecondaryRolesCsv"" VARCHAR(512);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""AdditionalBusinessUnitIdsCsv"" VARCHAR(1024);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PendingInitialPassword"" VARCHAR(64);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PendingInitialPin"" VARCHAR(16);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""MustChangePassword"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""RequiresEmptyBottleReturn"" BOOLEAN NOT NULL DEFAULT TRUE;
+                ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OpeningCashFloatTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
+                ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceUnits"" NUMERIC(18,4) NOT NULL DEFAULT 0;
+                ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceCostTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
+                ALTER TABLE hospitality.bar_restock_transfers ADD COLUMN IF NOT EXISTS ""ReceiverPinConfirmed"" TEXT;
+                ALTER TABLE hospitality.bar_grn_receipts ADD COLUMN IF NOT EXISTS ""InvoiceAttachmentName"" VARCHAR(200);
+                ALTER TABLE hospitality.bar_grn_receipts ADD COLUMN IF NOT EXISTS ""InvoiceAttachmentDataUrl"" TEXT;
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""ImageUrl"" VARCHAR(1024);
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""AllergenTags"" VARCHAR(240);
+                ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""IsPopularQuickPick"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_zones ADD COLUMN IF NOT EXISTS ""ZoneMode"" VARCHAR(24) NOT NULL DEFAULT 'TableTracked';
+                ALTER TABLE hospitality.venue_zones ADD COLUMN IF NOT EXISTS ""AllowGuestSelfOrder"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""FloorStatus"" VARCHAR(24) NOT NULL DEFAULT 'Free';
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""SeatedAtUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LastOrderAtUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""WaiterCallRequested"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""BillRequested"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""ServiceRequestedAtUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""QrToken"" VARCHAR(32) NOT NULL DEFAULT '';
+                UPDATE hospitality.venue_tables SET ""QrToken"" = UPPER(SUBSTR(MD5(random()::text || clock_timestamp()::text || ""Id""::text), 1, 12)) WHERE ""QrToken"" IS NULL OR ""QrToken"" = '';
+                ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""BarGuestProfileId"" UUID;
+                ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""AppliedVoucherCode"" VARCHAR(40);
+                ALTER TABLE assets.asset_items ADD COLUMN IF NOT EXISTS ""CurrentDueReturnAtUtc"" TIMESTAMP;
+                ALTER TABLE assets.asset_items ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""ExpectedReturnAtUtc"" TIMESTAMP;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""DurationLabel"" VARCHAR(64);
             ");
 
             // 3. Maintenance: Wipe all data when requested, retaining ONLY the SuperAdmin account
             var shouldWipe = args.Contains("--wipe-data") || app.Configuration.GetValue<bool>("Maintenance:WipeDataToSuperAdminOnly", false);
             if (shouldWipe)
             {
+                if (app.Environment.IsProduction())
+                {
+                    throw new InvalidOperationException("Destructive startup maintenance is disabled in production.");
+                }
                 logger.LogWarning("MAINTENANCE: Wiping all system data, retaining ONLY SuperAdmin 'josephmutayoba662@gmail.com' and base tenant config.");
                 await context.Database.ExecuteSqlRawAsync(@"
                     TRUNCATE TABLE
@@ -211,54 +266,51 @@ using (var scope = app.Services.CreateScope())
                 logger.LogInformation("MAINTENANCE: Data wipe complete. All transactional data cleared, non-superadmin accounts removed.");
             }
 
-            // Whitelist SuperAdmin account with explicit EF Core entity handling
-            var ownerEmail = "josephmutayoba662@gmail.com";
-            var existingOwner = await context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == ownerEmail);
-            if (existingOwner == null)
-            {
-                var (pHash, pSalt) = passwordHasher.HashPassword("Password123!");
-                var (pinHash, pinSalt) = pinHasher.HashPin("4829");
-                context.Users.Add(new Magique.Domain.Entities.EmployeeUser
-                {
-                    EmployeeCode = "EMP-000",
-                    FullName = "Joseph Mutayoba",
-                    Initials = "JM",
-                    Email = ownerEmail,
-                    Department = "Executive Governance",
-                    Role = Magique.Domain.Enums.UserRole.ManagingDirector,
-                    AccountStatus = Magique.Domain.Enums.AccountStatus.Active,
-                    Scope = Magique.Domain.Enums.UserScope.Global,
-                    BusinessUnitName = "Magique Group Holding",
-                    OfficeLocation = "Group HQ, Masaki",
-                    PasswordHash = pHash,
-                    PasswordSalt = pSalt,
-                    PinHash = pinHash,
-                    PinSalt = pinSalt,
-                    PinResetDue = false,
-                    IsLocked = false
-                });
-            }
-            else
-            {
-                existingOwner.Role = Magique.Domain.Enums.UserRole.ManagingDirector;
-                existingOwner.AccountStatus = Magique.Domain.Enums.AccountStatus.Active;
-                existingOwner.Scope = Magique.Domain.Enums.UserScope.Global;
-                existingOwner.IsLocked = false;
-                existingOwner.PinResetDue = false;
-                existingOwner.RecordSuccessfulLogin();
-                if (string.IsNullOrEmpty(existingOwner.PinHash) || string.IsNullOrEmpty(existingOwner.PinSalt))
-                {
-                    var (pinHash, pinSalt) = pinHasher.HashPin("4829");
-                    existingOwner.PinHash = pinHash;
-                    existingOwner.PinSalt = pinSalt;
-                }
-            }
-
             await context.SaveChangesAsync();
         }
         catch (Exception ex)
         {
             logger.LogWarning("Auto-heal and user provision note: {Msg}", ex.Message);
+        }
+
+        // Explicit, one-time owner provisioning. Never reset an existing user's credentials or role.
+        if (app.Configuration.GetValue<bool>("OwnerBootstrap:Enabled"))
+        {
+            var email = (app.Configuration["OwnerBootstrap:Email"] ?? "").Trim().ToLowerInvariant();
+            var password = app.Configuration["OwnerBootstrap:Password"] ?? "";
+            var pin = app.Configuration["OwnerBootstrap:Pin"] ?? "";
+            if (!System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email ||
+                password.Length < 14 || pin.Length != 4 || !pin.All(char.IsAsciiDigit))
+                throw new InvalidOperationException("Valid owner email, a password of at least 14 characters and a four-digit PIN are required.");
+
+            if (!await context.Users.AnyAsync())
+            {
+                var (passwordHash, passwordSalt) = passwordHasher.HashPassword(password);
+                var (pinHash, pinSalt) = pinHasher.HashPin(pin);
+                context.Users.Add(new Magique.Domain.Entities.EmployeeUser
+                {
+                    EmployeeCode = "OWNER-001",
+                    FullName = "Magique Owner",
+                    Initials = "MO",
+                    Email = email,
+                    Department = "Executive Governance",
+                    Role = Magique.Domain.Enums.UserRole.ExecutiveOwner,
+                    AccountStatus = Magique.Domain.Enums.AccountStatus.Active,
+                    Scope = Magique.Domain.Enums.UserScope.Global,
+                    BusinessUnitName = "Magique Group Holding",
+                    PasswordHash = passwordHash,
+                    PasswordSalt = passwordSalt,
+                    PinHash = pinHash,
+                    PinSalt = pinSalt,
+                    MustChangePassword = true,
+                    PinResetDue = true
+                });
+                await context.SaveChangesAsync();
+            }
+            else if (!await context.Users.AnyAsync(u => u.Email == email && u.Role == Magique.Domain.Enums.UserRole.ExecutiveOwner))
+            {
+                throw new InvalidOperationException("Owner bootstrap requires an empty user database.");
+            }
         }
 
         var enableSeed = app.Configuration.GetValue<bool>("Seed:EnableInitialSeed", false);
@@ -268,6 +320,11 @@ using (var scope = app.Services.CreateScope())
             var initialPassword = app.Configuration["Seed:InitialPassword"];
             var initialPin = app.Configuration["Seed:InitialPin"];
             await DatabaseSeeder.SeedInitialUsersAsync(context, passwordHasher, pinHasher, initialPassword, initialPin);
+            if (app.Environment.IsStaging())
+            {
+                await StagingSampleSeeder.SeedAsync(context, passwordHasher);
+                logger.LogInformation("Staging sample tools, clients, invoices & bar activity verified/seeded.");
+            }
             logger.LogInformation("Database verified and master data seeded successfully.");
         }
         else
@@ -298,7 +355,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 {
     app.UseSwagger();
     app.UseSwaggerUI(c =>
@@ -316,6 +373,22 @@ app.UseCors("AllowFlutterClients");
 
 app.UseRateLimiter();
 
+// Until private, tenant-authorized file delivery is configured, reject file uploads
+// and prevent direct access to the local public uploads directory.
+if (app.Configuration.GetValue<bool>("Storage:DisableUploads"))
+{
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/uploads") || context.Request.HasFormContentType)
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new { message = "File storage is temporarily unavailable." });
+            return;
+        }
+        await next();
+    });
+}
+
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = ctx =>
@@ -331,6 +404,7 @@ app.UseAuthentication();
 app.UseMiddleware<SecurityStampValidationMiddleware>();
 
 app.UseAuthorization();
+app.UseMiddleware<ApiAuditMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new
 {

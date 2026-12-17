@@ -1,0 +1,23 @@
+name: magique_hardware
+description: "Hardware peripherals (USB/BT HID scanner, ESC/POS receipts, TSPL/ZPL labels, network printers) for Magique Business OS."
+publish_to: none
+version: 2.0.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  pdf: ^3.11.1
+  printing: ^5.13.1
+  shared_preferences: ^2.5.6
+  magique_core: ^2.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0

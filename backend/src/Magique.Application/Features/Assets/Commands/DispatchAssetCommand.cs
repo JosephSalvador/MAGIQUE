@@ -15,7 +15,9 @@ public record DispatchAssetCommand(
     int Quantity = 1,
     string? DispatchNotes = null,
     Guid? StoreKeeperUserId = null,
-    string? StoreKeeperName = null
+    string? StoreKeeperName = null,
+    DateTime? ExpectedReturnAtUtc = null,
+    string? DurationLabel = null
 ) : IRequest<DispatchAssetResponse>;
 
 public class DispatchAssetCommandHandler : IRequestHandler<DispatchAssetCommand, DispatchAssetResponse>
@@ -70,9 +72,12 @@ public class DispatchAssetCommandHandler : IRequestHandler<DispatchAssetCommand,
 
         int qtyToDispatch = Math.Max(1, request.Quantity);
 
+        var isLongTerm = request.Purpose == CheckoutPurposeType.PersonalWorkTool || request.Purpose == CheckoutPurposeType.FacilityArea;
+        var dueReturnUtc = isLongTerm ? null : request.ExpectedReturnAtUtc;
+
         try
         {
-            asset.Dispatch(qtyToDispatch, request.Purpose, request.ProjectName, custodian.Id, custodian.FullName);
+            asset.Dispatch(qtyToDispatch, request.Purpose, request.ProjectName, custodian.Id, custodian.FullName, dueReturnUtc);
         }
         catch (InvalidOperationException ex)
         {
@@ -106,6 +111,9 @@ public class DispatchAssetCommandHandler : IRequestHandler<DispatchAssetCommand,
             StoreKeeperUserId = request.StoreKeeperUserId ?? Guid.Empty,
             StoreKeeperName = request.StoreKeeperName ?? "Store Dispatch Terminal",
             CheckedOutAt = DateTime.UtcNow,
+            ExpectedReturnAtUtc = dueReturnUtc,
+            IsLongTermCustody = isLongTerm,
+            DurationLabel = isLongTerm ? "Long-Term" : request.DurationLabel,
             PinVerified = true,
             BaselinePhotoUrlAtCheckout = asset.MasterPhotoUrl
         };

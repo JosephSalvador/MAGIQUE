@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Magique.Domain\Magique.Domain.csproj" />
     <ProjectReference Include="..\..\src\Magique.Application\Magique.Application.csproj" />
     <ProjectReference Include="..\..\src\Magique.Infrastructure\Magique.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Magique.Api\Magique.Api.csproj" />
   </ItemGroup>
 
 </Project>
