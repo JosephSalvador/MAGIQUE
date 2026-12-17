@@ -29,6 +29,9 @@ public sealed class DesktopPosDownloadsController(IWebHostEnvironment environmen
     [HttpGet("starter")]
     public IActionResult Starter() => Send("starter.zip", "application/zip", false, "Magique-Bar-Windows.zip");
 
+    [HttpGet("setup")]
+    public IActionResult Setup() => Send("setup.exe", "application/octet-stream", false, "Magique-Bar-Setup.exe");
+
     private IActionResult Send(string name, string contentType, bool immutable, string? downloadName = null)
     {
         var path = Path.Combine(Root, name);
