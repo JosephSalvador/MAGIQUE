@@ -27,6 +27,17 @@ jobs:
       - working-directory: apps/magique_pos
         run: flutter build windows --release --no-tree-shake-icons --dart-define=API_URL=https://api.magiquegroup.com
       - run: python "deploy/desktop-pos/build_release.py" --release-dir apps/magique_pos/build/windows/x64/runner/Release --output desktop-out --version "${{ github.sha }}"
+      - name: Build Windows setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!(Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+          Expand-Archive -Path desktop-out/starter.zip -DestinationPath desktop-seed
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' deploy/desktop-pos/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Setup build failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-pos
