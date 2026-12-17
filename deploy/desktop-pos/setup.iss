@@ -1,4 +1,5 @@
 [Setup]
+SetupIconFile=app_icon.ico
 AppId={{A93219AE-45E7-4676-8E14-971E23F40899}
 AppName=Magique Bar POS
 AppVersion=1.0
