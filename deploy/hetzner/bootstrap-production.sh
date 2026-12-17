@@ -36,7 +36,12 @@ services:
   api:
     image: $image
     environment:
-      Storage__DisableUploads: "true"
+      Storage__DisableUploads: "false"
+      PrivateFiles__Root: /app/private-files
+    volumes:
+      - mbos_private_files:/app/private-files
+volumes:
+  mbos_private_files:
 EOF
 cat > "$bundle/owner-override.yml" <<'EOF'
 services:

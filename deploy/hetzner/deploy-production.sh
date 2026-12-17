@@ -11,6 +11,7 @@ cd "$dir"
 test -f docker-compose.prod.yml
 test -f .env
 base=(docker compose --env-file .env -f docker-compose.prod.yml)
+if [[ -f private-files.env ]]; then base+=(--env-file private-files.env); fi
 if [[ -f api-image.yml ]]; then base+=(-f api-image.yml); fi
 container=$("${base[@]}" ps -q api)
 test -n "$container" || { echo "No existing API container. Initial installation requires separate setup."; exit 1; }
@@ -19,14 +20,30 @@ test -n "$previous"
 override=$(mktemp "$dir/.api-release.XXXXXX.yml")
 trap 'rm -f "$override"' EXIT
 write_override() {
-  printf 'services:\n  api:\n    image: %s\n    environment:\n      Storage__DisableUploads: "true"\n' "$1" > "$override"
+  cat > "$override" <<EOF
+services:
+  api:
+    image: $1
+    environment:
+      Storage__DisableUploads: "${2:-false}"
+      PrivateFiles__Root: /app/private-files
+      PrivateFiles__Provider: \${PRIVATE_FILES_PROVIDER:-Local}
+      PrivateFiles__R2__Endpoint: \${PRIVATE_R2_ENDPOINT:-}
+      PrivateFiles__R2__Bucket: \${PRIVATE_R2_BUCKET:-}
+      PrivateFiles__R2__AccessKeyId: \${PRIVATE_R2_ACCESS_KEY_ID:-}
+      PrivateFiles__R2__SecretAccessKey: \${PRIVATE_R2_SECRET_ACCESS_KEY:-}
+    volumes:
+      - mbos_private_files:/app/private-files
+volumes:
+  mbos_private_files:
+EOF
 }
 write_override "$image"
 docker pull "$image"
 deploy=("${base[@]}" -f "$override")
 rollback() {
   echo "Restoring previous API image"
-  write_override "$previous"
+  write_override "$previous" true
   "${deploy[@]}" up -d --no-deps --no-build api
 }
 if ! "${deploy[@]}" up -d --no-deps --no-build api; then
