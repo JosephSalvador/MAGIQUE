@@ -220,10 +220,10 @@ public class AuthController : ControllerBase
 
         try
         {
-            var success = await _mediator.Send(new ChangePinCommand(currentUserId, request.OldPin, request.NewPin));
+            var success = await _mediator.Send(new ChangePinCommand(currentUserId, request.OldPin, request.NewPin, request.CurrentPassword));
             if (!success)
             {
-                return BadRequest(new { message = "Failed to update PIN. Verify your old PIN and try again." });
+                return BadRequest(new { message = "Failed to update PIN. Verify your current PIN or password." });
             }
 
             return Ok(new { message = "PIN updated successfully." });

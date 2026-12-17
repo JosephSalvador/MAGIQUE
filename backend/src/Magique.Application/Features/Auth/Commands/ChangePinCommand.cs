@@ -6,26 +6,31 @@ using Magique.Domain.Enums;
 
 namespace Magique.Application.Features.Auth.Commands;
 
-public record ChangePinCommand(Guid UserId, string? OldPin, string NewPin) : IRequest<bool>;
+public record ChangePinCommand(Guid UserId, string? OldPin, string NewPin, string? CurrentPassword = null) : IRequest<bool>;
 
 public class ChangePinCommandHandler : IRequestHandler<ChangePinCommand, bool>
 {
     private readonly IMagiqueDbContext _dbContext;
     private readonly IPinHasher _pinHasher;
     private readonly ISecurityAuditService? _auditService;
+    private readonly IPasswordHasher? _passwordHasher;
 
     public ChangePinCommandHandler(
         IMagiqueDbContext dbContext,
         IPinHasher pinHasher,
-        ISecurityAuditService? auditService = null)
+        ISecurityAuditService? auditService = null,
+        IPasswordHasher? passwordHasher = null)
     {
         _dbContext = dbContext;
         _pinHasher = pinHasher;
         _auditService = auditService;
+        _passwordHasher = passwordHasher;
     }
 
     public async Task<bool> Handle(ChangePinCommand request, CancellationToken cancellationToken)
     {
+        if (request.NewPin?.Length != 4)
+            throw new ArgumentException("New PIN must contain 4 digits.");
         var (isValidPin, pinError) = PasswordValidator.ValidatePin(request.NewPin);
         if (!isValidPin)
         {
@@ -42,12 +47,14 @@ public class ChangePinCommandHandler : IRequestHandler<ChangePinCommand, bool>
 
         if (!isFirstTimeSetup)
         {
-            if (string.IsNullOrWhiteSpace(request.OldPin))
+            if (string.IsNullOrWhiteSpace(request.OldPin) && string.IsNullOrEmpty(request.CurrentPassword))
             {
                 return false;
             }
 
-            bool isOldPinValid = _pinHasher.VerifyPin(request.OldPin, user.PinSalt, user.PinHash);
+            bool isOldPinValid = !string.IsNullOrWhiteSpace(request.OldPin)
+                ? _pinHasher.VerifyPin(request.OldPin, user.PinSalt, user.PinHash)
+                : _passwordHasher != null && _passwordHasher.VerifyPassword(request.CurrentPassword!, user.PasswordSalt, user.PasswordHash);
             if (!isOldPinValid)
             {
                 user.RecordFailedPinAttempt();
@@ -65,14 +72,14 @@ public class ChangePinCommandHandler : IRequestHandler<ChangePinCommand, bool>
                         businessUnitId: user.BusinessUnitId,
                         businessUnitName: user.BusinessUnitName,
                         isSuccess: false,
-                        failureReason: "Invalid current PIN provided during PIN change.",
+                        failureReason: "Invalid credential provided during PIN change.",
                         cancellationToken: cancellationToken
                     );
                 }
                 return false;
             }
 
-            if (request.OldPin == request.NewPin)
+            if (_pinHasher.VerifyPin(request.NewPin, user.PinSalt, user.PinHash))
             {
                 throw new ArgumentException("New PIN must be different from your current PIN.");
             }

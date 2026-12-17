@@ -38,6 +38,8 @@ public class SetInitialPinCommandHandler : IRequestHandler<SetInitialPinCommand,
         {
             throw new KeyNotFoundException("User account not found.");
         }
+        if (!string.IsNullOrWhiteSpace(user.PinHash) || !string.IsNullOrWhiteSpace(user.PinSalt))
+            throw new ArgumentException("A PIN is already configured. Use change PIN.");
 
         var (hash, salt) = _pinHasher.HashPin(request.Pin.Trim());
         user.PinSalt = salt;

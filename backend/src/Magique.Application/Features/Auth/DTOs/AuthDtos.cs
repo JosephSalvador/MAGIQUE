@@ -122,7 +122,7 @@ public record VerifyPinResponse(
     int RemainingAttempts
 );
 
-public record ChangePinRequest(Guid UserId, string? OldPin, string NewPin);
+public record ChangePinRequest(Guid UserId, string? OldPin, string NewPin, string? CurrentPassword = null);
 
 public record UnlockUserRequest(string AdminPin = "");
 
