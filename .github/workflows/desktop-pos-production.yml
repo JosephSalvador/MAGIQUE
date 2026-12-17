@@ -41,6 +41,12 @@ jobs:
             if (!(Test-Path (Join-Path $dest $dll))) { throw "Missing runtime: $dll" }
           }
       - run: python "deploy/desktop-pos/build_release.py" --release-dir apps/magique_pos/build/windows/x64/runner/Release --output desktop-out --version "${{ github.sha }}"
+      - name: Build Windows launcher
+        working-directory: deploy/desktop-pos
+        shell: pwsh
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:app_icon.ico /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /out:MagiqueBar.exe Launcher.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
       - name: Build Windows setup
         shell: pwsh
         run: |

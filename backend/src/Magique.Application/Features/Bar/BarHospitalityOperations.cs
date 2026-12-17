@@ -1146,11 +1146,10 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
         }
         else
         {
-            int orderSeq = await _db.BarOrders.CountAsync(o => o.CreatedAt.Date == DateTime.UtcNow.Date, ct) + 1;
             order = new BarOrder
             {
                 BusinessUnitId = buId,
-                OrderNumber = $"ORD-{DateTime.UtcNow:yyyyMMdd}-{orderSeq:D4}",
+                OrderNumber = $"ORD-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}",
                 VenueTableId = table?.Id,
                 TableOrTabLabel = !string.IsNullOrWhiteSpace(request.TableOrTabLabel)
                     ? request.TableOrTabLabel.Trim()
@@ -1273,7 +1272,6 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
         order.TotalAmountTzs = projectedTotal;
 
         // AUTO-SPLIT: Generate one BarStationTicket per unique station in this round!
-        int ticketSeq = await _db.BarStationTickets.CountAsync(t => t.CreatedAt.Date == DateTime.UtcNow.Date, ct);
         BarTicketStatus initialTicketStatus = paymentMode is BarPaymentMode.PayFirst or BarPaymentMode.DepositFirst
             ? BarTicketStatus.AwaitingPayment
             : BarTicketStatus.Queued;
@@ -1281,7 +1279,6 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
         var groupedByStation = newOrderItems.GroupBy(i => i.BarStationId ?? defaultStation.Id);
         foreach (var group in groupedByStation)
         {
-            ticketSeq++;
             stationMap.TryGetValue(group.Key, out var st);
             string codePrefix = st?.Code.Replace("STN-", "") ?? "BAR";
             var stationMode = effectiveModes[group.Key];
@@ -1296,7 +1293,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             var ticket = new BarStationTicket
             {
                 BusinessUnitId = buId,
-                TicketNumber = $"TKT-{codePrefix}-{ticketSeq:D4}",
+                TicketNumber = $"TKT-{codePrefix[..Math.Min(10, codePrefix.Length)]}-{Guid.NewGuid():N}",
                 BarOrderId = order.Id,
                 BarStationId = group.Key,
                 Status = ticketStatus,
@@ -2526,12 +2523,11 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
         var verifiedInput = await BarPaymentRules.ValidateAsync(_db, station.BusinessUnitId,
             request.PaymentMethod, request.ReferenceCode, ct);
         var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct);
-        int seq = await _db.BarOrders.CountAsync(o => o.CreatedAt.Date == DateTime.UtcNow.Date, ct) + 1;
 
         var order = new BarOrder
         {
             BusinessUnitId = station.BusinessUnitId,
-            OrderNumber = $"ORD-QCK-{DateTime.UtcNow:yyyyMMdd}-{seq:D4}",
+            OrderNumber = $"ORD-QCK-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}",
             VenueTableId = request.VenueTableId,
             TableOrTabLabel = string.IsNullOrWhiteSpace(request.TableOrTabLabel) ? $"{station.Name} Counter" : request.TableOrTabLabel.Trim(),
             WaiterUserId = request.ActorUserId,
@@ -2623,11 +2619,10 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
         order.PaidAmountTzs = totalAmount;
         order.Items = orderItems;
 
-        int tktSeq = await _db.BarStationTickets.CountAsync(t => t.CreatedAt.Date == DateTime.UtcNow.Date, ct) + 1;
         var ticket = new BarStationTicket
         {
             BusinessUnitId = station.BusinessUnitId,
-            TicketNumber = $"TKT-QCK-{station.Code}-{tktSeq:D4}",
+            TicketNumber = $"TKT-QCK-{station.Code[..Math.Min(6, station.Code.Length)]}-{Guid.NewGuid():N}",
             BarOrderId = order.Id,
             BarStationId = station.Id,
             Status = BarTicketStatus.Issued,

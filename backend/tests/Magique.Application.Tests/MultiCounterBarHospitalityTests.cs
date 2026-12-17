@@ -38,6 +38,22 @@ public class MultiCounterBarHospitalityTests
         await db.SaveChangesAsync();
     }
 
+    [Fact]
+    public async Task FirstTicketOfNextDayDoesNotRepeatYesterday()
+    {
+        using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var handler = new CreateBarOrderCommandHandler(db);
+        var input = new CreateBarOrderCommand(seed.buId, seed.mainTable.Id, "T01", null,
+            new List<CreateBarOrderItemInput>{new(seed.kili.Id,null,"WholeUnit",1)},seed.manager.Id);
+        await handler.Handle(input, CancellationToken.None);
+        var first = await db.BarStationTickets.SingleAsync();
+        first.CreatedAt = DateTime.UtcNow.AddDays(-1);
+        await db.SaveChangesAsync();
+        await handler.Handle(input, CancellationToken.None);
+        Assert.Equal(2, await db.BarStationTickets.Select(t=>t.TicketNumber).Distinct().CountAsync());
+    }
+
     private static SecurityAuditService CreateAudit(MagiqueDbContext db) =>
         new(db, new HttpContextAccessor(), NullLogger<SecurityAuditService>.Instance);
 
