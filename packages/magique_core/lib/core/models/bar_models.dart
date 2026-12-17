@@ -61,6 +61,7 @@ class ActiveTabOrderItemInput {
 }
 
 class ActiveTabSummaryModel {
+  final String waiterName;
   final String orderId;
   final String orderNumber;
   final String tabLabel;
@@ -71,6 +72,7 @@ class ActiveTabSummaryModel {
   final List<ActiveTabOrderItemInput> lastRoundItems;
 
   const ActiveTabSummaryModel({
+    this.waiterName = '',
     required this.orderId,
     required this.orderNumber,
     required this.tabLabel,
@@ -84,6 +86,7 @@ class ActiveTabSummaryModel {
   factory ActiveTabSummaryModel.fromJson(Map<String, dynamic> j) => ActiveTabSummaryModel(
         orderId: (j['orderId'] ?? '').toString(),
         orderNumber: (j['orderNumber'] ?? '').toString(),
+        waiterName: (j["waiterName"] ?? "").toString(),
         tabLabel: (j['tabLabel'] ?? '').toString(),
         totalAmountTzs: (j['totalAmountTzs'] as num?)?.toDouble() ?? 0,
         balanceDueTzs: (j['balanceDueTzs'] as num?)?.toDouble() ?? 0,

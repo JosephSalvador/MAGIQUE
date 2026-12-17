@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'quick_table.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
@@ -7,7 +8,7 @@ import '../bar_ui_kit.dart';
 /// Spatial Dining Area & Bar Floor Map inspired by leVeau:
 /// - Clean airy white canvas with generous breathing room
 /// - Table cards surrounded by half-circle Seat Arcs that light up by status:
-///     * Green stripe + soft grey seats = Wazi (Vacant)
+///     * Green stripe + soft grey seats = Wazi
 ///     * Royal Blue stripe + lit blue seats = Inatumika (Occupied + elapsed min & bill)
 ///     * Amber stripe + lit amber seats = Imeshikwa (Reserved + time)
 ///     * Coral Red stripe = Inahitaji Huduma (QR call / bill requested)
@@ -40,6 +41,7 @@ class BarVisualFloorMap extends StatefulWidget {
 
 class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
   String? _selectedZoneId;
+  int _start = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +53,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
             (zones.isNotEmpty ? zones.first : null));
 
     final visibleTables = activeZone?.tables ?? const <VenueTableModel>[];
+    final offset = _start < visibleTables.length ? _start : 0;
     final occupiedCount = visibleTables.where((t) => t.hasOpenTab || t.floorStatus == 'Occupied').length;
     final activeWaiters = widget.snapshot.activeOrders
         .map((o) => o.waiterName.trim())
@@ -152,7 +155,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                             ? AppColors.primaryBlue
                             : const Color(0xFFE2E8F0),
                       ),
-                      onSelected: (_) => setState(() => _selectedZoneId = z.id),
+                      onSelected: (_) => setState(() { _selectedZoneId = z.id; _start = 0; }),
                     ),
                   ElevatedButton.icon(
                     onPressed: widget.onNewQuickOrder,
@@ -183,7 +186,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
             runSpacing: 6,
             children: [
               _legendDot(const Color(0xFF4ADE80), sw ? 'Wazi (Vacant)' : 'Vacant'),
-              _legendDot(const Color(0xFF2563EB), sw ? 'Inatumika (Occupied)' : 'Occupied'),
+              _legendDot(const Color(0xFF2563EB), sw ? 'Inatumika' : 'Occupied'),
               _legendDot(const Color(0xFFEAB308), sw ? 'Imeshikwa (Reserved)' : 'Reserved'),
               _legendDot(const Color(0xFFEF4444), sw ? 'Inahitaji Huduma' : 'Needs Service'),
             ],
@@ -191,6 +194,12 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
 
           const SizedBox(height: 22),
 
+          if(activeZone!=null && !activeZone.isTableFree)...[
+            QuickTable(key:ValueKey(activeZone.id),zone:activeZone,sw:sw,
+              open:(t)=>widget.onSelectTable(t,activeZone),start:offset,
+              page:(v)=>setState(()=>_start=v)),
+            const SizedBox(height:16),
+          ],
           // 2. Spatial Canvas: Tables Grid (Left) + Tall Vertical Bar Strip (Right)
           LayoutBuilder(
             builder: (ctx, box) {
@@ -220,7 +229,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                   : Wrap(
                       spacing: 26,
                       runSpacing: 26,
-                      children: visibleTables.map((t) {
+                      children: visibleTables.skip(offset).take(QuickTable.size).map((t) {
                         final reservedNote = widget.localReservations[t.id];
                         return _LeVeauTableSeatCard(
                           table: t,
@@ -474,7 +483,8 @@ class _LeVeauTableSeatCard extends StatelessWidget {
                                 ),
                               ),
                             Text(
-                              statusText,
+                              !needsService && table.activeTabs.isNotEmpty && table.activeTabs.first.waiterName.isNotEmpty
+                                  ? table.activeTabs.first.waiterName : statusText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

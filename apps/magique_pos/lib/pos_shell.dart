@@ -305,6 +305,8 @@ class _PosShellState extends State<PosShell> {
 
     final activeIdx = _selectedIndex.clamp(0, tabs.length - 1);
     final activeTabId = tabs[activeIdx].id;
+    final accent = isBartender || isKitchen ? const Color(0xffffcc70)
+        : isManagerOrSupervisor ? const Color(0xffbbd8ff) : const Color(0xff95f0d7);
     final isDark = widget.state.isPosDarkMode;
     final palette = BarPosPalette.of(isDark);
 
@@ -703,6 +705,9 @@ class _PosShellState extends State<PosShell> {
                 ? Row(
                     children: [
                       NavigationRail(
+                        indicatorColor:accent,
+                        selectedIconTheme:const IconThemeData(color:Color(0xff10243b)),
+                        groupAlignment:-1,
                         backgroundColor: PosBrandTheme.surface(isDark),
                         selectedIndex: activeIdx,
                         onDestinationSelected: (i) => setState(() => _selectedIndex = i),
@@ -726,6 +731,10 @@ class _PosShellState extends State<PosShell> {
       bottomNavigationBar: (isWide || tabs.length <= 1)
           ? null
           : NavigationBar(
+              indicatorColor:accent,
+              animationDuration:const Duration(milliseconds:100),
+              labelBehavior:tabs.length>4 && MediaQuery.sizeOf(context).width<400
+                ? NavigationDestinationLabelBehavior.onlyShowSelected : NavigationDestinationLabelBehavior.alwaysShow,
               selectedIndex: activeIdx,
               onDestinationSelected: (i) => setState(() => _selectedIndex = i),
               destinations: [

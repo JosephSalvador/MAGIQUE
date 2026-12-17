@@ -1806,13 +1806,14 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> addSingleBarTable({
+    int? number,
     required String venueZoneId,
     String? label,
     int capacity = 4,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
-            Uri.parse('$baseUrl/api/v1/bar/tables'),
+            Uri.parse(number == null ? '$baseUrl/api/v1/bar/tables' : '$baseUrl/api/v1/bar/zones/$venueZoneId/number/$number'),
             headers: _headers(),
             body: jsonEncode({
               'venueZoneId': venueZoneId,

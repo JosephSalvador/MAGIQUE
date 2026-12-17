@@ -176,7 +176,7 @@ public class CreateVenueZoneCommandHandler : IRequestHandler<CreateVenueZoneComm
                 .ToListAsync(ct),
             StringComparer.OrdinalIgnoreCase);
 
-        int countToCreate = Math.Clamp(request.TableCount, 0, 50);
+        int countToCreate = zone.ZoneMode == VenueZoneMode.TableFree ? 0 : Math.Clamp(request.TableCount, 1, 50);
         int nextNum = 1;
         for (int i = 0; i < countToCreate; i++)
         {

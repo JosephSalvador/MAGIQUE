@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'quick_table.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
@@ -79,6 +80,11 @@ class _LiveFloorMapSheet extends StatefulWidget {
 }
 
 class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
+  final _offsets = <String,int>{};
+  int _offset(VenueZoneModel z) {
+    final start = _offsets[z.id] ?? 0;
+    return start < z.tables.length ? start : 0;
+  }
   final _walkInTagCtrl = TextEditingController();
   bool _busy = false;
 
@@ -551,6 +557,10 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
               ],
             ),
             const SizedBox(height: 8),
+            QuickTable(key: ValueKey(zone.id), zone:zone, sw:sw,
+              start:_offset(zone),page:(v)=>setState(()=>_offsets[zone.id]=v),
+              open:(t)=>_onTableTapped(zone,t)),
+            const SizedBox(height:12),
             LayoutBuilder(
               builder: (ctx, box) {
                 final cols = box.maxWidth >= 600 ? 4 : (box.maxWidth >= 380 ? 3 : 2);
@@ -561,11 +571,11 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                     crossAxisCount: cols,
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 10,
-                    childAspectRatio: 1.15,
+                    mainAxisExtent: 138,
                   ),
-                  itemCount: zone.tables.length,
+                  itemCount: (zone.tables.length-_offset(zone)).clamp(0,QuickTable.size),
                   itemBuilder: (ctx, i) {
-                    final t = zone.tables[i];
+                    final t = zone.tables[i+_offset(zone)];
                     final isSelected = widget.selectedTableId == t.id;
                     final hasAlert = t.waiterCallRequested || t.billRequested;
                     final needsClean = t.floorStatus == 'NeedsClearing' && t.activeTabs.isEmpty;
@@ -599,7 +609,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                                   child: Text(
                                     t.label,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: BarClassic.ink),
+                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: BarClassic.ink),
                                   ),
                                 ),
                                 if (widget.canManageTables)
@@ -636,6 +646,11 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
+                                    t.activeTabs.firstOrNull?.waiterName ?? '',
+                                    maxLines:1,overflow:TextOverflow.ellipsis,
+                                    style:TextStyle(fontWeight:FontWeight.bold,color:tone.foreground),
+                                  ),
+                                  Text(
                                     BarClassic.tzs(t.activeTabTotalTzs),
                                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: tone.foreground),
                                   ),
@@ -647,7 +662,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                               )
                             else
                               Text(
-                                sw ? 'Wazi · ${t.capacity}' : 'Free · ${t.capacity}',
+                                sw ? '✓ Wazi · ${t.capacity}' : 'Free · ${t.capacity}',
                                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: tone.foreground),
                               ),
                           ],
