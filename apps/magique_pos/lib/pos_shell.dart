@@ -189,7 +189,7 @@ class _PosShellState extends State<PosShell> {
 
   Future<void> _loadWorkspace() async {
     if (mounted) setState(() => _loading = true);
-    final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: widget.state.selectedBusinessUnitId);
+    final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId));
     if (!mounted) return;
     setState(() {
       if (wsJson != null) {
@@ -353,7 +353,7 @@ class _PosShellState extends State<PosShell> {
                   padding: const EdgeInsets.all(14),
                   child: PosCountersTab(
                     snapshot: _snapshot,
-                    fallbackBusinessUnitId: widget.state.selectedBusinessUnitId,
+                    fallbackBusinessUnitId: (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
                     isSwahili: sw,
                     canVoidItems: _canVoidItems,
                     darkMode: isDark,
@@ -529,7 +529,7 @@ class _PosShellState extends State<PosShell> {
               builder: (_) => BarOfflineTillScreen(sw: sw),
             )),
           ),
-          BarDutyButton(snapshot: _snapshot, venue: _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId,
+          BarDutyButton(snapshot: _snapshot, venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
               sw: sw, refresh: _loadWorkspace),
           if (_canManageShift)
             IconButton(
@@ -538,7 +538,7 @@ class _PosShellState extends State<PosShell> {
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.shield_outlined, size: 19, color: Colors.amberAccent),
               onPressed: () {
-                final unitId = _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId;
+                final unitId = _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId);
                 Navigator.push(
                   context,
                   MaterialPageRoute<void>(

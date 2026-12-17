@@ -577,6 +577,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  List<BusinessUnit> get companies => widget.state.currentPersona.isGroupOwner
+      ? widget.state.managedCompanies : widget.state.businessUnits;
+
+  Future<void> _ownerAction(BusinessUnit company,String action,bool sw) async {
+    var pin='';
+    final label=sw?{'delete':'Futa','archive':'Hifadhi','restore':'Rejesha','lock':'Funga'}[action]!:action;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('$label · ${company.name}'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        if(action=='delete') Text(sw?'Ikiwa ina rekodi, kampuni itahifadhiwa.':'A company with linked records will be archived.'),
+        TextField(obscureText:true,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onChanged:(v)=>pin=v),
+      ]),actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(sw?'Ghairi':'Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(label)),
+      ]));
+    if(ok!=true || pin.isEmpty || !mounted)return;
+    try {
+      final result=await ApiService.companyAction(company.id,action,pin);
+      if(!mounted)return;
+      if(_selectedOrgCompanyId==company.id) setState(()=>_selectedOrgCompanyId=null);
+      await widget.state.syncAllLiveDataFromApi();
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(sw?
+        {'archive':'Imehifadhiwa','delete':'Imefutwa','restore':'Imerejeshwa','lock':'Imefungwa'}[result]!: 'Completed · $result')));
+    } catch(e){
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+    }
+  }
+
   void _showEditBusinessUnitModal(BusinessUnit bu) {
     final sw = widget.state.isSwahili;
     final s = AppStrings.of(widget.state.currentLanguage);
@@ -1276,7 +1304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               : null,
           child: Column(
             children: [
-              for (int i = 0; i < widget.state.businessUnits.length; i++) ...[
+              for (int i = 0; i < companies.length; i++) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
@@ -1288,7 +1316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          widget.state.businessUnits[i].code,
+                          companies[i].code,
                           style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11.5, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -1298,35 +1326,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              widget.state.businessUnits[i].name,
+                              companies[i].name,
                               style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                             ),
                             Text(
-                              widget.state.businessUnits[i].officeLocation,
+                              companies[i].isActive ? companies[i].officeLocation : (sw?'Imefungwa / Imehifadhiwa':'Locked / Archived'),
                               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                             ),
                           ],
                         ),
                       ),
-                      if (canEdit) ...[
+                      if (widget.state.currentPersona.isGroupOwner)
+                        PopupMenuButton<String>(
+                          tooltip:sw?'Simamia kampuni':'Manage company',
+                          onSelected:(action)=>_ownerAction(companies[i],action,sw),
+                          itemBuilder:(_)=>[
+                            if(companies[i].isActive)
+                              PopupMenuItem(value:'lock',child:Text(sw?'Funga':'Lock'))
+                            else PopupMenuItem(value:'restore',child:Text(sw?'Rejesha / Fungua':'Restore / Unlock')),
+                            if(companies[i].code!='MN-HQ')...[
+                              PopupMenuItem(value:'archive',child:Text(sw?'Hifadhi':'Archive')),
+                              PopupMenuItem(value:'delete',child:Text(sw?'Futa':'Delete')),
+                            ],
+                          ]),
+                      if (canEdit && companies[i].isActive) ...[
                         const SizedBox(width: 8),
                         IconButton(
                           tooltip: sw ? 'Hariri' : 'Edit',
                           icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
-                          onPressed: () => _showEditBusinessUnitModal(widget.state.businessUnits[i]),
+                          onPressed: () => _showEditBusinessUnitModal(companies[i]),
                         ),
                       ],
                     ],
                   ),
                 ),
-                if (i < widget.state.businessUnits.length - 1) const Divider(height: 1, color: AppColors.borderLight),
+                if (i < companies.length - 1) const Divider(height: 1, color: AppColors.borderLight),
               ],
             ],
           ),
         ),
         const SizedBox(height: 16),
 
-        if (selectedCompanyId != null)
+        if (selectedCompanyId != null && widget.state.businessUnits.isNotEmpty)
           _CleanCard(
             title: sw ? 'Maeneo & Idara' : 'Places & Teams',
             child: Column(

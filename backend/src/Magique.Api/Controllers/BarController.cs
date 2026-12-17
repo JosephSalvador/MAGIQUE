@@ -338,7 +338,7 @@ public partial class BarController : ControllerBase
         if (request.BusinessUnitId is not Guid unit) return BadRequest(new { error = "Select a venue." });
         var actor = await Staff(unit);
         if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender))
-            return Forbid();
+            return StatusCode(403, new { message = "Oda zinahitaji mhudumu au mhudumu wa baa. / Sign in as waiter or bartender." });
         await RequireDuty(unit);
         // Serialize competing first orders for one table across API instances.
         var db = _db as DbContext;

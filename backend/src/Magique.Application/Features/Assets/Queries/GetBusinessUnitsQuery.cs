@@ -20,7 +20,8 @@ public class GetBusinessUnitsQueryHandler : IRequestHandler<GetBusinessUnitsQuer
     {
         var businesses = await _dbContext.BusinessUnits
             .AsNoTracking()
-            .OrderBy(b => b.Name)
+            .Where(b => !b.IsDeleted)
+            .OrderByDescending(b => b.IsActive).ThenBy(b => b.Name)
             .ToListAsync(cancellationToken);
 
         var assets = await _dbContext.Assets

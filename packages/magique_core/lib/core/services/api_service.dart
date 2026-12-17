@@ -83,7 +83,7 @@ class ApiService {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        return (decoded['message'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
+        return (decoded['message'] ?? decoded['error'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
       }
     } catch (_) {}
     return '$fallback (${response.statusCode})';
@@ -2965,6 +2965,14 @@ class ApiService {
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<String> companyAction(String id,String action,String pin) async {
+    final response = await _authenticatedRequest(()=>http.post(
+      Uri.parse('$baseUrl/api/v1/business-units/$id/lifecycle'),headers:_headers(),
+      body:jsonEncode({'action':action,'pin':pin})).timeout(const Duration(seconds:25)));
+    if(response.statusCode!=200) throw Exception(_extractError(response,'Check PIN and permissions'));
+    return jsonDecode(response.body)['action'] as String;
   }
 
   static Future<Map<String, dynamic>> updateBusinessUnit({

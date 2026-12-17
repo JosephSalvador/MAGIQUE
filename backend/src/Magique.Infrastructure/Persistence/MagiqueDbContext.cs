@@ -103,6 +103,17 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
 
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var ids = ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Where(e => e.Entity is not EmployeeUser && !e.Metadata.ClrType.Name.Contains("Audit"))
+            .SelectMany(e => e.Properties.Where(p => p.Metadata.Name.EndsWith("BusinessUnitId") || p.Metadata.Name.EndsWith("VenueId")))
+            .Select(p => p.CurrentValue).OfType<Guid>().Distinct().ToList();
+        if (ids.Count > 0 && await BusinessUnits.AnyAsync(b => ids.Contains(b.Id) && (!b.IsActive || b.IsDeleted), cancellationToken))
+            throw new InvalidOperationException("Kampuni imefungwa. Company locked or archived.");
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
