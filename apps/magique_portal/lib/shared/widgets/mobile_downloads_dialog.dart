@@ -119,6 +119,19 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final opened = await platformOpenExternalUrl(
+                          'https://api.magiquegroup.com/api/v1/desktop/pos/setup',
+                        );
+                        if (!opened && context.mounted) {
+                          AppToast.error(context, sw ? 'Imeshindikana kufungua download' : 'Could not open download');
+                        }
+                      },
+                      icon: const Icon(Icons.desktop_windows_rounded),
+                      label: Text(sw ? 'Pakua Magique Bar POS kwa Windows' : 'Download Magique Bar POS for Windows'),
+                    ),
+                    const SizedBox(height: 18),
                     _buildSideloadGuide(sw),
                     const SizedBox(height: 18),
                     if (_loading)
