@@ -29,7 +29,8 @@ public record ActiveTabSummaryDto(
     decimal BalanceDueTzs,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    List<CreateBarOrderItemInput> LastRoundItems
+    List<CreateBarOrderItemInput> LastRoundItems,
+    string? WaiterName = null
 );
 
 public record VenueTableDto(
@@ -410,7 +411,7 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                     return new ActiveTabSummaryDto(
                         o.Id, o.OrderNumber, o.TableOrTabLabel ?? t.Label,
                         o.TotalAmountTzs, Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs),
-                        o.CreatedAt, o.UpdatedAt, roundItems);
+                        o.CreatedAt, o.UpdatedAt, roundItems, o.WaiterName);
                 }).ToList();
 
                 var floorStatus = tableOpenOrders.Count > 0
@@ -1123,6 +1124,12 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             (effectiveTableId.HasValue && table == null) ||
             (existingOrder != null && existingOrder.BusinessUnitId != buId))
             throw new InvalidOperationException("Select a table and order from the same venue.");
+        if (existingOrder != null && existingOrder.VenueTableId != effectiveTableId)
+            throw new InvalidOperationException("Cannot change the table while adding items.");
+        if (table != null && (!table.IsActive || await _db.BarOrders.AnyAsync(o =>
+            o.VenueTableId == table.Id && o.Status == BarOrderStatus.Open &&
+            o.PaymentStatus != BarPaymentStatus.Paid && o.WaiterUserId != request.WaiterUserId, ct)))
+            throw new InvalidOperationException("Meza haipatikani. Chagua meza nyingine. / Table unavailable.");
         // Clients can request stricter payment only. Never downgrade the counter or zone.
         var paymentMode = existingOrder?.PaymentMode ?? table?.VenueZone?.PaymentMode ?? BarPaymentMode.OpenTab;
         if (existingOrder == null && string.Equals(request.PaymentModeOverride, "PayFirst", StringComparison.OrdinalIgnoreCase))

@@ -291,6 +291,45 @@ public partial class BarController : ControllerBase
         return Ok(transfer);
     }
 
+    [HttpPost("zones/{id:guid}/number/{number:int}")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    public async Task<IActionResult> OpenNumber(Guid id, int number, CancellationToken ct)
+    {
+        if (number is < 1 or > 999999999) return BadRequest();
+        var zone = await _db.VenueZones.AsNoTracking().SingleOrDefaultAsync(z => z.Id == id && z.IsActive, ct);
+        if (zone == null || zone.ZoneMode == VenueZoneMode.TableFree) return NotFound();
+        var actor = await Staff(zone.BusinessUnitId);
+        if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender))
+            return Forbid();
+        await RequireDuty(zone.BusinessUnitId);
+
+        var suffix = $"-{number:00}";
+        var tables = _db.VenueTables.Where(t => t.BusinessUnitId == zone.BusinessUnitId);
+        var matches = await tables.Where(t => t.VenueZoneId == id &&
+            (t.Label.EndsWith(suffix) || t.Label == number.ToString())).Take(2).ToListAsync(ct);
+        if (matches.Count > 1 || matches.Any(t => !t.IsActive))
+            return Conflict(new { error = "Chagua meza kwenye orodha." });
+        var table = matches.SingleOrDefault();
+        if (table == null)
+        {
+            var label = zone.Code[..Math.Min(zone.Code.Length, 40 - suffix.Length)] + suffix;
+            if (await tables.AnyAsync(t => t.Label == label, ct))
+                return Conflict(new { error = "Namba inatumika." });
+            table = new Magique.Domain.Entities.VenueTable
+            {
+                BusinessUnitId = zone.BusinessUnitId, VenueZoneId = id,
+                Label = label, Capacity = 4, IsActive = true
+            };
+            await _db.VenueTables.AddAsync(table, ct);
+            try { await _db.SaveChangesAsync(ct); }
+            catch (DbUpdateException) { return Conflict(new { error = "Sasisha orodha." }); }
+        }
+        if (await _db.BarOrders.AnyAsync(o => o.VenueTableId == table.Id &&
+            o.Status == BarOrderStatus.Open && o.PaymentStatus != BarPaymentStatus.Paid, ct))
+            return Conflict(new { error = "Meza ina bili. Sasisha orodha." });
+        return Ok(new { table.Id, table.VenueZoneId, table.Label, table.Capacity });
+    }
+
     [HttpPost("orders")]
     [HasPermission(Permissions.BarOrderCreate)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status201Created)]
@@ -301,10 +340,20 @@ public partial class BarController : ControllerBase
         if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender))
             return Forbid();
         await RequireDuty(unit);
+        // Serialize competing first orders for one table across API instances.
+        var db = _db as DbContext;
+        await using var tx = request.VenueTableId.HasValue && db?.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+            ? await db.Database.BeginTransactionAsync() : null;
+        if (tx != null)
+        {
+            var key = BitConverter.ToInt64(request.VenueTableId!.Value.ToByteArray(), 0);
+            await db!.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})");
+        }
         var order = await _mediator.Send(new CreateBarOrderCommand(
             request.BusinessUnitId, request.VenueTableId, request.TableOrTabLabel,
             request.PaymentModeOverride, request.Items, GetCurrentUserId(),
             request.ActiveOrderId, request.BarGuestProfileId));
+        if (tx != null) await tx.CommitAsync();
         return StatusCode(StatusCodes.Status201Created, order);
     }
 

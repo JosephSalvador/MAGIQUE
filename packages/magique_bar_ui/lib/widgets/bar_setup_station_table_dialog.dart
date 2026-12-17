@@ -448,12 +448,13 @@ class _BarSetupStationTableDialogState
             MagiqueQuickStepper(
               value: _tableCount,
               min: 1,
-              max: 40,
+              max: 50,
               presets: const [4, 6, 10],
               additivePresets: false,
-              label: sw ? 'Idadi ya Meza' : 'Number of Tables',
+              label: sw ? 'Meza za mwanzo' : 'Initial tables',
               onChanged: (v) => setState(() => _tableCount = v),
             ),
+            Text(sw ? 'Meza nyingine zitajitengeneza ukiandika namba wakati wa kuuza.' : 'More tables are created by number during service.'),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(10),
