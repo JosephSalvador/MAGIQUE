@@ -26,6 +26,20 @@ jobs:
       - run: flutter pub get
       - working-directory: apps/magique_pos
         run: flutter build windows --release --no-tree-shake-icons --dart-define=API_URL=https://api.magiquegroup.com
+      - name: Include Microsoft Visual C++ runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Sort-Object Name -Descending | ForEach-Object {
+            Get-ChildItem (Join-Path $_.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue
+          } | Select-Object -First 1
+          if (!$crt) { throw 'VC++ x64 redistributable directory not found' }
+          $dest = 'apps/magique_pos/build/windows/x64/runner/Release'
+          Copy-Item (Join-Path $crt.FullName '*.dll') $dest -Force
+          foreach ($dll in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll')) {
+            if (!(Test-Path (Join-Path $dest $dll))) { throw "Missing runtime: $dll" }
+          }
       - run: python "deploy/desktop-pos/build_release.py" --release-dir apps/magique_pos/build/windows/x64/runner/Release --output desktop-out --version "${{ github.sha }}"
       - name: Build Windows setup
         shell: pwsh
