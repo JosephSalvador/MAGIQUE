@@ -4,9 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'lib/**'
-      - 'web/**'
-      - 'assets/**'
+      - 'packages/**'
+      - 'apps/magique_portal/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/deploy-web-cloudflare.yml'
@@ -14,7 +13,9 @@ on:
 
 jobs:
   build-and-deploy-web:
-    name: Build & Deploy Flutter Web (magique.joberthix.xyz)
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    name: Build & Deploy Flutter Web (app.magiquegroup.com)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,26 +31,32 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies
+      - name: Install workspace dependencies
         run: flutter pub get
 
       - name: Run Flutter Static Analysis & Tests
         run: |
-          flutter analyze --no-fatal-infos
-          flutter test
+          flutter analyze --no-fatal-infos packages apps
+          cd apps/magique_portal && flutter test
 
       - name: Build Flutter Web (Release)
+        working-directory: apps/magique_portal
         run: |
-          flutter build web --release \
-            --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
+          flutter build web --release --no-tree-shake-icons \
+            --dart-define=API_URL=https://api.magiquegroup.com
 
       - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash .github/scripts/ensure-pages-project.sh magique-group-production
+      - name: Publish staff production project
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy build/web --project-name=magique-business-os --branch=main
+          command: pages deploy apps/magique_portal/build/web --project-name=magique-group-production --branch=main
 
       - name: Verify live Flutter Web deployment
         run: |
-          curl -fsSI --retry 4 --retry-delay 5 https://magique.joberthix.xyz | head -n 5
+          echo "Connect app.magiquegroup.com in the new Pages project after the first deployment."
