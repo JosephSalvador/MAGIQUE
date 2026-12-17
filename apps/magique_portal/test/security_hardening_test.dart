@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:magique_core/core/models/app_models.dart' hide InvoiceLineItem;
 import 'package:magique_core/core/models/invoice_models.dart';
 import 'package:magique_hardware/services/esc_pos_receipt_service.dart';
@@ -13,6 +14,8 @@ import 'package:magique_ui/shared/widgets/step_up_pin_dialog.dart';
 import 'package:magique_ui/shared/widgets/top_header_bar.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   group('Frontend Security Hardening & Production Readiness Tests', () {
     test('AppState defaults to unauthenticated and disables demo mode by default', () {
       final state = AppState();
