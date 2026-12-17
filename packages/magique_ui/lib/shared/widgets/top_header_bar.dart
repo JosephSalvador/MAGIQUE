@@ -190,7 +190,8 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
                             borderRadius: BorderRadius.circular(7),
                           ),
                           child: Image.asset(
-                            'assets/images/magical_logo.png',
+                            'assets/images/magique-mark.png',
+                            package: 'magique_ui',
                             fit: BoxFit.contain,
                             errorBuilder: (c, e, st) => const Icon(
                               Icons.hub_rounded,

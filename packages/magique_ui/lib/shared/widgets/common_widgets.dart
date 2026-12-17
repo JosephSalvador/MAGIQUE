@@ -27,11 +27,7 @@ class MagiqueLogo extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF0F2038), Color(0xFF1E3A8A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(size * 0.28),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.18),
@@ -51,9 +47,10 @@ class MagiqueLogo extends StatelessWidget {
             ],
           ),
           padding: EdgeInsets.all(size * 0.18),
-          child: CustomPaint(
-            size: Size(size * 0.64, size * 0.64),
-            painter: _MagiqueNetworkMarkPainter(),
+          child: Image.asset(
+            'assets/images/magique-mark.png',
+            package: 'magique_ui',
+            fit: BoxFit.contain,
           ),
         ),
         if (showText) ...[
@@ -88,63 +85,6 @@ class MagiqueLogo extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Crisp vector emblem for Magique Group: Interconnected 5-node network forming the iconic 'M'
-class _MagiqueNetworkMarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // 5 Key Nodes of the 'M'
-    final p1 = Offset(w * 0.12, h * 0.76); // bottom-left
-    final p2 = Offset(w * 0.26, h * 0.22); // top-left peak
-    final p3 = Offset(w * 0.50, h * 0.58); // center valley
-    final p4 = Offset(w * 0.74, h * 0.22); // top-right peak
-    final p5 = Offset(w * 0.88, h * 0.76); // bottom-right
-
-    // Connecting Bridge Lines with vibrant cyan-to-sapphire gradient
-    final strokePaint = Paint()
-      ..shader = const LinearGradient(
-        colors: [Color(0xFF00E5FF), Color(0xFF3B82F6), Color(0xFF60A5FA)],
-        begin: Alignment.bottomLeft,
-        end: Alignment.topRight,
-      ).createShader(Rect.fromLTWH(0, 0, w, h))
-      ..strokeWidth = w * 0.15
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = Path()
-      ..moveTo(p1.dx, p1.dy)
-      ..lineTo(p2.dx, p2.dy)
-      ..lineTo(p3.dx, p3.dy)
-      ..lineTo(p4.dx, p4.dy)
-      ..lineTo(p5.dx, p5.dy);
-
-    canvas.drawPath(path, strokePaint);
-
-    // Node circles with white center accents
-    final nodePaint = Paint()
-      ..color = const Color(0xFF00E5FF)
-      ..style = PaintingStyle.fill;
-
-    final innerDotPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-
-    final radius = w * 0.13;
-    final innerRadius = w * 0.05;
-
-    for (final p in [p1, p2, p3, p4, p5]) {
-      canvas.drawCircle(p, radius, nodePaint);
-      canvas.drawCircle(p, innerRadius, innerDotPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Logo badge alias for legacy usages
