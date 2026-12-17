@@ -1045,14 +1045,14 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.android_rounded, size: 19, color: AppColors.primaryBlue),
+              const Icon(Icons.download_rounded, size: 19, color: AppColors.primaryBlue),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isSwahili ? 'Programu za Simu' : 'Mobile Apps',
+                      isSwahili ? 'Pakua Programu' : 'Download Apps',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1060,7 +1060,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const Text(
-                      'POS · Ops · Client',
+                      'Windows POS · Android',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textSecondary,
@@ -1069,7 +1069,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
               ),
-              const Icon(Icons.qr_code_2_rounded, size: 19, color: AppColors.primaryBlue),
+              const Icon(Icons.chevron_right_rounded, size: 19, color: AppColors.primaryBlue),
             ],
           ),
         ),
