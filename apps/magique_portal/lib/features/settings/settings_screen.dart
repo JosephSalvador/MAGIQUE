@@ -460,6 +460,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final oldCtrl = TextEditingController();
     final newCtrl = TextEditingController();
     final confirmCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
+    bool usePassword = false;
     bool saving = false;
     String? err;
 
@@ -476,14 +478,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
-                    controller: oldCtrl,
-                    obscureText: true,
-                    maxLength: 4,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(labelText: sw ? 'PIN ya Sasa' : 'Current PIN', counterText: ''),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: usePassword,
+                    title: Text(sw ? 'Tumia nenosiri la akaunti' : 'Use account password'),
+                    onChanged: saving ? null : (v) => setDlg(() => usePassword = v ?? false),
                   ),
+                  if (usePassword)
+                    TextField(
+                      controller: passwordCtrl,
+                      obscureText: true,
+                      decoration: InputDecoration(labelText: sw ? 'Nenosiri la Sasa' : 'Current password'),
+                    )
+                  else
+                    TextField(
+                      controller: oldCtrl,
+                      obscureText: true,
+                      maxLength: 6,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(labelText: sw ? 'PIN ya Sasa (4 au 6)' : 'Current PIN (4 or 6 digits)', counterText: ''),
+                    ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: newCtrl,
@@ -517,6 +532,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? null
                   : () async {
                       final n = newCtrl.text.trim();
+                      if (usePassword ? passwordCtrl.text.isEmpty : ![4, 6].contains(oldCtrl.text.trim().length)) {
+                        setDlg(() => err = sw ? 'Thibitisha PIN au nenosiri la sasa' : 'Enter your current PIN or password');
+                        return;
+                      }
                       if (n.length != 4 || int.tryParse(n) == null) {
                         setDlg(() => err = sw ? 'Weka tarakimu 4' : 'Enter 4 digits');
                         return;
@@ -530,7 +549,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         err = null;
                       });
                       final res = await ApiService.changePin(
-                        oldPin: oldCtrl.text.trim().isEmpty ? null : oldCtrl.text.trim(),
+                        oldPin: usePassword ? null : oldCtrl.text.trim(),
+                        currentPassword: usePassword ? passwordCtrl.text : null,
                         newPin: n,
                       );
                       if (!ctx.mounted) return;
@@ -549,7 +569,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      oldCtrl.dispose();
+      newCtrl.dispose();
+      confirmCtrl.dispose();
+      passwordCtrl.dispose();
+    });
   }
 
   void _showEditBusinessUnitModal(BusinessUnit bu) {

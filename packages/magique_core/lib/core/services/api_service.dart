@@ -466,6 +466,7 @@ class ApiService {
   /// Server strictly derives actor from JWT sub claim.
   static Future<Map<String, dynamic>> changePin({
     String? oldPin,
+    String? currentPassword,
     required String newPin,
   }) async {
     try {
@@ -475,6 +476,7 @@ class ApiService {
             body: jsonEncode({
               'userId': _currentUserId ?? '00000000-0000-0000-0000-000000000000',
               'oldPin': oldPin?.trim(),
+              if (currentPassword != null) 'currentPassword': currentPassword,
               'newPin': newPin.trim(),
             }),
           ).timeout(const Duration(seconds: 8)));

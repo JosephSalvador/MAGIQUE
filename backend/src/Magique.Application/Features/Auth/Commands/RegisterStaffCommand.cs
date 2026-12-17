@@ -60,6 +60,8 @@ public class RegisterStaffCommandHandler : IRequestHandler<RegisterStaffCommand,
         string pinSalt = string.Empty;
         if (!string.IsNullOrWhiteSpace(request.Pin))
         {
+            if (request.Pin.Length != 4)
+                throw new ArgumentException("New PIN must contain 4 digits.");
             var (isPinValid, pinError) = PasswordValidator.ValidatePin(request.Pin);
             if (!isPinValid)
             {
