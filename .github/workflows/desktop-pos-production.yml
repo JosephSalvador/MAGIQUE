@@ -1,0 +1,65 @@
+name: Publish Windows Bar POS to Production
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/magique_pos/**'
+      - 'packages/**'
+      - 'deploy/desktop-pos/**'
+      - 'backend/src/Magique.Api/Controllers/DesktopPosDownloadsController.cs'
+      - '.github/workflows/desktop-pos-production.yml'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+concurrency:
+  group: magique-desktop-pos-production
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - working-directory: apps/magique_pos
+        run: flutter build windows --release --no-tree-shake-icons --dart-define=API_URL=https://api.magiquegroup.com
+      - run: python "deploy/desktop-pos/build_release.py" --release-dir apps/magique_pos/build/windows/x64/runner/Release --output desktop-out --version "${{ github.sha }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-pos
+          path: desktop-out/
+          retention-days: 3
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-pos
+          path: desktop-out
+      - name: Publish verified bundle on production VPS
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ vars.VPS_HOST }}
+          USER_NAME: ${{ vars.VPS_USER }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ && "$USER_NAME" =~ ^[a-z_][a-z0-9_-]*$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/desktop_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/desktop_key ~/.ssh/known_hosts
+          curl -fsS --retry 60 --retry-delay 10 --retry-all-errors https://api.magiquegroup.com/api/v1/desktop/pos/status >/dev/null
+          cp deploy/desktop-pos/publish-desktop-pos.sh desktop-out/
+          remote="/tmp/magique-pos-$RUN_ID"
+          ssh -i ~/.ssh/desktop_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "umask 077; mkdir '$remote'"
+          tar -C desktop-out -cf - . | ssh -i ~/.ssh/desktop_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "tar -xf - -C '$remote'"
+          ssh -i ~/.ssh/desktop_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "bash '$remote/publish-desktop-pos.sh' '$remote'"
+          curl -fsS https://api.magiquegroup.com/api/v1/desktop/pos/manifest >/dev/null
