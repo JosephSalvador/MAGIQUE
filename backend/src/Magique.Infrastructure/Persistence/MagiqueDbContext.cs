@@ -96,6 +96,7 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<BarInterVenueTransfer> BarInterVenueTransfers => Set<BarInterVenueTransfer>();
     public DbSet<BarStockAdjustment> BarStockAdjustments => Set<BarStockAdjustment>();
     public DbSet<BarOfflineSyncRecord> BarOfflineSyncRecords => Set<BarOfflineSyncRecord>();
+    public DbSet<PosTerminal> PosTerminals => Set<PosTerminal>();
 
     // Security Audit & Notifications (audit)
     public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();

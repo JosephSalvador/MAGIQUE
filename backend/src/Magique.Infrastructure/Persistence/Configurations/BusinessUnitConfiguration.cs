@@ -23,9 +23,19 @@ public class BusinessUnitConfiguration : IEntityTypeConfiguration<BusinessUnit>
             .IsRequired()
             .HasMaxLength(128);
 
+        builder.Property(b => b.Category)
+            .IsRequired()
+            .HasMaxLength(64)
+            .HasDefaultValue("Corporate");
+
         builder.Property(b => b.BusinessType)
             .IsRequired()
             .HasMaxLength(64);
+
+        builder.Property(b => b.EnabledModulesCsv)
+            .IsRequired()
+            .HasMaxLength(512)
+            .HasDefaultValue("FinanceAccounting,AssetManagement,InvoiceManagement,UsersAccess,AuditLogs,Settings");
 
         builder.Property(b => b.OfficeLocation)
             .IsRequired()

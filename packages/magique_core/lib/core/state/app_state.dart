@@ -283,68 +283,43 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  // Registered Companies / Offices (Mutable to allow registering new companies)
-  final List<BusinessUnit> _businessUnits = const bool.fromEnvironment('dart.vm.product') ? [
-    const BusinessUnit(id:'b795b920-1297-4c94-8bf0-c43ecab89829',code:'MN-HQ',name:'Magical Network',businessType:'Holding',officeLocation:'Tanzania'),
-  ] : [
-    const BusinessUnit(
-      id: '11111111-1111-1111-1111-111111111111',
-      code: 'MQ-MEDIA',
-      name: 'Magique Media & Film Studios Ltd',
-      businessType: 'Production & Creative',
-      officeLocation: 'Masaki Creative Hub, Dar es Salaam',
-      tinNumber: '145-882-901',
-      vrnNumber: '40-228193-X',
-      totalAssetsCount: 0,
-      totalAssetValueTzs: 0.0,
-      departments: [
-        'Production & Media',
-        'Camera & Lighting',
-        'Audio Post-Production',
-        'Equipment Store',
-        'Finance & Billing',
-        'Executive Governance',
-      ],
-    ),
-    const BusinessUnit(
-      id: '22222222-2222-2222-2222-222222222222',
-      code: 'MQ-LOUNGE',
-      name: 'Magique Luxury Lounge Ltd',
-      businessType: 'Hospitality & Beverage',
-      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      tinNumber: '145-882-902',
-      vrnNumber: '40-228194-Y',
-      totalAssetsCount: 0,
-      totalAssetValueTzs: 0.0,
-      departments: [
-        'Bar Dispensing',
-        'Floor Service',
-        'Kitchen & Catering',
-        'Hospitality Management',
-        'Main Store',
-        'Finance & Billing',
-      ],
-    ),
-    const BusinessUnit(
-      id: '33333333-3333-3333-3333-333333333333',
-      code: 'MQ-EVENTS',
-      name: 'Magique Events & Sound Ltd',
-      businessType: 'Stage, Sound & Lighting',
-      officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
-      tinNumber: '145-882-903',
-      vrnNumber: '40-228195-Z',
-      totalAssetsCount: 0,
-      totalAssetValueTzs: 0.0,
-      departments: [
-        'Stage & Rigging',
-        'Sound & Acoustics',
-        'Intelligent Lighting',
-        'Operations & Logistics',
-        'Equipment Store',
-        'Finance & Billing',
-      ],
-    ),
-  ];
+  // Registered Companies / Offices: empty by default in production (synced from PostgreSQL).
+  // Demo companies are only populated when ENABLE_DEMO_MODE=true.
+  final List<BusinessUnit> _businessUnits = enableDemoMode
+      ? [
+          const BusinessUnit(
+            id: '11111111-1111-1111-1111-111111111111',
+            code: 'MQ-MEDIA',
+            name: 'Magique Media & Film Studios Ltd',
+            category: 'MediaProduction',
+            businessType: 'Production & Creative',
+            officeLocation: 'Masaki Creative Hub, Dar es Salaam',
+            tinNumber: '145-882-901',
+            vrnNumber: '40-228193-X',
+            departments: ['Production & Media', 'Equipment Store', 'Finance & Billing'],
+          ),
+          const BusinessUnit(
+            id: '22222222-2222-2222-2222-222222222222',
+            code: 'MQ-LOUNGE',
+            name: 'Magique Luxury Lounge Ltd',
+            category: 'HospitalityBar',
+            businessType: 'Hospitality & Beverage',
+            officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+            tinNumber: '145-882-902',
+            vrnNumber: '40-228194-Y',
+            enabledModules: [
+              'FinanceAccounting',
+              'AssetManagement',
+              'InvoiceManagement',
+              'BarInventory',
+              'UsersAccess',
+              'AuditLogs',
+              'Settings',
+            ],
+            departments: ['Bar Dispensing', 'Floor Service', 'Kitchen & Catering', 'Main Store', 'Finance & Billing'],
+          ),
+        ]
+      : <BusinessUnit>[];
 
   List<BusinessUnit> get managedCompanies => List.unmodifiable(_businessUnits);
   List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits.where((b)=>b.isActive));
@@ -410,15 +385,21 @@ class AppState extends ChangeNotifier {
     return '$baseCode-$counter';
   }
 
-  void registerBusinessUnit({
+  Future<Map<String, dynamic>> registerBusinessUnit({
     required String name,
     required String code,
     required String businessType,
     required String officeLocation,
     String? tinNumber,
     String? vrnNumber,
+    String currency = 'TZS',
+    String category = 'Corporate',
+    List<String>? enabledModules,
     List<String> departments = const [],
-  }) {
+    bool autoCreateStarterBarSetup = true,
+    String? managerFullName,
+    String? managerEmail,
+  }) async {
     final defaultDepts = departments.isNotEmpty
         ? departments
         : ['Operations', 'Finance & Billing', 'General Administration'];
@@ -427,39 +408,67 @@ class AppState extends ChangeNotifier {
         ? generateCompanyCode(name, location: officeLocation)
         : code.trim().toUpperCase();
 
+    if (ApiService.hasActiveSession) {
+      final res = await ApiService.createBusinessUnit(
+        code: normalizedCode,
+        name: name,
+        businessType: businessType,
+        officeLocation: officeLocation,
+        taxIdentificationNumber: tinNumber,
+        vrnNumber: vrnNumber,
+        currency: currency,
+        category: category,
+        enabledModules: enabledModules,
+        departments: departments,
+        autoCreateStarterBarSetup: autoCreateStarterBarSetup,
+        managerFullName: managerFullName,
+        managerEmail: managerEmail,
+      );
+      if (res['success'] == true && res['data'] is Map<String, dynamic>) {
+        final b = res['data'] as Map<String, dynamic>;
+        final created = BusinessUnit(
+          id: (b['id'] ?? '').toString(),
+          code: (b['code'] ?? normalizedCode).toString(),
+          name: (b['name'] ?? name).toString(),
+          category: (b['category'] ?? category).toString(),
+          businessType: (b['businessType'] ?? businessType).toString(),
+          officeLocation: (b['officeLocation'] ?? officeLocation).toString(),
+          tinNumber: b['taxIdentificationNumber']?.toString() ?? tinNumber?.trim(),
+          vrnNumber: b['vrnNumber']?.toString() ?? vrnNumber?.trim(),
+          currency: (b['currency'] ?? currency).toString(),
+          isActive: b['isActive'] != false,
+          enabledModules: (b['enabledModules'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+              enabledModules ??
+              const ['FinanceAccounting', 'AssetManagement', 'InvoiceManagement', 'UsersAccess', 'AuditLogs', 'Settings'],
+          departments: (b['departments'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? defaultDepts,
+        );
+        _businessUnits.add(created);
+        notifyListeners();
+        unawaited(syncFromBackendApi());
+        return {'success': true, 'businessUnit': created};
+      }
+      return res;
+    }
+
     final newUnit = BusinessUnit(
       id: 'bu-${DateTime.now().millisecondsSinceEpoch}',
       code: normalizedCode,
       name: name.trim(),
+      category: category,
       businessType: businessType.trim(),
       officeLocation: officeLocation.trim(),
       tinNumber: tinNumber?.trim(),
       vrnNumber: vrnNumber?.trim(),
+      currency: currency,
       totalAssetsCount: 0,
       totalAssetValueTzs: 0.0,
+      enabledModules: enabledModules ??
+          const ['FinanceAccounting', 'AssetManagement', 'InvoiceManagement', 'UsersAccess', 'AuditLogs', 'Settings'],
       departments: defaultDepts,
     );
     _businessUnits.add(newUnit);
-
-    // Audit log entry
-    securityAuditLogs.insert(
-      0,
-      SecurityAuditEntry(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        timestamp: DateTime.now(),
-        actorName: currentPersona.name,
-        actorEmployeeCode: currentPersona.initials,
-        action: 'COMPANY_REGISTERED',
-        category: 'GOVERNANCE',
-        resource: 'BusinessUnit',
-        resourceId: newUnit.id,
-        businessUnitName: newUnit.name,
-        ipAddress: '192.168.1.1',
-        isSuccess: true,
-      ),
-    );
-
     notifyListeners();
+    return {'success': true, 'businessUnit': newUnit};
   }
 
   final Map<UserRole, RolePersona> personas = {
@@ -948,7 +957,7 @@ class AppState extends ChangeNotifier {
       final liveAssetRequests = results[5];
       final liveInvoices = results[6];
 
-      if (liveBusinessUnits != null && liveBusinessUnits.isNotEmpty) {
+      if (liveBusinessUnits != null) {
         final existingById = {for (final b in _businessUnits) b.id: b};
         _businessUnits
           ..clear()
@@ -959,6 +968,7 @@ class AppState extends ChangeNotifier {
               id: id,
               code: (b['code'] ?? '').toString(),
               name: (b['name'] ?? '').toString(),
+              category: (b['category'] ?? prev?.category ?? 'Corporate').toString(),
               businessType: (b['businessType'] ?? 'Enterprise').toString(),
               officeLocation: (b['officeLocation'] ?? '').toString(),
               tinNumber: (b['taxIdentificationNumber'] ?? b['tinNumber'] ?? prev?.tinNumber)?.toString(),
@@ -967,6 +977,12 @@ class AppState extends ChangeNotifier {
               isActive: b['isActive'] != false,
               totalAssetsCount: (b['totalAssetsCount'] as num?)?.toInt() ?? 0,
               totalAssetValueTzs: (b['totalAssetValueTzs'] as num?)?.toDouble() ?? 0.0,
+              enabledModules: (b['enabledModules'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+                  prev?.enabledModules ??
+                  const ['FinanceAccounting', 'AssetManagement', 'InvoiceManagement', 'UsersAccess', 'AuditLogs', 'Settings'],
+              departments: (b['departments'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+                  prev?.departments ??
+                  const [],
             );
           }));
       }
@@ -1178,7 +1194,7 @@ class AppState extends ChangeNotifier {
       _lastSyncedAt = DateTime.now();
 
       // Persist to local disk cache for instant offline retrieval
-      if (liveBusinessUnits != null && liveBusinessUnits.isNotEmpty) {
+      if (liveBusinessUnits != null) {
         unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyBusinessUnits, liveBusinessUnits));
       }
       if (liveUsers != null) {

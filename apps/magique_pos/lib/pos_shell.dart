@@ -37,13 +37,17 @@ class _PosShellState extends State<PosShell> {
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
         role == UserRole.mainStoreManager ||
+        role == UserRole.groupBarManager ||
+        role == UserRole.directorOfOperations ||
         widget.state.currentPersona.isGroupOwner;
   }
 
   bool get _canQuickRegisterStaff {
     final role = widget.state.currentRole;
     return role == UserRole.managingDirector ||
-        role == UserRole.barOperationsManager;
+        role == UserRole.barOperationsManager ||
+        role == UserRole.groupBarManager ||
+        widget.state.currentPersona.isGroupOwner;
   }
 
   bool get _canVoidItems {
@@ -51,6 +55,8 @@ class _PosShellState extends State<PosShell> {
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
         role == UserRole.mainStoreManager ||
+        role == UserRole.groupBarManager ||
+        role == UserRole.directorOfOperations ||
         widget.state.currentPersona.isGroupOwner;
   }
 
@@ -339,6 +345,7 @@ class _PosShellState extends State<PosShell> {
                   child: BarFloorAndCockpitScreen(
                     snapshot: _snapshot,
                     isSwahili: sw,
+                    canManageCatalog: _canManageShift,
                     onRefresh: _loadWorkspace,
                     onNotify: _notify,
                     onOrderSubmitted: () {
@@ -356,6 +363,7 @@ class _PosShellState extends State<PosShell> {
                     fallbackBusinessUnitId: (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
                     isSwahili: sw,
                     canVoidItems: _canVoidItems,
+                    canManageCatalog: _canManageShift,
                     darkMode: isDark,
                     onRefresh: _loadWorkspace,
                     onNotify: _notify,

@@ -192,7 +192,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
-              if (_activeScreen == 3 && _isManagerOrStore && resolvedBusinessUnitId != null)
+              if (_isManagerOrStore && resolvedBusinessUnitId != null)
                 ElevatedButton.icon(
                   onPressed: () => AddBarProductDialog.show(
                     context: context,
@@ -233,27 +233,13 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             ],
           ),
 
-          if (_canAuditOrReport)
-            SizedBox(height:64,child:ListView(scrollDirection:Axis.horizontal,children:[
-              for(final item in [
-                if(_isManagerOrStore)...[
-                  (8,Icons.table_restaurant,sw?'Maeneo':'Areas'),
-                  (3,Icons.inventory_2_outlined,sw?'Stoo':'Stock'),
-                  (4,Icons.local_shipping_outlined,sw?'Pokea':'Receive'),
-                ],
-                (5,Icons.schedule,sw?'Zamu':'Shifts'),
-                (6,Icons.assessment_outlined,sw?'Ripoti':'Reports'),
-              ])
-                Padding(padding:const EdgeInsets.only(right:8,top:6,bottom:8),
-                  child:ChoiceChip(showCheckmark:false,selected:_activeScreen==item.$1,
-                    avatar:Icon(item.$2,size:20),label:Text(item.$3),
-                    onSelected:(_)=>widget.state.navigateToModule(widget.state.activeModule,subScreenIndex:item.$1))),
-            ])),
+          // DEDICATED SINGLE-PURPOSE WORKSPACE SCREEN (Zero Numbered Sub-Pills)
           if (_activeScreen == 0)
             BarFloorAndCockpitScreen(
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
+              canManageCatalog: _isManagerOrStore,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )

@@ -4,6 +4,7 @@ import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import '../bar_ui_kit.dart';
+import '../widgets/add_bar_product_dialog.dart';
 import '../widgets/bar_starter_setup_card.dart';
 import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_product_tile.dart';
@@ -16,6 +17,7 @@ class PosCountersTab extends StatefulWidget {
   final String? fallbackBusinessUnitId;
   final bool isSwahili;
   final bool canVoidItems;
+  final bool canManageCatalog;
   final bool darkMode;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
@@ -27,6 +29,7 @@ class PosCountersTab extends StatefulWidget {
     this.fallbackBusinessUnitId,
     required this.isSwahili,
     required this.canVoidItems,
+    this.canManageCatalog = false,
     this.darkMode = false,
     required this.onRefresh,
     required this.onNotify,
@@ -443,6 +446,29 @@ class _PosCountersTabState extends State<PosCountersTab> {
                 ),
               ),
             ),
+            if (widget.canManageCatalog &&
+                (widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId) != null) ...[
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                onPressed: () => AddBarProductDialog.show(
+                  context: context,
+                  businessUnitId: (widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId)!,
+                  stations: widget.snapshot.stations,
+                  isSwahili: sw,
+                  onSuccess: widget.onRefresh,
+                  onNotify: widget.onNotify,
+                ),
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: Text(
+                  sw ? 'Bidhaa' : 'Add Product',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 10),
@@ -495,12 +521,25 @@ class _PosCountersTabState extends State<PosCountersTab> {
         const SizedBox(height: 12),
 
         if (widget.snapshot.products.isEmpty)
-          BarStarterSetupCard(
-            businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
-            isSwahili: sw,
-            onRefresh: widget.onRefresh,
-            onNotify: widget.onNotify,
-          )
+          widget.canManageCatalog
+              ? BarStarterSetupCard(
+                  businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
+                  isSwahili: sw,
+                  onRefresh: widget.onRefresh,
+                  onNotify: widget.onNotify,
+                )
+              : Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Center(
+                    child: Text(
+                      sw
+                          ? 'Menyu haijawekwa bado — wasiliana na Meneja wa Bar.'
+                          : 'No products available yet — ask your Bar Manager to add menu items.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13.5, color: palette.muted),
+                    ),
+                  ),
+                )
         else if (products.isEmpty)
           Padding(
             padding: const EdgeInsets.all(32),

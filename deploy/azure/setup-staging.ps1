@@ -74,8 +74,8 @@ $envVars = @(
     "Cors__AllowedOrigins=$CorsOrigins",
     "Seed__EnableInitialSeed=true",
     "Maintenance__WipeDataToSuperAdminOnly=false",
-    "Google__ClientId=95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com",
-    "GoogleAuth__ClientId=95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com"
+    "Google__ClientId=95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com",
+    "GoogleAuth__ClientId=95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com"
 )
 
 if ($r2Access -and $r2Secret) {

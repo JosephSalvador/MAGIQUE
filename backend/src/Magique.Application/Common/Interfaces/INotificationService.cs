@@ -17,7 +17,8 @@ public interface INotificationService
         string? targetTab = null,
         string? entityId = null,
         string? dedupeKey = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Guid? excludeActorUserId = null);
 
     Task<NotificationDto?> NotifyUserAsync(
         Guid recipientUserId,

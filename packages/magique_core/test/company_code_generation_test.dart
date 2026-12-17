@@ -16,10 +16,17 @@ void main() {
       );
     });
 
-    test('resolves collisions using location tag then numeric suffix', () {
+    test('resolves collisions using location tag then numeric suffix', () async {
       final state = AppState(initialLoggedIn: true);
 
-      // MQ-EVENTS already exists in default businessUnits
+      // Register initial MQ-EVENTS unit (production starts with empty businessUnits)
+      await state.registerBusinessUnit(
+        name: 'Magique Events & Sound Ltd',
+        code: 'MQ-EVENTS',
+        businessType: 'Events',
+        officeLocation: 'Mikocheni',
+      );
+
       expect(
         state.generateCompanyCode('Magique Events Arusha', location: 'Arusha'),
         'MQ-EVENTS-ARU',
@@ -29,7 +36,7 @@ void main() {
         'MQ-EVENTS-2',
       );
 
-      state.registerBusinessUnit(
+      await state.registerBusinessUnit(
         name: 'Magique Events & Sound 2',
         code: '',
         businessType: 'Events',
@@ -37,7 +44,7 @@ void main() {
       );
       expect(state.businessUnits.last.code, 'MQ-EVENTS-DAR');
 
-      state.registerBusinessUnit(
+      await state.registerBusinessUnit(
         name: 'Magique Events & Sound 3',
         code: '',
         businessType: 'Events',
@@ -56,9 +63,9 @@ void main() {
       expect(state.generateCompanyCode('--- & ---'), 'MQ-UNIT');
     });
 
-    test('registerBusinessUnit normalizes manual codes to uppercase', () {
+    test('registerBusinessUnit normalizes manual codes to uppercase', () async {
       final state = AppState(initialLoggedIn: true);
-      state.registerBusinessUnit(
+      await state.registerBusinessUnit(
         name: 'Custom Studio',
         code: '  vip-01 ',
         businessType: 'Creative',

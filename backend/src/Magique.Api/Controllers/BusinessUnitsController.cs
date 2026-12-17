@@ -216,7 +216,9 @@ public class BusinessUnitsController : ControllerBase
                 request.TaxIdentificationNumber,
                 request.VrnNumber,
                 request.Currency,
-                request.IsActive
+                request.IsActive,
+                request.Category,
+                request.EnabledModules
             ));
             return Ok(new { updated = true });
         }
@@ -244,7 +246,15 @@ public class BusinessUnitsController : ControllerBase
                 request.BusinessType,
                 request.OfficeLocation,
                 request.TaxIdentificationNumber,
-                request.Currency
+                request.Currency,
+                request.VrnNumber,
+                request.Category,
+                request.EnabledModules,
+                request.Departments,
+                request.AutoCreateStarterBarSetup,
+                request.ManagerFullName,
+                request.ManagerEmail,
+                GetCurrentUserId()
             ));
 
             return CreatedAtAction(nameof(GetBusinessUnits), null, business);
@@ -263,7 +273,9 @@ public record UpdateBusinessUnitRequest(
     string? TaxIdentificationNumber = null,
     string? VrnNumber = null,
     string Currency = "TZS",
-    bool IsActive = true
+    bool IsActive = true,
+    string? Category = null,
+    List<string>? EnabledModules = null
 );
 
 public record CreateLocationRequest(

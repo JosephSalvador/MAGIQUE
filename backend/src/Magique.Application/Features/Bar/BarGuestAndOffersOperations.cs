@@ -705,7 +705,12 @@ public record SubmitGuestServicePingCommand(
 public class SubmitGuestServicePingCommandHandler : IRequestHandler<SubmitGuestServicePingCommand, bool>
 {
     private readonly IMagiqueDbContext _db;
-    public SubmitGuestServicePingCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public SubmitGuestServicePingCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<bool> Handle(SubmitGuestServicePingCommand request, CancellationToken ct)
     {
@@ -730,6 +735,9 @@ public class SubmitGuestServicePingCommandHandler : IRequestHandler<SubmitGuestS
                 targetTable.WaiterCallRequested = true;
             targetTable.ServiceRequestedAtUtc = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
+
+            await BarNotificationEmitter.NotifyGuestPingAsync(
+                _notifications, buId, targetTable.Id, targetTable.Label, request.PingType, ct);
         }
 
         return true;
@@ -746,7 +754,12 @@ public record SubmitGuestFeedbackCommand(
 public class SubmitGuestFeedbackCommandHandler : IRequestHandler<SubmitGuestFeedbackCommand, BarGuestFeedbackDto>
 {
     private readonly IMagiqueDbContext _db;
-    public SubmitGuestFeedbackCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public SubmitGuestFeedbackCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarGuestFeedbackDto> Handle(SubmitGuestFeedbackCommand request, CancellationToken ct)
     {
@@ -764,6 +777,8 @@ public class SubmitGuestFeedbackCommandHandler : IRequestHandler<SubmitGuestFeed
 
         await _db.BarGuestFeedbacks.AddAsync(fb, ct);
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyGuestFeedbackAsync(_notifications, buId, fb.Id, fb.Rating, fb.Comment, ct);
 
         return new BarGuestFeedbackDto(fb.Id, fb.VenueTableId, fb.TableLabel, fb.OrderNumber, fb.Rating, fb.Comment, fb.Acknowledged, fb.CreatedAt);
     }

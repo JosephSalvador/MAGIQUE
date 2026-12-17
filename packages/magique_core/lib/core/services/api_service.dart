@@ -29,7 +29,10 @@ class ApiService {
   );
 
   // Google OAuth 2.0 Web Client ID
-  static const String googleClientId = '95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com';
+  static const String googleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+    defaultValue: '95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com',
+  );
 
   static String? _authToken;
   static String? _refreshToken;
@@ -258,6 +261,8 @@ class ApiService {
     required String pin,
     String? terminalCode,
     String? selectedRole,
+    String? terminalBusinessUnitId,
+    String? terminalDeviceToken,
   }) async {
     try {
       final payload = <String, dynamic>{
@@ -267,6 +272,12 @@ class ApiService {
       };
       if (selectedRole != null && selectedRole.trim().isNotEmpty) {
         payload['selectedRole'] = selectedRole.trim();
+      }
+      if (terminalBusinessUnitId != null && terminalBusinessUnitId.trim().isNotEmpty) {
+        payload['terminalBusinessUnitId'] = terminalBusinessUnitId.trim();
+      }
+      if (terminalDeviceToken != null && terminalDeviceToken.trim().isNotEmpty) {
+        payload['terminalDeviceToken'] = terminalDeviceToken.trim();
       }
       final response = await http.post(
         Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
@@ -755,6 +766,101 @@ class ApiService {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Registers a new subsidiary / venue in PostgreSQL with category, enabled modules,
+  /// default departments, primary location, optional starter bar setup, and optional venue manager.
+  static Future<Map<String, dynamic>> createBusinessUnit({
+    required String code,
+    required String name,
+    required String businessType,
+    required String officeLocation,
+    String? taxIdentificationNumber,
+    String? vrnNumber,
+    String currency = 'TZS',
+    String category = 'Corporate',
+    List<String>? enabledModules,
+    List<String>? departments,
+    bool autoCreateStarterBarSetup = true,
+    String? managerFullName,
+    String? managerEmail,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/business-units'),
+            headers: _headers(),
+            body: jsonEncode({
+              'code': code.trim().toUpperCase(),
+              'name': name.trim(),
+              'businessType': businessType.trim(),
+              'officeLocation': officeLocation.trim(),
+              if (taxIdentificationNumber != null && taxIdentificationNumber.trim().isNotEmpty)
+                'taxIdentificationNumber': taxIdentificationNumber.trim(),
+              if (vrnNumber != null && vrnNumber.trim().isNotEmpty)
+                'vrnNumber': vrnNumber.trim(),
+              'currency': currency.trim().toUpperCase(),
+              'category': category,
+              if (enabledModules != null) 'enabledModules': enabledModules,
+              if (departments != null && departments.isNotEmpty) 'departments': departments,
+              'autoCreateStarterBarSetup': autoCreateStarterBarSetup,
+              if (managerFullName != null && managerFullName.trim().isNotEmpty)
+                'managerFullName': managerFullName.trim(),
+              if (managerEmail != null && managerEmail.trim().isNotEmpty)
+                'managerEmail': managerEmail.trim().toLowerCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 12)));
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return {'success': true, 'data': jsonDecode(response.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to register company')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
+    }
+  }
+
+  /// Pairs a POS desktop/tablet to a specific Bar/Venue using a one-time 6-digit code.
+  static Future<Map<String, dynamic>> pairPosTerminal(String pairingCode) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/bar/terminals/pair'),
+        headers: _headers(requiresAuth: false),
+        body: jsonEncode({'pairingCode': pairingCode.trim()}),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(response, 'Invalid pairing code')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
+    }
+  }
+
+  /// Registers a POS terminal directly on manager first-login provisioning.
+  static Future<Map<String, dynamic>> registerPosTerminal({
+    required String businessUnitId,
+    String? name,
+    String? barStationId,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/terminals/register'),
+            headers: _headers(),
+            body: jsonEncode({
+              'businessUnitId': businessUnitId,
+              if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+              if (barStationId != null && barStationId.trim().isNotEmpty) 'barStationId': barStationId.trim(),
+            }),
+          ).timeout(const Duration(seconds: 10)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(response, 'Terminal registration failed')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
     }
   }
 

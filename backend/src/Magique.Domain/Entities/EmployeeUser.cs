@@ -45,8 +45,9 @@ public class EmployeeUser
     }
     public EmployeeProfile? EmployeeProfile { get; set; }
 
-    // Multi-Business Scope: Global (Owner / Group MD) vs BusinessUnit (branch/company staff)
+    // Multi-Business Scope: Global (Owner / Group MD), Category (Division Overseer), or BusinessUnit (branch/company staff)
     public UserScope Scope { get; set; } = UserScope.BusinessUnit;
+    public string? AssignedCategory { get; set; } // e.g. "HospitalityBar" when Scope == UserScope.Category
     public Guid? BusinessUnitId { get; set; }
     public string? BusinessUnitName { get; set; }
     public string? AdditionalBusinessUnitIdsCsv { get; set; }

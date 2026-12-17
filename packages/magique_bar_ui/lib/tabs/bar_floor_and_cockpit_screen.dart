@@ -17,6 +17,7 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
   final String? fallbackBusinessUnitId;
   final bool isSwahili;
   final bool darkMode;
+  final bool canManageCatalog;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
   final VoidCallback? onOrderSubmitted;
@@ -27,6 +28,7 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
     this.fallbackBusinessUnitId,
     required this.isSwahili,
     this.darkMode = false,
+    this.canManageCatalog = false,
     required this.onRefresh,
     required this.onNotify,
     this.onOrderSubmitted,
@@ -505,11 +507,37 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     // Empty starter setup when venue has zero products and zero stations
     if (widget.snapshot.products.isEmpty && widget.snapshot.stations.isEmpty) {
-      return BarStarterSetupCard(
-        businessUnitId: buId,
-        isSwahili: sw,
-        onRefresh: widget.onRefresh,
-        onNotify: widget.onNotify,
+      if (widget.canManageCatalog) {
+        return BarStarterSetupCard(
+          businessUnitId: buId,
+          isSwahili: sw,
+          onRefresh: widget.onRefresh,
+          onNotify: widget.onNotify,
+        );
+      }
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.local_bar_outlined, size: 42, color: Colors.grey),
+              const SizedBox(height: 12),
+              Text(
+                sw ? 'Menyu ya Bar haijawekwa bado' : 'Bar menu is not set up yet',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                sw
+                    ? 'Wasiliana na Meneja wa Bar kuongeza bidhaa na kaunta za eneo hili.'
+                    : 'Ask your Bar Manager to add products and counters for this venue.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 13, color: Colors.grey),
+              ),
+            ],
+          ),
+        ),
       );
     }
 

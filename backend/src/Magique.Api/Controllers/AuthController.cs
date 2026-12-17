@@ -100,7 +100,9 @@ public class AuthController : ControllerBase
                 request.Pin,
                 request.TerminalCode,
                 clientIp,
-                request.SelectedRole
+                request.SelectedRole,
+                request.TerminalBusinessUnitId,
+                request.TerminalDeviceToken
             ));
             return Ok(response);
         }
@@ -220,10 +222,10 @@ public class AuthController : ControllerBase
 
         try
         {
-            var success = await _mediator.Send(new ChangePinCommand(currentUserId, request.OldPin, request.NewPin, request.CurrentPassword));
+            var success = await _mediator.Send(new ChangePinCommand(currentUserId, request.OldPin, request.NewPin));
             if (!success)
             {
-                return BadRequest(new { message = "Failed to update PIN. Verify your current PIN or password." });
+                return BadRequest(new { message = "Failed to update PIN. Verify your old PIN and try again." });
             }
 
             return Ok(new { message = "PIN updated successfully." });

@@ -661,7 +661,12 @@ public record SubmitBarGrnCommand(
 public class SubmitBarGrnCommandHandler : IRequestHandler<SubmitBarGrnCommand, BarGrnDto>
 {
     private readonly IMagiqueDbContext _db;
-    public SubmitBarGrnCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public SubmitBarGrnCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarGrnDto> Handle(SubmitBarGrnCommand request, CancellationToken ct)
     {
@@ -699,6 +704,9 @@ public class SubmitBarGrnCommandHandler : IRequestHandler<SubmitBarGrnCommand, B
 
         await _db.BarGrnReceipts.AddAsync(grn, ct);
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyGrnSubmittedAsync(
+            _notifications, grn.BusinessUnitId, grn.Id, grn.GrnNumber, grn.SupplierName, request.ActorUserId, ct);
 
         return new BarGrnDto(
             grn.Id, grn.GrnNumber, product.Id, product.Name, grn.SupplierName, grn.SupplierInvoiceRef,
@@ -815,7 +823,12 @@ public record CreateBarRestockCommand(
 public class CreateBarRestockCommandHandler : IRequestHandler<CreateBarRestockCommand, BarRestockDto>
 {
     private readonly IMagiqueDbContext _db;
-    public CreateBarRestockCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public CreateBarRestockCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarRestockDto> Handle(CreateBarRestockCommand request, CancellationToken ct)
     {
@@ -844,6 +857,9 @@ public class CreateBarRestockCommandHandler : IRequestHandler<CreateBarRestockCo
         await _db.BarRestockTransfers.AddAsync(transfer, ct);
         await _db.SaveChangesAsync(ct);
 
+        await BarNotificationEmitter.NotifyRestockRequestedAsync(
+            _notifications, transfer.BusinessUnitId, transfer.Id, product.Name, transfer.RequestedUnits, request.ActorUserId, ct);
+
         return new BarRestockDto(
             transfer.Id, transfer.TransferCode, station.Id, station.Name, product.Id, product.Name,
             transfer.RequestedUnits, transfer.IssuedUnits, transfer.EmptyBottlesReturned,
@@ -864,11 +880,13 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
 {
     private readonly IMagiqueDbContext _db;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly INotificationService? _notifications;
 
-    public FulfillBarRestockCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null)
+    public FulfillBarRestockCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null, INotificationService? notifications = null)
     {
         _db = db;
         _pinVerifier = pinVerifier;
+        _notifications = notifications;
     }
 
     public async Task<BarRestockDto> Handle(FulfillBarRestockCommand request, CancellationToken ct)
@@ -928,6 +946,9 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
         }, ct);
 
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyRestockFulfilledAsync(
+            _notifications, transfer.BusinessUnitId, transfer.Id, product.Name, transfer.IssuedUnits, request.ActorUserId, ct);
 
         return new BarRestockDto(
             transfer.Id, transfer.TransferCode, transfer.BarStationId, transfer.BarStation?.Name ?? "",
@@ -1076,7 +1097,12 @@ public record CreateBarOrderCommand(
 public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderCommand, BarOrderDto>
 {
     private readonly IMagiqueDbContext _db;
-    public CreateBarOrderCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public CreateBarOrderCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarOrderDto> Handle(CreateBarOrderCommand request, CancellationToken ct)
     {
@@ -1330,6 +1356,14 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 
         await _db.SaveChangesAsync(ct);
 
+        bool hasKitchen = order.Tickets.Any(t =>
+            stationMap.TryGetValue(t.BarStationId, out var st) && st.StationType == BarStationType.Kitchen);
+        bool hasBar = order.Tickets.Any(t =>
+            !stationMap.TryGetValue(t.BarStationId, out var st) || st.StationType != BarStationType.Kitchen);
+        await BarNotificationEmitter.NotifyNewOrderAsync(
+            _notifications, buId, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "Counter",
+            hasBar, hasKitchen, request.WaiterUserId, ct);
+
         var itemDtos = order.Items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId,
             i.BarStationId.HasValue && stationMap.TryGetValue(i.BarStationId.Value, out var st) ? st.Name : "Counter",
@@ -1525,7 +1559,12 @@ public record IssueStationTicketCommand(Guid TicketId, Guid ActorUserId) : IRequ
 public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTicketCommand, BarStationTicketDto>
 {
     private readonly IMagiqueDbContext _db;
-    public IssueStationTicketCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public IssueStationTicketCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarStationTicketDto> Handle(IssueStationTicketCommand request, CancellationToken ct)
     {
@@ -1570,6 +1609,12 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
         }
 
         await _db.SaveChangesAsync(ct);
+
+        if (order.WaiterUserId.HasValue && order.WaiterUserId.Value != Guid.Empty && order.WaiterUserId.Value != request.ActorUserId)
+        {
+            await BarNotificationEmitter.NotifyTicketIssuedAsync(
+                _notifications, order.WaiterUserId.Value, order.BusinessUnitId, order.Id, order.OrderNumber, station.Name, ct);
+        }
 
         var itemDtos = items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId, station.Name, i.BarStationTicketId, i.SaleMode.ToString(),
@@ -1750,11 +1795,13 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
 {
     private readonly IMagiqueDbContext _db;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly INotificationService? _notifications;
 
-    public VoidBarOrderItemCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null)
+    public VoidBarOrderItemCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null, INotificationService? notifications = null)
     {
         _db = db;
         _pinVerifier = pinVerifier;
+        _notifications = notifications;
     }
 
     public async Task<BarOrderDto> Handle(VoidBarOrderItemCommand request, CancellationToken ct)
@@ -1817,6 +1864,9 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
 
         await _db.SaveChangesAsync(ct);
 
+        await BarNotificationEmitter.NotifyItemVoidedAsync(
+            _notifications, order.BusinessUnitId, order.Id, item.ItemName, request.Reason, request.ManagerUserId, ct);
+
         var itemDtos = order.Items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId,
             order.Tickets.FirstOrDefault(t => t.Id == i.BarStationTicketId)?.BarStation?.Name ?? "Counter",
@@ -1852,7 +1902,12 @@ public record ReportBarBreakageCommand(
 public class ReportBarBreakageCommandHandler : IRequestHandler<ReportBarBreakageCommand, BarBreakageDto>
 {
     private readonly IMagiqueDbContext _db;
-    public ReportBarBreakageCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public ReportBarBreakageCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarBreakageDto> Handle(ReportBarBreakageCommand request, CancellationToken ct)
     {
@@ -1885,6 +1940,9 @@ public class ReportBarBreakageCommandHandler : IRequestHandler<ReportBarBreakage
 
         await _db.BarBreakageRecords.AddAsync(record, ct);
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyBreakageReportedAsync(
+            _notifications, record.BusinessUnitId, record.Id, product.Name, record.Quantity, request.ActorUserId, ct);
 
         return new BarBreakageDto(
             record.Id, record.BreakageCode, station.Id, station.Name, product.Id, product.Name,

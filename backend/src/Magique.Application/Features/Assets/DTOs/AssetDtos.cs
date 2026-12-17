@@ -14,7 +14,10 @@ public record BusinessUnitDto(
     int TotalAssetsCount,
     decimal TotalAssetValueTzs,
     string? TaxIdentificationNumber = null,
-    string? VrnNumber = null
+    string? VrnNumber = null,
+    string Category = "Corporate",
+    List<string>? EnabledModules = null,
+    List<string>? Departments = null
 );
 
 public record CreateBusinessUnitRequest(
@@ -23,7 +26,14 @@ public record CreateBusinessUnitRequest(
     string BusinessType,
     string OfficeLocation,
     string? TaxIdentificationNumber = null,
-    string Currency = "TZS"
+    string Currency = "TZS",
+    string? VrnNumber = null,
+    string? Category = null,
+    List<string>? EnabledModules = null,
+    List<string>? Departments = null,
+    bool AutoCreateStarterBarSetup = true,
+    string? ManagerFullName = null,
+    string? ManagerEmail = null
 );
 
 public record AssetItemDto(

@@ -24,9 +24,16 @@ class BarDutyButton extends StatelessWidget {
         (snapshot.stations.length == 1
             ? snapshot.stations.first.businessUnitId
             : null);
-    return IconButton(
-      icon: const Icon(Icons.badge_outlined),
-      tooltip: sw ? 'Zamu na pesa' : 'Shift and cash',
+    return OutlinedButton.icon(
+      icon: const Icon(Icons.badge_outlined, size: 16),
+      label: Text(
+        sw ? 'Zamu & Pesa' : 'Shift & Duty',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        visualDensity: VisualDensity.compact,
+      ),
       onPressed: () async {
         final units = snapshot.stations.map((e) => e.businessUnitId).toSet();
         final selected = unit ??

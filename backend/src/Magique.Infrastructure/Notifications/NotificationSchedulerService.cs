@@ -165,5 +165,30 @@ public class NotificationSchedulerService : BackgroundService
                 dedupeKey: $"STAFF_PENDING:{pending.Id}:{todayKey}",
                 cancellationToken: cancellationToken);
         }
+        // 4. Bar Guest Ping Escalations (unanswered Call Waiter / Bill Request > 3 minutes)
+        var escalationThreshold = now.AddMinutes(-3);
+        var overdueTables = await db.VenueTables
+            .AsNoTracking()
+            .Where(t => (t.WaiterCallRequested || t.BillRequested) &&
+                        t.ServiceRequestedAtUtc != null &&
+                        t.ServiceRequestedAtUtc <= escalationThreshold)
+            .ToListAsync(cancellationToken);
+
+        foreach (var tbl in overdueTables)
+        {
+            var reason = tbl.BillRequested ? "Bill request" : "Waiter call";
+            await notificationService.NotifyRolesAsync(
+                roles: new[] { UserRole.BarSupervisor, UserRole.BarOperationsManager },
+                businessUnitId: tbl.BusinessUnitId,
+                type: "BAR_GUEST_PING_ESCALATED",
+                severity: NotificationSeverity.Critical,
+                title: $"Escalated: {tbl.Label} waiting >3 min",
+                message: $"{reason} at {tbl.Label} has not been attended yet.",
+                targetModule: AppModule.BarInventory,
+                targetTab: "floor",
+                entityId: tbl.Id.ToString(),
+                dedupeKey: $"BAR_PING_ESC:{tbl.Id}:{tbl.ServiceRequestedAtUtc:yyyyMMddHHmm}",
+                cancellationToken: cancellationToken);
+        }
     }
 }

@@ -55,7 +55,7 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
         {
             var configuredClientId = _configuration?["Google:ClientId"]
                 ?? _configuration?["GoogleAuth:ClientId"]
-                ?? "95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com";
+                ?? "95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com";
 
             bool tokenVerified = false;
 

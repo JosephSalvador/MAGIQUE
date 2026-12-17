@@ -1338,10 +1338,48 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
   final locCtrl = TextEditingController();
   final tinCtrl = TextEditingController();
   final vrnCtrl = TextEditingController();
-  final deptsCtrl = TextEditingController(text: 'Operations, Finance & Billing, General Store');
+  final deptsCtrl = TextEditingController(text: 'Bar Dispensing, Floor Service, Kitchen, Main Store, Management, Finance & Billing');
+  final mgrNameCtrl = TextEditingController();
+  final mgrEmailCtrl = TextEditingController();
   final formKey = GlobalKey<FormState>();
   bool showMoreDetails = false;
   bool isCodeManuallyEdited = false;
+  bool isSaving = false;
+  String selectedCategory = 'HospitalityBar';
+  bool enableBarModule = true;
+  bool autoStarterBar = true;
+  typeCtrl.text = 'Hospitality & Beverage';
+
+  void applyCategoryPreset(String cat) {
+    selectedCategory = cat;
+    switch (cat) {
+      case 'HospitalityBar':
+        typeCtrl.text = 'Hospitality & Beverage';
+        enableBarModule = true;
+        deptsCtrl.text = 'Bar Dispensing, Floor Service, Kitchen, Main Store, Management, Finance & Billing';
+        break;
+      case 'MediaProduction':
+        typeCtrl.text = 'Production & Creative';
+        enableBarModule = false;
+        deptsCtrl.text = 'Production & Media, Camera & Lighting, Equipment Store, Finance & Billing';
+        break;
+      case 'EventsSound':
+        typeCtrl.text = 'Stage, Sound & Events';
+        enableBarModule = false;
+        deptsCtrl.text = 'Stage & Rigging, Sound & Lighting, Equipment Store, Operations, Finance & Billing';
+        break;
+      case 'Hybrid':
+        typeCtrl.text = 'Hospitality & Events';
+        enableBarModule = true;
+        deptsCtrl.text = 'Bar Dispensing, Floor Service, Events & Equipment, Main Store, Finance & Billing';
+        break;
+      default:
+        typeCtrl.text = 'Corporate & General Operations';
+        enableBarModule = false;
+        deptsCtrl.text = 'Operations, Finance & Billing, General Administration';
+        break;
+    }
+  }
 
   void syncAutoCode() {
     if (isCodeManuallyEdited) return;
@@ -1386,6 +1424,30 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      state.isSwahili ? 'Aina ya Biashara / Kategoria' : 'Industry Category',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final entry in const [
+                          ('HospitalityBar', 'Bar / Lounge'),
+                          ('MediaProduction', 'Media / Studio'),
+                          ('EventsSound', 'Events / Sound'),
+                          ('Corporate', 'Corporate'),
+                          ('Hybrid', 'Hybrid'),
+                        ])
+                          ChoiceChip(
+                            label: Text(entry.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                            selected: selectedCategory == entry.$1,
+                            onSelected: (_) => setDlgState(() => applyCategoryPreset(entry.$1)),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: nameCtrl,
                       onChanged: (_) => syncAutoCode(),
@@ -1472,6 +1534,50 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
                           : null,
                     ),
                     const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.subtleSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            state.isSwahili
+                                ? 'Moduli za Msingi (Kila Kampuni): Fedha, Mali, Ankara, Wafanyakazi'
+                                : 'Core Modules (Always Included): Finance, Assets, Invoices, Staff & Audit',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                          ),
+                          SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              state.isSwahili ? 'Washa Moduli ya Bar & POS' : 'Enable Bar & Hospitality POS Module',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                            value: enableBarModule,
+                            onChanged: (v) => setDlgState(() => enableBarModule = v),
+                          ),
+                          if (enableBarModule)
+                            CheckboxListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(
+                                state.isSwahili
+                                    ? 'Tengeneza Stoo Kuu na Kaunta ya Bar kiotomatiki'
+                                    : 'Auto-create starter Main Store & Main Bar Counter',
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              value: autoStarterBar,
+                              onChanged: (v) => setDlgState(() => autoStarterBar = v ?? true),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     TextButton.icon(
                       onPressed: () => setDlgState(() => showMoreDetails = !showMoreDetails),
                       icon: Icon(
@@ -1519,6 +1625,35 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
                           prefixIcon: const Icon(Icons.account_tree_outlined, size: 18),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      Text(
+                        state.isSwahili ? 'Meneja wa Tawi / Bar (Hiari)' : 'Assign Venue / Company Manager (Optional)',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: mgrNameCtrl,
+                              decoration: InputDecoration(
+                                labelText: state.isSwahili ? 'Jina la Meneja' : 'Manager Full Name',
+                                prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: mgrEmailCtrl,
+                              decoration: InputDecoration(
+                                labelText: state.isSwahili ? 'Barua pepe ya Meneja' : 'Manager Email',
+                                prefixIcon: const Icon(Icons.email_outlined, size: 18),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ],
                 ),
@@ -1531,41 +1666,75 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
               child: Text(s.cancelLabel),
             ),
             ElevatedButton.icon(
-              onPressed: () {
-                if (formKey.currentState?.validate() ?? false) {
-                  final name = nameCtrl.text.trim();
-                  final code = codeCtrl.text.trim();
-                  final type = typeCtrl.text.trim();
-                  final loc = locCtrl.text.trim();
-                  final tin = tinCtrl.text.trim();
-                  final vrn = vrnCtrl.text.trim();
-                  final rawDepts = deptsCtrl.text.trim();
-                  final customDepts = rawDepts.isNotEmpty
-                      ? rawDepts.split(',').map((d) => d.trim()).where((d) => d.isNotEmpty).toList()
-                      : <String>[];
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      if (!(formKey.currentState?.validate() ?? false)) return;
+                      setDlgState(() => isSaving = true);
+                      final name = nameCtrl.text.trim();
+                      final code = codeCtrl.text.trim();
+                      final type = typeCtrl.text.trim();
+                      final loc = locCtrl.text.trim();
+                      final tin = tinCtrl.text.trim();
+                      final vrn = vrnCtrl.text.trim();
+                      final rawDepts = deptsCtrl.text.trim();
+                      final customDepts = rawDepts.isNotEmpty
+                          ? rawDepts.split(',').map((d) => d.trim()).where((d) => d.isNotEmpty).toList()
+                          : <String>[];
 
-                  state.registerBusinessUnit(
-                    name: name,
-                    code: code,
-                    businessType: type,
-                    officeLocation: loc,
-                    tinNumber: tin.isEmpty ? null : tin,
-                    vrnNumber: vrn.isEmpty ? null : vrn,
-                    departments: customDepts,
-                  );
+                      final modules = <String>[
+                        'FinanceAccounting',
+                        'AssetManagement',
+                        'InvoiceManagement',
+                        'UsersAccess',
+                        'AuditLogs',
+                        'Settings',
+                        if (enableBarModule) 'BarInventory',
+                      ];
 
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        state.isSwahili ? 'Kampuni "$name" imehifadhiwa' : '"$name" saved',
-                      ),
-                    ),
-                  );
-                }
-              },
-              icon: const Icon(Icons.check_rounded, size: 16),
-              label: Text(s.btnSaveCompany),
+                      final res = await state.registerBusinessUnit(
+                        name: name,
+                        code: code,
+                        businessType: type,
+                        officeLocation: loc,
+                        tinNumber: tin.isEmpty ? null : tin,
+                        vrnNumber: vrn.isEmpty ? null : vrn,
+                        category: selectedCategory,
+                        enabledModules: modules,
+                        departments: customDepts,
+                        autoCreateStarterBarSetup: autoStarterBar,
+                        managerFullName: mgrNameCtrl.text.trim().isEmpty ? null : mgrNameCtrl.text.trim(),
+                        managerEmail: mgrEmailCtrl.text.trim().isEmpty ? null : mgrEmailCtrl.text.trim(),
+                      );
+
+                      if (!ctx.mounted) return;
+                      if (res['success'] == true) {
+                        Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                state.isSwahili ? 'Kampuni "$name" imehifadhiwa' : '"$name" saved',
+                              ),
+                            ),
+                          );
+                        }
+                      } else {
+                        setDlgState(() => isSaving = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppColors.dangerRed,
+                              content: Text(res['error']?.toString() ?? 'Failed to save company'),
+                            ),
+                          );
+                        }
+                      }
+                    },
+              icon: isSaving
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.check_rounded, size: 16),
+              label: Text(isSaving ? '...' : s.btnSaveCompany),
             ),
           ],
         ),

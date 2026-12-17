@@ -16,7 +16,9 @@ public record TerminalPinLoginCommand(
     string Pin,
     string? TerminalCode = null,
     string? ClientIp = null,
-    string? SelectedRole = null
+    string? SelectedRole = null,
+    Guid? TerminalBusinessUnitId = null,
+    string? TerminalDeviceToken = null
 ) : IRequest<LoginResponse>;
 
 public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCommand, LoginResponse>
@@ -90,6 +92,58 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
         if (user.AccountStatus != AccountStatus.Active)
         {
             throw new UnauthorizedAccessException($"Account is not active (Status: {user.AccountStatus}). Terminal access denied.");
+        }
+
+        // 1B. Strict POS Venue / Terminal Binding Verification
+        Guid? resolvedVenueId = request.TerminalBusinessUnitId;
+        if (!string.IsNullOrWhiteSpace(request.TerminalDeviceToken))
+        {
+            var deviceToken = request.TerminalDeviceToken.Trim();
+            var terminal = await _dbContext.PosTerminals
+                .FirstOrDefaultAsync(t => t.DeviceToken == deviceToken, cancellationToken);
+            if (terminal == null || !terminal.IsActive || !terminal.IsPaired)
+            {
+                throw new UnauthorizedAccessException("This POS terminal has been revoked or is not paired. Contact your Bar Manager to re-pair.");
+            }
+            resolvedVenueId = terminal.BusinessUnitId;
+            terminal.LastSeenAt = DateTime.UtcNow;
+        }
+
+        if (resolvedVenueId.HasValue && resolvedVenueId.Value != Guid.Empty)
+        {
+            var venue = await _dbContext.BusinessUnits
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == resolvedVenueId.Value && b.IsActive && !b.IsDeleted, cancellationToken);
+
+            if (venue == null || !venue.HasModule(AppModule.BarInventory))
+            {
+                throw new UnauthorizedAccessException("This venue does not have the Bar & POS module enabled.");
+            }
+
+            bool venueAuthorized =
+                user.Scope == UserScope.Global ||
+                (user.Scope == UserScope.Category && string.Equals(user.AssignedCategory, venue.Category, StringComparison.OrdinalIgnoreCase)) ||
+                user.GetAllBusinessUnitIds().Contains(venue.Id);
+
+            if (!venueAuthorized)
+            {
+                await _auditService.LogAsync(
+                    action: "TERMINAL_CROSS_VENUE_DENIED",
+                    category: "TERMINAL_SECURITY",
+                    resource: "WorkstationTerminal",
+                    resourceId: request.TerminalCode ?? venue.Code,
+                    actorUserId: user.Id,
+                    actorEmployeeCode: user.EmployeeCode,
+                    actorName: user.FullName,
+                    businessUnitId: venue.Id,
+                    businessUnitName: venue.Name,
+                    isSuccess: false,
+                    failureReason: $"User '{user.FullName}' (assigned to '{user.BusinessUnitName ?? "other"}') attempted POS login at '{venue.Name}'.",
+                    cancellationToken: cancellationToken
+                );
+
+                throw new UnauthorizedAccessException($"Access denied: you are not assigned to '{venue.Name}'. Only staff and managers of this exact bar/venue can sign in on this terminal.");
+            }
         }
 
         // 2. Lockout Check

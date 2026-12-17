@@ -218,6 +218,21 @@ class BusinessUnit {
   final int totalAssetsCount;
   final double totalAssetValueTzs;
   final List<String> departments;
+  final String category; // HospitalityBar, MediaProduction, EventsSound, Corporate, Hybrid
+  final List<String> enabledModules;
+
+  bool get hasBarModule {
+    if (enabledModules.isNotEmpty) {
+      return enabledModules.any((m) => m.toLowerCase() == 'barinventory');
+    }
+    final cat = category.toLowerCase();
+    final bt = businessType.toLowerCase();
+    return cat == 'hospitalitybar' ||
+        cat == 'hybrid' ||
+        bt.contains('bar') ||
+        bt.contains('lounge') ||
+        bt.contains('hospitality');
+  }
 
   const BusinessUnit({
     required this.id,
@@ -232,6 +247,15 @@ class BusinessUnit {
     this.totalAssetsCount = 0,
     this.totalAssetValueTzs = 0.0,
     this.departments = const [],
+    this.category = 'Corporate',
+    this.enabledModules = const [
+      'FinanceAccounting',
+      'AssetManagement',
+      'InvoiceManagement',
+      'UsersAccess',
+      'AuditLogs',
+      'Settings',
+    ],
   });
 
   BusinessUnit copyWith({
@@ -246,6 +270,9 @@ class BusinessUnit {
     bool? isActive,
     int? totalAssetsCount,
     double? totalAssetValueTzs,
+    List<String>? departments,
+    String? category,
+    List<String>? enabledModules,
   }) {
     return BusinessUnit(
       id: id ?? this.id,
@@ -259,6 +286,9 @@ class BusinessUnit {
       isActive: isActive ?? this.isActive,
       totalAssetsCount: totalAssetsCount ?? this.totalAssetsCount,
       totalAssetValueTzs: totalAssetValueTzs ?? this.totalAssetValueTzs,
+      departments: departments ?? this.departments,
+      category: category ?? this.category,
+      enabledModules: enabledModules ?? this.enabledModules,
     );
   }
 }

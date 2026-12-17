@@ -122,7 +122,7 @@ public record VerifyPinResponse(
     int RemainingAttempts
 );
 
-public record ChangePinRequest(Guid UserId, string? OldPin, string NewPin, string? CurrentPassword = null);
+public record ChangePinRequest(Guid UserId, string? OldPin, string NewPin);
 
 public record UnlockUserRequest(string AdminPin = "");
 
@@ -147,7 +147,9 @@ public record TerminalPinLoginRequest(
     string Pin,
     string? TerminalCode = null,
     string? ClientIp = null,
-    string? SelectedRole = null
+    string? SelectedRole = null,
+    Guid? TerminalBusinessUnitId = null,
+    string? TerminalDeviceToken = null
 );
 
 public record SetInitialPinRequest(

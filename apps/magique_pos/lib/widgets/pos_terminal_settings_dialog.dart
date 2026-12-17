@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/magique_core.dart';
@@ -28,6 +29,7 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
   late int _selectedTimeout;
   late bool _lockAfterOrder;
   bool _saving = false;
+  bool _updatingApp = false;
 
   @override
   void initState() {
@@ -68,6 +70,73 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
       sw ? 'Mipangilio ya POS imehifadhiwa' : 'POS terminal settings saved',
     );
     Navigator.of(context).pop();
+  }
+
+  Future<void> _forceUpdateApp() async {
+    if (_updatingApp) return;
+    final sw = widget.state.isSwahili;
+    setState(() => _updatingApp = true);
+    try {
+      final catalog = await ApiService.fetchMobileAppReleases();
+      final posRelease = catalog.apps.where((a) => a.appId == 'magique-pos').firstOrNull;
+      final downloadUrl = (posRelease != null && posRelease.downloadUrl.isNotEmpty)
+          ? posRelease.downloadUrl
+          : '${ApiService.baseUrl}/api/v1/downloads/apk/magique-pos';
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final result = await platformDownloadAndInstallApk(
+          downloadUrl,
+          fileName: 'magique-pos-latest.apk',
+        );
+        if (!mounted) return;
+        if (result == 'INSTALLER_LAUNCHED') {
+          AppToast.success(
+            context,
+            sw ? 'Sasisho limepakuliwa — thibitisha usakinishaji' : 'Update downloaded — confirm install prompt',
+          );
+        } else if (result == 'PERMISSION_REQUIRED') {
+          AppToast.warning(
+            context,
+            sw ? 'Ruhusu usakinishaji wa programu kwenye mipangilio ya Android' : 'Enable "Install unknown apps" permission in Android settings',
+          );
+        } else {
+          await platformOpenAndroidUrl(downloadUrl);
+          if (!mounted) return;
+          AppToast.info(
+            context,
+            sw ? 'Inafungua kiungo cha kupakua sasisho...' : 'Opening update download link...',
+          );
+        }
+      } else {
+        final desktopUrl = 'https://app.magiquegroup.com/downloads/magique-pos-setup.exe';
+        final targetUrl = kIsWeb ? 'https://app.magiquegroup.com' : desktopUrl;
+        final opened = platformOpenExternalUrl(
+          targetUrl,
+          downloadFileName: kIsWeb ? null : 'magique-pos-setup.exe',
+        );
+        if (!opened) {
+          await Clipboard.setData(ClipboardData(text: targetUrl));
+        }
+        if (!mounted) return;
+        AppToast.success(
+          context,
+          opened
+              ? (sw ? 'Inapakua toleo jipya la POS...' : 'Opening latest POS update...')
+              : (sw
+                  ? 'Kiungo cha sasisho kimenakiliwa: $targetUrl'
+                  : 'Update installer link copied: $targetUrl'),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          sw ? 'Imeshindwa kuangalia sasisho' : 'Failed to check for updates',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingApp = false);
+    }
   }
 
   Future<void> _unlinkTerminal() async {
@@ -183,6 +252,52 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
                 subtitle: Text(
                   sw ? 'Nzuri kwa mashine moja inayotumiwa na wengi' : 'Ideal when multiple staff share one POS',
                   style: TextStyle(fontSize: 11.5, color: muted),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: canvas,
+                  borderRadius: AppRadius.radiusMd,
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.system_update_alt_rounded, size: 18, color: accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sw ? 'Toleo la Programu ya POS' : 'POS App Version',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: ink),
+                          ),
+                          Text(
+                            AppVersion.buildBadge,
+                            style: TextStyle(fontSize: 11, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _updatingApp ? null : _forceUpdateApp,
+                      icon: _updatingApp
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.refresh_rounded, size: 15, color: accent),
+                      label: Text(
+                        _updatingApp
+                            ? '...'
+                            : (sw ? 'Sasisha Sasa' : 'Force Update'),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: accent),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),

@@ -207,6 +207,25 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""ExpectedReturnAtUtc"" TIMESTAMP;
                 ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" BOOLEAN NOT NULL DEFAULT FALSE;
                 ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""DurationLabel"" VARCHAR(64);
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""AssignedCategory"" VARCHAR(64);
+                ALTER TABLE org.business_units ADD COLUMN IF NOT EXISTS ""Category"" VARCHAR(64) NOT NULL DEFAULT 'Corporate';
+                ALTER TABLE org.business_units ADD COLUMN IF NOT EXISTS ""EnabledModulesCsv"" VARCHAR(512) NOT NULL DEFAULT 'FinanceAccounting,AssetManagement,InvoiceManagement,UsersAccess,AuditLogs,Settings';
+                CREATE TABLE IF NOT EXISTS hospitality.pos_terminals (
+                    ""Id"" UUID PRIMARY KEY,
+                    ""BusinessUnitId"" UUID NOT NULL,
+                    ""BarStationId"" UUID NULL,
+                    ""TerminalCode"" VARCHAR(64) NOT NULL,
+                    ""Name"" VARCHAR(128) NOT NULL,
+                    ""DeviceToken"" VARCHAR(128) NOT NULL UNIQUE,
+                    ""PairingCode"" VARCHAR(16) NULL,
+                    ""PairingCodeExpiresAt"" TIMESTAMP NULL,
+                    ""IsPaired"" BOOLEAN NOT NULL DEFAULT FALSE,
+                    ""IsActive"" BOOLEAN NOT NULL DEFAULT TRUE,
+                    ""RegisteredByUserId"" UUID NULL,
+                    ""PairedAt"" TIMESTAMP NULL,
+                    ""LastSeenAt"" TIMESTAMP NULL,
+                    ""CreatedAt"" TIMESTAMP NOT NULL DEFAULT NOW()
+                );
             ");
 
             // 3. Maintenance: Wipe all data when requested, retaining ONLY the SuperAdmin account

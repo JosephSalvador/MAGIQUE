@@ -78,9 +78,19 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         final data = res['data'] as Map<String, dynamic>;
         final user = data['user'] as Map<String, dynamic>?;
         if (user != null) {
+          final buId = user['businessUnitId']?.toString();
+          String? terminalCode;
+          if (buId != null && buId.isNotEmpty) {
+            final reg = await ApiService.registerPosTerminal(businessUnitId: buId);
+            if (reg['success'] == true && reg['data'] is Map<String, dynamic>) {
+              terminalCode = reg['data']['terminalCode']?.toString();
+            }
+          }
+          if (!mounted) return;
           widget.state.loginWithUserData(user);
           await widget.state.provisionPosTerminal(
-            businessUnitId: user['businessUnitId']?.toString(),
+            terminalCode: terminalCode,
+            businessUnitId: buId,
           );
         }
       } else {
@@ -174,6 +184,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         pin: _pin,
         terminalCode: widget.state.posTerminalCode,
         selectedRole: cleanSelectedRole,
+        terminalBusinessUnitId: widget.state.posBusinessUnitId,
       );
 
       if (!mounted) return;
