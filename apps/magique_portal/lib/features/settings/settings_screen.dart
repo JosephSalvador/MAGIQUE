@@ -584,7 +584,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     var pin='';
     final label=sw?{'delete':'Futa','archive':'Hifadhi','restore':'Rejesha','lock':'Funga'}[action]!:action;
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text('$label · ${company.name}'),
+      title:Text('$label Â· ${company.name}'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         if(action=='delete') Text(sw?'Ikiwa ina rekodi, kampuni itahifadhiwa.':'A company with linked records will be archived.'),
         TextField(obscureText:true,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN'),onChanged:(v)=>pin=v),
@@ -599,7 +599,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if(_selectedOrgCompanyId==company.id) setState(()=>_selectedOrgCompanyId=null);
       await widget.state.syncAllLiveDataFromApi();
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(sw?
-        {'archive':'Imehifadhiwa','delete':'Imefutwa','restore':'Imerejeshwa','lock':'Imefungwa'}[result]!: 'Completed · $result')));
+        {'archive':'Imehifadhiwa','delete':'Imefutwa','restore':'Imerejeshwa','lock':'Imefungwa'}[result]!: 'Completed Â· $result')));
     } catch(e){
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
     }
