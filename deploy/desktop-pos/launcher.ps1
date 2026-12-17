@@ -1,5 +1,10 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+trap {
+    Add-Type -AssemblyName PresentationFramework
+    [System.Windows.MessageBox]::Show($_.Exception.Message, 'Magique Bar POS') | Out-Null
+    exit 1
+}
 $base = 'https://api.magiquegroup.com/api/v1/desktop/pos'
 $root = Join-Path $env:LOCALAPPDATA 'Magique\BarPOS'
 $versions = Join-Path $root 'versions'
@@ -25,7 +30,8 @@ $mutex = New-Object System.Threading.Mutex($false, 'Local\MagiqueBarPOSUpdater')
 $locked = $mutex.WaitOne(210000)
 if (-not $locked) { $mutex.Dispose(); throw 'Another update is in progress.' }
 try {
-  if (-not (Test-Path -LiteralPath $active)) {
+  if (-not (Test-Path -LiteralPath $active) -or
+      !(Test-Path -LiteralPath (Join-Path (Join-Path $versions ((Get-Content -Raw -LiteralPath $active).Trim())) 'magique_pos.exe'))) {
     $seed = Join-Path $PSScriptRoot 'seed'
     $seedManifest = Join-Path $seed 'manifest.json'
     if (Test-Path -LiteralPath $seedManifest) {
@@ -48,7 +54,8 @@ try {
     }
   } catch {
     # Keep the last verified release available during an outage.
-    if (-not (Test-Path -LiteralPath $active)) {
+    if (-not (Test-Path -LiteralPath $active) -or
+      !(Test-Path -LiteralPath (Join-Path (Join-Path $versions ((Get-Content -Raw -LiteralPath $active).Trim())) 'magique_pos.exe'))) {
         $seed = Join-Path $PSScriptRoot 'seed'
         $manifest = Get-Content -Raw -LiteralPath (Join-Path $seed 'manifest.json') | ConvertFrom-Json
         $hash = [string]$manifest.sha256
@@ -63,4 +70,5 @@ try {
 $selected = (Get-Content -Raw -LiteralPath $active).Trim()
 if ($selected -notmatch '^[a-f0-9]{64}$') { throw 'Invalid installed release.' }
 $exe = Join-Path (Join-Path $versions $selected) 'magique_pos.exe'
-Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe -Parent)
+$pos = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe -Parent) -PassThru
+if ($pos.WaitForExit(5000) -and $pos.ExitCode -ne 0) { throw "POS stopped at startup. Windows code: $($pos.ExitCode)" }

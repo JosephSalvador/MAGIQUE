@@ -21,6 +21,23 @@ public class MultiCounterBarHospitalityTests
         return new MagiqueDbContext(options);
     }
 
+    [Fact]
+    public async Task LockedCompanyRejectsNewStockChangesAndRestoresAccess()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var company = await db.BusinessUnits.SingleAsync(x => x.Id == seed.buId);
+        company.IsActive = false;
+        await db.SaveChangesAsync();
+        seed.mainTable.Capacity++;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        db.Entry(seed.mainTable).State = EntityState.Unchanged;
+        company.IsActive = true;
+        await db.SaveChangesAsync();
+        seed.mainTable.Capacity++;
+        await db.SaveChangesAsync();
+    }
+
     private static SecurityAuditService CreateAudit(MagiqueDbContext db) =>
         new(db, new HttpContextAccessor(), NullLogger<SecurityAuditService>.Instance);
 

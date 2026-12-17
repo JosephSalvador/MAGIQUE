@@ -1,4 +1,7 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Magique.Infrastructure.Persistence;
+using Magique.Application.Common.Interfaces;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +28,57 @@ public class BusinessUnitsController : ControllerBase
         _mediator = mediator;
     }
 
+    public record OwnerAction(string Pin, string Action);
+
+    [HttpPost("{id:guid}/lifecycle")]
+    public async Task<IActionResult> Lifecycle(Guid id, OwnerAction request,
+        [FromServices] MagiqueDbContext db, [FromServices] IStepUpPinVerifier pins, CancellationToken ct)
+    {
+        var actor = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == GetCurrentUserId(), ct);
+        if (actor == null || actor.Role != UserRole.ExecutiveOwner || actor.Scope != UserScope.Global ||
+            actor.AccountStatus != AccountStatus.Active || actor.IsLocked) return Forbid();
+        if (request.Action is not ("delete" or "archive" or "restore" or "lock") ||
+            string.IsNullOrWhiteSpace(request.Pin)) return BadRequest();
+        await pins.VerifyAndAuditAsync(actor.Id, request.Pin, "company." + request.Action,
+            "ORG", "BusinessUnit", id.ToString(), cancellationToken: ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var company = await db.BusinessUnits.FromSqlInterpolated(
+            $"SELECT * FROM org.business_units WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(ct);
+        if (company == null || company.IsDeleted) return NotFound();
+        if ((company.Code == "MN-HQ" || company.Name.Equals("Magical Network", StringComparison.OrdinalIgnoreCase)) && request.Action is "delete" or "archive")
+            return Conflict(new { error = "Magical Network is protected." });
+        var action = request.Action;
+        if (action == "delete")
+        {
+            // Preserve any company with linked operational records, including historical ones.
+            foreach (var entity in db.Model.GetEntityTypes())
+            {
+                if (entity.GetTableName() is not string table || entity.IsOwned()) continue;
+                var store = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(table, entity.GetSchema());
+                foreach (var prop in entity.GetProperties().Where(p =>
+                    (p.ClrType == typeof(Guid) || p.ClrType == typeof(Guid?)) &&
+                    (p.Name.EndsWith("BusinessUnitId") || p.Name.EndsWith("VenueId") || p.Name.EndsWith("CompanyId"))))
+                {
+                    if (prop.GetColumnName(store) is not string column) continue;
+                    var sql = $"SELECT EXISTS(SELECT 1 FROM \"{entity.GetSchema() ?? "public"}\".\"{table}\" WHERE \"{column}\" = {{0}}) AS \"Value\"";
+                    if (await db.Database.SqlQueryRaw<bool>(sql, id).SingleAsync(ct))
+                    {
+                        action = "archive";
+                        break;
+                    }
+                }
+                if (action == "archive") break;
+            }
+        }
+        company.IsActive = action == "restore";
+        company.IsDeleted = action == "delete";
+        company.DeletedAt = action is "archive" or "delete" ? DateTime.UtcNow : null;
+        company.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(new { action });
+    }
+
     private Guid GetCurrentUserId()
     {
         var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
@@ -41,7 +95,9 @@ public class BusinessUnitsController : ControllerBase
     public async Task<IActionResult> GetBusinessUnits()
     {
         var businesses = await _mediator.Send(new GetBusinessUnitsQuery());
-        return Ok(businesses);
+        var actor = await HttpContext.RequestServices.GetRequiredService<MagiqueDbContext>().Users
+            .AsNoTracking().SingleOrDefaultAsync(u => u.Id == GetCurrentUserId());
+        return Ok(actor?.Role == UserRole.ExecutiveOwner ? businesses : businesses.Where(b => b.IsActive));
     }
 
     /// <summary>

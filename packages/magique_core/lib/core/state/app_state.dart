@@ -284,7 +284,9 @@ class AppState extends ChangeNotifier {
   }
 
   // Registered Companies / Offices (Mutable to allow registering new companies)
-  final List<BusinessUnit> _businessUnits = [
+  final List<BusinessUnit> _businessUnits = const bool.fromEnvironment('dart.vm.product') ? [
+    const BusinessUnit(id:'b795b920-1297-4c94-8bf0-c43ecab89829',code:'MN-HQ',name:'Magical Network',businessType:'Holding',officeLocation:'Tanzania'),
+  ] : [
     const BusinessUnit(
       id: '11111111-1111-1111-1111-111111111111',
       code: 'MQ-MEDIA',
@@ -344,7 +346,8 @@ class AppState extends ChangeNotifier {
     ),
   ];
 
-  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits);
+  List<BusinessUnit> get managedCompanies => List.unmodifiable(_businessUnits);
+  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits.where((b)=>b.isActive));
 
   /// Generates a unique uppercase company code (e.g. `MQ-CATER`, `MQ-EVENTS-ARU`,
   /// or `MQ-EVENTS-2`) from [name] and optional [location], avoiding collisions

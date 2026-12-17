@@ -348,8 +348,8 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
         var buId = request.BusinessUnitId;
         if (!buId.HasValue)
         {
-            buId = await _db.BarStations.AsNoTracking().Select(s => (Guid?)s.BusinessUnitId).FirstOrDefaultAsync(ct)
-                ?? await _db.BarProducts.AsNoTracking().Select(p => (Guid?)p.BusinessUnitId).FirstOrDefaultAsync(ct)
+            buId = await _db.BarStations.AsNoTracking().Where(x => _db.BusinessUnits.Any(b => b.Id == x.BusinessUnitId && b.IsActive && !b.IsDeleted)).Select(s => (Guid?)s.BusinessUnitId).FirstOrDefaultAsync(ct)
+                ?? await _db.BarProducts.AsNoTracking().Where(x => _db.BusinessUnits.Any(b => b.Id == x.BusinessUnitId && b.IsActive && !b.IsDeleted)).Select(p => (Guid?)p.BusinessUnitId).FirstOrDefaultAsync(ct)
                 ?? await _db.BusinessUnits.AsNoTracking()
                     .Where(b => b.IsActive)
                     .OrderByDescending(b => b.BusinessType.Contains("Hospitality") || b.Name.Contains("Lounge"))
