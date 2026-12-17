@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $base = 'https://api.magiquegroup.com/api/v1/desktop/pos'
 $root = Join-Path $env:LOCALAPPDATA 'Magique\BarPOS'
 $versions = Join-Path $root 'versions'
@@ -24,6 +25,16 @@ $mutex = New-Object System.Threading.Mutex($false, 'Local\MagiqueBarPOSUpdater')
 $locked = $mutex.WaitOne(210000)
 if (-not $locked) { $mutex.Dispose(); throw 'Another update is in progress.' }
 try {
+  if (-not (Test-Path -LiteralPath $active)) {
+    $seed = Join-Path $PSScriptRoot 'seed'
+    $seedManifest = Join-Path $seed 'manifest.json'
+    if (Test-Path -LiteralPath $seedManifest) {
+        $seedRelease = Get-Content -Raw -LiteralPath $seedManifest | ConvertFrom-Json
+        $seedHash = [string]$seedRelease.sha256
+        if ($seedHash -notmatch '^[a-f0-9]{64}$') { throw 'Invalid seed manifest.' }
+        Install-Bundle $seedHash (Join-Path $seed "$seedHash.zip")
+    }
+  }
   try {
     $manifest = Invoke-RestMethod -Uri "$base/manifest" -TimeoutSec 15
     $hash = [string]$manifest.sha256
