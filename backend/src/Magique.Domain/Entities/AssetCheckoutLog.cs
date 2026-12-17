@@ -29,6 +29,9 @@ public class AssetCheckoutLog
     public Guid StoreKeeperUserId { get; set; }
     public string StoreKeeperName { get; set; } = string.Empty;
     public DateTime CheckedOutAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ExpectedReturnAtUtc { get; set; }
+    public bool IsLongTermCustody { get; set; } = false;
+    public string? DurationLabel { get; set; }
     public bool PinVerified { get; set; } = true;
     public string? BaselinePhotoUrlAtCheckout { get; set; }
 

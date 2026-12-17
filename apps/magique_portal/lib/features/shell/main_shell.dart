@@ -97,6 +97,17 @@ class _MainShellState extends State<MainShell> {
   void _checkPinSetupPrompt() {
     if (!mounted || _isPinSetupDialogOpen) return;
     if (widget.state.isLoggedIn &&
+        widget.state.requiresPasswordChange &&
+        widget.state.currentPersona.accountStatus == AccountStatus.active &&
+        ApiService.hasActiveSession) {
+      _isPinSetupDialogOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _showMandatoryPasswordChangeDialog();
+      });
+      return;
+    }
+    if (widget.state.isLoggedIn &&
         widget.state.requiresPinSetup &&
         widget.state.currentPersona.accountStatus == AccountStatus.active &&
         ApiService.hasActiveSession) {
@@ -106,6 +117,144 @@ class _MainShellState extends State<MainShell> {
         _showMandatoryPinSetupDialog();
       });
     }
+  }
+
+  void _showMandatoryPasswordChangeDialog() {
+    final sw = widget.state.isSwahili;
+    final oldCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    bool isSaving = false;
+    String? errorMsg;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            insetPadding: Responsive.dialogInsetPadding(ctx),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(
+              children: [
+                const Icon(Icons.lock_reset_rounded, color: AppColors.primaryBlue, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    sw ? 'Badilisha Nywila ya Mwanzo' : 'Change Initial Password',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: Responsive.dialogWidth(ctx, maxWidth: 360),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sw
+                          ? 'Kwa usalama wako, badilisha nywila uliyopewa mara ya kwanza. Baada ya kuibadili, nywila ya mwanzo itafutwa kabisa.'
+                          : 'For security, replace your initial generated password. Once changed, the initial password is permanently wiped.',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: oldCtrl,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Nywila ya Mwanzo' : 'Initial Password',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: newCtrl,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Nywila Mpya (herufi 6+)' : 'New Password (6+ chars)',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: confirmCtrl,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Thibitisha Nywila Mpya' : 'Confirm New Password',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        isDense: true,
+                      ),
+                    ),
+                    if (errorMsg != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        errorMsg!,
+                        style: const TextStyle(fontSize: 12, color: AppColors.dangerRed, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (newCtrl.text.trim().length < 6) {
+                          setDlgState(() => errorMsg = sw ? 'Nywila lazima iwe angalau herufi 6' : 'Password must be at least 6 characters');
+                          return;
+                        }
+                        if (newCtrl.text != confirmCtrl.text) {
+                          setDlgState(() => errorMsg = sw ? 'Nywila hazifanani' : 'Passwords do not match');
+                          return;
+                        }
+                        setDlgState(() {
+                          isSaving = true;
+                          errorMsg = null;
+                        });
+                        final res = await ApiService.changePassword(
+                          oldPassword: oldCtrl.text.trim(),
+                          newPassword: newCtrl.text.trim(),
+                        );
+                        if (!ctx.mounted) return;
+                        if (res['success'] == true) {
+                          _isPinSetupDialogOpen = false;
+                          widget.state.markPasswordChangeComplete();
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(sw ? 'Nywila imesasishwa' : 'Password updated'),
+                                backgroundColor: AppColors.successGreen,
+                              ),
+                            );
+                            _checkPinSetupPrompt();
+                          }
+                        } else {
+                          setDlgState(() {
+                            isSaving = false;
+                            errorMsg = (res['error'] ?? (sw ? 'Imeshindikana' : 'Failed')).toString();
+                          });
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                ),
+                child: Text(isSaving ? '...' : (sw ? 'Hifadhi Nywila' : 'Save Password')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showMandatoryPinSetupDialog() {

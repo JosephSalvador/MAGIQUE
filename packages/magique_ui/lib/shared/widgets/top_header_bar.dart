@@ -39,9 +39,12 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
   }
 
   void _runSearch(String query) {
+    final state = widget.state;
+    if (!state.currentPersona.authorizedModules.contains(AppModule.assetManagement)) {
+      return;
+    }
     final q = query.trim();
     if (q.isEmpty) return;
-    final state = widget.state;
     final matched = state.lookupAssetByScan(q);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -61,6 +64,9 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
   }
 
   void _showMobileSearchDialog() {
+    if (!widget.state.currentPersona.authorizedModules.contains(AppModule.assetManagement)) {
+      return;
+    }
     final ctrl = TextEditingController(text: _searchController.text);
     final isSwahili = widget.state.isSwahili;
     showDialog(
@@ -113,7 +119,8 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
         final isMobile = barWidth < Responsive.mobileBreakpoint;
         final isVeryCompact = barWidth < 400;
         final showBrandText = barWidth >= 820;
-        final showInlineSearch = barWidth >= 860;
+        final canLookupAssets = state.currentPersona.authorizedModules.contains(AppModule.assetManagement);
+        final showInlineSearch = barWidth >= 860 && canLookupAssets;
         final compactScope = barWidth < 740;
         final searchWidth = barWidth >= 1120 ? 250.0 : 190.0;
 
@@ -279,11 +286,13 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
                     ],
                   ),
                 )
-              else
+              else if (canLookupAssets || widget.onOpenCommandPalette != null)
                 IconButton(
                   icon: const Icon(Icons.search_rounded, color: Colors.white70, size: 20),
-                  tooltip: state.isSwahili ? 'Tafuta au fungua menyu (Ctrl+K)' : 'Quick lookup / Command Palette',
-                  onPressed: widget.onOpenCommandPalette ?? _showMobileSearchDialog,
+                  tooltip: canLookupAssets
+                      ? (state.isSwahili ? 'Tafuta au fungua menyu (Ctrl+K)' : 'Quick lookup / Command Palette')
+                      : (state.isSwahili ? 'Fungua Menyu (Ctrl+K)' : 'Command Palette'),
+                  onPressed: widget.onOpenCommandPalette ?? (canLookupAssets ? _showMobileSearchDialog : null),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.all(isVeryCompact ? 4 : 6),
                   constraints: BoxConstraints(
@@ -357,72 +366,79 @@ class _NotificationsButton extends StatelessWidget {
   List<_LiveAlertItem> _collectFallbackAlerts() {
     final alerts = <_LiveAlertItem>[];
     final isSw = state.isSwahili;
+    final authorized = state.currentPersona.authorizedModules;
 
-    final pendingStaff = state.employees.where((e) => e.status == 'PendingActivation').length;
-    if (pendingStaff > 0) {
-      alerts.add(
-        _LiveAlertItem(
-          icon: Icons.how_to_reg_rounded,
-          color: AppColors.warningAmber,
-          title: isSw ? 'Wafanyakazi $pendingStaff wanasubiri idhini' : '$pendingStaff staff pending activation',
-          subtitle: isSw ? 'Fungua Usimamizi wa Watumiaji kuwasha akaunti' : 'Review in Users & Access Control',
-          targetModule: AppModule.usersAccess,
-        ),
-      );
+    if (authorized.contains(AppModule.usersAccess)) {
+      final pendingStaff = state.employees.where((e) => e.status == 'PendingActivation').length;
+      if (pendingStaff > 0) {
+        alerts.add(
+          _LiveAlertItem(
+            icon: Icons.how_to_reg_rounded,
+            color: AppColors.warningAmber,
+            title: isSw ? 'Wafanyakazi $pendingStaff wanasubiri' : '$pendingStaff staff waiting',
+            subtitle: isSw ? 'Fungua Wafanyakazi' : 'Open Users',
+            targetModule: AppModule.usersAccess,
+          ),
+        );
+      }
+
+      final lockedStaff = state.employees.where((e) => e.status == 'Locked').length;
+      if (lockedStaff > 0) {
+        alerts.add(
+          _LiveAlertItem(
+            icon: Icons.lock_outline_rounded,
+            color: AppColors.dangerRed,
+            title: isSw ? 'Akaunti $lockedStaff zimefungwa' : '$lockedStaff accounts locked',
+            subtitle: isSw ? 'Fungua Wafanyakazi' : 'Open Users',
+            targetModule: AppModule.usersAccess,
+          ),
+        );
+      }
     }
 
-    final lockedStaff = state.employees.where((e) => e.status == 'Locked').length;
-    if (lockedStaff > 0) {
-      alerts.add(
-        _LiveAlertItem(
-          icon: Icons.lock_outline_rounded,
-          color: AppColors.dangerRed,
-          title: isSw ? 'Akaunti $lockedStaff zimefungwa kwa usalama' : '$lockedStaff account(s) security locked',
-          subtitle: isSw ? 'Kagua jaribio la PIN na ufungue ikiwa salama' : 'Review failed PIN lockouts',
-          targetModule: AppModule.usersAccess,
-        ),
-      );
+    if (authorized.contains(AppModule.assetManagement)) {
+      final pendingRequests = state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').length;
+      if (pendingRequests > 0) {
+        alerts.add(
+          _LiveAlertItem(
+            icon: Icons.assignment_late_outlined,
+            color: AppColors.warningAmber,
+            title: isSw ? 'Maombi $pendingRequests ya vifaa' : '$pendingRequests asset requests',
+            subtitle: isSw ? 'Kagua maombi' : 'Review requests',
+            targetModule: AppModule.assetManagement,
+            subScreenIndex: 1,
+          ),
+        );
+      }
+
+      final damagedAssets = state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair).length;
+      if (damagedAssets > 0) {
+        alerts.add(
+          _LiveAlertItem(
+            icon: Icons.build_circle_outlined,
+            color: AppColors.dangerRed,
+            title: isSw ? 'Vifaa $damagedAssets matengenezoni' : '$damagedAssets in repair',
+            subtitle: isSw ? 'Fungua Matengenezo' : 'Open Repairs',
+            targetModule: AppModule.assetManagement,
+            subScreenIndex: 4,
+          ),
+        );
+      }
     }
 
-    final pendingRequests = state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').length;
-    if (pendingRequests > 0) {
-      alerts.add(
-        _LiveAlertItem(
-          icon: Icons.assignment_late_outlined,
-          color: AppColors.warningAmber,
-          title: isSw ? 'Maombi $pendingRequests ya vifaa yanasubiri' : '$pendingRequests asset request(s) awaiting store review',
-          subtitle: isSw ? 'Fungua Maombi ya Stoo kuidhinisha' : 'Review incoming requisitions queue',
-          targetModule: AppModule.assetManagement,
-          subScreenIndex: 1,
-        ),
-      );
-    }
-
-    final damagedAssets = state.assets.where((a) => a.damagePendingAssessment || a.isUnderRepair).length;
-    if (damagedAssets > 0) {
-      alerts.add(
-        _LiveAlertItem(
-          icon: Icons.build_circle_outlined,
-          color: AppColors.dangerRed,
-          title: isSw ? 'Vifaa $damagedAssets vinasubiri ukaguzi wa fundi' : '$damagedAssets damaged asset(s) awaiting fundi',
-          subtitle: isSw ? 'Angalia foleni ya matengenezo kwenye Vifaa' : 'Inspect workshop repair queue',
-          targetModule: AppModule.assetManagement,
-          subScreenIndex: 4,
-        ),
-      );
-    }
-
-    final pendingGrns = state.grns.where((g) => g.status == 'Pending').length;
-    if (pendingGrns > 0) {
-      alerts.add(
-        _LiveAlertItem(
-          icon: Icons.receipt_long_outlined,
-          color: AppColors.tealAccent,
-          title: isSw ? 'Risiti za stoo $pendingGrns zinasubiri idhini' : '$pendingGrns Bar GRN receipt(s) pending approval',
-          subtitle: isSw ? 'Fungua Stoo ya Baa kuthibitisha mzigo' : 'Authorize stock receipts in Bar module',
-          targetModule: AppModule.barInventory,
-        ),
-      );
+    if (authorized.contains(AppModule.barInventory)) {
+      final pendingGrns = state.grns.where((g) => g.status == 'Pending').length;
+      if (pendingGrns > 0) {
+        alerts.add(
+          _LiveAlertItem(
+            icon: Icons.receipt_long_outlined,
+            color: AppColors.warningAmber,
+            title: isSw ? 'Mizigo $pendingGrns ya baa' : '$pendingGrns bar deliveries',
+            subtitle: isSw ? 'Fungua Baa' : 'Open Bar',
+            targetModule: AppModule.barInventory,
+          ),
+        );
+      }
     }
 
     return alerts;
@@ -471,9 +487,12 @@ class _NotificationsButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSw = state.isSwahili;
     final useLiveDb = ApiService.hasActiveSession && state.hasLoadedNotificationsFromApi;
-    final liveItems = state.notifications;
+    final authorized = state.currentPersona.authorizedModules;
+    final liveItems = state.notifications
+        .where((n) => n.targetModule == AppModule.systemHub || authorized.contains(n.targetModule))
+        .toList();
     final fallbackAlerts = useLiveDb ? const <_LiveAlertItem>[] : _collectFallbackAlerts();
-    final badgeCount = useLiveDb ? state.unreadNotificationsCount : fallbackAlerts.length;
+    final badgeCount = useLiveDb ? liveItems.where((n) => !n.isRead).length : fallbackAlerts.length;
 
     return PopupMenuButton<String>(
       tooltip: isSw ? 'Taarifa za Mfumo' : 'Operational Alerts',
@@ -812,6 +831,7 @@ class _AccountMenu extends StatelessWidget {
     final oldPinCtrl = TextEditingController();
     final newPinCtrl = TextEditingController();
     final confirmPinCtrl = TextEditingController();
+    final isSw = state.isSwahili;
     bool isSaving = false;
     String? errorMsg;
 
@@ -827,75 +847,68 @@ class _AccountMenu extends StatelessWidget {
               const Icon(Icons.pin_rounded, color: AppColors.primaryBlue, size: 22),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(state.isSwahili ? 'Badilisha PIN ya Usalama' : 'Change Security PIN'),
+                child: Text(isSw ? 'Badilisha PIN' : 'Change PIN'),
               ),
             ],
           ),
           content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 380),
+            width: Responsive.dialogWidth(ctx, maxWidth: 360),
             child: SingleChildScrollView(
               child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  state.isSwahili
-                      ? 'Weka PIN yako ya sasa kisha chagua PIN mpya ya tarakimu 4 isiyofuatana.'
-                      : 'Enter your current 4-digit PIN and choose a strong new 4-digit PIN (avoid 1234, 0000, or repeating digits).',
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: oldPinCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: state.isSwahili ? 'PIN ya Sasa' : 'Current 4-Digit PIN',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: newPinCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: state.isSwahili ? 'PIN Mpya' : 'New 4-Digit PIN',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmPinCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: state.isSwahili ? 'Thibitisha PIN Mpya' : 'Confirm New PIN',
-                    counterText: '',
-                  ),
-                ),
-                if (errorMsg != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    errorMsg!,
-                    style: const TextStyle(
-                      color: AppColors.dangerRed,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: oldPinCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: isSw ? 'PIN ya Sasa' : 'Current PIN',
+                      counterText: '',
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: newPinCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: isSw ? 'PIN Mpya' : 'New PIN',
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmPinCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: isSw ? 'Thibitisha PIN' : 'Confirm PIN',
+                      counterText: '',
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: const TextStyle(
+                        color: AppColors.dangerRed,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
           ),
           actions: [
             TextButton(
               onPressed: isSaving ? null : () => Navigator.pop(ctx),
-              child: Text(state.isSwahili ? 'Ghairi' : 'Cancel'),
+              child: Text(isSw ? 'Ghairi' : 'Cancel'),
             ),
             ElevatedButton(
               onPressed: isSaving
@@ -907,15 +920,21 @@ class _AccountMenu extends StatelessWidget {
                       final pinRegex = RegExp(r'^[0-9]{4}$');
 
                       if (!pinRegex.hasMatch(oldPin) || !pinRegex.hasMatch(newPin)) {
-                        setDlgState(() => errorMsg = 'Both current and new PINs must be exactly 4 digits.');
+                        setDlgState(
+                          () => errorMsg = isSw ? 'Weka tarakimu 4' : 'Enter 4 digits',
+                        );
                         return;
                       }
                       if (newPin != confirmPin) {
-                        setDlgState(() => errorMsg = 'New PIN and confirmation do not match.');
+                        setDlgState(
+                          () => errorMsg = isSw ? 'PIN hazifanani' : 'PINs do not match',
+                        );
                         return;
                       }
                       if (oldPin == newPin) {
-                        setDlgState(() => errorMsg = 'New PIN must be different from your current PIN.');
+                        setDlgState(
+                          () => errorMsg = isSw ? 'Tumia PIN mpya' : 'Use a new PIN',
+                        );
                         return;
                       }
 
@@ -931,8 +950,8 @@ class _AccountMenu extends StatelessWidget {
                         Navigator.pop(ctx);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Security PIN updated successfully.'),
+                            SnackBar(
+                              content: Text(isSw ? 'PIN imebadilishwa' : 'PIN updated'),
                               backgroundColor: AppColors.successGreen,
                             ),
                           );
@@ -940,7 +959,7 @@ class _AccountMenu extends StatelessWidget {
                       } else {
                         setDlgState(() {
                           isSaving = false;
-                          errorMsg = (res['error'] ?? 'Failed to update Security PIN.').toString();
+                          errorMsg = (res['error'] ?? (isSw ? 'Imeshindikana' : 'Update failed')).toString();
                         });
                       }
                     },
@@ -950,7 +969,7 @@ class _AccountMenu extends StatelessWidget {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
-                  : Text(state.isSwahili ? 'Hifadhi PIN' : 'Update PIN'),
+                  : Text(isSw ? 'Hifadhi PIN' : 'Save PIN'),
             ),
           ],
         ),
@@ -1106,16 +1125,58 @@ class _CompanyScopeDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(state.currentLanguage);
     final useCompact = compact || Responsive.isMobile(context);
-    final selectedUnit = state.selectedBusinessUnitId == null
+    final canViewAll = state.currentPersona.canViewAllBusinessUnits;
+    final visibleUnits = state.accessibleBusinessUnits;
+    final activeUnitId = state.selectedBusinessUnitId;
+    final selectedUnit = activeUnitId == null
         ? null
-        : state.businessUnits.cast<BusinessUnit?>().firstWhere(
-            (b) => b?.id == state.selectedBusinessUnitId,
-            orElse: () => null,
+        : visibleUnits.cast<BusinessUnit?>().firstWhere(
+            (b) => b?.id == activeUnitId,
+            orElse: () => visibleUnits.isNotEmpty ? visibleUnits.first : null,
           );
 
     final String displayText = selectedUnit == null
         ? (useCompact ? (state.isSwahili ? 'Zote' : 'All') : s.allCompaniesHolding)
         : (useCompact ? selectedUnit.code : selectedUnit.name);
+    final canRegisterCompany =
+        state.currentPersona.isGroupOwner || state.hasCapability(UserCapability.registerNewCompany);
+
+    // If staff is locked to a single company and cannot register companies, show a clean static badge (no switcher)
+    final bool canSwitchCompanies = canViewAll || visibleUnits.length > 1 || canRegisterCompany;
+    if (!canSwitchCompanies) {
+      return Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.business_rounded,
+              color: AppColors.cyanAccent,
+              size: 14,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                displayText,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return PopupMenuButton<String>(
       tooltip: s.selectCompanyView,
@@ -1126,42 +1187,46 @@ class _CompanyScopeDropdown extends StatelessWidget {
       ),
       onSelected: (val) {
         if (val == '__REGISTER_NEW__') {
-          showRegisterCompanyDialog(context, state);
-        } else if (val == '__HOLDING_ALL__') {
+          if (canRegisterCompany) {
+            showRegisterCompanyDialog(context, state);
+          }
+        } else if (val == '__HOLDING_ALL__' && canViewAll) {
           state.selectBusinessUnit(null);
         } else {
           state.selectBusinessUnit(val);
         }
       },
       itemBuilder: (ctx) => [
-        PopupMenuItem<String>(
-          value: '__HOLDING_ALL__',
-          child: Row(
-            children: [
-              Icon(
-                Icons.account_balance_outlined,
-                size: 18,
-                color: state.selectedBusinessUnitId == null ? AppColors.primaryBlue : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  s.allCompaniesHolding,
-                  style: TextStyle(
-                    fontWeight: state.selectedBusinessUnitId == null ? FontWeight.w800 : FontWeight.w600,
-                    color: state.selectedBusinessUnitId == null ? AppColors.primaryBlue : AppColors.textPrimary,
-                    fontSize: 13,
+        if (canViewAll) ...[
+          PopupMenuItem<String>(
+            value: '__HOLDING_ALL__',
+            child: Row(
+              children: [
+                Icon(
+                  Icons.account_balance_outlined,
+                  size: 18,
+                  color: activeUnitId == null ? AppColors.primaryBlue : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    s.allCompaniesHolding,
+                    style: TextStyle(
+                      fontWeight: activeUnitId == null ? FontWeight.w800 : FontWeight.w600,
+                      color: activeUnitId == null ? AppColors.primaryBlue : AppColors.textPrimary,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
-              ),
-              if (state.selectedBusinessUnitId == null)
-                const Icon(Icons.check, size: 16, color: AppColors.primaryBlue),
-            ],
+                if (activeUnitId == null)
+                  const Icon(Icons.check, size: 16, color: AppColors.primaryBlue),
+              ],
+            ),
           ),
-        ),
-        const PopupMenuDivider(),
-        ...state.businessUnits.map((bu) {
-          final isCurrent = state.selectedBusinessUnitId == bu.id;
+          const PopupMenuDivider(),
+        ],
+        ...visibleUnits.map((bu) {
+          final isCurrent = activeUnitId == bu.id;
           return PopupMenuItem<String>(
             value: bu.id,
             child: Row(
@@ -1202,24 +1267,26 @@ class _CompanyScopeDropdown extends StatelessWidget {
             ),
           );
         }),
-        const PopupMenuDivider(),
-        PopupMenuItem<String>(
-          value: '__REGISTER_NEW__',
-          child: Row(
-            children: [
-              const Icon(Icons.add_circle_outline, size: 18, color: AppColors.primaryBlue),
-              const SizedBox(width: 10),
-              Text(
-                s.btnRegisterNewCompany,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primaryBlue,
-                  fontSize: 12.5,
+        if (canRegisterCompany) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem<String>(
+            value: '__REGISTER_NEW__',
+            child: Row(
+              children: [
+                const Icon(Icons.add_circle_outline, size: 18, color: AppColors.primaryBlue),
+                const SizedBox(width: 10),
+                Text(
+                  s.btnRegisterNewCompany,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primaryBlue,
+                    fontSize: 12.5,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
       child: Container(
         height: 28,
@@ -1260,6 +1327,9 @@ class _CompanyScopeDropdown extends StatelessWidget {
 }
 
 void showRegisterCompanyDialog(BuildContext context, AppState state) {
+  if (!state.currentPersona.isGroupOwner && !state.hasCapability(UserCapability.registerNewCompany)) {
+    return;
+  }
   final s = AppStrings.of(state.currentLanguage);
   final nameCtrl = TextEditingController();
   final codeCtrl = TextEditingController();
@@ -1269,219 +1339,235 @@ void showRegisterCompanyDialog(BuildContext context, AppState state) {
   final vrnCtrl = TextEditingController();
   final deptsCtrl = TextEditingController(text: 'Operations, Finance & Billing, General Store');
   final formKey = GlobalKey<FormState>();
+  bool showMoreDetails = false;
+  bool isCodeManuallyEdited = false;
+
+  void syncAutoCode() {
+    if (isCodeManuallyEdited) return;
+    final name = nameCtrl.text.trim();
+    if (name.isEmpty) {
+      codeCtrl.clear();
+      return;
+    }
+    codeCtrl.text = state.generateCompanyCode(name, location: locCtrl.text);
+  }
 
   showDialog(
     context: context,
     builder: (ctx) {
-      return AlertDialog(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.primaryBlue.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(6),
+      return StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Icon(Icons.add_business_rounded, color: AppColors.primaryBlue, size: 22),
               ),
-              child: const Icon(Icons.add_business_rounded, color: AppColors.primaryBlue, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                s.dialogNewCompanyTitle,
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  s.dialogNewCompanyTitle,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
               ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: Responsive.dialogWidth(ctx, maxWidth: 520),
-          child: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.dialogNewCompanySubtitle,
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 18),
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      labelText: s.fieldCompanyName,
-                      hintText: s.hintCompanyName,
-                      prefixIcon: const Icon(Icons.business_rounded, size: 18),
+            ],
+          ),
+          content: SizedBox(
+            width: Responsive.dialogWidth(ctx, maxWidth: 480),
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: nameCtrl,
+                      onChanged: (_) => syncAutoCode(),
+                      decoration: InputDecoration(
+                        labelText: s.fieldCompanyName,
+                        hintText: s.hintCompanyName,
+                        prefixIcon: const Icon(Icons.business_rounded, size: 18),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty
+                          ? (state.isSwahili ? 'Jina linahitajika' : 'Name required')
+                          : null,
                     ),
-                    validator: (val) => val == null || val.trim().isEmpty
-                        ? (state.isSwahili ? 'Jina la kampuni linahitajika' : 'Company name is required')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: codeCtrl,
-                          decoration: InputDecoration(
-                            labelText: s.fieldCompanyCode,
-                            hintText: s.hintCompanyCode,
-                            prefixIcon: const Icon(Icons.tag_rounded, size: 18),
-                          ),
-                          validator: (val) => val == null || val.trim().isEmpty
-                              ? (state.isSwahili ? 'Kifupi kinahitajika' : 'Code is required')
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: typeCtrl,
-                          decoration: InputDecoration(
-                            labelText: s.fieldBusinessType,
-                            hintText: s.hintBusinessType,
-                            prefixIcon: const Icon(Icons.category_outlined, size: 18),
-                          ),
-                          validator: (val) => val == null || val.trim().isEmpty
-                              ? (state.isSwahili ? 'Aina inahitajika' : 'Business type is required')
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: locCtrl,
-                    decoration: InputDecoration(
-                      labelText: s.fieldOfficeLocation,
-                      hintText: s.hintOfficeLocation,
-                      prefixIcon: const Icon(Icons.location_on_outlined, size: 18),
-                    ),
-                    validator: (val) => val == null || val.trim().isEmpty
-                        ? (state.isSwahili ? 'Mahali panahitajika' : 'Location is required')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: tinCtrl,
-                          decoration: InputDecoration(
-                            labelText: s.fieldTin,
-                            hintText: '145-882-904',
-                            prefixIcon: const Icon(Icons.receipt_long_outlined, size: 18),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: vrnCtrl,
-                          decoration: InputDecoration(
-                            labelText: s.fieldVrn,
-                            hintText: '40-228196-A',
-                            prefixIcon: const Icon(Icons.verified_outlined, size: 18),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Departments of this Subsidiary
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.subtleSurface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.borderLight),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 12),
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.account_tree_outlined, size: 16, color: AppColors.primaryBlue),
-                            const SizedBox(width: 6),
-                            Text(
-                              state.isSwahili ? 'Idara za Kampuni Hii (Departments):' : 'Departments of this Subsidiary:',
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: AppColors.textPrimary),
+                        Expanded(
+                          child: TextFormField(
+                            controller: codeCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            onChanged: (val) {
+                              isCodeManuallyEdited = val.trim().isNotEmpty;
+                            },
+                            decoration: InputDecoration(
+                              labelText: s.fieldCompanyCode,
+                              hintText: s.hintCompanyCode,
+                              prefixIcon: const Icon(Icons.tag_rounded, size: 18),
+                              suffixIcon: IconButton(
+                                tooltip: state.isSwahili
+                                    ? 'Tengeneza kifupi'
+                                    : 'Auto-generate code',
+                                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                                onPressed: () {
+                                  isCodeManuallyEdited = false;
+                                  syncAutoCode();
+                                },
+                              ),
                             ),
-                          ],
+                            validator: (val) {
+                              final normalized = val?.trim().toUpperCase() ?? '';
+                              if (normalized.isEmpty) {
+                                return state.isSwahili
+                                    ? 'Kifupi kinahitajika'
+                                    : 'Code required';
+                              }
+                              final exists = state.businessUnits.any(
+                                (b) => b.code.trim().toUpperCase() == normalized,
+                              );
+                              if (exists) {
+                                return state.isSwahili
+                                    ? 'Kifupi hiki kipo tayari'
+                                    : 'Code already exists';
+                              }
+                              return null;
+                            },
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          state.isSwahili
-                              ? 'Tenganisha kwa koma (k.m. Operations, Finance, Sound & Stage, Bar)'
-                              : 'Separate by commas (e.g. Operations, Finance, Sound & Stage, Bar)',
-                          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                        ),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          controller: deptsCtrl,
-                          decoration: InputDecoration(
-                            hintText: state.isSwahili ? 'Idara ya 1, Idara ya 2, Idara ya 3...' : 'Department 1, Department 2, Department 3...',
-                            isDense: true,
-                            fillColor: Colors.white,
-                            filled: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextFormField(
+                            controller: typeCtrl,
+                            decoration: InputDecoration(
+                              labelText: s.fieldBusinessType,
+                              hintText: s.hintBusinessType,
+                              prefixIcon: const Icon(Icons.category_outlined, size: 18),
+                            ),
+                            validator: (val) => val == null || val.trim().isEmpty
+                                ? (state.isSwahili ? 'Aina inahitajika' : 'Type required')
+                                : null,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: locCtrl,
+                      onChanged: (_) => syncAutoCode(),
+                      decoration: InputDecoration(
+                        labelText: s.fieldOfficeLocation,
+                        hintText: s.hintOfficeLocation,
+                        prefixIcon: const Icon(Icons.location_on_outlined, size: 18),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty
+                          ? (state.isSwahili ? 'Mahali panahitajika' : 'Location required')
+                          : null,
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton.icon(
+                      onPressed: () => setDlgState(() => showMoreDetails = !showMoreDetails),
+                      icon: Icon(
+                        showMoreDetails ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        s.moreDetails,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (showMoreDetails) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: tinCtrl,
+                              decoration: InputDecoration(
+                                labelText: s.fieldTin,
+                                hintText: '145-882-904',
+                                prefixIcon: const Icon(Icons.receipt_long_outlined, size: 18),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: vrnCtrl,
+                              decoration: InputDecoration(
+                                labelText: s.fieldVrn,
+                                hintText: '40-228196-A',
+                                prefixIcon: const Icon(Icons.verified_outlined, size: 18),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: deptsCtrl,
+                        decoration: InputDecoration(
+                          labelText: state.isSwahili ? 'Idara' : 'Departments',
+                          hintText: state.isSwahili ? 'Operations, Finance, Bar' : 'Operations, Finance, Bar',
+                          prefixIcon: const Icon(Icons.account_tree_outlined, size: 18),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(state.isSwahili ? 'Ghairi' : 'Cancel'),
-          ),
-          ElevatedButton.icon(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) {
-                final name = nameCtrl.text.trim();
-                final code = codeCtrl.text.trim();
-                final type = typeCtrl.text.trim();
-                final loc = locCtrl.text.trim();
-                final tin = tinCtrl.text.trim();
-                final vrn = vrnCtrl.text.trim();
-                final rawDepts = deptsCtrl.text.trim();
-                final customDepts = rawDepts.isNotEmpty
-                    ? rawDepts.split(',').map((d) => d.trim()).where((d) => d.isNotEmpty).toList()
-                    : <String>[];
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.cancelLabel),
+            ),
+            ElevatedButton.icon(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) {
+                  final name = nameCtrl.text.trim();
+                  final code = codeCtrl.text.trim();
+                  final type = typeCtrl.text.trim();
+                  final loc = locCtrl.text.trim();
+                  final tin = tinCtrl.text.trim();
+                  final vrn = vrnCtrl.text.trim();
+                  final rawDepts = deptsCtrl.text.trim();
+                  final customDepts = rawDepts.isNotEmpty
+                      ? rawDepts.split(',').map((d) => d.trim()).where((d) => d.isNotEmpty).toList()
+                      : <String>[];
 
-                state.registerBusinessUnit(
-                  name: name,
-                  code: code,
-                  businessType: type,
-                  officeLocation: loc,
-                  tinNumber: tin.isEmpty ? null : tin,
-                  vrnNumber: vrn.isEmpty ? null : vrn,
-                  departments: customDepts,
-                );
+                  state.registerBusinessUnit(
+                    name: name,
+                    code: code,
+                    businessType: type,
+                    officeLocation: loc,
+                    tinNumber: tin.isEmpty ? null : tin,
+                    vrnNumber: vrn.isEmpty ? null : vrn,
+                    departments: customDepts,
+                  );
 
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      state.isSwahili
-                          ? 'Kampuni ya "$name" na idara zake zimesajiliwa kikamilifu kwenye Magique Group!'
-                          : 'Company "$name" and its departments registered successfully into Magique Group!',
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        state.isSwahili ? 'Kampuni "$name" imehifadhiwa' : '"$name" saved',
+                      ),
                     ),
-                  ),
-                );
-              }
-            },
-            icon: const Icon(Icons.check_rounded, size: 16),
-            label: Text(s.btnSaveCompany),
-          ),
-        ],
+                  );
+                }
+              },
+              icon: const Icon(Icons.check_rounded, size: 16),
+              label: Text(s.btnSaveCompany),
+            ),
+          ],
+        ),
       );
     },
   );

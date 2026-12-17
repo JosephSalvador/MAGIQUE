@@ -59,7 +59,9 @@ public class CreateAssetRequestCommandHandler : IRequestHandler<CreateAssetReque
 
         int count = await _dbContext.AssetRequests.CountAsync(cancellationToken);
         string requestCode = $"AR-2026-{(count + 40):D3}";
-        string dateRangeText = $"{request.StartDate:dd}–{request.EndDate:dd MMM yyyy}";
+        string dateRangeText = request.StartDate.Date == request.EndDate.Date
+            ? $"{request.StartDate:dd MMM} {request.StartDate:HH:mm}–{request.EndDate:HH:mm}"
+            : $"{request.StartDate:dd}–{request.EndDate:dd MMM yyyy}";
 
         var assetRequest = new AssetRequest
         {

@@ -34,16 +34,19 @@ public class BarStockMovement
 /// </summary>
 public class BarOrder
 {
+    public decimal CashInTransitTzs { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string OrderNumber { get; set; } = string.Empty; // e.g. BAR-20261123-0001
     public Guid BusinessUnitId { get; set; }
     public Guid? LocationId { get; set; }
     public Guid? VenueTableId { get; set; }
     public string? TableOrTabLabel { get; set; }
+    public Guid? BarGuestProfileId { get; set; }
+    public string? AppliedVoucherCode { get; set; }
     public Guid? WaiterUserId { get; set; }
     public string? WaiterName { get; set; }
     public Guid? BartenderUserId { get; set; }
-    public BarPaymentMode PaymentMode { get; set; } = BarPaymentMode.PayFirst;
+    public BarPaymentMode PaymentMode { get; set; } = BarPaymentMode.OpenTab;
     public BarPaymentStatus PaymentStatus { get; set; } = BarPaymentStatus.Paid;
     public decimal TotalAmountTzs { get; set; }
     public decimal PaidAmountTzs { get; set; }
@@ -53,6 +56,11 @@ public class BarOrder
     public Guid? ManagerOverrideUserId { get; set; }
     public string? VoidReason { get; set; }
     public Guid? InvoiceId { get; set; }
+    public string? ClientRequestId { get; set; }
+    public DateTime? OpenTabExpiresAtUtc { get; set; }
+    public bool IsComplimentary { get; set; }
+    public Guid? ComplimentaryApprovedByUserId { get; set; }
+    public string? ComplimentaryReason { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

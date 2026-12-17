@@ -82,6 +82,7 @@ public class ChangePinCommandHandler : IRequestHandler<ChangePinCommand, bool>
         user.PinHash = newHash;
         user.PinSalt = newSalt;
         user.PinResetDue = false;
+        user.PendingInitialPin = null;
         user.RecordSuccessfulPinVerification();
 
         await _dbContext.SaveChangesAsync(cancellationToken);

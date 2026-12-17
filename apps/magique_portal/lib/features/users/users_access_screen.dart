@@ -4,12 +4,28 @@ import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/services/csv_export_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/core/utils/responsive.dart';
-import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
+import 'package:magique_ui/magique_ui.dart';
 import 'widgets/add_staff_dialog.dart';
+
+class _AccessRolePreset {
+  final String apiRole;
+  final String roleTitle;
+  final String labelEn;
+  final String labelSw;
+  final IconData icon;
+  final String entityType; // 'hospitality' | 'operations' | 'shared'
+
+  const _AccessRolePreset({
+    required this.apiRole,
+    required this.roleTitle,
+    required this.labelEn,
+    required this.labelSw,
+    required this.icon,
+    required this.entityType,
+  });
+
+  String label(bool sw) => sw ? labelSw : labelEn;
+}
 
 class UsersAccessScreen extends StatefulWidget {
   final AppState state;
@@ -21,17 +37,110 @@ class UsersAccessScreen extends StatefulWidget {
 }
 
 class _UsersAccessScreenState extends State<UsersAccessScreen> {
-  String _departmentFilter = 'All departments';
-  final String _statusFilter = 'All statuses';
-  String _businessFilter = 'All businesses';
-  int _activeTab = 0; // 0: Active Directory, 1: Holding Queue, 2: Locked Accounts, 3: Security Audit Log
+  String _departmentFilter = 'All';
+  String _businessFilter = 'All';
+  int _activeTab = 0; // 0: Active, 1: Waiting, 2: Locked, 3: Audit Log
   bool _isSyncing = false;
+
+  static const List<_AccessRolePreset> _rolePresets = [
+    _AccessRolePreset(
+      apiRole: 'FrontBarBartender',
+      roleTitle: 'Front Bar Bartender',
+      labelEn: 'Bartender',
+      labelSw: 'Mhudumu Baa',
+      icon: Icons.local_bar_rounded,
+      entityType: 'hospitality',
+    ),
+    _AccessRolePreset(
+      apiRole: 'WaiterFloorStaff',
+      roleTitle: 'Waiter / Floor Staff',
+      labelEn: 'Muhudumu',
+      labelSw: 'Muhudumu',
+      icon: Icons.room_service_rounded,
+      entityType: 'hospitality',
+    ),
+    _AccessRolePreset(
+      apiRole: 'BarCashier',
+      roleTitle: 'Bar Cashier',
+      labelEn: 'Cashier',
+      labelSw: 'Keshia',
+      icon: Icons.payments_outlined,
+      entityType: 'hospitality',
+    ),
+    _AccessRolePreset(
+      apiRole: 'KitchenChef',
+      roleTitle: 'Kitchen Chef / Jikoni',
+      labelEn: 'Cooker / Jikoni',
+      labelSw: 'Mpishi / Jikoni',
+      icon: Icons.soup_kitchen_outlined,
+      entityType: 'hospitality',
+    ),
+    _AccessRolePreset(
+      apiRole: 'BarSupervisor',
+      roleTitle: 'Bar Supervisor',
+      labelEn: 'Supervisor',
+      labelSw: 'Msimamizi',
+      icon: Icons.verified_user_outlined,
+      entityType: 'hospitality',
+    ),
+    _AccessRolePreset(
+      apiRole: 'BarOperationsManager',
+      roleTitle: 'Bar Operations Manager',
+      labelEn: 'Bar Manager',
+      labelSw: 'Meneja Baa',
+      icon: Icons.manage_accounts_rounded,
+      entityType: 'hospitality',
+    ),
+    _AccessRolePreset(
+      apiRole: 'AssetStoreKeeper',
+      roleTitle: 'Asset Store Keeper',
+      labelEn: 'Storekeeper',
+      labelSw: 'Mtunza Stoo',
+      icon: Icons.inventory_2_rounded,
+      entityType: 'operations',
+    ),
+    _AccessRolePreset(
+      apiRole: 'MainStoreManager',
+      roleTitle: 'Main Store Manager',
+      labelEn: 'Store Lead',
+      labelSw: 'Mkuu Stoo',
+      icon: Icons.warehouse_rounded,
+      entityType: 'shared',
+    ),
+    _AccessRolePreset(
+      apiRole: 'AccountantBilling',
+      roleTitle: 'Accountant / Billing',
+      labelEn: 'Accountant',
+      labelSw: 'Mhasibu',
+      icon: Icons.receipt_long_rounded,
+      entityType: 'shared',
+    ),
+    _AccessRolePreset(
+      apiRole: 'InventoryAuditor',
+      roleTitle: 'Inventory Auditor',
+      labelEn: 'Auditor',
+      labelSw: 'Mkaguzi',
+      icon: Icons.fact_check_rounded,
+      entityType: 'shared',
+    ),
+    _AccessRolePreset(
+      apiRole: 'EmployeeRequester',
+      roleTitle: 'Employee / Requester',
+      labelEn: 'Staff',
+      labelSw: 'Mfanyakazi',
+      icon: Icons.person_rounded,
+      entityType: 'operations',
+    ),
+  ];
 
   static const Map<String, String> _roleDisplayToApiEnum = {
     'Employee / Requester': 'EmployeeRequester',
     'Asset Store Keeper': 'AssetStoreKeeper',
     'Front Bar Bartender': 'FrontBarBartender',
     'Waiter / Floor Staff': 'WaiterFloorStaff',
+    'Bar Cashier': 'BarCashier',
+    'Kitchen Chef / Jikoni': 'KitchenChef',
+    'Bar Supervisor': 'BarSupervisor',
     'Department Head': 'DepartmentHead',
     'Accountant / Billing': 'AccountantBilling',
     'Bar Operations Manager': 'BarOperationsManager',
@@ -39,6 +148,39 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     'Inventory Auditor': 'InventoryAuditor',
     'System Administrator': 'SystemAdministrator',
   };
+
+  List<_AccessRolePreset> _presetsForEmployee(EmployeeAccount emp) {
+    final buText = '${emp.businessUnitName ?? ''} ${emp.department}'.toLowerCase();
+    final isHospitality = buText.contains('lounge') ||
+        buText.contains('bar') ||
+        buText.contains('hospitality') ||
+        buText.contains('beverage') ||
+        buText.contains('kitchen') ||
+        buText.contains('floor') ||
+        buText.contains('cashier');
+    final isOperations = buText.contains('media') ||
+        buText.contains('events') ||
+        buText.contains('asset') ||
+        buText.contains('production');
+    if (isHospitality && !isOperations) {
+      return _rolePresets.where((r) => r.entityType == 'hospitality' || r.entityType == 'shared').toList();
+    }
+    if (isOperations && !isHospitality) {
+      return _rolePresets.where((r) => r.entityType == 'operations' || r.entityType == 'shared').toList();
+    }
+    return _rolePresets;
+  }
+
+  String _resolveApiRole(String raw) {
+    final norm = raw.replaceAll(' ', '').replaceAll('/', '').toLowerCase();
+    for (final p in _rolePresets) {
+      if (p.apiRole.toLowerCase() == norm ||
+          p.roleTitle.replaceAll(' ', '').replaceAll('/', '').toLowerCase() == norm) {
+        return p.apiRole;
+      }
+    }
+    return _roleDisplayToApiEnum[raw] ?? 'EmployeeRequester';
+  }
 
   @override
   void initState() {
@@ -73,7 +215,10 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       widget.state.setSubScreen(3);
     } else {
       int target = widget.state.subScreenIndex;
-      if (target == 1 && !(persona.hasCapability(UserCapability.activateStaff) || persona.hasCapability(UserCapability.provisionStaff) || persona.isGroupOwner)) {
+      if (target == 1 &&
+          !(persona.hasCapability(UserCapability.activateStaff) ||
+              persona.hasCapability(UserCapability.provisionStaff) ||
+              persona.isGroupOwner)) {
         target = 0;
       }
       if (target == 2 && !(persona.hasCapability(UserCapability.lockUnlockStaff) || persona.isGroupOwner)) {
@@ -98,24 +243,61 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     }
   }
 
+  String _getTitleForActiveTab(int tab, AppStrings s) {
+    switch (tab) {
+      case 0:
+        return s.usersTabActive;
+      case 1:
+        return s.usersTabPending;
+      case 2:
+        return s.usersTabLocked;
+      case 3:
+        return s.usersTabAudit;
+      default:
+        return s.usersTitle;
+    }
+  }
+
+  String _friendlyRoleLabel(String rawRole, bool sw) {
+    final lower = rawRole.toLowerCase();
+    if (lower.contains('bartender')) return sw ? 'Mhudumu Baa' : 'Bartender';
+    if (lower.contains('cashier') || lower.contains('keshia')) return sw ? 'Keshia' : 'Cashier';
+    if (lower.contains('kitchen') || lower.contains('chef') || lower.contains('jikoni')) {
+      return sw ? 'Mpishi / Jikoni' : 'Cooker / Jikoni';
+    }
+    if (lower.contains('supervisor')) return sw ? 'Msimamizi' : 'Bar Supervisor';
+    if (lower.contains('waiter') || lower.contains('floor')) return sw ? 'Muhudumu' : 'Muhudumu';
+    if (lower.contains('store keeper') || lower.contains('storekeeper')) return sw ? 'Mtunza Stoo' : 'Storekeeper';
+    if (lower.contains('store manager') || lower.contains('mainstore')) return sw ? 'Mkuu Stoo' : 'Store Lead';
+    if (lower.contains('bar operations') || lower.contains('baroperations')) return sw ? 'Meneja Baa' : 'Bar Manager';
+    if (lower.contains('department head')) return sw ? 'Meneja' : 'Manager';
+    if (lower.contains('accountant') || lower.contains('billing')) return sw ? 'Mhasibu' : 'Accountant';
+    if (lower.contains('auditor')) return sw ? 'Mkaguzi' : 'Auditor';
+    if (lower.contains('managing director')) return sw ? 'Mkurugenzi' : 'Director';
+    if (lower.contains('administrator')) return 'Admin';
+    return sw ? 'Mfanyakazi' : 'Staff';
+  }
+
+  String _friendlyRolesSummary(EmployeeAccount emp, bool sw) {
+    return emp.allRoles.map((r) => _friendlyRoleLabel(r, sw)).join(' • ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
+    final sw = widget.state.isSwahili;
 
     final employees = widget.state.employees.where((emp) {
       if (_activeTab == 0 && emp.status != 'Active') return false;
       if (_activeTab == 1 && emp.status != 'PendingActivation') return false;
       if (_activeTab == 2 && emp.status != 'Locked') return false;
 
-      if (_departmentFilter != 'All departments' && emp.department != _departmentFilter) {
+      if (_departmentFilter != 'All' && emp.department != _departmentFilter) {
         return false;
       }
-      if (_statusFilter != 'All statuses' && emp.status != _statusFilter) {
-        return false;
-      }
-      if (_businessFilter != 'All businesses') {
-        if (_businessFilter == 'Holding HQ' && emp.scope != UserScope.global) return false;
-        if (_businessFilter != 'Holding HQ' && emp.businessUnitName != _businessFilter) return false;
+      if (_businessFilter != 'All') {
+        if (_businessFilter == 'HQ' && emp.scope != UserScope.global) return false;
+        if (_businessFilter != 'HQ' && emp.businessUnitName != _businessFilter) return false;
       }
       return true;
     }).toList();
@@ -125,158 +307,81 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ModulePageHeader(
-            eyebrow: widget.state.isSwahili ? 'WAFANYAKAZI & ULINZI (IAM)' : 'STAFF & ACCESS CONTROL (IAM)',
-            title: _getTitleForActiveTab(_activeTab),
-            subtitle: widget.state.isSwahili
-                ? 'Sajili wafanyakazi wapya, panga majukumu, washa akaunti, na fuatilia kumbukumbu za usalama.'
-                : 'Add staff members, assign operational roles & PINs, approve registrations, and monitor audit trails.',
-            trailing: Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (ApiService.hasActiveSession)
-                  OutlinedButton.icon(
-                    onPressed: _isSyncing ? null : _syncLiveUsersFromApi,
-                    icon: _isSyncing
-                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.refresh_rounded, size: 17),
-                    label: Text(widget.state.isSwahili ? 'Sasisha' : 'Sync'),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _getTitleForActiveTab(_activeTab, s),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.3,
                   ),
-                if (widget.state.currentPersona.hasCapability(UserCapability.provisionStaff) || widget.state.currentPersona.isGroupOwner)
-                  ElevatedButton.icon(
-                    onPressed: () => AddStaffDialog.show(
-                      context,
-                      state: widget.state,
-                      onStaffAdded: _syncLiveUsersFromApi,
+                ),
+              ),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (ApiService.hasActiveSession)
+                    OutlinedButton.icon(
+                      onPressed: _isSyncing ? null : _syncLiveUsersFromApi,
+                      icon: _isSyncing
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh_rounded, size: 17),
+                      label: Text(s.refreshLabel),
                     ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  if (widget.state.currentPersona.hasCapability(UserCapability.provisionStaff) ||
+                      widget.state.currentPersona.isGroupOwner)
+                    ElevatedButton.icon(
+                      onPressed: () => AddStaffDialog.show(
+                        context,
+                        state: widget.state,
+                        onStaffAdded: _syncLiveUsersFromApi,
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      ),
+                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                      label: Text(
+                        s.btnAddEmployee,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: Text(
-                      s.btnAddEmployee,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-
-          if (_activeTab == 1) ...[
-            // Security Policy Notice for Holding Queue
-            Container(
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.4)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.shield_outlined, color: Color(0xFFB45309), size: 24),
-                  SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Zero-Trust Staff Activation Gate Enforced',
-                          style: TextStyle(
-                            color: Color(0xFF92400E),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                          ),
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          'Self-registered staff accounts strictly retain 0 module access and cannot perform any operational actions. An Administrator or Managing Director must verify their identity, assign their official Employee Code, Security Role, and Subsidiary Business Unit to activate them.',
-                          style: TextStyle(
-                            color: Color(0xFFB45309),
-                            fontSize: 12,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          if (_activeTab == 2) ...[
-            // Brute Force Defense Notice for Locked Accounts
-            Container(
-              padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: AppColors.dangerBg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.dangerRed.withOpacity(0.4)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.gpp_bad_outlined, color: AppColors.dangerRed, size: 24),
-                  SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Brute-Force & PIN Tamper Defense Active',
-                          style: TextStyle(
-                            color: AppColors.dangerRed,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                          ),
-                        ),
-                        SizedBox(height: 3),
-                        Text(
-                          'These employee accounts have been automatically locked due to 3 consecutive invalid Argon2id PIN entries at checkout or login. Unlocking requires verified administrative authorization.',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 12,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          const SizedBox(height: AppSpacing.md),
 
           if (_activeTab == 3) ...[
-            _buildAuditLogsView(),
+            _buildAuditLogsView(s, sw),
           ] else ...[
-            _buildEmployeeAccountsTableView(employees),
+            _buildEmployeeAccountsTableView(employees, s, sw),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildEmployeeAccountsTableView(List<EmployeeAccount> employees) {
+  Widget _buildEmployeeAccountsTableView(List<EmployeeAccount> employees, AppStrings s, bool sw) {
+    final canManageAccess = widget.state.currentPersona.isGroupOwner ||
+        widget.state.currentPersona.hasCapability(UserCapability.modifyPermissions);
+
     return MagiqueDataTable<EmployeeAccount>(
       items: employees,
       itemId: (emp) => emp.id,
-      title: _getTitleForActiveTab(_activeTab),
-      subtitle: widget.state.isSwahili
-          ? 'Kagua haki za wafanyakazi, kufunga au kuwasha akaunti'
-          : 'Inspect employee credentials, manage granular permissions, and security status',
+      title: _getTitleForActiveTab(_activeTab, s),
       availablePageSizes: const [10, 20, 50],
       initialPageSize: 10,
       initialSortColumnIndex: 0,
       initialSortAscending: true,
-      searchHint: widget.state.isSwahili ? 'Tafuta jina, namba ya mfanyakazi...' : 'Search name, employee code...',
+      searchHint: sw ? 'Tafuta jina au namba...' : 'Search name or ID...',
       searchMatcher: (emp, q) {
         return emp.name.toLowerCase().contains(q) ||
             emp.code.toLowerCase().contains(q) ||
@@ -291,10 +396,15 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             DropdownButton<String>(
               value: _businessFilter,
               items: {
-                'All businesses',
-                'Holding HQ',
+                'All',
+                'HQ',
                 ...widget.state.businessUnits.map((b) => b.name),
-              }.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
+              }.map((b) {
+                final label = b == 'All'
+                    ? s.allCompaniesChip
+                    : (b == 'HQ' ? (sw ? 'Makao Makuu' : 'Main HQ') : b);
+                return DropdownMenuItem(value: b, child: Text(label, style: const TextStyle(fontSize: 12.5)));
+              }).toList(),
               onChanged: (val) {
                 if (val != null) setState(() => _businessFilter = val);
               },
@@ -303,14 +413,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             DropdownButton<String>(
               value: _departmentFilter,
               items: [
-                'All departments',
+                'All',
                 'Executive Governance',
                 'Production & Media',
                 'Operations',
                 'Hospitality',
                 'Bar Dispensing',
                 'Finance',
-              ].map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 12.5)))).toList(),
+              ].map((d) {
+                final label = d == 'All' ? (sw ? 'Idara Zote' : 'All Teams') : d;
+                return DropdownMenuItem(value: d, child: Text(label, style: const TextStyle(fontSize: 12.5)));
+              }).toList(),
               onChanged: (val) {
                 if (val != null) setState(() => _departmentFilter = val);
               },
@@ -335,14 +448,14 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 CircleAvatar(
                   radius: 16,
                   backgroundColor: emp.status == 'PendingActivation'
-                      ? AppColors.warningBg
-                      : (emp.status == 'Locked' ? AppColors.dangerBg : AppColors.primaryBlueTint),
+                      ? AppColors.warningAmberBg
+                      : (emp.status == 'Locked' ? AppColors.dangerRedBg : AppColors.successGreenBg),
                   child: Text(
-                    emp.name.split(' ').map((e) => e[0]).take(2).join(),
+                    emp.name.split(' ').where((e) => e.isNotEmpty).map((e) => e[0]).take(2).join(),
                     style: TextStyle(
                       color: emp.status == 'PendingActivation'
                           ? AppColors.warningAmber
-                          : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
+                          : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.successGreen),
                       fontWeight: FontWeight.w800,
                       fontSize: 11,
                     ),
@@ -354,18 +467,19 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(emp.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      Text('${emp.code} · ${emp.department}', style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                      Text('${emp.code} · ${_friendlyRolesSummary(emp, sw)}',
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
                     ],
                   ),
                 ),
-                _buildStatusBadge(emp.status),
+                _buildStatusBadge(emp.status, sw),
               ],
             ),
             const Divider(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(emp.roleTitle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                Text(emp.department, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                 Wrap(
                   spacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -380,7 +494,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                           visualDensity: VisualDensity.compact,
                         ),
                         icon: const Icon(Icons.check_circle_outline, size: 14),
-                        label: const Text('Activate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        label: Text(sw ? 'Kubali' : 'Approve', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                       )
                     else if (emp.status == 'Locked')
                       ElevatedButton.icon(
@@ -392,16 +506,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                           visualDensity: VisualDensity.compact,
                         ),
                         icon: const Icon(Icons.lock_open_rounded, size: 14),
-                        label: const Text('Unlock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        label: Text(sw ? 'Fungua' : 'Unlock', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                       ),
-                    OutlinedButton(
-                      onPressed: () => _showPermissionsMatrixDialog(context, emp),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        visualDensity: VisualDensity.compact,
+                    if (canManageAccess)
+                      OutlinedButton(
+                        onPressed: () => _showPermissionsMatrixDialog(context, emp),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(sw ? 'Ruhusa' : 'Access', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                       ),
-                      child: Text(widget.state.isSwahili ? 'Haki' : 'Permissions', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                    ),
                   ],
                 ),
               ],
@@ -412,7 +527,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       columns: [
         MagiqueTableColumn<EmployeeAccount>(
           id: 'employee',
-          label: 'EMPLOYEE',
+          label: sw ? 'MFANYAKAZI' : 'STAFF',
           sortable: true,
           comparator: (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           cellBuilder: (context, emp) => Row(
@@ -421,14 +536,14 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               CircleAvatar(
                 radius: 16,
                 backgroundColor: emp.status == 'PendingActivation'
-                    ? AppColors.warningBg
-                    : (emp.status == 'Locked' ? AppColors.dangerBg : AppColors.primaryBlueTint),
+                    ? AppColors.warningAmberBg
+                    : (emp.status == 'Locked' ? AppColors.dangerRedBg : AppColors.successGreenBg),
                 child: Text(
-                  emp.name.split(' ').map((e) => e[0]).take(2).join(),
+                  emp.name.split(' ').where((e) => e.isNotEmpty).map((e) => e[0]).take(2).join(),
                   style: TextStyle(
                     color: emp.status == 'PendingActivation'
                         ? AppColors.warningAmber
-                        : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
+                        : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.successGreen),
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                   ),
@@ -443,10 +558,10 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                     children: [
                       Text(emp.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                       const SizedBox(width: 6),
-                      _buildBusinessBadge(emp),
+                      _buildBusinessBadge(emp, sw),
                     ],
                   ),
-                  Text('${emp.code} · ${emp.officeLocation ?? "Group HQ"}', style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5)),
+                  Text(emp.code, style: const TextStyle(color: AppColors.textMuted, fontSize: 10.5)),
                 ],
               ),
             ],
@@ -454,40 +569,68 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
         ),
         MagiqueTableColumn<EmployeeAccount>(
           id: 'department',
-          label: 'DEPARTMENT',
+          label: sw ? 'IDARA' : 'TEAM',
           sortable: true,
           comparator: (a, b) => a.department.compareTo(b.department),
           cellBuilder: (context, emp) => Text(emp.department, style: const TextStyle(fontSize: 12)),
         ),
         MagiqueTableColumn<EmployeeAccount>(
           id: 'role',
-          label: 'ROLE & ACTIVITY',
+          label: sw ? 'VYEO' : 'ROLES',
           sortable: true,
           comparator: (a, b) => a.roleTitle.compareTo(b.roleTitle),
-          cellBuilder: (context, emp) => Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(emp.roleTitle, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-              Text(
-                emp.customCapabilities.isNotEmpty
-                    ? '${emp.effectiveCapabilities.length} ${widget.state.isSwahili ? "haki maalum" : "custom caps"} · ${emp.lastLogin}'
-                    : '${widget.state.isSwahili ? "Mwisho" : "Seen"}: ${emp.lastLogin}',
-                style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-              ),
-            ],
-          ),
+          cellBuilder: (context, emp) {
+            final roles = emp.allRoles;
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (int i = 0; i < roles.length; i++)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: i == 0 ? AppColors.primaryBlueTint : AppColors.subtleSurface,
+                          borderRadius: AppRadius.radiusPill,
+                          border: Border.all(
+                            color: i == 0
+                                ? AppColors.primaryBlue.withValues(alpha: 0.35)
+                                : AppColors.borderLight,
+                          ),
+                        ),
+                        child: Text(
+                          _friendlyRoleLabel(roles[i], sw),
+                          style: TextStyle(
+                            color: i == 0 ? AppColors.primaryBlue : AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  emp.lastLogin,
+                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                ),
+              ],
+            );
+          },
         ),
         MagiqueTableColumn<EmployeeAccount>(
           id: 'status',
-          label: 'STATUS',
+          label: sw ? 'HALI' : 'STATUS',
           sortable: true,
           comparator: (a, b) => a.status.compareTo(b.status),
-          cellBuilder: (context, emp) => _buildStatusBadge(emp.status),
+          cellBuilder: (context, emp) => _buildStatusBadge(emp.status, sw),
         ),
         MagiqueTableColumn<EmployeeAccount>(
           id: 'actions',
-          label: 'ACTIONS',
+          label: sw ? 'VITENDO' : 'ACTIONS',
           isActionColumn: true,
           cellBuilder: (context, emp) {
             Widget? primary;
@@ -501,7 +644,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: const Icon(Icons.check_circle_outline, size: 14),
-                label: const Text('Activate', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                label: Text(sw ? 'Kubali' : 'Approve', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               );
             } else if (emp.status == 'Locked') {
               primary = ElevatedButton.icon(
@@ -513,7 +656,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: const Icon(Icons.lock_open_rounded, size: 14),
-                label: const Text('Unlock', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                label: Text(sw ? 'Fungua' : 'Unlock', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               );
             }
 
@@ -522,21 +665,43 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               primaryAction: primary,
               actions: [
                 MagiqueRowAction<EmployeeAccount>(
-                  label: widget.state.isSwahili ? 'Kagua Mfanyakazi' : 'Inspect Profile',
+                  label: sw ? 'Taarifa' : 'View Profile',
                   icon: Icons.person_search_outlined,
                   onTap: (item) => _showEmployeeDetailDrawer(context, item),
                 ),
-                MagiqueRowAction<EmployeeAccount>(
-                  label: widget.state.isSwahili ? 'Haki za Mfumo' : 'Permissions Matrix',
-                  icon: Icons.shield_outlined,
-                  color: AppColors.primaryBlue,
-                  onTap: (item) => _showPermissionsMatrixDialog(context, item),
-                ),
+                if (canManageAccess)
+                  MagiqueRowAction<EmployeeAccount>(
+                    label: sw ? 'Cheo & Ruhusa' : 'Role & Access',
+                    icon: Icons.shield_outlined,
+                    color: AppColors.primaryBlue,
+                    onTap: (item) => _showPermissionsMatrixDialog(context, item),
+                  ),
+                if (emp.hasPendingInitialCredentials &&
+                    (canManageAccess || widget.state.currentPersona.hasCapability(UserCapability.provisionStaff)))
+                  MagiqueRowAction<EmployeeAccount>(
+                    label: sw ? 'Nyaraka za Mwanzo' : 'Initial Credentials',
+                    icon: Icons.key_rounded,
+                    color: AppColors.successGreen,
+                    onTap: (item) => _showInitialCredentials(context, item),
+                  ),
+                if (canManageAccess || widget.state.currentPersona.hasCapability(UserCapability.lockUnlockStaff))
+                  MagiqueRowAction<EmployeeAccount>(
+                    label: sw ? 'Weka Upya Nywila / PIN' : 'Reset Password / PIN',
+                    icon: Icons.lock_reset_rounded,
+                    onTap: (item) => _showResetPinDialog(context, item),
+                  ),
+                if (emp.status != 'PendingActivation' && canManageAccess)
+                  MagiqueRowAction<EmployeeAccount>(
+                    label: sw ? 'Hariri' : 'Edit',
+                    icon: Icons.edit_outlined,
+                    color: AppColors.primaryBlue,
+                    onTap: (item) => _showEditStaffDialog(context, item),
+                  ),
                 if (emp.status != 'PendingActivation')
                   MagiqueRowAction<EmployeeAccount>(
                     label: emp.status == 'Locked'
-                        ? (widget.state.isSwahili ? 'Fungua Akaunti' : 'Unlock Account')
-                        : (widget.state.isSwahili ? 'Funga Akaunti' : 'Lock Account'),
+                        ? (sw ? 'Fungua Akaunti' : 'Unlock')
+                        : (sw ? 'Funga Akaunti' : 'Lock'),
                     icon: emp.status == 'Locked' ? Icons.lock_open_rounded : Icons.lock_outline,
                     color: AppColors.warningAmber,
                     onTap: (item) {
@@ -555,26 +720,24 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     );
   }
 
-  Widget _buildAuditLogsView() {
+  Widget _buildAuditLogsView(AppStrings s, bool sw) {
     final logs = widget.state.securityAuditLogs;
 
     return MagiqueDataTable<SecurityAuditEntry>(
       items: logs,
       itemId: (log) => log.id,
-      title: 'Tamper-Evident Security & Audit Trail',
-      subtitle: 'Immutable chronicle of authentications, physical checkouts, and security policy events',
+      title: s.usersTabAudit,
       availablePageSizes: const [10, 20, 50],
       initialPageSize: 10,
       initialSortColumnIndex: 0,
       initialSortAscending: false,
-      searchHint: 'Search action, actor, resource, IP...',
+      searchHint: sw ? 'Tafuta tukio au jina...' : 'Search action or staff...',
       searchMatcher: (log, q) {
         return log.action.toLowerCase().contains(q) ||
             log.actorName.toLowerCase().contains(q) ||
             log.actorEmployeeCode.toLowerCase().contains(q) ||
             log.resource.toLowerCase().contains(q) ||
-            log.category.toLowerCase().contains(q) ||
-            log.ipAddress.contains(q);
+            log.category.toLowerCase().contains(q);
       },
       toolbarActions: [
         OutlinedButton.icon(
@@ -584,14 +747,14 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                   final timestamp = DateTime.now().toIso8601String().split('T').first;
                   CsvExportService.downloadAuditLogsCsv(
                     logs,
-                    'Magique_Security_Audit_Log_$timestamp.csv',
+                    'Magique_Audit_Log_$timestamp.csv',
                   );
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Exported CSV Security Audit Ledger successfully!')),
+                    SnackBar(content: Text(sw ? 'CSV imepakuliwa' : 'CSV exported')),
                   );
                 },
           icon: const Icon(Icons.download_rounded, size: 15),
-          label: const Text('Export CSV', style: TextStyle(fontSize: 12)),
+          label: Text(sw ? 'Pakua CSV' : 'Export CSV', style: const TextStyle(fontSize: 12)),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             visualDensity: VisualDensity.compact,
@@ -622,18 +785,16 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                     ),
                   ),
                 ),
-                StatusBadge(status: log.isSuccess ? 'Approved' : 'Rejected'),
+                MagiqueStatusBadge.trafficLight(
+                  status: log.isSuccess ? (sw ? 'Sawa' : 'OK') : (sw ? 'Imekataliwa' : 'Denied'),
+                  tone: log.isSuccess ? TrafficLightTone.green : TrafficLightTone.red,
+                ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              '${log.actorName} (${log.actorEmployeeCode}) · ${log.timestamp.toString().split(".")[0]}',
+              '${log.actorName} (${log.actorEmployeeCode})',
               style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              log.failureReason ?? 'Target: ${log.resource} · ${log.businessUnitName}',
-              style: TextStyle(color: log.isSuccess ? AppColors.textSecondary : AppColors.dangerRed, fontSize: 11.5),
             ),
           ],
         ),
@@ -641,38 +802,27 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       columns: [
         MagiqueTableColumn<SecurityAuditEntry>(
           id: 'time',
-          label: 'TIMESTAMP',
+          label: sw ? 'MUDA' : 'TIME',
           sortable: true,
           comparator: (a, b) => a.timestamp.compareTo(b.timestamp),
           cellBuilder: (context, log) => Text(
-            '${log.timestamp.hour.toString().padLeft(2, "0")}:${log.timestamp.minute.toString().padLeft(2, "0")}:${log.timestamp.second.toString().padLeft(2, "0")}',
+            '${log.timestamp.hour.toString().padLeft(2, "0")}:${log.timestamp.minute.toString().padLeft(2, "0")}',
             style: AppTypography.tabularStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textMuted),
           ),
         ),
         MagiqueTableColumn<SecurityAuditEntry>(
           id: 'status',
-          label: 'RESULT',
+          label: sw ? 'HALI' : 'STATUS',
           sortable: true,
           comparator: (a, b) => a.isSuccess ? 1 : -1,
-          cellBuilder: (context, log) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: log.isSuccess ? AppColors.successBg : AppColors.dangerBg,
-              borderRadius: AppRadius.radiusPill,
-            ),
-            child: Text(
-              log.isSuccess ? 'SUCCESS' : 'DENIED',
-              style: TextStyle(
-                color: log.isSuccess ? AppColors.successGreen : AppColors.dangerRed,
-                fontWeight: FontWeight.w800,
-                fontSize: 10.5,
-              ),
-            ),
+          cellBuilder: (context, log) => MagiqueStatusBadge.trafficLight(
+            status: log.isSuccess ? (sw ? 'Sawa' : 'OK') : (sw ? 'Imekataliwa' : 'Denied'),
+            tone: log.isSuccess ? TrafficLightTone.green : TrafficLightTone.red,
           ),
         ),
         MagiqueTableColumn<SecurityAuditEntry>(
           id: 'action',
-          label: 'ACTION & TARGET',
+          label: sw ? 'TUKIO' : 'ACTION',
           sortable: true,
           comparator: (a, b) => a.action.compareTo(b.action),
           cellBuilder: (context, log) => Column(
@@ -688,7 +838,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 ),
               ),
               Text(
-                log.failureReason ?? '${log.resource} · ${log.businessUnitName}',
+                log.failureReason ?? log.resource,
                 style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
             ],
@@ -696,7 +846,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
         ),
         MagiqueTableColumn<SecurityAuditEntry>(
           id: 'category',
-          label: 'CATEGORY',
+          label: sw ? 'AINA' : 'TYPE',
           sortable: true,
           comparator: (a, b) => a.category.compareTo(b.category),
           cellBuilder: (context, log) => Container(
@@ -713,47 +863,27 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
         ),
         MagiqueTableColumn<SecurityAuditEntry>(
           id: 'actor',
-          label: 'ACTOR & IP',
+          label: sw ? 'MFANYAKAZI' : 'STAFF',
           sortable: true,
           comparator: (a, b) => a.actorName.compareTo(b.actorName),
-          cellBuilder: (context, log) => Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(log.actorName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              Text('IP: ${log.ipAddress}', style: AppTypography.tabularStyle(fontSize: 10, color: AppColors.textMuted)),
-            ],
-          ),
+          cellBuilder: (context, log) => Text(log.actorName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         ),
       ],
     );
   }
 
-  String _getTitleForActiveTab(int tab) {
-    switch (tab) {
-      case 0:
-        return 'Active Employee Directory';
-      case 1:
-        return 'Holding Queue (Awaiting Administrative Activation)';
-      case 2:
-        return 'Locked Accounts (3x Failed PIN Attempts)';
-      default:
-        return 'Identity Management';
-    }
-  }
-
-  Widget _buildBusinessBadge(EmployeeAccount emp) {
+  Widget _buildBusinessBadge(EmployeeAccount emp, bool sw) {
     if (emp.scope == UserScope.global) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: const Color(0xFFF3E8FF),
+          color: AppColors.primaryBlueTint,
           borderRadius: BorderRadius.circular(4),
         ),
-        child: const Text(
-          'HOLDING GLOBAL',
-          style: TextStyle(
-            color: Color(0xFF7E22CE),
+        child: Text(
+          sw ? 'MAKAO MAKUU' : 'MAIN HQ',
+          style: const TextStyle(
+            color: AppColors.primaryBlue,
             fontWeight: FontWeight.w800,
             fontSize: 9.5,
           ),
@@ -761,17 +891,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       );
     }
 
-    final name = emp.businessUnitName ?? 'Media Studios';
-    String shortTag = 'MQ-MEDIA';
+    final name = emp.businessUnitName ?? 'Media';
+    String shortTag = 'MEDIA';
     Color tagBg = const Color(0xFFEFF6FF);
     Color tagColor = const Color(0xFF1D4ED8);
 
     if (name.contains('Lounge')) {
-      shortTag = 'MQ-LOUNGE';
+      shortTag = 'LOUNGE';
       tagBg = const Color(0xFFFEF3C7);
       tagColor = const Color(0xFFB45309);
     } else if (name.contains('Events')) {
-      shortTag = 'MQ-EVENTS';
+      shortTag = 'EVENTS';
       tagBg = const Color(0xFFF0FDF4);
       tagColor = const Color(0xFF15803D);
     }
@@ -793,47 +923,39 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     );
   }
 
-  Widget _buildStatusBadge(String status) {
+  Widget _buildStatusBadge(String status, bool sw) {
     if (status == 'PendingActivation') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEF3C7),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Text(
-          'Awaiting Activation (0 Modules)',
-          style: TextStyle(
-            color: Color(0xFFB45309),
-            fontWeight: FontWeight.w700,
-            fontSize: 11,
-          ),
-        ),
+      return MagiqueStatusBadge.trafficLight(
+        status: sw ? 'Inasubiri' : 'Waiting',
+        tone: TrafficLightTone.amber,
       );
     }
     if (status == 'Locked') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: AppColors.dangerBg,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Text(
-          'Locked (3x Invalid PINs)',
-          style: TextStyle(
-            color: AppColors.dangerRed,
-            fontWeight: FontWeight.w700,
-            fontSize: 11,
-          ),
-        ),
+      return MagiqueStatusBadge.trafficLight(
+        status: sw ? 'Imefungwa' : 'Locked',
+        tone: TrafficLightTone.red,
       );
     }
-    return StatusBadge(status: status);
+    return MagiqueStatusBadge.trafficLight(
+      status: sw ? 'Hai' : 'Active',
+      tone: TrafficLightTone.green,
+    );
   }
 
   void _showPermissionsMatrixDialog(BuildContext context, EmployeeAccount emp) {
     final s = AppStrings.of(widget.state.currentLanguage);
+    final sw = widget.state.isSwahili;
     final selectedCaps = Set<UserCapability>.from(emp.effectiveCapabilities);
+    final entityPresets = _presetsForEmployee(emp);
+    final selectedApiRoles = emp.allRoles.map(_resolveApiRole).toList();
+    if (selectedApiRoles.isEmpty && entityPresets.isNotEmpty) {
+      selectedApiRoles.add(entityPresets.first.apiRole);
+    }
+    bool showCustomMatrix = false;
+    bool savingAccess = false;
+
+    final isSystemAdmin = widget.state.currentPersona.isGroupOwner ||
+        widget.state.currentPersona.hasCapability(UserCapability.modifyPermissions);
 
     const assetCaps = [
       UserCapability.viewAssets,
@@ -877,7 +999,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             Widget buildCapabilityGroup(String title, List<UserCapability> caps, IconData groupIcon) {
               final allSelected = caps.every(selectedCaps.contains);
               return Container(
-                margin: const EdgeInsets.only(bottom: 14),
+                margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
                   color: AppColors.subtleSurface,
                   borderRadius: BorderRadius.circular(10),
@@ -887,10 +1009,10 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       child: Row(
                         children: [
-                          Icon(groupIcon, size: 17, color: AppColors.primaryBlue),
+                          Icon(groupIcon, size: 16, color: AppColors.primaryBlue),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -899,7 +1021,6 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                 fontWeight: FontWeight.w800,
                                 fontSize: 12,
                                 color: AppColors.textPrimary,
-                                letterSpacing: 0.5,
                               ),
                             ),
                           ),
@@ -919,9 +1040,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                               });
                             },
                             child: Text(
-                              allSelected
-                                  ? (widget.state.isSwahili ? 'Ondoa Zote' : 'Untick All')
-                                  : (widget.state.isSwahili ? 'Chagua Zote' : 'Select All'),
+                              allSelected ? (sw ? 'Ondoa Zote' : 'Clear') : (sw ? 'Chagua Zote' : 'All'),
                               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                             ),
                           ),
@@ -948,10 +1067,6 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                 color: isChecked ? AppColors.textPrimary : AppColors.textSecondary,
                               ),
                             ),
-                            subtitle: Text(
-                              cap.name,
-                              style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                            ),
                             onChanged: (val) {
                               setDialogState(() {
                                 if (val == true) {
@@ -977,12 +1092,12 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withOpacity(0.1),
+                      color: AppColors.primaryBlueTint,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.shield_rounded, color: AppColors.primaryBlue, size: 22),
+                    child: const Icon(Icons.shield_rounded, color: AppColors.primaryBlue, size: 20),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -991,9 +1106,8 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                           s.permissionsForStaff(emp.name),
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                         ),
-                        const SizedBox(height: 2),
                         Text(
-                          '${emp.code} · ${emp.roleTitle} · ${emp.businessUnitName ?? "Holding"}',
+                          emp.code,
                           style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.normal),
                         ),
                       ],
@@ -1002,67 +1116,162 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                 ],
               ),
               content: SizedBox(
-                width: Responsive.dialogWidth(ctx, maxWidth: 580),
-                height: (MediaQuery.sizeOf(ctx).height * 0.65).clamp(280.0, 520.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.permissionModalSubtitle,
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            buildCapabilityGroup(s.groupAssetPermissions, assetCaps, Icons.inventory_2_outlined),
-                            buildCapabilityGroup(s.groupExecutivePermissions, execCaps, Icons.account_balance_outlined),
-                            buildCapabilityGroup(s.groupUserPermissions, userCaps, Icons.people_outline_rounded),
-                            buildCapabilityGroup(s.groupOpsPermissions, opsCaps, Icons.settings_suggest_outlined),
-                          ],
-                        ),
+                width: Responsive.dialogWidth(ctx, maxWidth: 540),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            sw ? 'Vyeo vya Kitengo (1 au zaidi)' : 'Entity Roles (tap 1 or more)',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                          ),
+                          MagiqueStatusBadge.trafficLight(
+                            status: sw
+                                ? 'Vyeo ${selectedApiRoles.length} • Ruhusa ${selectedCaps.length}'
+                                : '${selectedApiRoles.length} role(s) • ${selectedCaps.length} active',
+                            tone: TrafficLightTone.green,
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: entityPresets.map((preset) {
+                          final isSelected = selectedApiRoles.contains(preset.apiRole);
+                          return FilterChip(
+                            selected: isSelected,
+                            checkmarkColor: AppColors.primaryBlue,
+                            avatar: Icon(
+                              preset.icon,
+                              size: 16,
+                              color: isSelected ? AppColors.primaryBlue : AppColors.textSecondary,
+                            ),
+                            label: Text(
+                              preset.label(sw),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: isSelected ? AppColors.primaryBlue : AppColors.textPrimary,
+                              ),
+                            ),
+                            selectedColor: AppColors.primaryBlueTint,
+                            backgroundColor: AppColors.subtleSurface,
+                            side: BorderSide(color: isSelected ? AppColors.primaryBlue : AppColors.borderLight),
+                            onSelected: (_) {
+                              setDialogState(() {
+                                if (isSelected) {
+                                  if (selectedApiRoles.length > 1) {
+                                    selectedApiRoles.remove(preset.apiRole);
+                                  }
+                                } else {
+                                  selectedApiRoles.add(preset.apiRole);
+                                }
+                                selectedCaps.clear();
+                                for (final api in selectedApiRoles) {
+                                  final match = _rolePresets.where((r) => r.apiRole == api).firstOrNull;
+                                  if (match != null) {
+                                    selectedCaps.addAll(EmployeeAccount.defaultCapabilitiesForRole(match.roleTitle));
+                                  }
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      if (isSystemAdmin) ...[
+                        const SizedBox(height: 12),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            s.customAccess,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                          value: showCustomMatrix,
+                          onChanged: (v) => setDialogState(() => showCustomMatrix = v),
+                        ),
+                        if (showCustomMatrix) ...[
+                          const SizedBox(height: 6),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: (MediaQuery.sizeOf(ctx).height * 0.45).clamp(200.0, 360.0),
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  buildCapabilityGroup(s.groupAssetPermissions, assetCaps, Icons.inventory_2_outlined),
+                                  buildCapabilityGroup(s.groupExecutivePermissions, execCaps, Icons.account_balance_outlined),
+                                  buildCapabilityGroup(s.groupUserPermissions, userCaps, Icons.people_outline_rounded),
+                                  buildCapabilityGroup(s.groupOpsPermissions, opsCaps, Icons.settings_suggest_outlined),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
-                    // Reset to standard role defaults
-                    setDialogState(() {
-                      selectedCaps.clear();
-                      selectedCaps.addAll(EmployeeAccount.defaultCapabilitiesForRole(emp.roleTitle));
-                    });
-                  },
+                  onPressed: savingAccess
+                      ? null
+                      : () {
+                          setDialogState(() {
+                            selectedApiRoles
+                              ..clear()
+                              ..addAll(emp.allRoles.map(_resolveApiRole));
+                            selectedCaps
+                              ..clear()
+                              ..addAll(EmployeeAccount.defaultCapabilitiesForRole(emp.roleTitle));
+                          });
+                        },
                   child: Text(
-                    widget.state.isSwahili ? 'Rejesha Haki za Awali' : 'Reset to Default',
+                    sw ? 'Rejesha' : 'Reset',
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 ),
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(widget.state.isSwahili ? 'Ghairi' : 'Cancel'),
+                  onPressed: savingAccess ? null : () => Navigator.pop(ctx),
+                  child: Text(s.cancelLabel),
                 ),
                 ElevatedButton.icon(
-                  onPressed: () {
-                    widget.state.updateEmployeeCapabilities(emp.id, selectedCaps);
-                    Navigator.pop(ctx);
-                    setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          widget.state.isSwahili
-                              ? 'Haki za ${emp.name} zimehifadhiwa (${selectedCaps.length} zimeruhusiwa).'
-                              : 'Permissions for ${emp.name} updated successfully (${selectedCaps.length} active).',
-                        ),
-                        backgroundColor: AppColors.successGreen,
-                      ),
-                    );
-                  },
+                  onPressed: savingAccess
+                      ? null
+                      : () async {
+                          setDialogState(() => savingAccess = true);
+                          widget.state.updateEmployeeCapabilities(emp.id, selectedCaps);
+                          if (ApiService.hasActiveSession && selectedApiRoles.isNotEmpty) {
+                            await ApiService.updateStaff(
+                              userId: emp.id,
+                              role: selectedApiRoles.first,
+                              secondaryRoles: selectedApiRoles.skip(1).toList(),
+                            );
+                            await _syncLiveUsersFromApi();
+                          }
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (!mounted) return;
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                sw
+                                    ? 'Ruhusa za ${emp.name} zimehifadhiwa'
+                                    : 'Access updated for ${emp.name}',
+                              ),
+                              backgroundColor: AppColors.successGreen,
+                            ),
+                          );
+                        },
                   icon: const Icon(Icons.check_rounded, size: 16),
-                  label: Text(s.btnSavePermissions),
+                  label: Text(savingAccess ? '...' : s.btnSavePermissions),
                 ),
               ],
             );
@@ -1072,7 +1281,121 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     );
   }
 
+  void _showResetPinDialog(BuildContext context, EmployeeAccount emp) {
+    final s = AppStrings.of(widget.state.currentLanguage);
+    final sw = widget.state.isSwahili;
+    bool resetPassword = true;
+    bool resetPin = true;
+    String? err;
+    bool saving = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Text(
+            sw ? 'Weka Upya Nywila / PIN: ${emp.name}' : 'Reset Credentials: ${emp.name}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          content: SizedBox(
+            width: Responsive.dialogWidth(ctx, maxWidth: 380),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  sw
+                      ? 'Mfumo utatengeneza kiotomatiki nywila mpya na/au PIN mpya ya namba 4 na kuzionyesha mara moja (kama wakati wa usajili).'
+                      : 'The system will auto-generate a new initial Password and/or 4-Digit PIN and show them immediately (just like registration).',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
+                ),
+                const SizedBox(height: 10),
+                CheckboxListTile(
+                  value: resetPassword,
+                  onChanged: saving ? null : (v) => setDlg(() => resetPassword = v ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(sw ? 'Weka Upya Nywila (Password)' : 'Reset Password', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                ),
+                CheckboxListTile(
+                  value: resetPin,
+                  onChanged: saving ? null : (v) => setDlg(() => resetPin = v ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(sw ? 'Weka Upya PIN (Namba 4)' : 'Reset 4-Digit PIN', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                ),
+                if (err != null) ...[
+                  const SizedBox(height: 8),
+                  Text(err!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: Text(s.cancelLabel),
+            ),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!resetPassword && !resetPin) {
+                        setDlg(() => err = sw ? 'Chagua angalau Nywila au PIN' : 'Select Password or PIN');
+                        return;
+                      }
+                      setDlg(() {
+                        saving = true;
+                        err = null;
+                      });
+                      final navigator = Navigator.of(context);
+                      if (ApiService.hasActiveSession) {
+                        final res = await ApiService.adminResetStaffCredentials(
+                          userId: emp.id,
+                          resetPassword: resetPassword,
+                          resetPin: resetPin,
+                        );
+                        if (!ctx.mounted) return;
+                        if (res['success'] != true) {
+                          setDlg(() {
+                            saving = false;
+                            err = (res['error'] ?? (sw ? 'Imeshindikana' : 'Failed')).toString();
+                          });
+                          return;
+                        }
+                        final data = res['data'] as Map<String, dynamic>?;
+                        Navigator.pop(ctx);
+                        await _syncLiveUsersFromApi();
+                        if (navigator.mounted && data != null) {
+                          await InitialCredentialsDialog.show(
+                            navigator.context,
+                            isSwahili: sw,
+                            fullName: (data['fullName'] ?? emp.name).toString(),
+                            employeeCode: (data['employeeCode'] ?? emp.code).toString(),
+                            email: (data['email'] ?? emp.email ?? '').toString(),
+                            initialPassword: data['initialPassword']?.toString(),
+                            initialPin: data['initialPin']?.toString(),
+                          );
+                        }
+                        return;
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
+              child: Text(saving ? '...' : (sw ? 'Tengeneza & Weka Upya' : 'Generate & Reset')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showEmployeeDetailDrawer(BuildContext context, EmployeeAccount emp) {
+    final sw = widget.state.isSwahili;
+    final canManageAccess = widget.state.currentPersona.isGroupOwner ||
+        widget.state.currentPersona.hasCapability(UserCapability.modifyPermissions);
+
     MagiqueDetailDrawer.show(
       context,
       title: emp.name,
@@ -1080,82 +1403,28 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       icon: Icons.badge_outlined,
       iconColor: emp.status == 'PendingActivation'
           ? AppColors.warningAmber
-          : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.primaryBlue),
-      badge: _buildStatusBadge(emp.status),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Section 1: Security Profile Summary
-          Container(
-            padding: AppSpacing.paddingBase,
-            decoration: BoxDecoration(
-              color: AppColors.subtleSurface,
-              borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Column(
-              children: [
-                _buildDrawerInfoRow('Role & Access Level', emp.roleTitle),
-                const Divider(height: 16),
-                _buildDrawerInfoRow('Subsidiary / Company', emp.businessUnitName ?? 'Holding HQ'),
-                const Divider(height: 16),
-                _buildDrawerInfoRow('Office Location', emp.officeLocation ?? 'Group HQ'),
-                const Divider(height: 16),
-                _buildDrawerInfoRow('Last Security Login', emp.lastLogin),
-                const Divider(height: 16),
-                _buildDrawerInfoRow('Effective Capabilities', '${emp.effectiveCapabilities.length} permissions active'),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-
-          // Section 2: Zero-Trust Notice
-          if (emp.status == 'PendingActivation')
-            Container(
-              padding: AppSpacing.paddingMd,
-              decoration: BoxDecoration(
-                color: AppColors.warningBg,
-                borderRadius: AppRadius.radiusMd,
-                border: Border.all(color: AppColors.warningAmber.withValues(alpha: 0.35)),
-              ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.shield_outlined, color: AppColors.warningAmber, size: 18),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Zero-Trust Staff Activation Gate: This provisional registration cannot perform operational transactions until administrative activation is confirmed.',
-                      style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-          if (emp.status == 'Locked')
-            Container(
-              padding: AppSpacing.paddingMd,
-              decoration: BoxDecoration(
-                color: AppColors.dangerBg,
-                borderRadius: AppRadius.radiusMd,
-                border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.35)),
-              ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.lock_rounded, color: AppColors.dangerRed, size: 18),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Account Locked: 3 consecutive invalid Argon2id PIN entries detected. Administrator must verify identity and provide Step-Up authorization to unlock.',
-                      style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
+          : (emp.status == 'Locked' ? AppColors.dangerRed : AppColors.successGreen),
+      badge: _buildStatusBadge(emp.status, sw),
+      body: Container(
+        padding: AppSpacing.paddingBase,
+        decoration: BoxDecoration(
+          color: AppColors.subtleSurface,
+          borderRadius: AppRadius.radiusMd,
+          border: Border.all(color: AppColors.borderLight),
+        ),
+        child: Column(
+          children: [
+            _buildDrawerInfoRow(sw ? 'Vyeo' : 'Roles', _friendlyRolesSummary(emp, sw)),
+            const Divider(height: 16),
+            _buildDrawerInfoRow(sw ? 'Kampuni' : 'Company', emp.businessUnitName ?? (sw ? 'Makao Makuu' : 'Main HQ')),
+            const Divider(height: 16),
+            _buildDrawerInfoRow(sw ? 'Mahali' : 'Location', emp.officeLocation ?? (sw ? 'Makao Makuu' : 'Main HQ')),
+            const Divider(height: 16),
+            _buildDrawerInfoRow(sw ? 'Mwisho Kuingia' : 'Last Seen', emp.lastLogin),
+            const Divider(height: 16),
+            _buildDrawerInfoRow(sw ? 'Ruhusa' : 'Access', '${emp.effectiveCapabilities.length}'),
+          ],
+        ),
       ),
       footerActions: [
         if (emp.status == 'PendingActivation')
@@ -1165,7 +1434,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               _showActivateDialog(context, emp);
             },
             icon: const Icon(Icons.check_circle_outline, size: 16),
-            label: const Text('Activate Account'),
+            label: Text(sw ? 'Kubali' : 'Approve'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryBlue,
               foregroundColor: Colors.white,
@@ -1178,7 +1447,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               _showUnlockDialog(context, emp);
             },
             icon: const Icon(Icons.lock_open_rounded, size: 16),
-            label: const Text('Unlock Account'),
+            label: Text(sw ? 'Fungua' : 'Unlock'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.successGreen,
               foregroundColor: Colors.white,
@@ -1191,16 +1460,34 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               _showLockDialog(context, emp);
             },
             icon: const Icon(Icons.lock_outline, size: 16, color: AppColors.warningAmber),
-            label: const Text('Lock Account'),
+            label: Text(sw ? 'Funga' : 'Lock'),
           ),
         OutlinedButton.icon(
           onPressed: () {
             Navigator.pop(context);
-            _showPermissionsMatrixDialog(context, emp);
+            _showResetPinDialog(context, emp);
           },
-          icon: const Icon(Icons.shield_outlined, size: 16),
-          label: const Text('Permissions Matrix'),
+          icon: const Icon(Icons.pin_outlined, size: 16),
+          label: Text(sw ? 'Weka Upya Nywila / PIN' : 'Reset Password / PIN'),
         ),
+        if (canManageAccess)
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _showEditStaffDialog(context, emp);
+            },
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: Text(sw ? 'Hariri' : 'Edit'),
+          ),
+        if (canManageAccess)
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _showPermissionsMatrixDialog(context, emp);
+            },
+            icon: const Icon(Icons.shield_outlined, size: 16),
+            label: Text(sw ? 'Ruhusa' : 'Access'),
+          ),
       ],
     );
   }
@@ -1228,6 +1515,9 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
   };
 
   void _showActivateDialog(BuildContext context, EmployeeAccount emp) {
+    final s = AppStrings.of(widget.state.currentLanguage);
+    final sw = widget.state.isSwahili;
+
     String selectedBusinessUnitId = widget.state.businessUnits.first.id;
     String selectedUserTypeKey = 'Employee';
     String? selectedDepartmentId;
@@ -1241,9 +1531,9 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     List<Map<String, dynamic>> departments = [];
     List<Map<String, dynamic>> assignableRoles = [];
     List<Map<String, dynamic>> userTypes = [
-      {'typeKey': 'Employee', 'displayName': 'Permanent Employee', 'prefix': 'EMP', 'nextCodePreview': 'EMP-1001'},
-      {'typeKey': 'Contractor', 'displayName': 'Contractor / Freelancer', 'prefix': 'CON', 'nextCodePreview': 'CON-1001'},
-      {'typeKey': 'ExternalAuditor', 'displayName': 'External Auditor / Consultant', 'prefix': 'EXT', 'nextCodePreview': 'EXT-1001'},
+      {'typeKey': 'Employee', 'displayName': 'Employee', 'prefix': 'EMP', 'nextCodePreview': 'EMP-1001'},
+      {'typeKey': 'Contractor', 'displayName': 'Contractor', 'prefix': 'CON', 'nextCodePreview': 'CON-1001'},
+      {'typeKey': 'ExternalAuditor', 'displayName': 'Auditor', 'prefix': 'EXT', 'nextCodePreview': 'EXT-1001'},
     ];
 
     void applyFallbackOptions(String buId) {
@@ -1336,11 +1626,11 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             String shortTypeLabel(String typeKey) {
               switch (typeKey) {
                 case 'Contractor':
-                  return 'Contractor';
+                  return sw ? 'Mkataba' : 'Contractor';
                 case 'ExternalAuditor':
-                  return 'Auditor';
+                  return sw ? 'Mkaguzi' : 'Auditor';
                 default:
-                  return 'Employee';
+                  return sw ? 'Mfanyakazi' : 'Staff';
               }
             }
 
@@ -1388,13 +1678,12 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Minimal Header: Title + Quiet Code Pill
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
                               child: Text(
-                                'Activate ${emp.name}',
+                                sw ? 'Kubali: ${emp.name}' : 'Approve: ${emp.name}',
                                 style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w700,
@@ -1423,9 +1712,8 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
 
-                        // Compact Segmented Account Type Selector
                         Container(
                           padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
@@ -1453,15 +1741,6 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                     decoration: BoxDecoration(
                                       color: isSelected ? Colors.white : Colors.transparent,
                                       borderRadius: BorderRadius.circular(8),
-                                      boxShadow: isSelected
-                                          ? [
-                                              BoxShadow(
-                                                color: Colors.black.withValues(alpha: 0.06),
-                                                blurRadius: 4,
-                                                offset: const Offset(0, 1),
-                                              ),
-                                            ]
-                                          : null,
                                     ),
                                     alignment: Alignment.center,
                                     child: Text(
@@ -1478,12 +1757,11 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                             }).toList(),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
 
-                        // 1. Company
-                        fieldLabel('Company'),
+                        fieldLabel(sw ? 'Kampuni' : 'Company'),
                         DropdownButtonFormField<String>(
-                          value: selectedBusinessUnitId,
+                          initialValue: selectedBusinessUnitId,
                           isExpanded: true,
                           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
                           decoration: cleanFieldDecoration(),
@@ -1506,20 +1784,19 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                   }
                                 },
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
                         if (isLoadingOptions)
                           const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 20),
+                            padding: EdgeInsets.symmetric(vertical: 16),
                             child: Center(
                               child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                             ),
                           )
                         else ...[
-                          // 2. Department
-                          fieldLabel('Department'),
+                          fieldLabel(sw ? 'Idara' : 'Team'),
                           DropdownButtonFormField<String>(
-                            value: selectedDepartmentName,
+                            initialValue: selectedDepartmentName,
                             isExpanded: true,
                             icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
                             decoration: cleanFieldDecoration(),
@@ -1544,12 +1821,11 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                               }
                             },
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
 
-                          // 3. Role
-                          fieldLabel('Role'),
+                          fieldLabel(sw ? 'Cheo' : 'Role'),
                           DropdownButtonFormField<String>(
-                            value: selectedRoleKey,
+                            initialValue: selectedRoleKey,
                             isExpanded: true,
                             icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
                             decoration: cleanFieldDecoration(),
@@ -1557,7 +1833,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                 .map((r) => DropdownMenuItem(
                                       value: r['roleKey'].toString(),
                                       child: Text(
-                                        r['displayName'].toString(),
+                                        _friendlyRoleLabel(r['displayName'].toString(), sw),
                                         style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -1583,19 +1859,14 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                           ),
                         ],
 
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 20),
 
-                        // Clean Footer Actions
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             TextButton(
                               onPressed: () => Navigator.pop(ctx),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.textSecondary,
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                              ),
-                              child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+                              child: Text(s.cancelLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
                             ),
                             const SizedBox(width: 8),
                             ElevatedButton(
@@ -1603,7 +1874,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                   ? null
                                   : () async {
                                       if (selectedDepartmentName == null || selectedRoleKey == null) {
-                                        setDialogState(() => dialogError = 'Please select a department and role.');
+                                        setDialogState(() => dialogError = sw ? 'Chagua idara na cheo' : 'Select team and role');
                                         return;
                                       }
 
@@ -1614,17 +1885,16 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
                                       final mintedCode = await MagiqueStepUpPinDialog.show<String>(
                                         context: context,
-                                        title: 'Confirm Activation',
-                                        subtitle: 'Enter your PIN to sign and activate ${emp.name}',
+                                        title: sw ? 'Thibitisha Akaunti' : 'Approve Account',
+                                        isSwahili: sw,
                                         accentColor: AppColors.primaryBlue,
                                         icon: Icons.verified_user_rounded,
                                         authorizerLabel: widget.state.currentPersona.name,
                                         summaryReceipt: {
-                                          'User': emp.name,
-                                          'Official ID': autoCodePreview,
-                                          'Company': selectedBu?.name ?? selectedBusinessUnitId,
-                                          'Department': selectedDepartmentName!,
-                                          'Role': selectedRoleDisplay ?? selectedRoleKey!,
+                                          sw ? 'Mfanyakazi' : 'Staff': emp.name,
+                                          sw ? 'Namba' : 'Code': autoCodePreview,
+                                          sw ? 'Kampuni' : 'Company': selectedBu?.name ?? selectedBusinessUnitId,
+                                          sw ? 'Cheo' : 'Role': _friendlyRoleLabel(selectedRoleDisplay ?? selectedRoleKey!, sw),
                                         },
                                         onAuthorize: (pin) async {
                                           final result = await ApiService.activateUser(
@@ -1650,7 +1920,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                           }
                                           return StepUpAuthOutcome<String>(
                                             success: false,
-                                            error: (result['error'] ?? 'Invalid Admin PIN or insufficient authority.').toString(),
+                                            error: (result['error'] ?? s.pinInvalidMsg).toString(),
                                           );
                                         },
                                       );
@@ -1670,7 +1940,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(
-                                              content: Text('${emp.name} activated as $mintedCode.'),
+                                              content: Text(sw ? '${emp.name} amewashwa' : '${emp.name} approved'),
                                               backgroundColor: AppColors.successGreen,
                                             ),
                                           );
@@ -1681,10 +1951,10 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                 backgroundColor: AppColors.primaryBlue,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
-                                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
-                              child: const Text('Continue', style: TextStyle(fontWeight: FontWeight.w600)),
+                              child: Text(s.confirmLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
                             ),
                           ],
                         ),
@@ -1700,32 +1970,64 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
     );
   }
 
+  Future<void> _showInitialCredentials(BuildContext context, EmployeeAccount emp) async {
+    final sw = widget.state.isSwahili;
+    final res = await ApiService.getInitialCredentials(userId: emp.id);
+    if (!mounted || !context.mounted) return;
+    if (res['success'] == true && res['data'] is Map<String, dynamic>) {
+      final data = res['data'] as Map<String, dynamic>;
+      await InitialCredentialsDialog.show(
+        context,
+        isSwahili: sw,
+        fullName: (data['fullName'] ?? emp.name).toString(),
+        employeeCode: (data['employeeCode'] ?? emp.code).toString(),
+        email: (data['email'] ?? emp.email ?? '').toString(),
+        initialPassword: data['initialPassword']?.toString(),
+        initialPin: data['initialPin']?.toString(),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          (res['error'] ??
+                  (sw
+                      ? 'Nyaraka za mwanzo hazipatikani tena (tayari ameshaingia).'
+                      : 'Initial credentials are no longer available.'))
+              .toString(),
+        ),
+        backgroundColor: AppColors.warningAmber,
+      ),
+    );
+    await _syncLiveUsersFromApi();
+  }
+
   Future<void> _showUnlockDialog(BuildContext context, EmployeeAccount emp) async {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final unlocked = await MagiqueStepUpPinDialog.show<bool>(
       context: context,
-      title: 'Confirm Account Unlock',
-      subtitle: 'Step-Up Authorization · Brute-Force Lockout Override',
+      title: sw ? 'Fungua Akaunti' : 'Unlock Account',
+      isSwahili: sw,
       accentColor: AppColors.successGreen,
       icon: Icons.lock_open_rounded,
       authorizerLabel: widget.state.currentPersona.name,
       summaryReceipt: {
-        'Action': 'Unlock Security-Locked Account',
-        'Employee': '${emp.name} (${emp.code})',
-        'Department': emp.department,
-        'Lock Reason': '3x Failed Security PIN Attempts',
+        sw ? 'Mfanyakazi' : 'Staff': '${emp.name} (${emp.code})',
+        sw ? 'Idara' : 'Team': emp.department,
       },
       onAuthorize: (pin) async {
         final result = await ApiService.unlockUser(
           userId: emp.id,
           adminPin: pin,
-          reason: 'Administrative manual unlock via RBAC Step-Up signature',
+          reason: 'Admin unlock',
         );
         if (result['success'] == true || !ApiService.hasActiveSession) {
           return const StepUpAuthOutcome<bool>(success: true, data: true);
         }
         return StepUpAuthOutcome<bool>(
           success: false,
-          error: (result['error'] ?? 'Server rejected unlock request. Check your Admin PIN.').toString(),
+          error: (result['error'] ?? s.pinInvalidMsg).toString(),
         );
       },
     );
@@ -1740,7 +2042,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${emp.name} unlocked! Digital signature verified & synced to PostgreSQL.'),
+            content: Text(sw ? '${emp.name} amefunguliwa' : '${emp.name} unlocked'),
             backgroundColor: AppColors.successGreen,
           ),
         );
@@ -1749,27 +2051,29 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
   }
 
   Future<void> _showLockDialog(BuildContext context, EmployeeAccount emp) async {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final locked = await MagiqueStepUpPinDialog.show<bool>(
       context: context,
-      title: 'Confirm Account Lockout',
-      subtitle: 'Administrative Security Override · Revoke Active Sessions',
+      title: sw ? 'Funga Akaunti' : 'Lock Account',
+      isSwahili: sw,
       accentColor: AppColors.dangerRed,
       icon: Icons.lock_outline_rounded,
       authorizerLabel: widget.state.currentPersona.name,
       summaryReceipt: {
-        'Action': 'Administrative Lockout',
-        'Employee': '${emp.name} (${emp.code})',
-        'Department': emp.department,
-        'Role': emp.roleTitle,
-        'Security Impact': 'Revokes tokens & blocks login',
+        sw ? 'Mfanyakazi' : 'Staff': '${emp.name} (${emp.code})',
+        sw ? 'Cheo' : 'Role': _friendlyRoleLabel(emp.roleTitle, sw),
       },
       onAuthorize: (pin) async {
         if (ApiService.hasActiveSession) {
-          final result = await ApiService.verifyPin(pin: pin);
+          final result = await ApiService.lockUser(
+            userId: emp.id,
+            adminPin: pin,
+          );
           if (result['success'] != true) {
             return StepUpAuthOutcome<bool>(
               success: false,
-              error: (result['error'] ?? result['message'] ?? 'Invalid Admin Security PIN. Lockout aborted.').toString(),
+              error: (result['error'] ?? s.pinInvalidMsg).toString(),
             );
           }
         }
@@ -1779,15 +2083,206 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
     if (locked == true && mounted) {
       widget.state.toggleEmployeeStatus(emp.id);
-      setState(() {});
+      if (ApiService.hasActiveSession) {
+        await _syncLiveUsersFromApi();
+      }
+      if (mounted) setState(() {});
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${emp.name} locked! Security event logged.'),
+            content: Text(sw ? '${emp.name} amefungwa' : '${emp.name} locked'),
             backgroundColor: AppColors.dangerRed,
           ),
         );
       }
     }
+  }
+
+  Future<void> _showEditStaffDialog(BuildContext context, EmployeeAccount emp) async {
+    final s = AppStrings.of(widget.state.currentLanguage);
+    final sw = widget.state.isSwahili;
+    final nameCtrl = TextEditingController(text: emp.name);
+    final locationCtrl = TextEditingController(text: emp.officeLocation ?? '');
+    final units = widget.state.businessUnits;
+    final selectedUnitIds = <String>[
+      if (emp.businessUnitId != null && emp.businessUnitId!.isNotEmpty) emp.businessUnitId!,
+    ];
+    if (selectedUnitIds.isEmpty && units.isNotEmpty) {
+      selectedUnitIds.add(units.first.id);
+    }
+    var selectedScope = emp.scope;
+    bool saving = false;
+    String? err;
+
+    int step = 0;
+    await MagiqueFormPanel.show<void>(
+      context: context,
+      width: 520,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Hariri Mfanyakazi: ${emp.name}' : 'Edit Staff: ${emp.name}',
+          subtitle: emp.email,
+          icon: Icons.edit_rounded,
+          steps: sw ? const ['Taarifa & Kampuni', 'Upeo & Tawi', 'Tayari'] : const ['Details & Units', 'Scope & Location', 'Done'],
+          currentStep: step,
+          errorMessage: err,
+          isSubmitting: saving,
+          submitLabel: s.saveLabel,
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            err = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() {
+            err = null;
+            step = i;
+          }),
+          onNext: () {
+            if (nameCtrl.text.trim().length < 2) {
+              setDlg(() => err = sw ? 'Weka jina kamili' : 'Enter full name');
+              return;
+            }
+            setDlg(() {
+              err = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            final cleanName = nameCtrl.text.trim();
+            setDlg(() {
+              saving = true;
+              err = null;
+            });
+            if (ApiService.hasActiveSession) {
+              final res = await ApiService.updateStaff(
+                userId: emp.id,
+                fullName: cleanName,
+                businessUnitId: selectedUnitIds.isNotEmpty ? selectedUnitIds.first : null,
+                additionalBusinessUnitIds: selectedUnitIds.skip(1).toList(),
+                scope: selectedScope == UserScope.global ? 'Global' : 'BusinessUnit',
+                officeLocation: locationCtrl.text.trim().isNotEmpty ? locationCtrl.text.trim() : null,
+              );
+              if (!ctx.mounted) return;
+              if (res['success'] != true) {
+                setDlg(() {
+                  saving = false;
+                  err = (res['error'] ?? (sw ? 'Imeshindikana' : 'Update failed')).toString();
+                });
+                return;
+              }
+              await _syncLiveUsersFromApi();
+            }
+            setDlg(() {
+              saving = false;
+              step = 2;
+            });
+            if (mounted) {
+              setState(() {});
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                SnackBar(
+                  content: Text(sw ? 'Taarifa za $cleanName zimehifadhiwa' : 'Updated $cleanName'),
+                  backgroundColor: AppColors.successGreen,
+                ),
+              );
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Jina Kamili *' : 'Full Name *',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (units.isNotEmpty) ...[
+                      Text(
+                        sw ? 'Vitengo / Kampuni (1 au zaidi)' : 'Business Units (1 or more)',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.subtleSurface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.borderLight),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final bu in units)
+                              CheckboxListTile(
+                                value: selectedUnitIds.contains(bu.id),
+                                dense: true,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                title: Text(bu.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                onChanged: (checked) {
+                                  setDlg(() {
+                                    if (checked == true) {
+                                      selectedUnitIds.add(bu.id);
+                                    } else if (selectedUnitIds.length > 1) {
+                                      selectedUnitIds.remove(bu.id);
+                                    }
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DropdownButtonFormField<UserScope>(
+                          initialValue: selectedScope,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Upeo wa Ruhusa' : 'Access Scope',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: UserScope.businessUnit,
+                              child: Text(sw ? 'Kitengo Kimoja / Vilivyochaguliwa' : 'Business Unit'),
+                            ),
+                            DropdownMenuItem(
+                              value: UserScope.global,
+                              child: Text(sw ? 'Kundi Lote (Global)' : 'Global (All Entities)'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setDlg(() => selectedScope = v);
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: locationCtrl,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Mahali / Tawi' : 'Office / Location',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Taarifa Zimesasishwa!' : 'Staff Updated!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Jina' : 'Name', nameCtrl.text.trim()),
+                        MapEntry(sw ? 'Vitengo' : 'Units', '${selectedUnitIds.length}'),
+                        MapEntry(
+                          sw ? 'Upeo' : 'Scope',
+                          selectedScope == UserScope.global ? 'Global' : 'Business Unit',
+                        ),
+                      ],
+                    ),
+        ),
+      ),
+    );
   }
 }

@@ -275,6 +275,7 @@ class RolePersona {
   final UserScope scope;
   final AccountStatus accountStatus;
   final String? businessUnitId;
+  final List<String> additionalBusinessUnitIds;
   final String? businessUnitName;
   final String? officeLocation;
 
@@ -290,11 +291,28 @@ class RolePersona {
     this.scope = UserScope.businessUnit,
     this.accountStatus = AccountStatus.active,
     this.businessUnitId,
+    this.additionalBusinessUnitIds = const [],
     this.businessUnitName,
     this.officeLocation,
   });
 
   bool get isGroupOwner => role == UserRole.managingDirector || role == UserRole.systemAdministrator;
+
+  bool get canViewAllBusinessUnits => scope == UserScope.global || isGroupOwner;
+
+  List<String> get allowedBusinessUnitIds {
+    final ids = <String>[];
+    if (businessUnitId != null && businessUnitId!.trim().isNotEmpty) {
+      ids.add(businessUnitId!.trim());
+    }
+    for (final extra in additionalBusinessUnitIds) {
+      final clean = extra.trim();
+      if (clean.isNotEmpty && !ids.contains(clean)) {
+        ids.add(clean);
+      }
+    }
+    return List.unmodifiable(ids);
+  }
 
   bool hasCapability(UserCapability cap) {
     if (isGroupOwner) return true;
@@ -808,6 +826,7 @@ class EmployeeAccount {
   final String lastLogin;
   String status; // Active, Pending, Locked
   final bool pinResetDue;
+  final bool hasPendingInitialCredentials;
   final UserScope scope;
   final AccountStatus accountStatus;
   final String? businessUnitId;
@@ -826,6 +845,7 @@ class EmployeeAccount {
     required this.lastLogin,
     this.status = 'Active',
     this.pinResetDue = false,
+    this.hasPendingInitialCredentials = false,
     this.scope = UserScope.businessUnit,
     this.accountStatus = AccountStatus.active,
     this.businessUnitId,

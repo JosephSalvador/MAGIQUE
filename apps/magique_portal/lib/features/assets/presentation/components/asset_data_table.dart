@@ -66,6 +66,22 @@ class AssetDataTable extends StatelessWidget {
     );
   }
 
+  String _localizedStatusLabel(AssetItem asset, AppStrings s) {
+    final normalized = asset.normalizedStatus;
+    if (!s.isSwahili) {
+      return StatusBadge.formatStatusText(normalized);
+    }
+    final formatted = StatusBadge.formatStatusText(normalized).toLowerCase();
+    if (formatted == 'in store') return s.statusInStore;
+    if (formatted == 'at event' || formatted == 'in use') return s.statusAtEvent;
+    if (formatted == 'with staff') return s.statusWithStaff;
+    if (formatted == 'in repair') return s.statusInRepair;
+    if (formatted == 'damaged') return 'Kimeharibika';
+    if (formatted == 'reserved') return 'Kimewekwa';
+    if (formatted == 'retired') return 'Kimestaafishwa';
+    return normalized;
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(language);
@@ -73,7 +89,7 @@ class AssetDataTable extends StatelessWidget {
     return MagiqueDataTable<AssetItem>(
       items: assets,
       itemId: (a) => a.id,
-      title: showHeader ? (s.isSwahili ? 'Orodha ya Vifaa' : 'Asset Registry') : null,
+      title: showHeader ? s.assetMasterTitle : null,
       subtitle: null,
       selectable: true,
       availablePageSizes: const [10, 20, 50],
@@ -83,9 +99,7 @@ class AssetDataTable extends StatelessWidget {
       isSwahili: s.isSwahili,
       isLoading: isLoading,
       serverPagination: serverPagination,
-      searchHint: showSearch
-          ? (s.isSwahili ? 'Tafuta kifaa, modeli, stika, serial...' : 'Search equipment by name, model, tag, serial...')
-          : null,
+      searchHint: showSearch ? s.searchGunHint : null,
       searchMatcher: showSearch
           ? (a, q) =>
               a.displayTag.toLowerCase().contains(q) ||
@@ -98,7 +112,7 @@ class AssetDataTable extends StatelessWidget {
           : null,
       showDensityToggle: showHeader,
       onClearExternalFilters: onClearFilters,
-      emptyTitle: s.isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
+      emptyTitle: s.isSwahili ? 'Hakuna vifaa' : 'No assets',
       emptySubtitle: null,
       onRowTap: (asset) => AssetDetailDrawer.show(
         context,
@@ -114,7 +128,7 @@ class AssetDataTable extends StatelessWidget {
           ? [
               // Consolidated Export & Print Options (Single clean dropdown instead of 4 cluttered buttons)
         PopupMenuButton<String>(
-          tooltip: s.isSwahili ? 'Chaguzi za Hamisha / Print' : 'Export & Print Registry',
+          tooltip: s.isSwahili ? 'Chaguzi za Hamisha / Chapa' : 'Export & Print Registry',
           shape: RoundedRectangleBorder(
             borderRadius: AppRadius.radiusMd,
             side: const BorderSide(color: AppColors.borderLight),
@@ -131,8 +145,8 @@ class AssetDataTable extends StatelessWidget {
                 'Magique_Asset_Inventory_Register_$timestamp.csv',
               );
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Exported Company Asset Inventory List!'),
+                SnackBar(
+                  content: Text(s.isSwahili ? 'Orodha imepakuliwa' : 'List exported'),
                   backgroundColor: AppColors.successGreen,
                 ),
               );
@@ -143,13 +157,13 @@ class AssetDataTable extends StatelessWidget {
             }
           },
           itemBuilder: (context) => [
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'excel',
               child: Row(
                 children: [
-                  Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
-                  SizedBox(width: 8),
-                  Text('Export Excel / Spreadsheet'),
+                  const Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
+                  const SizedBox(width: 8),
+                  Text(s.isSwahili ? 'Pakua Excel' : 'Export Excel'),
                 ],
               ),
             ),
@@ -159,7 +173,7 @@ class AssetDataTable extends StatelessWidget {
                 children: [
                   const Icon(Icons.download_rounded, size: 16, color: AppColors.textSecondary),
                   const SizedBox(width: 8),
-                  Text(s.isSwahili ? 'Pakua CSV (Audit)' : 'Download CSV'),
+                  Text(s.isSwahili ? 'Pakua CSV' : 'Download CSV'),
                 ],
               ),
             ),
@@ -175,13 +189,13 @@ class AssetDataTable extends StatelessWidget {
                 ),
               ),
             if (onLanPrint != null)
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'lan_print',
                 child: Row(
                   children: [
-                    Icon(Icons.lan_rounded, size: 16, color: AppColors.primaryBlue),
-                    SizedBox(width: 8),
-                    Text('Direct LAN Print'),
+                    const Icon(Icons.lan_rounded, size: 16, color: AppColors.primaryBlue),
+                    const SizedBox(width: 8),
+                    Text(s.isSwahili ? 'Chapa Mtandao' : 'LAN Print'),
                   ],
                 ),
               ),
@@ -243,7 +257,7 @@ class AssetDataTable extends StatelessWidget {
             ),
             icon: const Icon(Icons.lan_rounded, size: 15, color: AppColors.primaryBlue),
             label: Text(
-              'LAN Print (${selected.length})',
+              s.isSwahili ? 'Chapa Mtandao (${selected.length})' : 'LAN Print (${selected.length})',
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
@@ -312,16 +326,19 @@ class AssetDataTable extends StatelessWidget {
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(color: AppColors.dangerBg, borderRadius: AppRadius.radiusXs),
-                      child: const Text('SERVICE DUE', style: TextStyle(color: AppColors.dangerRed, fontSize: 9, fontWeight: FontWeight.w800)),
+                      decoration: BoxDecoration(color: AppColors.dangerRedBg, borderRadius: AppRadius.radiusXs),
+                      child: Text(
+                        s.isSwahili ? 'MATUNZO' : 'DUE',
+                        style: const TextStyle(color: AppColors.dangerRed, fontSize: 9, fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ] else if (asset.isLoaned) ...[
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(color: AppColors.warningBg, borderRadius: AppRadius.radiusXs),
+                      decoration: BoxDecoration(color: AppColors.warningAmberBg, borderRadius: AppRadius.radiusXs),
                       child: Text(
-                        'LOAN: ${asset.loanedToBusinessUnitName?.split(" ").first ?? "Sub"}',
+                        '${s.isSwahili ? 'MKOPO' : 'LOAN'}: ${asset.loanedToBusinessUnitName?.split(" ").first ?? "Sub"}',
                         style: const TextStyle(color: AppColors.warningAmber, fontSize: 9, fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -376,7 +393,9 @@ class AssetDataTable extends StatelessWidget {
               ),
               if (asset.currentBookValueTzs < asset.valueTzs)
                 Text(
-                  'Book: ${formatTzs(asset.currentBookValueTzs)}',
+                  s.isSwahili
+                      ? '${s.bookValueLabel}: ${formatTzs(asset.currentBookValueTzs)}'
+                      : 'Book: ${formatTzs(asset.currentBookValueTzs)}',
                   style: AppTypography.tabularStyle(
                     fontWeight: FontWeight.w500,
                     fontSize: 10,
@@ -391,7 +410,12 @@ class AssetDataTable extends StatelessWidget {
           label: s.colStatus,
           sortable: true,
           comparator: (a, b) => a.normalizedStatus.compareTo(b.normalizedStatus),
-          cellBuilder: (context, asset) => StatusBadge(status: asset.normalizedStatus),
+          cellBuilder: (context, asset) => MagiqueStatusBadge.trafficLight(
+            status: _localizedStatusLabel(asset, s),
+            tone: asset.isUnderRepair
+                ? TrafficLightTone.red
+                : MagiqueStatusBadge.toneForStatus(asset.normalizedStatus),
+          ),
         ),
         MagiqueTableColumn<AssetItem>(
           id: 'available',
@@ -484,13 +508,13 @@ class AssetDataTable extends StatelessWidget {
               actions: [
                 if (onRequest != null && asset.availableQuantity > 0 && !asset.damagePendingAssessment)
                   MagiqueRowAction<AssetItem>(
-                    label: s.isSwahili ? 'Omba Kifaa Hiki' : 'Request Equipment',
+                    label: s.isSwahili ? 'Omba' : 'Request',
                     icon: Icons.touch_app_rounded,
                     color: AppColors.primaryBlue,
                     onTap: (item) => onRequest!(item),
                   ),
                 MagiqueRowAction<AssetItem>(
-                  label: s.isSwahili ? 'Kagua Maelezo' : 'Inspect Specifications',
+                  label: s.isSwahili ? 'Angalia' : 'View',
                   icon: Icons.open_in_new_rounded,
                   color: AppColors.primaryBlue,
                   onTap: (item) => AssetDetailDrawer.show(
@@ -506,7 +530,7 @@ class AssetDataTable extends StatelessWidget {
                 ),
                 if (state != null)
                   MagiqueRowAction<AssetItem>(
-                    label: s.isSwahili ? 'Hariri Kifaa' : 'Edit Equipment',
+                    label: s.isSwahili ? 'Hariri' : 'Edit',
                     icon: Icons.edit_outlined,
                     color: AppColors.primaryBlue,
                     onTap: (item) => QuickRegisterTab.showAdaptive(context, state!, assetToEdit: item),

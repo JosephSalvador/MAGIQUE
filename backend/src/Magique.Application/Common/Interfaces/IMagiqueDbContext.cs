@@ -72,6 +72,9 @@ public interface IMagiqueDbContext
     DbSet<BarOrder> BarOrders { get; }
     DbSet<BarOrderItem> BarOrderItems { get; }
     DbSet<BarStationTicket> BarStationTickets { get; }
+    DbSet<BarCashCustody> BarCashCustodies { get; }
+    DbSet<BarDuty> BarDuties { get; }
+    DbSet<BarCounterPolicy> BarCounterPolicies { get; }
     DbSet<BarOrderPayment> BarOrderPayments { get; }
     DbSet<BarBreakageRecord> BarBreakageRecords { get; }
     DbSet<BarShift> BarShifts { get; }
@@ -82,6 +85,12 @@ public interface IMagiqueDbContext
     DbSet<BarGuestProfile> BarGuestProfiles { get; }
     DbSet<BarGuestFeedback> BarGuestFeedbacks { get; }
     DbSet<BarOfferVoucher> BarOfferVouchers { get; }
+    DbSet<BarRevenueProtectionConfig> BarRevenueProtectionConfigs { get; }
+    DbSet<BarRevenueInvestigation> BarRevenueInvestigations { get; }
+    DbSet<BarDailyReportSignOff> BarDailyReportSignOffs { get; }
+    DbSet<BarInterVenueTransfer> BarInterVenueTransfers { get; }
+    DbSet<BarStockAdjustment> BarStockAdjustments { get; }
+    DbSet<BarOfflineSyncRecord> BarOfflineSyncRecords { get; }
 
     // Security Audit & Notifications (audit)
     DbSet<SecurityAuditLog> SecurityAuditLogs { get; }

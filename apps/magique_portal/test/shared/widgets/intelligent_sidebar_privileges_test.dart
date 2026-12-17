@@ -10,6 +10,7 @@ void main() {
 
     setUp(() {
       state = AppState();
+      state.setLanguage(AppLanguage.english);
     });
 
     Widget buildSidebarTest(AppState testState) {
@@ -24,27 +25,27 @@ void main() {
       );
     }
 
-    testWidgets('Employee / Requester only sees My Equipment and Store Catalog in Asset Management', (tester) async {
+    testWidgets('Employee / Requester only sees With Me and All Gear in Equipment', (tester) async {
       state.switchRole(UserRole.employeeRequester);
       state.navigateToModule(AppModule.assetManagement);
 
       await tester.pumpWidget(buildSidebarTest(state));
       await tester.pumpAndSettle();
 
-      // Employee sees My Equipment and Store Catalog
-      expect(find.text('My Equipment'), findsOneWidget);
-      expect(find.text('Store Catalog'), findsOneWidget);
+      // Employee sees With Me and All Gear
+      expect(find.text('With Me'), findsOneWidget);
+      expect(find.text('All Assets'), findsOneWidget);
 
       // Employee MUST NOT see storekeeper or administrative privileged sub-items
-      expect(find.text('Requisitions'), findsNothing);
+      expect(find.text('Asset Requests'), findsNothing);
       expect(find.text('Check Out'), findsNothing);
-      expect(find.text('Receive Returns'), findsNothing);
-      expect(find.text('Workshop Repairs'), findsNothing);
-      expect(find.text('Sticker Studio'), findsNothing);
-      expect(find.text('Portfolio Valuation'), findsNothing);
+      expect(find.text('Quick Return'), findsNothing);
+      expect(find.text('In Repair'), findsNothing);
+      expect(find.text('Print Tags'), findsNothing);
+      expect(find.text('Book Value'), findsNothing);
     });
 
-    testWidgets('Asset Store Keeper sees operational sub-items but NOT financial portfolio valuation', (tester) async {
+    testWidgets('Asset Store Keeper sees operational sub-items but NOT financial Book Value', (tester) async {
       state.switchRole(UserRole.assetStoreKeeper);
       state.navigateToModule(AppModule.assetManagement);
 
@@ -52,49 +53,49 @@ void main() {
       await tester.pumpAndSettle();
 
       // Storekeeper operational sub-items are present
-      expect(find.text('Asset Directory'), findsOneWidget);
-      expect(find.text('Requisitions'), findsOneWidget);
+      expect(find.text('All Assets'), findsOneWidget);
+      expect(find.text('Asset Requests'), findsOneWidget);
       expect(find.text('Check Out'), findsOneWidget);
-      expect(find.text('Receive Returns'), findsOneWidget);
-      expect(find.text('Workshop Repairs'), findsOneWidget);
-      expect(find.text('Sticker Studio'), findsOneWidget);
+      expect(find.text('Quick Return'), findsOneWidget);
+      expect(find.text('In Repair'), findsOneWidget);
+      expect(find.text('Print Tags'), findsOneWidget);
 
-      // Financial Portfolio Valuation is restricted to Finance & MD
-      expect(find.text('Portfolio Valuation'), findsNothing);
+      // Financial Book Value is restricted to Finance & MD
+      expect(find.text('Book Value'), findsNothing);
     });
 
-    testWidgets('Front Bar Bartender only sees POS & Counter Queue in Bar module', (tester) async {
+    testWidgets('Front Bar Bartender only sees Order, Cashier & Bar Queue in Bar module', (tester) async {
       state.switchRole(UserRole.frontBarBartender);
       state.navigateToModule(AppModule.barInventory);
 
       await tester.pumpWidget(buildSidebarTest(state));
       await tester.pumpAndSettle();
 
-      // Bartender operates POS Terminal, Cashier & Counter Queue view
-      expect(find.text('POS Terminal'), findsOneWidget);
-      expect(find.text('Cashier & Payments'), findsOneWidget);
-      expect(find.text('Counter Queue (BDS)'), findsOneWidget);
+      // Bartender operates Order, Cashier & Bar Queue view
+      expect(find.text('Order'), findsOneWidget);
+      expect(find.text('Cashier'), findsOneWidget);
+      expect(find.text('Bar Queue'), findsOneWidget);
 
-      // Bartender cannot approve restocks, see Z-report variance, or conduct independent audits
-      expect(find.text('Stock, Items & GRN'), findsNothing);
-      expect(find.text('Close Shift & Breakage'), findsNothing);
-      expect(find.text('Z-Report & Settlement'), findsNothing);
+      // Bartender cannot approve restocks, see shift cash variance, or conduct independent audits
+      expect(find.text('Bar Stock'), findsNothing);
+      expect(find.text('Close Shift'), findsNothing);
+      expect(find.text('Shift Cash'), findsNothing);
     });
 
-    testWidgets('Inventory Auditor sees Shift & Z-Report Settlement but NOT Stock & Restock approvals', (tester) async {
+    testWidgets('Inventory Auditor sees Close Shift & Shift Cash but NOT Bar Stock restock approvals', (tester) async {
       state.switchRole(UserRole.inventoryAuditor);
       state.navigateToModule(AppModule.barInventory);
 
       await tester.pumpWidget(buildSidebarTest(state));
       await tester.pumpAndSettle();
 
-      // Auditor sees POS Terminal, Shift & Breakage, and Z-Report & Settlement
-      expect(find.text('POS Terminal'), findsOneWidget);
-      expect(find.text('Close Shift & Breakage'), findsOneWidget);
-      expect(find.text('Z-Report & Settlement'), findsOneWidget);
+      // Auditor sees Order, Close Shift, and Shift Cash
+      expect(find.text('Order'), findsOneWidget);
+      expect(find.text('Close Shift'), findsOneWidget);
+      expect(find.text('Shift Cash'), findsOneWidget);
 
       // Auditor cannot approve stock replenishment transfers
-      expect(find.text('Stock, Items & GRN'), findsNothing);
+      expect(find.text('Bar Stock'), findsNothing);
     });
 
     testWidgets('Managing Director has unrestricted access to all modules and sub-items', (tester) async {
@@ -104,14 +105,14 @@ void main() {
       await tester.pumpWidget(buildSidebarTest(state));
       await tester.pumpAndSettle();
 
-      // MD sees all Asset Management sub-items including Portfolio Valuation
-      expect(find.text('Asset Directory'), findsOneWidget);
-      expect(find.text('Requisitions'), findsOneWidget);
+      // MD sees all Equipment sub-items including Book Value
+      expect(find.text('All Assets'), findsOneWidget);
+      expect(find.text('Asset Requests'), findsOneWidget);
       expect(find.text('Check Out'), findsOneWidget);
-      expect(find.text('Receive Returns'), findsOneWidget);
-      expect(find.text('Workshop Repairs'), findsOneWidget);
-      expect(find.text('Sticker Studio'), findsOneWidget);
-      expect(find.text('Portfolio Valuation'), findsOneWidget);
+      expect(find.text('Quick Return'), findsOneWidget);
+      expect(find.text('In Repair'), findsOneWidget);
+      expect(find.text('Print Tags'), findsOneWidget);
+      expect(find.text('Book Value'), findsOneWidget);
     });
 
     testWidgets('Backend session for Kelvin Lema (AssetStoreKeeper) retains dispatch capability', (tester) async {
@@ -136,7 +137,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Check Out'), findsOneWidget);
-      expect(find.text('Receive Returns'), findsOneWidget);
+      expect(find.text('Quick Return'), findsOneWidget);
     });
   });
 }

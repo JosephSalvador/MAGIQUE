@@ -50,6 +50,7 @@ AssetItem _createTestAsset({
 void main() {
   testWidgets('Approving an Asset Requisition must prompt MagiqueStepUpPinDialog and sign with PIN', (tester) async {
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final targetReq = _createTestRequest(status: 'Pending');
     state.assetRequests.add(targetReq);
     expect(state.assetRequests.isNotEmpty, isTrue);
@@ -73,12 +74,14 @@ void main() {
     // Tap Approve button
     final approveBtn = find.widgetWithText(ElevatedButton, 'Approve');
     expect(approveBtn, findsWidgets);
+    await tester.ensureVisible(approveBtn.first);
+    await tester.pumpAndSettle();
     await tester.tap(approveBtn.first);
     await tester.pumpAndSettle();
 
     // Verify Step-Up PIN modal opens with title, authorizer label, and requisition code in summary receipt
     expect(find.byType(MagiqueStepUpPinDialog<bool>), findsOneWidget);
-    expect(find.text('Authorize Requisition Approval'), findsOneWidget);
+    expect(find.text('Approve Request'), findsOneWidget);
     expect(find.text(targetReq.requestCode), findsWidgets);
     expect(find.textContaining(state.currentPersona.name), findsOneWidget);
 
@@ -96,6 +99,7 @@ void main() {
 
   testWidgets('Declining an Asset Requisition prompts decline reason and then MagiqueStepUpPinDialog', (tester) async {
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final targetReq = _createTestRequest(status: 'Pending');
     state.assetRequests.add(targetReq);
 
@@ -114,19 +118,21 @@ void main() {
     // Tap Decline button
     final declineBtn = find.widgetWithText(OutlinedButton, 'Decline');
     expect(declineBtn, findsWidgets);
+    await tester.ensureVisible(declineBtn.first);
+    await tester.pumpAndSettle();
     await tester.tap(declineBtn.first);
     await tester.pumpAndSettle();
 
     // Verify reason dialog appears
     expect(find.text('Decline Reason'), findsOneWidget);
-    final proceedBtn = find.widgetWithText(ElevatedButton, 'Proceed to Sign');
+    final proceedBtn = find.widgetWithText(ElevatedButton, 'Next');
     expect(proceedBtn, findsOneWidget);
     await tester.tap(proceedBtn);
     await tester.pumpAndSettle();
 
     // Verify Step-Up PIN dialog appears with Decline title
     expect(find.byType(MagiqueStepUpPinDialog<bool>), findsOneWidget);
-    expect(find.text('Authorize Requisition Decline'), findsOneWidget);
+    expect(find.text('Decline Request'), findsOneWidget);
 
     // Enter 4-digit PIN '5678'
     await tester.enterText(find.byType(TextField), '5678');
@@ -140,6 +146,7 @@ void main() {
 
   testWidgets('Approved requisition remains Approved after sync and refresh, and unsynced requests are preserved', (tester) async {
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final targetReq = _createTestRequest(status: 'Pending');
     state.assetRequests.add(targetReq);
     expect(targetReq.status, 'Pending');
@@ -172,6 +179,7 @@ void main() {
 
   testWidgets('ConcertDispatchTab renders staged item from initialAssetId without IntrinsicHeight or ScaffoldMessenger errors', (tester) async {
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final firstAsset = _createTestAsset();
     state.assets.add(firstAsset);
 
@@ -192,11 +200,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text(firstAsset.name), findsWidgets);
-    expect(find.textContaining('Authorize & Dispatch Manifest'), findsOneWidget);
+    expect(find.textContaining('Authorize & Dispatch'), findsOneWidget);
   });
 
   testWidgets('Approved requisition can be handed over via quick modal in IncomingRequisitionsTab', (tester) async {
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final approvedReq = _createTestRequest(status: 'Approved');
     state.assetRequests.add(approvedReq);
 
@@ -213,20 +222,22 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Check-Out button is present on approved card
-    final checkoutBtn = find.widgetWithText(ElevatedButton, 'Check-Out & Gate Pass');
+    final checkoutBtn = find.widgetWithText(ElevatedButton, 'Check-Out');
     expect(checkoutBtn, findsOneWidget);
 
     // Click Check-Out button
+    await tester.ensureVisible(checkoutBtn);
+    await tester.pumpAndSettle();
     await tester.tap(checkoutBtn);
     await tester.pumpAndSettle();
 
     // Verify quick modal appears right on top of Requisitions tab without leaving
-    expect(find.text('EQUIPMENT CHECK-OUT'), findsOneWidget);
+    expect(find.text('CHECK OUT'), findsOneWidget);
     expect(find.text(approvedReq.requesterName), findsWidgets);
-    expect(find.text('Confirm & Issue Gate Pass'), findsOneWidget);
+    expect(find.text('Issue Pass'), findsOneWidget);
 
     // Confirm Check-Out
-    await tester.tap(find.text('Confirm & Issue Gate Pass'));
+    await tester.tap(find.text('Issue Pass'));
     await tester.pumpAndSettle();
 
     // Verify Gate Pass dialog pops up directly!
@@ -241,6 +252,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final targetReq = _createTestRequest(status: 'Pending');
     state.assetRequests.add(targetReq);
 
@@ -257,17 +269,17 @@ void main() {
     await tester.pumpAndSettle();
 
     // Before click, Inspector panel is not visible
-    expect(find.text('Requisition Dossier'), findsNothing);
+    expect(find.text('Asset Request'), findsNothing);
 
     // Tap on the requisition row/card
     await tester.tap(find.text(targetReq.requestCode));
     await tester.pumpAndSettle();
 
     // Now Desktop Right Inspector Panel is open with complete dossier & lifecycle
-    expect(find.text('Requisition Dossier'), findsOneWidget);
-    expect(find.text('REQUISITION LIFECYCLE'), findsOneWidget);
+    expect(find.text('Asset Request'), findsOneWidget);
+    expect(find.text('STAGE'), findsOneWidget);
     expect(find.text('1. Requested'), findsOneWidget);
-    expect(find.text('2. PIN Authorized'), findsOneWidget);
+    expect(find.text('2. PIN Approved'), findsOneWidget);
   });
 
   testWidgets('Mobile clicking requisition row opens modal bottom sheet with lifecycle stepper', (tester) async {
@@ -277,6 +289,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final targetReq = _createTestRequest(status: 'Pending');
     state.assetRequests.add(targetReq);
 
@@ -300,8 +313,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Bottom Sheet opened
-    expect(find.text('Requisition Dossier'), findsOneWidget);
-    expect(find.text('REQUISITION LIFECYCLE'), findsOneWidget);
+    expect(find.text('Asset Request'), findsOneWidget);
+    expect(find.text('STAGE'), findsOneWidget);
     expect(find.byType(DraggableScrollableSheet), findsOneWidget);
   });
 
@@ -312,6 +325,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final targetReq = _createTestRequest(status: 'Checked Out');
     state.assetRequests.add(targetReq);
 
@@ -336,15 +350,17 @@ void main() {
     expect(checkInBtn, findsOneWidget);
 
     // Tap Check-In
+    await tester.ensureVisible(checkInBtn);
+    await tester.pumpAndSettle();
     await tester.tap(checkInBtn);
     await tester.pumpAndSettle();
 
     // Verify return check-in dialog
-    expect(find.text('EQUIPMENT CHECK-IN'), findsOneWidget);
-    expect(find.text('Complete Check-In'), findsOneWidget);
+    expect(find.text('CHECK IN'), findsOneWidget);
+    expect(find.text('Mark Returned'), findsOneWidget);
 
     // Confirm Return
-    await tester.tap(find.text('Complete Check-In'));
+    await tester.tap(find.text('Mark Returned'));
     await tester.pumpAndSettle();
 
     // Verify Requisition is now Returned

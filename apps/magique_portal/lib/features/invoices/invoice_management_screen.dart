@@ -20,12 +20,7 @@ enum InvoiceViewMode {
   clients,
 }
 
-/// Commercial Invoicing, Corporate KYC & Accounts Receivable (AR) Workspace.
-/// Follows the standardized Magique App Layout (identical to Asset Management):
-///   Layer 1: ModulePageHeader (Eyebrow, Title, Sync Badge & Primary Action CTA)
-///   Layer 2: Interactive 4-Card KPI Status Filter Strip on the Pipeline Registry
-///   Layer 3: High-Density MagiqueDataTable / Card Workspace & Dedicated Sub-Screens
-///   Layer 4: Slide-Over MagiqueDetailDrawer / Mobile Bottom Sheet Inspector
+/// Commercial Invoicing & Client Billing Workspace.
 class InvoiceManagementScreen extends StatefulWidget {
   final AppState appState;
 
@@ -202,7 +197,7 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
     return MagiqueInteractiveKpiStrip(
       cards: [
         MagiqueInteractiveKpiCard(
-          label: sw ? 'Jumla ya Ankara' : 'All Invoices',
+          label: sw ? 'Ankara Zote' : 'All Invoices',
           value: '${invoices.length}',
           subtitle: formatTzs(totalBilled),
           icon: Icons.receipt_long_rounded,
@@ -212,7 +207,7 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
           onTap: () => _selectPipelineFilter('ALL', 0),
         ),
         MagiqueInteractiveKpiCard(
-          label: sw ? 'Zinasubiri Malipo' : 'Awaiting Payment',
+          label: sw ? 'Zinasubiri' : 'Waiting Pay',
           value: '${awaiting.length}',
           subtitle: formatTzs(_invoiceState.totalOutstandingBalance),
           icon: Icons.schedule_send_outlined,
@@ -225,10 +220,10 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
           ),
         ),
         MagiqueInteractiveKpiCard(
-          label: sw ? 'Zilizochelewa (Overdue)' : 'Overdue Alerts',
+          label: sw ? 'Zimechelewa' : 'Overdue',
           value: '${overdue.length}',
           subtitle: formatTzs(overdueBalance),
-          badgeText: overdue.isNotEmpty ? (sw ? 'FUATILIA' : 'ACTION') : null,
+          badgeText: overdue.isNotEmpty ? (sw ? 'Deni' : 'Due') : null,
           badgeColor: AppColors.dangerRed,
           icon: Icons.warning_amber_rounded,
           iconColor: AppColors.dangerRed,
@@ -240,7 +235,7 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
           ),
         ),
         MagiqueInteractiveKpiCard(
-          label: sw ? 'Zilizolipwa (Paid)' : 'Collected & Settled',
+          label: sw ? 'Zimelipwa' : 'Paid',
           value: '${paid.length}',
           subtitle: formatTzs(_invoiceState.totalRevenuePaid),
           icon: Icons.verified_rounded,
@@ -261,41 +256,20 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
       case InvoiceViewMode.pipeline:
         switch (_selectedStatusCardFilter) {
           case 'SENT':
-            return sw ? 'Ankara Zinazosubiri Malipo' : 'Awaiting Payment Pipeline';
+            return sw ? 'Zinasubiri' : 'Waiting Pay';
           case 'OVERDUE':
-            return sw ? 'Ankara Zilizochelewa (Overdue)' : 'Overdue Receivables Alert Queue';
+            return sw ? 'Zimechelewa' : 'Overdue';
           case 'PAID':
-            return sw ? 'Mapato Yaliyokusanywa (Paid)' : 'Collected Revenue & Settled Ledger';
+            return sw ? 'Zimelipwa' : 'Paid';
           default:
-            return sw ? 'Daftari Kuu la Ankara & Malipo' : 'Commercial Invoices & AR Pipeline';
+            return sw ? 'Ankara Zote' : 'All Invoices';
         }
       case InvoiceViewMode.clients:
-        return sw ? 'Daftari la Wateja wa Kampuni (KYC)' : 'Corporate Client KYC Directory';
+        return sw ? 'Wateja' : 'Clients';
       case InvoiceViewMode.dashboard:
-        return sw ? 'Uchambuzi wa Mapato & Madeni (AR Aging)' : 'Accounts Receivable Aging & Analytics';
+        return sw ? 'Madeni' : 'Unpaid Bills';
       case InvoiceViewMode.builder:
-        return sw ? 'Muundaji wa Ankara Mpya (Hatua kwa Hatua)' : 'Commercial Invoice & Pro-Forma Builder';
-    }
-  }
-
-  String _activeSubtitle(bool sw) {
-    switch (_viewMode) {
-      case InvoiceViewMode.pipeline:
-        return sw
-            ? 'Bofya ankara yoyote kufungua Paneli ya Kulia ya ukaguzi, kurekodi malipo, au kuchapa PDF / ESC-POS.'
-            : 'Click any invoice row to inspect line items in the Right Panel, record payments, or print PDF / ESC-POS.';
-      case InvoiceViewMode.clients:
-        return sw
-            ? 'Taarifa za TIN/VRN za wateja, anwani za malipo, na taarifa za akaunti za siku 90 (Statement of Account).'
-            : 'Corporate TIN/VRN profiles, billing addresses, and 90-day Statement of Account (SOA) generation.';
-      case InvoiceViewMode.dashboard:
-        return sw
-            ? 'Mchanganuo wa umri wa madeni (0–90+ siku) na wateja wenye salio kubwa linalodaiwa.'
-            : 'Receivables aging distribution (Current to 90+ days) and top collection priorities.';
-      case InvoiceViewMode.builder:
-        return sw
-            ? 'Tengeneza Pro-Forma au Tax Invoice rasmi katika hatua 3 safi pamoja na msomaji wa Barcode.'
-            : 'Draft a Pro-Forma quote or issue a locked Tax Invoice in 3 minimalist classic steps.';
+        return sw ? 'Ankara Mpya' : 'New Invoice';
     }
   }
 
@@ -309,13 +283,8 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // LAYER 1: STANDARDIZED MODULE PAGE HEADER (Matches Asset Management Shell)
           ModulePageHeader(
-            eyebrow: sw
-                ? 'ANKARA & MALIPO · ${_invoiceState.activeBusinessUnitName}'
-                : 'CORPORATE BILLING & AR · ${_invoiceState.activeBusinessUnitName}',
             title: _activeTitle(sw),
-            subtitle: _activeSubtitle(sw),
             trailing: _buildStatusSyncPill(sw),
             actions: [
               OutlinedButton.icon(
@@ -323,13 +292,14 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                 icon: const Icon(Icons.sync_rounded, size: 16),
                 label: Text(
                   sw ? 'Sasisha' : 'Refresh',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                 ),
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.textPrimary,
                   side: const BorderSide(color: AppColors.borderLight),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
               ),
               if (isBuilderActive)
@@ -337,14 +307,15 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                   onPressed: () => _selectPipelineFilter('ALL', 0),
                   icon: const Icon(Icons.arrow_back_rounded, size: 16),
                   label: Text(
-                    sw ? 'Rudi Kwenye Ankara' : 'Back to Invoices',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                    sw ? 'Rudi' : 'All Invoices',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                   style: OutlinedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: AppColors.textPrimary,
                     side: const BorderSide(color: AppColors.borderLight),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   ),
                 )
               else
@@ -362,13 +333,14 @@ class _InvoiceManagementScreenState extends State<InvoiceManagementScreen> {
                     backgroundColor: AppColors.primaryBlue,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
                   ),
-                  icon: const Icon(Icons.add_rounded, size: 17),
+                  icon: const Icon(Icons.add_rounded, size: 18),
                   label: Text(
                     sw ? 'Ankara Mpya' : 'New Invoice',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                 ),
             ],

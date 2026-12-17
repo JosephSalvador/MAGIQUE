@@ -20,7 +20,11 @@ public class JwtTokenGenerator : IJwtTokenGenerator
     }
 
     public string GenerateToken(EmployeeUser user, IReadOnlyList<AppModule> authorizedModules)
+        => GenerateToken(user, authorizedModules, null);
+
+    public string GenerateToken(EmployeeUser user, IReadOnlyList<AppModule> authorizedModules, UserRole? activeRoleOverride)
     {
+        var effectiveRole = activeRoleOverride ?? user.Role;
         var secret = _configuration["JwtSettings:Secret"];
         if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
         {
@@ -51,7 +55,7 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             new("user_type", user.UserType.ToString()),
             new("scope", user.Scope.ToString()),
             new("security_stamp", user.SecurityStamp.ToString()),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, effectiveRole.ToString())
         };
 
         if (user.BusinessUnitId.HasValue)
@@ -80,7 +84,7 @@ public class JwtTokenGenerator : IJwtTokenGenerator
                     claims.Add(new Claim("authorized_module", module.ToString()));
                 }
 
-                var permissions = RolePermissionMatrix.GetPermissions(user.Role, user.AccountStatus);
+                var permissions = RolePermissionMatrix.GetPermissions(effectiveRole, user.AccountStatus);
                 foreach (var perm in permissions)
                 {
                     claims.Add(new Claim("permission", perm));

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import '../bar_ui_kit.dart';
 
-/// Discrete bottle level slider (0%, 25%, 50%, 75%, 100%)
+/// Ultra-simple visual 5-level bottle selector (Tupu · ¼ · ½ · ¾ · Imejaa)
+/// designed so any bartender can record open spirit levels in 1 tap without typing ml.
 class BottleLevelSlider extends StatelessWidget {
   final double fraction;
   final bool isSwahili;
@@ -17,67 +19,121 @@ class BottleLevelSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final sw = isSwahili;
+    final options = <(String, String, double)>[
+      (sw ? 'Tupu' : 'Empty', '0%', 0.0),
+      ('¼', '25%', 0.25),
+      ('½', '50%', 0.50),
+      ('¾', '75%', 0.75),
+      (sw ? 'Imejaa' : 'Full', '100%', 1.0),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          isSwahili ? 'Chupa Iliyo Wazi:' : 'Open Bottle Level:',
-          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: BarClassic.muted),
-        ),
-        const SizedBox(width: 8),
-        Wrap(
-          spacing: 4,
+        Row(
           children: [
-            _chip('0% Tupu', 0.0),
-            _chip('¼ Robo', 0.25),
-            _chip('½ Nusu', 0.50),
-            _chip('¾ Robo 3', 0.75),
-            _chip('100% Full', 1.0),
+            const Icon(Icons.liquor_rounded, size: 15, color: AppColors.primaryBlue),
+            const SizedBox(width: 6),
+            Text(
+              sw ? 'Kiwango cha Chupa Iliyofunguliwa' : 'Open Bottle Level',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: BarClassic.muted,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '${(fraction * 100).round()}%',
+              style: AppTypography.tabularStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryBlue,
+              ),
+            ),
           ],
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Slider(
-            value: fraction,
-            min: 0.0,
-            max: 1.0,
-            divisions: 4,
-            activeColor: BarClassic.ink,
-            inactiveColor: BarClassic.border,
-            label: '${(fraction * 100).round()}%',
-            onChanged: onChanged,
-          ),
-        ),
-        SizedBox(
-          width: 44,
-          child: Text(
-            '${(fraction * 100).round()}%',
-            textAlign: TextAlign.right,
-            style: AppTypography.tabularStyle(fontSize: 12, fontWeight: FontWeight.w700),
-          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (int i = 0; i < options.length; i++) ...[
+              Expanded(
+                child: _bottleTile(options[i].$1, options[i].$2, options[i].$3),
+              ),
+              if (i < options.length - 1) const SizedBox(width: 6),
+            ],
+          ],
         ),
       ],
     );
   }
 
-  Widget _chip(String label, double value) {
+  Widget _bottleTile(String label, String pct, double value) {
     final selected = (fraction - value).abs() < 0.05;
     return InkWell(
       onTap: () => onChanged(value),
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         decoration: BoxDecoration(
-          color: selected ? BarClassic.ink : BarClassic.subtleSurface,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: selected ? BarClassic.ink : BarClassic.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : BarClassic.ink,
+          color: selected ? AppColors.primaryBlue : BarClassic.subtleSurface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? AppColors.primaryBlue : BarClassic.border,
+            width: selected ? 1.6 : 1,
           ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Mini visual bottle fill bar
+            Container(
+              width: 14,
+              height: 22,
+              decoration: BoxDecoration(
+                color: selected
+                    ? Colors.white.withValues(alpha: 0.22)
+                    : Colors.white,
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(
+                  color: selected ? Colors.white : BarClassic.muted,
+                  width: 1.2,
+                ),
+              ),
+              alignment: Alignment.bottomCenter,
+              child: FractionallySizedBox(
+                heightFactor: value.clamp(0.0, 1.0),
+                widthFactor: 1.0,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white : AppColors.primaryBlue,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: selected ? Colors.white : BarClassic.ink,
+              ),
+            ),
+            Text(
+              pct,
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w600,
+                color: selected ? Colors.white70 : BarClassic.muted,
+              ),
+            ),
+          ],
         ),
       ),
     );

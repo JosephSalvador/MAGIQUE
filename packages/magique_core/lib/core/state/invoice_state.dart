@@ -386,7 +386,7 @@ class InvoiceState extends ChangeNotifier {
       gatePassNumber: 'GP-${base.invoiceNumber.replaceAll("INV-", "")}',
       items: base.items,
       payments: const [],
-      notes: 'Official Equipment Dispatch & Waybill for Invoice ${base.invoiceNumber}. All gear inspected prior to loading.'.trim(),
+      notes: 'Official Equipment Dispatch & Waybill for Invoice ${base.invoiceNumber}. All assets inspected prior to loading.'.trim(),
       parentInvoiceId: base.id,
     );
     _invoices.insert(0, deliveryNote);

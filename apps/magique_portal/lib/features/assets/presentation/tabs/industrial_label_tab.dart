@@ -33,6 +33,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   final TextEditingController _contactController = TextEditingController();
 
   bool _isPrinting = false;
+  bool _showAdvancedPrint = false;
   String _printStatusMessage = '';
   SmartPrintResult? _lastPrintResult;
 
@@ -93,6 +94,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
   }
 
   Widget _buildEmptyOrLoadingState(bool isSwahili) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final isLoading = widget.state.isSyncingLiveData || widget.state.isRefreshingAssets;
     return Container(
       width: double.infinity,
@@ -116,22 +118,10 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
           const SizedBox(height: 12),
           Text(
             isLoading
-                ? (isSwahili ? 'Inapakia vifaa kwa ajili ya stika...' : 'Loading assets for Sticker Studio...')
-                : (isSwahili ? 'Hakuna kifaa kilichopatikana kwa stika' : 'No assets available for Sticker Studio'),
+                ? (isSwahili ? 'Inapakia...' : 'Loading...')
+                : (isSwahili ? 'Hakuna Vifaa' : 'No Assets'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            isLoading
-                ? (isSwahili
-                    ? 'Tafadhali subiri sekunde chache wakati mfumo unavuta majedwali ya vifaa.'
-                    : 'Please wait a moment while live inventory tags sync.')
-                : (isSwahili
-                    ? 'Sajili kifaa kwanza au bonyeza Refresh kupakia vifaa kutoka server.'
-                    : 'Register an asset first or click Refresh to load your inventory tags.'),
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
           ),
           if (!isLoading) ...[
             const SizedBox(height: 16),
@@ -141,7 +131,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                 widget.state.refreshAssetsFromApi();
               },
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(isSwahili ? 'Pakia Tena' : 'Refresh Assets'),
+              label: Text(s.refreshLabel),
             ),
           ],
         ],
@@ -349,15 +339,13 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    isSwahili ? 'Kipimo: 50mm × 50mm' : 'Label Size: 50mm × 50mm',
+                                    isSwahili ? 'Kipimo: 50×50mm' : 'Size: 50×50mm',
                                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
-                                    isSwahili
-                                        ? 'QR Code (Juu) + Barcode Code-128 (Chini)'
-                                        : 'Dual Code: QR Code (Upper) + Code-128 Barcode (Lower)',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
+                                  const Text(
+                                    'QR + Barcode',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
                                   ),
                                 ],
                               ),
@@ -386,23 +374,23 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                         children: [
                           FilterChip(
                             selected: _options.showItemName,
-                            label: Text(isSwahili ? 'Jina la Kifaa' : 'Item Name', style: const TextStyle(fontSize: 11.5)),
+                                label: Text(isSwahili ? 'Jina' : 'Name', style: const TextStyle(fontSize: 11.5)),
                             onSelected: (v) => setState(() => _options = _options.copyWith(showItemName: v)),
                           ),
                           FilterChip(
                             selected: _options.showSerialNumber,
-                            label: const Text('Serial No.', style: TextStyle(fontSize: 11.5)),
+                            label: const Text('Serial #', style: TextStyle(fontSize: 11.5)),
                             onSelected: (v) => setState(() => _options = _options.copyWith(showSerialNumber: v)),
                           ),
                           if (_selectedFormat != IndustrialLabelFormat.square50 ||
                               _options.square50Mode == Square50LayoutMode.hybrid)
                             FilterChip(
                               selected: _options.showCategory,
-                              label: Text(isSwahili ? 'Kundi' : 'Category', style: const TextStyle(fontSize: 11.5)),
+                              label: Text(s.fieldCategory, style: const TextStyle(fontSize: 11.5)),
                               onSelected: (v) => setState(() => _options = _options.copyWith(showCategory: v)),
                             ),
                           SizedBox(
-                            width: 240,
+                            width: 210,
                             child: TextField(
                               controller: _contactController,
                               onChanged: (val) => setState(() {
@@ -411,7 +399,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                               style: const TextStyle(fontSize: 12),
                               decoration: InputDecoration(
                                 isDense: true,
-                                labelText: isSwahili ? 'Mawasiliano (Hiari)' : 'Return Hotline / Web (Optional)',
+                                labelText: isSwahili ? 'Simu (Hiari)' : 'Phone (Optional)',
                                 hintText: '+255 7XX XXX XXX',
                                 prefixIcon: const Icon(Icons.phone_outlined, size: 16),
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -485,10 +473,10 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                             children: [
                               Text(
                                 _isPrinting
-                                    ? (isSwahili ? 'Inatambua & Inachapa...' : 'Auto-Detecting & Printing...')
+                                    ? (isSwahili ? 'Inachapa...' : 'Printing...')
                                     : (_lastPrintResult?.isSuccess == true
-                                        ? (isSwahili ? 'Stika Imechapwa Kikamilifu' : 'Print Job Successful')
-                                        : (isSwahili ? 'Hitilafu ya Kuchapa' : 'Print Failed')),
+                                        ? (isSwahili ? 'Imechapwa' : 'Printed')
+                                        : (isSwahili ? 'Imeshindwa' : 'Print Failed')),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
@@ -513,7 +501,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                   const SizedBox(height: AppSpacing.md),
                 ],
 
-                // Action Buttons
+                // Primary 1-Tap Action Buttons
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: AppSpacing.md,
@@ -536,7 +524,7 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                       label: Text(
                         _isPrinting
                             ? (isSwahili ? 'Inachapa...' : 'Printing...')
-                            : (isSwahili ? 'Chapa Stika (50×50mm)' : 'Print Sticker (50×50mm)'),
+                            : s.btnPrintStickerDirect,
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -545,31 +533,49 @@ class _IndustrialLabelTabState extends State<IndustrialLabelTab> {
                       icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
                       label: Text(isSwahili ? 'Chapa PDF' : 'Print PDF'),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        DirectNetworkPrintDialog.show(
-                          context,
-                          assets: [asset],
-                          format: _selectedFormat,
-                          language: widget.state.currentLanguage,
-                          options: _options,
-                        );
-                      },
-                      icon: const Icon(Icons.settings_ethernet_rounded, size: 17),
-                      label: Text(isSwahili ? 'Weka IP ya Printa' : 'Printer IP Settings'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _showTsplModal(context, asset, tsplCode),
-                      icon: const Icon(Icons.terminal_rounded, size: 17),
-                      label: const Text('TSPL'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _showZplModal(context, asset, zplCode),
-                      icon: const Icon(Icons.code_rounded, size: 17),
-                      label: const Text('ZPL II'),
+                    TextButton.icon(
+                      onPressed: () => setState(() => _showAdvancedPrint = !_showAdvancedPrint),
+                      icon: Icon(
+                        _showAdvancedPrint ? Icons.expand_less_rounded : Icons.tune_rounded,
+                        size: 16,
+                      ),
+                      label: Text(isSwahili ? 'Chaguo za Juu' : 'Advanced Print'),
                     ),
                   ],
                 ),
+                if (_showAdvancedPrint) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          DirectNetworkPrintDialog.show(
+                            context,
+                            assets: [asset],
+                            format: _selectedFormat,
+                            language: widget.state.currentLanguage,
+                            options: _options,
+                          );
+                        },
+                        icon: const Icon(Icons.settings_ethernet_rounded, size: 17),
+                        label: Text(isSwahili ? 'Printa ya Mtandao' : 'Network Print'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _showTsplModal(context, asset, tsplCode),
+                        icon: const Icon(Icons.terminal_rounded, size: 17),
+                        label: const Text('TSPL'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _showZplModal(context, asset, zplCode),
+                        icon: const Icon(Icons.code_rounded, size: 17),
+                        label: const Text('ZPL II'),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

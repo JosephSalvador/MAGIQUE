@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_core/core/models/bar_models.dart';
 import '../bar_ui_kit.dart';
 import 'pos_cashier_dialog.dart';
 
-/// Cashier & Order Settlement Console (Matches Asset Management 4-Layer App Layout).
+/// Cashier & Bill Settlement Console.
 class PosCashierView extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool isSwahili;
@@ -51,11 +51,10 @@ class _PosCashierViewState extends State<PosCashierView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // LAYER 2: INTERACTIVE 4-CARD STATUS KPI STRIP
         MagiqueInteractiveKpiStrip(
           cards: [
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Bili Zote Leo' : 'All Active Bills',
+              label: sw ? 'Bili Zote' : 'All Bills',
               value: '${allOrders.length}',
               subtitle: BarClassic.tzs(totalBilled),
               icon: Icons.point_of_sale_rounded,
@@ -65,19 +64,19 @@ class _PosCashierViewState extends State<PosCashierView> {
               onTap: () => setState(() => _statusFilter = 'ALL'),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Zinasubiri Malipo' : 'Awaiting Payment',
+              label: sw ? 'Zinasubiri' : 'Unpaid',
               value: '${unpaidOrders.length}',
               subtitle: BarClassic.tzs(totalDue),
               badgeText: unpaidOrders.isNotEmpty ? (sw ? 'LIPIA' : 'DUE') : null,
-              badgeColor: AppColors.warningAmber,
+              badgeColor: AppColors.dangerRed,
               icon: Icons.payments_outlined,
-              iconColor: AppColors.warningAmber,
-              iconBg: AppColors.warningBg,
+              iconColor: AppColors.dangerRed,
+              iconBg: AppColors.dangerBg,
               isSelected: _statusFilter == 'UNPAID',
               onTap: () => setState(() => _statusFilter = _statusFilter == 'UNPAID' ? 'ALL' : 'UNPAID'),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Zilizolipwa (Paid)' : 'Settled & Paid',
+              label: sw ? 'Zimelipwa' : 'Paid',
               value: '${paidOrders.length}',
               subtitle: BarClassic.tzs(totalPaid),
               icon: Icons.verified_rounded,
@@ -87,11 +86,11 @@ class _PosCashierViewState extends State<PosCashierView> {
               onTap: () => setState(() => _statusFilter = _statusFilter == 'PAID' ? 'ALL' : 'PAID'),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Bili za Meza (Tabs)' : 'Open Table Tabs',
+              label: sw ? 'Bili za Meza' : 'Table Tabs',
               value: '${tableTabOrders.length}',
               icon: Icons.table_restaurant_outlined,
-              iconColor: AppColors.purpleAccent,
-              iconBg: AppColors.purpleAccent.withValues(alpha: 0.1),
+              iconColor: AppColors.warningAmber,
+              iconBg: AppColors.warningBg,
               isSelected: _statusFilter == 'TAB',
               onTap: () => setState(() => _statusFilter = _statusFilter == 'TAB' ? 'ALL' : 'TAB'),
             ),
@@ -99,14 +98,13 @@ class _PosCashierViewState extends State<PosCashierView> {
         ),
         const SizedBox(height: AppSpacing.base),
 
-        // LAYER 3: SEARCHABLE CASHIER DATA TABLE
         MagiqueDataTable<BarOrderModel>(
           items: filteredOrders,
           itemId: (o) => o.id,
-          title: sw ? 'Orodha ya Bili & Malipo' : 'Cashier Settlement Registry',
+          title: sw ? 'Bili & Malipo' : 'Bills',
           isSwahili: sw,
           showDensityToggle: true,
-          searchHint: sw ? 'Tafuta namba ya oda, meza au mhudumu...' : 'Search order #, table or waiter...',
+          searchHint: sw ? 'Tafuta oda au meza...' : 'Search order or table...',
           searchMatcher: (o, q) =>
               o.orderNumber.toLowerCase().contains(q) ||
               o.tableOrTabLabel.toLowerCase().contains(q) ||
@@ -117,15 +115,15 @@ class _PosCashierViewState extends State<PosCashierView> {
               children: [
                 for (final entry in [
                   ('ALL', sw ? 'Zote' : 'All'),
-                  ('UNPAID', sw ? 'Hazijalipwa' : 'Unpaid'),
-                  ('PAID', sw ? 'Zimelipwa' : 'Paid'),
-                  ('TAB', sw ? 'Meza (Tabs)' : 'Table Tabs'),
+                  ('UNPAID', sw ? 'Haijalipwa' : 'Unpaid'),
+                  ('PAID', sw ? 'Imelipwa' : 'Paid'),
+                  ('TAB', sw ? 'Meza' : 'Tabs'),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
                       showCheckmark: false,
-                      label: Text(entry.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      label: Text(entry.$2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       selected: _statusFilter == entry.$1,
                       onSelected: (_) => setState(() => _statusFilter = entry.$1),
                       selectedColor: AppColors.primaryBlue,
@@ -138,15 +136,13 @@ class _PosCashierViewState extends State<PosCashierView> {
           onClearExternalFilters: _statusFilter != 'ALL' ? () => setState(() => _statusFilter = 'ALL') : null,
           availablePageSizes: const [10, 20, 50],
           initialPageSize: 10,
-          emptyTitle: sw ? 'Hakuna oda zinazosubiri malipo.' : 'No orders found in this view.',
-          emptySubtitle: sw
-              ? 'Oda mpya zinazotumwa kutoka POS Terminal zitaonekana hapa.'
-              : 'Bills created in the POS Terminal appear here ready for payment.',
+          emptyTitle: sw ? 'Hakuna bili' : 'No bills',
+          emptySubtitle: '',
           onRowTap: (o) => _showOrderDrawer(context, o, sw),
           columns: [
             MagiqueTableColumn<BarOrderModel>(
               id: 'order',
-              label: sw ? 'ODA #' : 'ORDER #',
+              label: sw ? 'ODA' : 'ORDER',
               sortable: true,
               comparator: (a, b) => a.orderNumber.compareTo(b.orderNumber),
               cellBuilder: (ctx, o) => Column(
@@ -154,18 +150,18 @@ class _PosCashierViewState extends State<PosCashierView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(o.orderNumber, style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
-                  Text('${o.items.length} items · ${o.waiterName}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                  Text('${o.items.length} · ${o.waiterName}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                 ],
               ),
             ),
             MagiqueTableColumn<BarOrderModel>(
               id: 'table',
-              label: sw ? 'MEZA / TAB' : 'TABLE / TAB',
+              label: sw ? 'MEZA' : 'TABLE',
               cellBuilder: (ctx, o) => BarClassic.tag(o.tableOrTabLabel),
             ),
             MagiqueTableColumn<BarOrderModel>(
               id: 'total',
-              label: sw ? 'JUMLA' : 'TOTAL BILL',
+              label: sw ? 'JUMLA' : 'TOTAL',
               numeric: true,
               sortable: true,
               comparator: (a, b) => a.totalAmountTzs.compareTo(b.totalAmountTzs),
@@ -173,51 +169,57 @@ class _PosCashierViewState extends State<PosCashierView> {
             ),
             MagiqueTableColumn<BarOrderModel>(
               id: 'status',
-              label: sw ? 'HALI' : 'PAYMENT',
+              label: sw ? 'HALI' : 'STATUS',
               cellBuilder: (ctx, o) {
                 final isPaid = o.paymentStatus == 'Paid';
-                return BarClassic.tag(
-                  isPaid ? (sw ? 'Imelipwa' : 'PAID') : (sw ? 'Haijalipwa' : 'UNPAID'),
-                  bg: isPaid ? AppColors.successBg : AppColors.warningBg,
-                  fg: isPaid ? AppColors.successGreen : AppColors.warningAmber,
+                return MagiqueStatusBadge.trafficLight(
+                  status: isPaid ? (sw ? 'Imelipwa' : 'Paid') : (sw ? 'Haijalipwa' : 'Unpaid'),
+                  tone: isPaid ? TrafficLightTone.green : TrafficLightTone.red,
                 );
               },
             ),
             MagiqueTableColumn<BarOrderModel>(
               id: 'actions',
-              label: sw ? 'HATUA' : 'ACTIONS',
+              label: sw ? 'HATUA' : 'ACTION',
               isActionColumn: true,
               cellBuilder: (ctx, o) {
                 final isPaid = o.paymentStatus == 'Paid';
                 if (isPaid) {
-                  return OutlinedButton(
-                    onPressed: () => _showOrderDrawer(context, o, sw),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      side: const BorderSide(color: AppColors.borderLight),
+                  return SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: () => _showOrderDrawer(context, o, sw),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        side: const BorderSide(color: AppColors.borderLight),
+                      ),
+                      child: Text(sw ? 'Angalia' : 'View', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                     ),
-                    child: Text(sw ? 'Kagua' : 'Inspect', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   );
                 }
-                return ElevatedButton.icon(
-                  onPressed: () => PosCashierPaymentDialog.show(
-                    context: context,
-                    order: o,
-                    isSwahili: sw,
-                    onSuccess: widget.onRefresh,
-                    onNotify: widget.onNotify,
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
-                  ),
-                  icon: const Icon(Icons.payments_outlined, size: 14),
-                  label: Text(
-                    sw ? 'Lipa · ${BarClassic.tzs(o.balanceDueTzs)}' : 'Pay · ${BarClassic.tzs(o.balanceDueTzs)}',
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                return SizedBox(
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: () => PosCashierPaymentDialog.show(
+                      context: context,
+                      order: o,
+                      businessUnitId: widget.snapshot.businessUnitId,
+                      isSwahili: sw,
+                      onSuccess: widget.onRefresh,
+                      onNotify: widget.onNotify,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.successGreen,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+                    ),
+                    icon: const Icon(Icons.payments_outlined, size: 15),
+                    label: Text(
+                      sw ? 'Lipa · ${BarClassic.tzs(o.balanceDueTzs)}' : 'Pay · ${BarClassic.tzs(o.balanceDueTzs)}',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
                   ),
                 );
               },
@@ -236,21 +238,20 @@ class _PosCashierViewState extends State<PosCashierView> {
       subtitle: '${order.tableOrTabLabel} · ${order.waiterName}',
       icon: Icons.receipt_long_rounded,
       iconColor: AppColors.primaryBlue,
-      badge: BarClassic.tag(
-        isPaid ? 'PAID' : 'UNPAID',
-        bg: isPaid ? AppColors.successBg : AppColors.warningBg,
-        fg: isPaid ? AppColors.successGreen : AppColors.warningAmber,
+      badge: MagiqueStatusBadge.trafficLight(
+        status: isPaid ? (sw ? 'Imelipwa' : 'Paid') : (sw ? 'Haijalipwa' : 'Unpaid'),
+        tone: isPaid ? TrafficLightTone.green : TrafficLightTone.red,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MagiqueDetailSection(
-            title: sw ? 'Muhtasari wa Malipo' : 'Settlement Summary',
+            title: sw ? 'Malipo' : 'Payment',
             children: [
-              MagiqueDetailKeyValueRow(label: sw ? 'Jumla ya Bili' : 'Total Amount', value: BarClassic.tzs(order.totalAmountTzs), isTabular: true),
-              MagiqueDetailKeyValueRow(label: sw ? 'Kiasi Kilicholipwa' : 'Amount Paid', value: BarClassic.tzs(order.paidAmountTzs), isTabular: true),
+              MagiqueDetailKeyValueRow(label: sw ? 'Jumla' : 'Total', value: BarClassic.tzs(order.totalAmountTzs), isTabular: true),
+              MagiqueDetailKeyValueRow(label: sw ? 'Imelipwa' : 'Paid', value: BarClassic.tzs(order.paidAmountTzs), isTabular: true),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Salio Linalodaiwa' : 'Balance Due',
+                label: sw ? 'Salio' : 'Balance',
                 value: BarClassic.tzs(order.balanceDueTzs),
                 isTabular: true,
                 valueColor: order.balanceDueTzs > 0 ? AppColors.dangerRed : AppColors.successGreen,
@@ -259,7 +260,7 @@ class _PosCashierViewState extends State<PosCashierView> {
           ),
           const SizedBox(height: AppSpacing.md),
           MagiqueDetailSection(
-            title: sw ? 'Vinywaji & Vyakula (${order.items.length})' : 'Order Line Items (${order.items.length})',
+            title: '${sw ? 'Vinywaji' : 'Items'} (${order.items.length})',
             children: [
               for (final line in order.items)
                 MagiqueDetailKeyValueRow(
@@ -274,20 +275,24 @@ class _PosCashierViewState extends State<PosCashierView> {
       footerActions: isPaid
           ? null
           : [
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  PosCashierPaymentDialog.show(
-                    context: context,
-                    order: order,
-                    isSwahili: sw,
-                    onSuccess: widget.onRefresh,
-                    onNotify: widget.onNotify,
-                  );
-                },
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
-                icon: const Icon(Icons.payments_outlined, size: 16),
-                label: Text(sw ? 'Kusanya Malipo Sasa' : 'Collect Payment'),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    PosCashierPaymentDialog.show(
+                      context: context,
+                      order: order,
+                      businessUnitId: widget.snapshot.businessUnitId,
+                      isSwahili: sw,
+                      onSuccess: widget.onRefresh,
+                      onNotify: widget.onNotify,
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.successGreen, foregroundColor: Colors.white),
+                  icon: const Icon(Icons.payments_outlined, size: 16),
+                  label: Text(sw ? 'Pokea Malipo' : 'Collect Pay'),
+                ),
               ),
             ],
     );

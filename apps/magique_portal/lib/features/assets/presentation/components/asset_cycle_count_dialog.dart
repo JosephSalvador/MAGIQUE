@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/services/csv_export_service.dart';
 import 'package:magique_hardware/services/hardware_scanner_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/core/utils/responsive.dart';
+import 'package:magique_ui/magique_ui.dart';
 
 class AssetCycleCountDialog extends StatefulWidget {
   final AppState state;
@@ -13,8 +12,9 @@ class AssetCycleCountDialog extends StatefulWidget {
   const AssetCycleCountDialog({super.key, required this.state});
 
   static Future<void> show(BuildContext context, AppState state) {
-    return showDialog(
+    return MagiqueFormPanel.show<void>(
       context: context,
+      width: 720,
       barrierDismissible: false,
       builder: (_) => AssetCycleCountDialog(state: state),
     );
@@ -53,6 +53,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
   void _processBarcode(String barcode) {
     final query = barcode.trim();
     if (query.isEmpty) return;
+    final sw = widget.state.isSwahili;
 
     final matched = widget.state.lookupAssetByScan(query);
 
@@ -61,21 +62,21 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
         if (matched.businessUnitId == _selectedBusinessUnitId) {
           if (!_scannedAssetIds.contains(matched.id)) {
             _scannedAssetIds.add(matched.id);
-            _showScanFeedback('Verified: ${matched.name} (${matched.displayTag})', isSuccess: true);
+            _showScanFeedback('${sw ? 'Imethibitishwa' : 'Verified'}: ${matched.displayTag}', isSuccess: true);
           } else {
-            _showScanFeedback('Already scanned: ${matched.displayTag}', isSuccess: true);
+            _showScanFeedback('${sw ? 'Imeshaskaniwa' : 'Already scanned'}: ${matched.displayTag}', isSuccess: true);
           }
         } else {
           // Foreign item
           if (!_foreignScannedTags.contains(matched.displayTag)) {
-            _foreignScannedTags.add('${matched.displayTag} - ${matched.name} (Owner: ${matched.businessUnitName})');
-            _showScanFeedback('Foreign item detected: ${matched.displayTag} belongs to ${matched.businessUnitName}!', isWarning: true);
+            _foreignScannedTags.add('${matched.displayTag} - ${matched.name} (${matched.businessUnitName})');
+            _showScanFeedback('${sw ? 'Mali ya kwingine' : 'Other branch'}: ${matched.displayTag}', isWarning: true);
           }
         }
       } else {
         if (!_foreignScannedTags.contains(query)) {
           _foreignScannedTags.add(query);
-          _showScanFeedback('Unregistered Tag: $query', isWarning: true);
+          _showScanFeedback('${sw ? 'Haijasajiliwa' : 'Unknown tag'}: $query', isWarning: true);
         }
       }
     });
@@ -96,6 +97,8 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
+    final sw = widget.state.isSwahili;
     final targetBU = widget.state.businessUnits.firstWhere(
       (b) => b.id == _selectedBusinessUnitId,
       orElse: () => widget.state.businessUnits.first,
@@ -107,15 +110,9 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
 
     final completionRatio = expectedAssets.isEmpty ? 1.0 : verifiedAssets.length / expectedAssets.length;
 
-    return Dialog(
-      insetPadding: Responsive.dialogInsetPadding(context),
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
-      backgroundColor: AppColors.cardSurface,
+    return SafeArea(
       child: Container(
-        width: Responsive.dialogWidth(context, maxWidth: 860, horizontalInset: 28),
-        constraints: BoxConstraints(
-          maxHeight: (MediaQuery.sizeOf(context).height * 0.88).clamp(400.0, 740.0),
-        ),
+        color: AppColors.cardSurface,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -130,26 +127,16 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                   Container(
                     padding: AppSpacing.paddingSm,
                     decoration: BoxDecoration(
-                      color: AppColors.tealTint,
+                      color: AppColors.successGreenBg,
                       borderRadius: AppRadius.radiusMd,
                     ),
-                    child: const Icon(Icons.fact_check_rounded, color: AppColors.tealAccent, size: 24),
+                    child: const Icon(Icons.fact_check_rounded, color: AppColors.successGreen, size: 24),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Physical Asset Stocktake & Cycle Count',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Rapidly scan barcode tags with the laser gun to verify physical custody & reconcile discrepancies',
-                          style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                        ),
-                      ],
+                    child: Text(
+                      s.cycleCountTitle,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                     ),
                   ),
                   IconButton(
@@ -172,8 +159,8 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                         child: DropdownButtonFormField<String>(
                           value: _selectedBusinessUnitId,
                           isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Audit Target Location / Company',
+                          decoration: InputDecoration(
+                            labelText: s.selectCompanyView,
                             isDense: true,
                           ),
                           items: widget.state.businessUnits.map((bu) {
@@ -200,16 +187,19 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: AppColors.successGreen.withValues(alpha: 0.1),
+                          color: AppColors.successGreenBg,
                           borderRadius: AppRadius.radiusPill,
                           border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.4)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.barcode_reader, size: 16, color: AppColors.successGreen),
-                            SizedBox(width: 6),
-                            Text('Scanner Gun Live', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.successGreen)),
+                            const Icon(Icons.barcode_reader, size: 16, color: AppColors.successGreen),
+                            const SizedBox(width: 6),
+                            Text(
+                              sw ? 'Skani Tayari' : 'Scanner Ready',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.successGreen),
+                            ),
                           ],
                         ),
                       ),
@@ -224,7 +214,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                         child: TextField(
                           controller: _scanInputController,
                           decoration: InputDecoration(
-                            hintText: 'Scan tag with gun or enter code manually (e.g. MQ-0001)...',
+                            hintText: s.searchGunHint,
                             prefixIcon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
                             suffixIcon: IconButton(
                               icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primaryBlue),
@@ -244,7 +234,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         ),
                         icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
-                        label: const Text('Register Scan'),
+                        label: Text(sw ? 'Sajili' : 'Add Scan'),
                       ),
                     ],
                   ),
@@ -261,11 +251,11 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Progress: ${verifiedAssets.length} of ${expectedAssets.length} verified (${(completionRatio * 100).toStringAsFixed(0)}%)',
+                                  '${sw ? 'Hesabu' : 'Count'}: ${verifiedAssets.length} / ${expectedAssets.length} (${(completionRatio * 100).toStringAsFixed(0)}%)',
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                 ),
                                 Text(
-                                  'Missing: ${missingAssets.length} · Foreign: ${_foreignScannedTags.length}',
+                                  '${sw ? 'Havipo' : 'Missing'}: ${missingAssets.length} · ${sw ? 'Vingine' : 'Other'}: ${_foreignScannedTags.length}',
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: AppColors.textSecondary),
                                 ),
                               ],
@@ -289,7 +279,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
               ),
             ),
 
-            // Tab bar
+            // Tab bar (Traffic-light Green / Red / Amber)
             Container(
               decoration: const BoxDecoration(
                 border: Border(bottom: BorderSide(color: AppColors.borderLight)),
@@ -298,9 +288,9 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _buildTabButton(0, 'Verified Present (${verifiedAssets.length})', Icons.check_circle_rounded, AppColors.successGreen),
-                    _buildTabButton(1, 'Unaccounted / Missing (${missingAssets.length})', Icons.warning_rounded, AppColors.dangerRed),
-                    _buildTabButton(2, 'Foreign / Misplaced (${_foreignScannedTags.length})', Icons.swap_horiz_rounded, AppColors.warningAmber),
+                    _buildTabButton(0, '${sw ? 'Vipo' : 'Verified'} (${verifiedAssets.length})', Icons.check_circle_rounded, AppColors.successGreen),
+                    _buildTabButton(1, '${sw ? 'Havipo' : 'Missing'} (${missingAssets.length})', Icons.warning_rounded, AppColors.dangerRed),
+                    _buildTabButton(2, '${sw ? 'Vingine' : 'Other'} (${_foreignScannedTags.length})', Icons.swap_horiz_rounded, AppColors.warningAmber),
                   ],
                 ),
               ),
@@ -308,7 +298,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
 
             // Body List
             Expanded(
-              child: _buildTabContent(verifiedAssets, missingAssets),
+              child: _buildTabContent(verifiedAssets, missingAssets, sw),
             ),
 
             // Footer Actions
@@ -325,7 +315,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                 runSpacing: AppSpacing.sm,
                 children: [
                   Text(
-                    'Reconciling: ${targetBU.name}',
+                    targetBU.name,
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted),
                   ),
                   Row(
@@ -343,14 +333,14 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                             fileName: 'Stocktake_Reconciliation_${targetBU.code}_$timestamp.csv',
                           );
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Exported Physical Inventory Reconciliation Report!'),
+                            SnackBar(
+                              content: Text(sw ? 'Ripoti imepakuliwa' : 'Report exported'),
                               backgroundColor: AppColors.successGreen,
                             ),
                           );
                         },
                         icon: const Icon(Icons.download_rounded, size: 16),
-                        label: const Text('Export Reconciliation CSV'),
+                        label: Text(sw ? 'Pakua CSV' : 'Export CSV'),
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       ElevatedButton(
@@ -359,7 +349,7 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
                           backgroundColor: AppColors.primaryBlue,
                           foregroundColor: Colors.white,
                         ),
-                        child: const Text('Finish Stocktake'),
+                        child: Text(sw ? 'Maliza' : 'Done'),
                       ),
                     ],
                   ),
@@ -405,10 +395,15 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
     );
   }
 
-  Widget _buildTabContent(List<AssetItem> verified, List<AssetItem> missing) {
+  Widget _buildTabContent(List<AssetItem> verified, List<AssetItem> missing, bool sw) {
     if (_activeViewTab == 0) {
       if (verified.isEmpty) {
-        return const Center(child: Text('No assets verified yet. Scan an asset tag to begin.', style: TextStyle(color: AppColors.textMuted)));
+        return Center(
+          child: Text(
+            sw ? 'Skani stika kuanza' : 'Scan a tag to start',
+            style: const TextStyle(color: AppColors.textMuted),
+          ),
+        );
       }
       return ListView.separated(
         padding: AppSpacing.paddingBase,
@@ -420,12 +415,12 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
             dense: true,
             leading: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: AppColors.successBg, borderRadius: AppRadius.radiusXs),
+              decoration: BoxDecoration(color: AppColors.successGreenBg, borderRadius: AppRadius.radiusXs),
               child: Text(a.displayTag, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.successGreen, fontSize: 11)),
             ),
             title: Text(a.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
             subtitle: Text(
-              'S/N: ${a.serialNumber} · Category: ${a.category} · Location: ${(a.storageLocationNote != null && a.storageLocationNote!.trim().isNotEmpty) ? a.storageLocationNote : a.officeLocation}',
+              '${a.category} · ${(a.storageLocationNote != null && a.storageLocationNote!.trim().isNotEmpty) ? a.storageLocationNote : a.officeLocation}',
               style: const TextStyle(fontSize: 11.5),
             ),
             trailing: Text(formatTzs(a.currentBookValueTzs), style: AppTypography.tabularStyle(fontWeight: FontWeight.w700, fontSize: 12)),
@@ -434,7 +429,12 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
       );
     } else if (_activeViewTab == 1) {
       if (missing.isEmpty) {
-        return const Center(child: Text('Awesome! All expected assets have been scanned and verified.', style: TextStyle(color: AppColors.successGreen, fontWeight: FontWeight.w700)));
+        return Center(
+          child: Text(
+            sw ? 'Vyote vimehakikiwa' : 'All verified',
+            style: const TextStyle(color: AppColors.successGreen, fontWeight: FontWeight.w700),
+          ),
+        );
       }
       return ListView.separated(
         padding: AppSpacing.paddingBase,
@@ -446,18 +446,26 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
             dense: true,
             leading: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: AppColors.dangerBg, borderRadius: AppRadius.radiusXs),
+              decoration: BoxDecoration(color: AppColors.dangerRedBg, borderRadius: AppRadius.radiusXs),
               child: Text(a.displayTag, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.dangerRed, fontSize: 11)),
             ),
             title: Text(a.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-            subtitle: Text('Expected at: ${a.officeLocation} · Current Status: ${a.status} ${a.assignedTo != null ? "(${a.assignedTo})" : ""}', style: const TextStyle(fontSize: 11.5)),
+            subtitle: Text(
+              '${a.officeLocation} · ${a.assignedTo ?? _localizedStatus(a.normalizedStatus, AppStrings.of(widget.state.currentLanguage))}',
+              style: const TextStyle(fontSize: 11.5),
+            ),
             trailing: Text(formatTzs(a.currentBookValueTzs), style: AppTypography.tabularStyle(fontWeight: FontWeight.w700, color: AppColors.dangerRed, fontSize: 12)),
           );
         },
       );
     } else {
       if (_foreignScannedTags.isEmpty) {
-        return const Center(child: Text('No foreign or unregistered items detected.', style: TextStyle(color: AppColors.textMuted)));
+        return Center(
+          child: Text(
+            sw ? 'Hakuna vingine' : 'None found',
+            style: const TextStyle(color: AppColors.textMuted),
+          ),
+        );
       }
       return ListView.separated(
         padding: AppSpacing.paddingBase,
@@ -469,10 +477,37 @@ class _AssetCycleCountDialogState extends State<AssetCycleCountDialog> {
             dense: true,
             leading: const Icon(Icons.warning_amber_rounded, color: AppColors.warningAmber),
             title: Text(tag, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-            subtitle: const Text('Scanned physically in this room but belongs to another subsidiary or unassigned', style: TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+            subtitle: Text(
+              sw ? 'Mali ya tawi lingine' : 'Different branch or unassigned',
+              style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
           );
         },
       );
+    }
+  }
+
+  String _localizedStatus(String normalizedStatus, AppStrings s) {
+    if (!s.isSwahili) return normalizedStatus;
+    switch (normalizedStatus.toLowerCase()) {
+      case 'available':
+        return s.statusInStore;
+      case 'on location (gig)':
+      case 'in use':
+        return s.statusAtEvent;
+      case 'personal custody':
+        return s.statusWithStaff;
+      case 'workshop repair':
+      case 'maintenance':
+        return s.statusInRepair;
+      case 'damaged':
+        return 'Kimeharibika';
+      case 'reserved':
+        return 'Kimewekwa';
+      case 'retired':
+        return 'Kimestaafishwa';
+      default:
+        return normalizedStatus;
     }
   }
 }

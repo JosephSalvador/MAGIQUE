@@ -199,7 +199,7 @@ public class MultiBusinessAssetTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Contains("Digital Handshake verified", result.Message);
-        Assert.Equal(AssetStatus.InUse, camera.Status);
+        Assert.Equal(AssetStatus.PersonalCustody, camera.Status);
         Assert.Equal(mediaBorrower.Id, camera.CurrentAssignedUserId);
         Assert.Equal(mediaBorrower.FullName, camera.CurrentAssignedUserName);
     }

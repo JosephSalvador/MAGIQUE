@@ -2,6 +2,7 @@
 // Modernized with Interactive Metric Cards, Single Master Workspace, and Contextual Action Drawers.
 
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
@@ -139,6 +140,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final role = widget.state.currentRole;
     final isSwahili = widget.state.isSwahili;
     final isEmployee = role == UserRole.employeeRequester;
@@ -159,7 +161,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
           ),
           icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
           label: Text(
-            isSwahili ? 'Omba Kifaa' : 'Request Item',
+            isSwahili ? 'Omba Kifaa' : 'Request Asset',
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
           ),
         )
@@ -179,7 +181,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
           ),
           icon: const Icon(Icons.add_rounded, size: 16),
           label: Text(
-            isSwahili ? 'Sajili Kifaa' : 'New Item',
+            s.tabRegisterNew,
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
           ),
         ),
@@ -203,7 +205,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     onPressed: () => _navigateTo(isEmployee ? AssetSubScreen.myGear : AssetSubScreen.masterList),
                     icon: const Icon(Icons.arrow_back_rounded, size: 16),
                     label: Text(
-                      isSwahili ? 'Rudi Kwenye Vifaa' : 'Back to Inventory',
+                      isSwahili ? 'Rudi' : 'Back',
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: OutlinedButton.styleFrom(
@@ -212,7 +214,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                     ),
                   ),
                   Text(
-                    _getWorkflowTitle(_currentScreen, isSwahili),
+                    _getWorkflowTitle(_currentScreen, s),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                   ),
                 ],
@@ -311,24 +313,25 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
     }
   }
 
-  String _getWorkflowTitle(AssetSubScreen screen, bool isSwahili) {
+  String _getWorkflowTitle(AssetSubScreen screen, AppStrings s) {
     switch (screen) {
       case AssetSubScreen.register:
-        return isSwahili ? 'Kusajili Kifaa Kipya' : 'Register New Item';
+        return s.tabRegisterNew;
       case AssetSubScreen.dispatch:
-        return isSwahili ? 'Toa Kifaa & Makabidhiano' : 'Check Out & Handover Slip';
+        return s.tabDispatch;
       case AssetSubScreen.returns:
-        return isSwahili ? 'Kupokea & Kukagua Vifaa' : 'Receive & Inspect Returned Items';
+        return s.tabReturn;
       case AssetSubScreen.labels:
-        return isSwahili ? 'Uchapishaji wa Stika na Barcode' : 'Barcode & Sticker Studio';
+        return s.tabPrintSticker;
       default:
         return '';
     }
   }
 
   void _showInstantCatalogHandover(BuildContext context, AssetItem asset, bool isSwahili) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     String selectedCustodian = 'Peter John';
-    final projectCtrl = TextEditingController(text: isSwahili ? 'Kazi ya Nje' : 'Field Production');
+    final projectCtrl = TextEditingController(text: isSwahili ? 'Kazi ya Nje' : 'Field Job');
 
     showDialog(
       context: context,
@@ -369,28 +372,13 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isSwahili ? 'KUKABIDHI KIFAA STOO' : 'DISPATCH HANDOVER',
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isSwahili ? 'Makabidhiano & Pasi ya Getini' : 'Handover & Gate Pass',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          s.tabDispatch,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                       IconButton(
@@ -456,7 +444,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
 
                       // Custodian Picker
                       Text(
-                        isSwahili ? 'Mpokeaji (Custodian)' : 'Authorized Custodian',
+                        s.fieldCustodian,
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
@@ -478,14 +466,14 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
 
                       // Purpose / Project
                       Text(
-                        isSwahili ? 'Kazi / Tukio' : 'Project / Purpose',
+                        s.fieldJobName,
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
                       TextField(
                         controller: projectCtrl,
                         decoration: InputDecoration(
-                          hintText: isSwahili ? 'Ingiza jina la kazi au tukio...' : 'Enter project or gig name...',
+                          hintText: s.hintJobName,
                           border: const OutlineInputBorder(),
                           isDense: true,
                         ),
@@ -543,8 +531,8 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                             ],
                             onPrint: () {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Gate Pass printed via ESC/POS receipt thermal printer!'),
+                                SnackBar(
+                                  content: Text(isSwahili ? 'Pasi imechapwa' : 'Gate pass printed'),
                                   backgroundColor: AppColors.successGreen,
                                 ),
                               );
@@ -558,7 +546,7 @@ class _AssetManagementScreenState extends State<AssetManagementScreen> {
                         ),
                         icon: const Icon(Icons.verified_user_rounded, size: 16),
                         label: Text(
-                          isSwahili ? 'Thibitisha & Toa Pasi' : 'Confirm & Issue Gate Pass',
+                          s.btnConfirmDispatch,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                         ),
                       ),

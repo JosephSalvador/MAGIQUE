@@ -365,3 +365,181 @@ public class PostBarInventoryToGlCommandHandler : IRequestHandler<PostBarInvento
         return entry?.Id;
     }
 }
+
+// ── Missing CRUD: Vendor Bill Draft Update/Cancel & Bank Reconciliation Update/Delete ──
+
+public record UpdateVendorBillCommand(
+    Guid BillId,
+    Guid ActorUserId,
+    Guid VendorId,
+    List<VendorBillLineInput> Lines,
+    DateTime? DueDate = null,
+    string? Notes = null
+) : IRequest<bool>;
+
+public class UpdateVendorBillCommandHandler : IRequestHandler<UpdateVendorBillCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public UpdateVendorBillCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateVendorBillCommand request, CancellationToken cancellationToken)
+    {
+        if (request.Lines.Count == 0)
+            throw new ArgumentException("Vendor bill must have at least one line.");
+
+        var bill = await _context.VendorBills
+            .Include(b => b.Lines)
+            .FirstOrDefaultAsync(b => b.Id == request.BillId, cancellationToken)
+            ?? throw new KeyNotFoundException("Vendor bill not found.");
+
+        if (bill.Status != VendorBillStatus.Draft)
+            throw new InvalidOperationException("Only draft vendor bills can be updated.");
+
+        bill.VendorId = request.VendorId;
+        if (request.DueDate.HasValue) bill.DueDate = request.DueDate.Value;
+        bill.Notes = request.Notes;
+
+        _context.VendorBillLines.RemoveRange(bill.Lines);
+        bill.Lines.Clear();
+        foreach (var l in request.Lines)
+        {
+            var line = new VendorBillLine
+            {
+                VendorBillId = bill.Id,
+                Description = l.Description,
+                Quantity = l.Quantity,
+                UnitCostTzs = l.UnitCostTzs,
+                ApplyInputVat = l.ApplyInputVat,
+                WhtRatePercent = l.WhtRatePercent,
+                ChartOfAccountId = l.ChartOfAccountId
+            };
+            bill.Lines.Add(line);
+            _context.VendorBillLines.Add(line);
+        }
+
+        bill.SubtotalTzs = bill.Lines.Sum(x => x.SubtotalTzs);
+        bill.InputVatTzs = bill.Lines.Sum(x => x.VatTzs);
+        bill.WhtTzs = bill.Lines.Sum(x => x.WhtTzs);
+        bill.GrandTotalTzs = bill.SubtotalTzs + bill.InputVatTzs;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record CancelVendorBillCommand(Guid BillId, Guid ActorUserId, string? Reason = null) : IRequest<bool>;
+
+public class CancelVendorBillCommandHandler : IRequestHandler<CancelVendorBillCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public CancelVendorBillCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(CancelVendorBillCommand request, CancellationToken cancellationToken)
+    {
+        var bill = await _context.VendorBills.FirstOrDefaultAsync(b => b.Id == request.BillId, cancellationToken)
+            ?? throw new KeyNotFoundException("Vendor bill not found.");
+
+        if (bill.Status != VendorBillStatus.Draft)
+            throw new InvalidOperationException("Only draft vendor bills can be cancelled. Approved or paid bills are immutable in the General Ledger.");
+
+        bill.Status = VendorBillStatus.Cancelled;
+        if (!string.IsNullOrWhiteSpace(request.Reason))
+            bill.Notes = string.IsNullOrWhiteSpace(bill.Notes) ? $"Cancelled: {request.Reason}" : $"{bill.Notes} | Cancelled: {request.Reason}";
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record UpdateBankReconciliationCommand(
+    Guid ReconciliationId,
+    Guid ActorUserId,
+    decimal StatementClosingBalanceTzs,
+    List<BankReconciliationLineInput> Lines,
+    string? Notes = null
+) : IRequest<bool>;
+
+public class UpdateBankReconciliationCommandHandler : IRequestHandler<UpdateBankReconciliationCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public UpdateBankReconciliationCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateBankReconciliationCommand request, CancellationToken cancellationToken)
+    {
+        var rec = await _context.BankReconciliations
+            .Include(r => r.Lines)
+            .FirstOrDefaultAsync(r => r.Id == request.ReconciliationId, cancellationToken)
+            ?? throw new KeyNotFoundException("Bank reconciliation not found.");
+
+        if (rec.Status == ReconciliationStatus.Reconciled)
+            throw new InvalidOperationException("Completed bank reconciliations cannot be modified.");
+
+        var account = await _context.FinancialAccounts.FirstOrDefaultAsync(f => f.Id == rec.FinancialAccountId, cancellationToken)
+            ?? throw new KeyNotFoundException("Financial account not found.");
+
+        rec.StatementClosingBalanceTzs = request.StatementClosingBalanceTzs;
+        rec.BookBalanceTzs = account.CurrentBalanceTzs;
+        rec.VarianceTzs = request.StatementClosingBalanceTzs - account.CurrentBalanceTzs;
+        rec.Notes = request.Notes;
+
+        if (Math.Abs(rec.VarianceTzs) < 0.01m)
+        {
+            rec.Status = ReconciliationStatus.Reconciled;
+            rec.ReconciledByUserId = request.ActorUserId;
+            rec.ReconciledAt = DateTime.UtcNow;
+        }
+
+        _context.BankReconciliationLines.RemoveRange(rec.Lines);
+        rec.Lines.Clear();
+        foreach (var l in request.Lines)
+        {
+            var matchedPayment = await _context.PaymentRecords.FirstOrDefaultAsync(
+                p => !p.IsVoided && (l.Reference != null && p.ExternalReference == l.Reference || Math.Abs(p.Amount - l.AmountTzs) < 0.01m),
+                cancellationToken);
+
+            var line = new BankReconciliationLine
+            {
+                BankReconciliationId = rec.Id,
+                TransactionDate = l.TransactionDate,
+                Description = l.Description,
+                Reference = l.Reference,
+                AmountTzs = l.AmountTzs,
+                IsMatched = matchedPayment != null,
+                MatchedEntityType = matchedPayment != null ? "PaymentRecord" : null,
+                MatchedEntityId = matchedPayment?.Id
+            };
+            rec.Lines.Add(line);
+            _context.BankReconciliationLines.Add(line);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record DeleteBankReconciliationCommand(Guid ReconciliationId) : IRequest<bool>;
+
+public class DeleteBankReconciliationCommandHandler : IRequestHandler<DeleteBankReconciliationCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public DeleteBankReconciliationCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeleteBankReconciliationCommand request, CancellationToken cancellationToken)
+    {
+        var rec = await _context.BankReconciliations
+            .Include(r => r.Lines)
+            .FirstOrDefaultAsync(r => r.Id == request.ReconciliationId, cancellationToken)
+            ?? throw new KeyNotFoundException("Bank reconciliation not found.");
+
+        if (rec.Status == ReconciliationStatus.Reconciled)
+            throw new InvalidOperationException("Completed bank reconciliations cannot be deleted.");
+
+        _context.BankReconciliations.Remove(rec);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

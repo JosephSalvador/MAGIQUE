@@ -111,6 +111,38 @@ public static class RolePermissionMatrix
             AppModule.BarInventory,
             AppModule.FinanceAccounting,
             AppModule.Settings
+        },
+        [UserRole.ExecutiveOwner] = new()
+        {
+            AppModule.SystemHub,
+            AppModule.ExecutiveDashboard,
+            AppModule.AssetManagement,
+            AppModule.BarInventory,
+            AppModule.InvoiceManagement,
+            AppModule.FinanceAccounting,
+            AppModule.AuditLogs,
+            AppModule.UsersAccess,
+            AppModule.Settings
+        },
+        [UserRole.DirectorOfOperations] = new()
+        {
+            AppModule.SystemHub,
+            AppModule.ExecutiveDashboard,
+            AppModule.AssetManagement,
+            AppModule.BarInventory,
+            AppModule.FinanceAccounting,
+            AppModule.AuditLogs,
+            AppModule.UsersAccess,
+            AppModule.Settings
+        },
+        [UserRole.GroupBarManager] = new()
+        {
+            AppModule.SystemHub,
+            AppModule.ExecutiveDashboard,
+            AppModule.BarInventory,
+            AppModule.FinanceAccounting,
+            AppModule.AuditLogs,
+            AppModule.Settings
         }
     };
 
@@ -126,7 +158,8 @@ public static class RolePermissionMatrix
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveFinal, Permissions.FinanceJournalRead, Permissions.FinancePeriodClose,
             Permissions.FinanceCreditNoteCreate, Permissions.FinanceArAgingRead, Permissions.FinanceReportsRead,
-            Permissions.FinanceBudgetsManage, Permissions.FinanceApRead, Permissions.FinanceTaxRead, Permissions.FinancePayrollApprove,
+            Permissions.FinanceBudgetsManage, Permissions.FinanceApRead, Permissions.FinanceApApprove,
+            Permissions.FinanceTaxRead, Permissions.FinancePayrollRead, Permissions.FinancePayrollApprove,
             Permissions.AuditRead,
             Permissions.SettingsRead, Permissions.SettingsOrgManage, Permissions.SettingsSecurityManage, Permissions.SettingsFinanceManage, Permissions.SettingsNotificationsManage,
             Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
@@ -198,7 +231,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarDispense,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal
         },
@@ -221,7 +254,7 @@ public static class RolePermissionMatrix
             Permissions.FinanceReconcile, Permissions.FinanceTaxRead, Permissions.FinanceCreditNoteCreate,
             Permissions.FinancePaymentVoid, Permissions.FinanceArAgingRead, Permissions.FinanceReportsRead,
             Permissions.FinanceApRead, Permissions.FinanceApManage, Permissions.FinanceApPay,
-            Permissions.FinanceTreasuryManage, Permissions.FinancePayrollRun,
+            Permissions.FinanceTreasuryManage, Permissions.FinancePayrollRead, Permissions.FinancePayrollRun,
             Permissions.SettingsRead, Permissions.SettingsFinanceManage, Permissions.HardwareBindLocal
         },
         [UserRole.BarCashier] = new()
@@ -248,6 +281,43 @@ public static class RolePermissionMatrix
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveDept, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal
+        },
+        [UserRole.ExecutiveOwner] = new()
+        {
+            Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersReject, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
+            Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
+            Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate, Permissions.AssetsRequest, Permissions.AssetsApprove, Permissions.AssetsCheckout, Permissions.AssetsCheckin, Permissions.AssetsTransfer,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.InvoicesRead, Permissions.InvoicesCreate, Permissions.InvoicesApprove,
+            Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
+            Permissions.FinanceRequestApproveFinal, Permissions.FinanceJournalRead, Permissions.FinancePeriodClose,
+            Permissions.FinanceCreditNoteCreate, Permissions.FinanceArAgingRead, Permissions.FinanceReportsRead,
+            Permissions.FinanceBudgetsManage, Permissions.FinanceApRead, Permissions.FinanceApApprove,
+            Permissions.FinanceTaxRead, Permissions.FinancePayrollRead, Permissions.FinancePayrollApprove,
+            Permissions.AuditRead,
+            Permissions.SettingsRead, Permissions.SettingsOrgManage, Permissions.SettingsSecurityManage, Permissions.SettingsFinanceManage, Permissions.SettingsNotificationsManage,
+            Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
+        },
+        [UserRole.DirectorOfOperations] = new()
+        {
+            Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersUnlock,
+            Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
+            Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsApprove, Permissions.AssetsTransfer,
+            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
+            Permissions.FinanceRequestApproveDept, Permissions.FinanceReportsRead, Permissions.FinanceBudgetsManage,
+            Permissions.AuditRead,
+            Permissions.SettingsRead, Permissions.SettingsOrgManage
+        },
+        [UserRole.GroupBarManager] = new()
+        {
+            Permissions.UsersRead,
+            Permissions.BusinessUnitsRead,
+            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
+            Permissions.FinanceRequestApproveDept, Permissions.FinanceReportsRead,
+            Permissions.AuditRead,
+            Permissions.SettingsRead
         }
     };
 

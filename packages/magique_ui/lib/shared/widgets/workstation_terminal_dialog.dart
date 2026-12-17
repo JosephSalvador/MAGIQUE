@@ -156,9 +156,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
       final isSwahili = widget.state.isSwahili;
       setState(() {
         _activeTarget = _PinInputTarget.staffNumber;
-        _errorMessage = isSwahili
-            ? 'Ingiza namba ya Staff kwanza (mf. 010), kisha bonyeza PIN.'
-            : 'Enter Staff ID first (e.g. 010), then enter your 4-digit PIN.';
+        _errorMessage = isSwahili ? 'Weka Staff ID kwanza' : 'Enter Staff ID first';
       });
       return;
     }
@@ -237,7 +235,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
       final res = await ApiService.terminalPinLogin(
         employeeCodeOrEmail: staffCode,
         pin: _pin,
-        terminalCode: widget.terminalCode ?? 'POS-TERMINAL-01',
+        terminalCode: widget.terminalCode ?? 'MAGIQUE-TERMINAL',
       );
 
       if (!mounted) return;
@@ -247,10 +245,12 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
         final user = data['user'] as Map<String, dynamic>?;
         if (user != null) {
           widget.state.loginWithUserData(user);
+          final isSwahili = widget.state.isSwahili;
+          final fullName = (user['fullName'] ?? 'Staff').toString();
           AppToast.success(
             context,
-            'Karibu tena, ${user['fullName'] ?? 'Staff'}!',
-            title: 'Kuingia Kwenye Kituo Kumekamilika',
+            isSwahili ? 'Karibu, $fullName' : 'Welcome, $fullName',
+            title: isSwahili ? 'Umeingia' : 'Signed In',
           );
           Navigator.of(context).pop(true);
           return;
@@ -264,7 +264,10 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
 
         if (matched != null) {
           widget.state.switchPersonaByName(matched.roleTitle);
-          AppToast.success(context, 'Karibu tena, ${matched.name}!');
+          AppToast.success(
+            context,
+            widget.state.isSwahili ? 'Karibu, ${matched.name}' : 'Welcome, ${matched.name}',
+          );
           Navigator.of(context).pop(true);
           return;
         }
@@ -283,22 +286,18 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
       if (isLockedError || _failedAttempts >= 3) {
         final lockMsg = serverError.isNotEmpty
             ? serverError
-            : (isSwahili
-                ? 'Akaunti imefungwa kwa sababu ya makosa 3 ya PIN. Wasiliana na Meneja.'
-                : 'Account locked due to 3 invalid PIN attempts. Contact your Manager.');
+            : (isSwahili ? 'Akaunti imefungwa. Muone Meneja.' : 'Account locked. Contact Manager.');
         setState(() {
           _isLocked = isLockedError;
           _isSubmitting = false;
           _pin = '';
           _errorMessage = lockMsg;
         });
-        AppToast.error(context, lockMsg, title: isSwahili ? 'Ulinzi wa Akaunti' : 'Security Notice');
+        AppToast.error(context, lockMsg, title: isSwahili ? 'Usalama' : 'Security');
       } else {
         final errorMsg = serverError.isNotEmpty
             ? serverError
-            : (isSwahili
-                ? 'PIN siyo sahihi. Jaribu tena.'
-                : 'Invalid Security PIN. Please try again.');
+            : (isSwahili ? 'PIN si sahihi' : 'Wrong PIN');
         setState(() {
           _isSubmitting = false;
           _pin = '';
@@ -308,9 +307,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
       }
     } catch (_) {
       if (mounted) {
-        final networkError = widget.state.isSwahili
-            ? 'Tatizo la mtandao wa kituo. Hakikisha intaneti imewashwa.'
-            : 'Network error reaching terminal auth service.';
+        final networkError = widget.state.isSwahili ? 'Tatizo la mtandao' : 'Network error';
         setState(() {
           _isSubmitting = false;
           _pin = '';
@@ -329,134 +326,140 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final tier = _resolveTier(width);
-    final isSwahili = widget.state.isSwahili;
-    final s = AppStrings.of(widget.state.currentLanguage);
-    final canShowStaffDirectory = widget.state.isLoggedIn && widget.state.employees.isNotEmpty;
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        final width = MediaQuery.sizeOf(context).width;
+        final tier = _resolveTier(width);
+        final isSwahili = widget.state.isSwahili;
+        final s = AppStrings.of(widget.state.currentLanguage);
+        final canShowStaffDirectory = widget.state.isLoggedIn && widget.state.employees.isNotEmpty;
 
-    final maxDialogWidth = switch (tier) {
-      _TerminalLayoutTier.phone => 400.0,
-      _TerminalLayoutTier.tablet => 660.0,
-      _TerminalLayoutTier.desktop => 700.0,
-    };
+        final maxDialogWidth = switch (tier) {
+          _TerminalLayoutTier.phone => 400.0,
+          _TerminalLayoutTier.tablet => 660.0,
+          _TerminalLayoutTier.desktop => 700.0,
+        };
 
-    final horizontalPad = switch (tier) {
-      _TerminalLayoutTier.phone => 16.0,
-      _TerminalLayoutTier.tablet => 24.0,
-      _TerminalLayoutTier.desktop => 28.0,
-    };
+        final horizontalPad = switch (tier) {
+          _TerminalLayoutTier.phone => 16.0,
+          _TerminalLayoutTier.tablet => 24.0,
+          _TerminalLayoutTier.desktop => 28.0,
+        };
 
-    return CallbackShortcuts(
-      bindings: tier == _TerminalLayoutTier.desktop
-          ? {
-              const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).pop(false),
-            }
-          : const {},
-      child: Dialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: tier == _TerminalLayoutTier.phone ? 12 : 24,
-          vertical: tier == _TerminalLayoutTier.phone ? 14 : 24,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tier == _TerminalLayoutTier.phone ? 22 : 16),
-          side: const BorderSide(color: AppColors.borderLight, width: 1),
-        ),
-        elevation: 8,
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxDialogWidth),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              tier == _TerminalLayoutTier.phone ? 16 : 22,
-              horizontalPad,
-              tier == _TerminalLayoutTier.phone ? 12 : 18,
+        return CallbackShortcuts(
+          bindings: tier == _TerminalLayoutTier.desktop
+              ? {
+                  const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).pop(false),
+                }
+              : const {},
+          child: Dialog(
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: tier == _TerminalLayoutTier.phone ? 12 : 24,
+              vertical: tier == _TerminalLayoutTier.phone ? 14 : 24,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildHeader(s, tier),
-                SizedBox(height: tier == _TerminalLayoutTier.phone ? 14 : 20),
-                if (tier == _TerminalLayoutTier.phone) ...[
-                  _buildIdentityAndPinColumn(
-                    tier: tier,
-                    isSwahili: isSwahili,
-                    canShowStaffDirectory: canShowStaffDirectory,
-                  ),
-                  const SizedBox(height: 14),
-                  if (!_isLocked) _buildNumpad(tier: tier, isSwahili: isSwahili),
-                ] else ...[
-                  // Tablet & Desktop: Clean Pro 2-Column Split (Classic Word-Pro Minimal left, Numpad right)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 11,
-                        child: _buildIdentityAndPinColumn(
-                          tier: tier,
-                          isSwahili: isSwahili,
-                          canShowStaffDirectory: canShowStaffDirectory,
-                        ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(tier == _TerminalLayoutTier.phone ? 22 : 16),
+              side: const BorderSide(color: AppColors.borderLight, width: 1),
+            ),
+            elevation: 8,
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxDialogWidth),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  tier == _TerminalLayoutTier.phone ? 16 : 22,
+                  horizontalPad,
+                  tier == _TerminalLayoutTier.phone ? 12 : 18,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(s, tier),
+                    SizedBox(height: tier == _TerminalLayoutTier.phone ? 14 : 20),
+                    if (tier == _TerminalLayoutTier.phone) ...[
+                      _buildIdentityAndPinColumn(
+                        tier: tier,
+                        isSwahili: isSwahili,
+                        canShowStaffDirectory: canShowStaffDirectory,
                       ),
-                      const SizedBox(width: 24),
-                      Container(width: 1, height: 292, color: AppColors.borderLight),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        flex: 10,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              isSwahili ? 'KITUO CHA TARAKIMU' : 'TERMINAL KEYPAD',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1,
-                                color: AppColors.textMuted,
-                              ),
+                      const SizedBox(height: 14),
+                      if (!_isLocked) _buildNumpad(tier: tier, isSwahili: isSwahili),
+                    ] else ...[
+                      // Tablet & Desktop: Clean Pro 2-Column Split (Classic Word-Pro Minimal left, Numpad right)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 11,
+                            child: _buildIdentityAndPinColumn(
+                              tier: tier,
+                              isSwahili: isSwahili,
+                              canShowStaffDirectory: canShowStaffDirectory,
                             ),
-                            const SizedBox(height: 10),
-                            if (!_isLocked) _buildNumpad(tier: tier, isSwahili: isSwahili),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 24),
+                          Container(width: 1, height: 292, color: AppColors.borderLight),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            flex: 10,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  isSwahili ? 'KITUO CHA TARAKIMU' : 'TERMINAL KEYPAD',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.1,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                if (!_isLocked) _buildNumpad(tier: tier, isSwahili: isSwahili),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
-                SizedBox(height: tier == _TerminalLayoutTier.phone ? 8 : 14),
-                Divider(height: 1, color: AppColors.borderLight.withValues(alpha: 0.7)),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        tier == _TerminalLayoutTier.desktop
-                            ? (isSwahili ? 'Tumia kibodi au numpad · Esc kufunga' : 'Click keys or enter Employee ID')
-                            : (isSwahili ? 'Mfumo wa Magique POS' : 'Magique Terminal Security'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      child: Text(
-                        isSwahili ? 'Funga Dirisha' : 'Close Terminal',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w700),
-                      ),
+                    SizedBox(height: tier == _TerminalLayoutTier.phone ? 8 : 14),
+                    Divider(height: 1, color: AppColors.borderLight.withValues(alpha: 0.7)),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            isSwahili ? 'Kituo cha Magique' : 'Magique Terminal',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(false),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          child: Text(
+                            isSwahili ? 'Funga Dirisha' : 'Close Terminal',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -472,7 +475,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.16)),
           ),
-          child: Icon(Icons.point_of_sale_rounded, color: AppColors.primaryBlue, size: isPhone ? 19 : 21),
+          child: Icon(Icons.dialpad_rounded, color: AppColors.primaryBlue, size: isPhone ? 19 : 21),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -492,7 +495,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                 ),
               ),
               Text(
-                widget.terminalCode ?? 'Workstation Terminal POS',
+                widget.terminalCode ?? (s.isSwahili ? 'Kituo cha Magique' : 'Magique Terminal'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w500),
@@ -587,9 +590,19 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                     _activeTarget = _PinInputTarget.staffNumber;
                   });
                 },
-                child: Text(
-                  isSwahili ? 'Andika Namba' : 'Manual ID',
-                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+                borderRadius: BorderRadius.circular(8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        isSwahili ? 'Andika Namba' : 'Manual ID',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -615,6 +628,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                     onTap: () => _selectEmployee(emp),
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: isSelected ? AppColors.primaryBlue : Colors.white,
@@ -746,26 +760,32 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                           _PinInputTarget.staffNumber,
                           openKeyboard: !_allowPhoneKeyboard,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _allowPhoneKeyboard ? Icons.dialpad_rounded : Icons.keyboard_alt_outlined,
-                                size: 14,
-                                color: AppColors.textSecondary,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _allowPhoneKeyboard ? Icons.dialpad_rounded : Icons.keyboard_alt_outlined,
+                                    size: 14,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _allowPhoneKeyboard ? 'Numpad' : 'ABC',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _allowPhoneKeyboard ? 'Numpad' : 'ABC',
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -773,9 +793,9 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                         icon: const Icon(Icons.list_alt_rounded, size: 17, color: AppColors.primaryBlue),
-                        tooltip: 'Orodha ya Staff',
+                        tooltip: isSwahili ? 'Wafanyakazi' : 'Staff List',
                         onPressed: () {
                           _resetTimer();
                           FocusScope.of(context).unfocus();
@@ -868,7 +888,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.primaryBlue,
                         padding: EdgeInsets.symmetric(horizontal: isLarge ? 14 : 10, vertical: isLarge ? 9 : 7),
-                        minimumSize: Size.zero,
+                        minimumSize: const Size(48, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
@@ -975,7 +995,7 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
           const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           const SizedBox(width: 8),
           Text(
-            isSwahili ? 'Inathibitisha PIN...' : 'Verifying terminal PIN...',
+            isSwahili ? 'Inahakiki...' : 'Verifying...',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
           ),
         ],
@@ -1006,11 +1026,9 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
 
     return Text(
       _activeTarget == _PinInputTarget.staffNumber
-          ? (isSwahili
-              ? 'Gusa namba ya Staff (mf. 010) kisha gusa PIN →'
-              : 'Enter Staff ID digits (e.g. 010), then tap PIN →')
+          ? (isSwahili ? 'Weka Staff ID, gusa PIN →' : 'Enter Staff ID, tap PIN →')
           : (isSwahili
-              ? 'Ingiza tarakimu 4 za PIN yako ya siri'
+              ? 'Weka PIN yako (tarakimu 4)'
               : 'Tap your 4-digit Security PIN on the keypad'),
       textAlign: TextAlign.center,
       style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w600),

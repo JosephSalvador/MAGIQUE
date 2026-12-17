@@ -471,7 +471,7 @@ class PdfInvoiceService {
               children: [
                 pw.Text('PROPOSAL ACCEPTANCE TERMS:', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: color)),
                 pw.SizedBox(height: 2),
-                pw.Text('To accept this quote, please sign below or return signed PO to lock dates & gear reservation.', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
+                pw.Text('To accept this quote, please sign below or return signed PO to lock dates & asset reservation.', style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700)),
               ],
             ),
           ),

@@ -10,6 +10,7 @@ void main() {
   group('Screen 3.1: Master Asset Inventory Hub Tests', () {
     testWidgets('Renders standalone header, interactive 4 KPI cards, and universal search bar', (tester) async {
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       final s = AppStrings.of(state.currentLanguage);
 
       await tester.binding.setSurfaceSize(const Size(1280, 800));
@@ -32,14 +33,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Header
-      expect(find.text(s.assetMasterTitle), findsOneWidget); // Master Equipment Registry
-      expect(find.text(s.assetMasterEyebrow), findsOneWidget); // MAGIQUE BUSINESS OS • ASSET OPERATIONS
+      expect(find.text(s.assetMasterTitle), findsWidgets); // All Gear (title + KPI card)
 
-      // Verify 4 KPI Cards
-      expect(find.text('Total Equipment'), findsOneWidget);
-      expect(find.text('In Store (Available)'), findsOneWidget);
-      expect(find.text('Out in Use'), findsOneWidget);
-      expect(find.text('Workshop Repair'), findsOneWidget);
+      // Verify 4 KPI Cards (traffic-light & concise everyday labels)
+      expect(find.text('In Store'), findsOneWidget);
+      expect(find.text('At Event'), findsOneWidget);
+      expect(find.text('In Repair'), findsOneWidget);
 
       // Verify Search field
       expect(find.byType(TextField), findsWidgets);
@@ -47,6 +46,7 @@ void main() {
 
     testWidgets('Tapping KPI cards filters catalog interactively', (tester) async {
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
 
       // Add controlled assets
       state.assets.clear();
@@ -107,8 +107,8 @@ void main() {
       expect(find.text('Shure Wireless Mic'), findsOneWidget);
       expect(find.text('Aputure 600d Light'), findsOneWidget);
 
-      // Tap 'In Store (Available)' card
-      await tester.tap(find.text('In Store (Available)'));
+      // Tap 'In Store' card
+      await tester.tap(find.text('In Store').first);
       await tester.pumpAndSettle();
 
       // Only Available should be visible
@@ -116,8 +116,8 @@ void main() {
       expect(find.text('Shure Wireless Mic'), findsNothing);
       expect(find.text('Aputure 600d Light'), findsNothing);
 
-      // Tap 'Out in Use' card
-      await tester.tap(find.text('Out in Use'));
+      // Tap 'At Event' card
+      await tester.tap(find.text('At Event').first);
       await tester.pumpAndSettle();
 
       // Only Deployed should be visible
@@ -125,8 +125,8 @@ void main() {
       expect(find.text('Shure Wireless Mic'), findsOneWidget);
       expect(find.text('Aputure 600d Light'), findsNothing);
 
-      // Tap 'Workshop Repair' card
-      await tester.tap(find.text('Workshop Repair'));
+      // Tap 'In Repair' card
+      await tester.tap(find.text('In Repair').first);
       await tester.pumpAndSettle();
 
       // Only Repair should be visible
@@ -134,8 +134,8 @@ void main() {
       expect(find.text('Shure Wireless Mic'), findsNothing);
       expect(find.text('Aputure 600d Light'), findsOneWidget);
 
-      // Tap 'Total Equipment' to reset
-      await tester.tap(find.text('Total Equipment'));
+      // Tap 'All Assets' KPI card to reset
+      await tester.tap(find.text('All Assets').last);
       await tester.pumpAndSettle();
 
       expect(find.text('Sony FX6 Camera'), findsOneWidget);
@@ -183,11 +183,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Katalogi Kuu ya Vifaa'), findsOneWidget);
-      expect(find.text('Jumla ya Vifaa'), findsOneWidget);
-      expect(find.text('Stoo / Tayari'), findsOneWidget);
-      expect(find.text('Viko Nje'), findsOneWidget);
-      expect(find.text('Karakana / Fundi'), findsOneWidget);
+      expect(find.text('Vifaa Vyote'), findsWidgets);
+      expect(find.text('Kipo Stoo'), findsNWidgets(2));
+      expect(find.text('Kwenye Kazi'), findsOneWidget);
+      expect(find.text('Matengenezo'), findsOneWidget);
 
       // Mobile defaults to Card View
       expect(find.byType(AssetCardItem), findsWidgets);

@@ -31,11 +31,67 @@ class BarStationModel {
         code: (j['code'] ?? '').toString(),
         name: (j['name'] ?? '').toString(),
         stationType: (j['stationType'] ?? 'LocalBeerAndSoda').toString(),
-        defaultPaymentMode: (j['defaultPaymentMode'] ?? 'PayFirst').toString(),
+        defaultPaymentMode: (j['defaultPaymentMode'] ?? 'OpenTab').toString(),
         isIndependentSettlement: j['isIndependentSettlement'] == true,
         operatorOrVendorName: j['operatorOrVendorName']?.toString(),
         tracksStock: j['tracksStock'] != false,
         activeTicketCount: (j['activeTicketCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class ActiveTabOrderItemInput {
+  final String? barProductId;
+  final String? drinkRecipeId;
+  final String saleMode;
+  final int quantity;
+
+  const ActiveTabOrderItemInput({
+    this.barProductId,
+    this.drinkRecipeId,
+    required this.saleMode,
+    required this.quantity,
+  });
+
+  factory ActiveTabOrderItemInput.fromJson(Map<String, dynamic> j) => ActiveTabOrderItemInput(
+        barProductId: j['barProductId']?.toString(),
+        drinkRecipeId: j['drinkRecipeId']?.toString(),
+        saleMode: (j['saleMode'] ?? 'WholeUnit').toString(),
+        quantity: (j['quantity'] as num?)?.toInt() ?? 1,
+      );
+}
+
+class ActiveTabSummaryModel {
+  final String orderId;
+  final String orderNumber;
+  final String tabLabel;
+  final double totalAmountTzs;
+  final double balanceDueTzs;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final List<ActiveTabOrderItemInput> lastRoundItems;
+
+  const ActiveTabSummaryModel({
+    required this.orderId,
+    required this.orderNumber,
+    required this.tabLabel,
+    required this.totalAmountTzs,
+    required this.balanceDueTzs,
+    this.createdAt,
+    this.updatedAt,
+    this.lastRoundItems = const [],
+  });
+
+  factory ActiveTabSummaryModel.fromJson(Map<String, dynamic> j) => ActiveTabSummaryModel(
+        orderId: (j['orderId'] ?? '').toString(),
+        orderNumber: (j['orderNumber'] ?? '').toString(),
+        tabLabel: (j['tabLabel'] ?? '').toString(),
+        totalAmountTzs: (j['totalAmountTzs'] as num?)?.toDouble() ?? 0,
+        balanceDueTzs: (j['balanceDueTzs'] as num?)?.toDouble() ?? 0,
+        createdAt: j['createdAt'] != null ? DateTime.tryParse(j['createdAt'].toString()) : null,
+        updatedAt: j['updatedAt'] != null ? DateTime.tryParse(j['updatedAt'].toString()) : null,
+        lastRoundItems: ((j['lastRoundItems'] as List<dynamic>?) ?? [])
+            .map((e) => ActiveTabOrderItemInput.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 
@@ -47,6 +103,14 @@ class VenueTableModel {
   final bool hasOpenTab;
   final String? activeOrderId;
   final double activeTabTotalTzs;
+  final String floorStatus; // Free | Occupied | NeedsClearing
+  final DateTime? seatedAtUtc;
+  final DateTime? lastOrderAtUtc;
+  final bool waiterCallRequested;
+  final bool billRequested;
+  final DateTime? serviceRequestedAtUtc;
+  final String qrToken;
+  final List<ActiveTabSummaryModel> activeTabs;
 
   const VenueTableModel({
     required this.id,
@@ -56,6 +120,14 @@ class VenueTableModel {
     required this.hasOpenTab,
     this.activeOrderId,
     required this.activeTabTotalTzs,
+    this.floorStatus = 'Free',
+    this.seatedAtUtc,
+    this.lastOrderAtUtc,
+    this.waiterCallRequested = false,
+    this.billRequested = false,
+    this.serviceRequestedAtUtc,
+    this.qrToken = '',
+    this.activeTabs = const [],
   });
 
   factory VenueTableModel.fromJson(Map<String, dynamic> j) => VenueTableModel(
@@ -66,6 +138,16 @@ class VenueTableModel {
         hasOpenTab: j['hasOpenTab'] == true,
         activeOrderId: j['activeOrderId']?.toString(),
         activeTabTotalTzs: (j['activeTabTotalTzs'] as num?)?.toDouble() ?? 0,
+        floorStatus: (j['floorStatus'] ?? 'Free').toString(),
+        seatedAtUtc: j['seatedAtUtc'] != null ? DateTime.tryParse(j['seatedAtUtc'].toString()) : null,
+        lastOrderAtUtc: j['lastOrderAtUtc'] != null ? DateTime.tryParse(j['lastOrderAtUtc'].toString()) : null,
+        waiterCallRequested: j['waiterCallRequested'] == true,
+        billRequested: j['billRequested'] == true,
+        serviceRequestedAtUtc: j['serviceRequestedAtUtc'] != null ? DateTime.tryParse(j['serviceRequestedAtUtc'].toString()) : null,
+        qrToken: (j['qrToken'] ?? '').toString(),
+        activeTabs: ((j['activeTabs'] as List<dynamic>?) ?? [])
+            .map((e) => ActiveTabSummaryModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 
@@ -74,6 +156,8 @@ class VenueZoneModel {
   final String code;
   final String name;
   final String paymentMode; // PayFirst | OpenTab
+  final String zoneMode; // TableFree | TableTracked
+  final bool allowGuestSelfOrder;
   final double? maxTabLimitTzs;
   final List<VenueTableModel> tables;
 
@@ -82,17 +166,22 @@ class VenueZoneModel {
     required this.code,
     required this.name,
     required this.paymentMode,
+    this.zoneMode = 'TableTracked',
+    this.allowGuestSelfOrder = false,
     this.maxTabLimitTzs,
     required this.tables,
   });
 
   bool get isPayFirst => paymentMode.toLowerCase() == 'payfirst';
+  bool get isTableFree => zoneMode.toLowerCase() == 'tablefree';
 
   factory VenueZoneModel.fromJson(Map<String, dynamic> j) => VenueZoneModel(
         id: (j['id'] ?? '').toString(),
         code: (j['code'] ?? '').toString(),
         name: (j['name'] ?? '').toString(),
-        paymentMode: (j['paymentMode'] ?? 'PayFirst').toString(),
+        paymentMode: (j['paymentMode'] ?? 'OpenTab').toString(),
+        zoneMode: (j['zoneMode'] ?? 'TableTracked').toString(),
+        allowGuestSelfOrder: j['allowGuestSelfOrder'] == true,
         maxTabLimitTzs: (j['maxTabLimitTzs'] as num?)?.toDouble(),
         tables: ((j['tables'] as List<dynamic>?) ?? [])
             .map((e) => VenueTableModel.fromJson(e as Map<String, dynamic>))
@@ -127,6 +216,10 @@ class BarCatalogItem {
   final int minReorderPoint;
   final bool needsRestock;
   final bool requiresEmptyBottleReturn;
+  final String? imageUrl;
+  final String? allergenTags;
+  final double salesScore;
+  final bool isPopularQuickPick;
 
   BarCatalogItem({
     required this.id,
@@ -155,6 +248,10 @@ class BarCatalogItem {
     this.minReorderPoint = 6,
     this.needsRestock = false,
     this.requiresEmptyBottleReturn = true,
+    this.imageUrl,
+    this.allergenTags,
+    this.salesScore = 0,
+    this.isPopularQuickPick = false,
   });
 
   bool get isBottleAndTot => trackingMode == 'BottleAndTot';
@@ -211,6 +308,10 @@ class BarCatalogItem {
         minReorderPoint: (j['minReorderPoint'] as num?)?.toInt() ?? 6,
         needsRestock: j['needsRestock'] == true,
         requiresEmptyBottleReturn: j['requiresEmptyBottleReturn'] != false,
+        imageUrl: j['imageUrl']?.toString(),
+        allergenTags: j['allergenTags']?.toString(),
+        salesScore: (j['salesScore'] as num?)?.toDouble() ?? 0,
+        isPopularQuickPick: j['isPopularQuickPick'] == true,
       );
 }
 
@@ -252,6 +353,8 @@ class BarGrnModel {
   final String status;
   final String submittedByName;
   final String? approvedByName;
+  final String? invoiceAttachmentName;
+  final String? invoiceAttachmentDataUrl;
 
   const BarGrnModel({
     required this.id,
@@ -267,6 +370,8 @@ class BarGrnModel {
     required this.status,
     required this.submittedByName,
     this.approvedByName,
+    this.invoiceAttachmentName,
+    this.invoiceAttachmentDataUrl,
   });
 
   factory BarGrnModel.fromJson(Map<String, dynamic> j) => BarGrnModel(
@@ -283,6 +388,8 @@ class BarGrnModel {
         status: (j['status'] ?? 'Pending').toString(),
         submittedByName: (j['submittedByName'] ?? '').toString(),
         approvedByName: j['approvedByName']?.toString(),
+        invoiceAttachmentName: j['invoiceAttachmentName']?.toString(),
+        invoiceAttachmentDataUrl: j['invoiceAttachmentDataUrl']?.toString(),
       );
 }
 
@@ -414,7 +521,7 @@ class BarStationTicketModel {
         orderNumber: (j['orderNumber'] ?? '').toString(),
         tableOrTabLabel: (j['tableOrTabLabel'] ?? '').toString(),
         waiterName: (j['waiterName'] ?? '').toString(),
-        paymentMode: (j['paymentMode'] ?? 'PayFirst').toString(),
+        paymentMode: (j['paymentMode'] ?? 'OpenTab').toString(),
         paymentStatus: (j['paymentStatus'] ?? 'Unpaid').toString(),
         stationId: (j['barStationId'] ?? '').toString(),
         stationName: (j['stationName'] ?? '').toString(),
@@ -441,6 +548,10 @@ class BarOrderModel {
   final double balanceDueTzs;
   final List<BarOrderLineModel> items;
   final List<BarStationTicketModel> tickets;
+  final String? venueTableId;
+  final String? barGuestProfileId;
+  final String? appliedVoucherCode;
+  final double discountTzs;
 
   const BarOrderModel({
     required this.id,
@@ -455,6 +566,10 @@ class BarOrderModel {
     required this.balanceDueTzs,
     required this.items,
     required this.tickets,
+    this.venueTableId,
+    this.barGuestProfileId,
+    this.appliedVoucherCode,
+    this.discountTzs = 0,
   });
 
   factory BarOrderModel.fromJson(Map<String, dynamic> j) => BarOrderModel(
@@ -462,7 +577,7 @@ class BarOrderModel {
         orderNumber: (j['orderNumber'] ?? '').toString(),
         tableOrTabLabel: (j['tableOrTabLabel'] ?? '').toString(),
         waiterName: (j['waiterName'] ?? '').toString(),
-        paymentMode: (j['paymentMode'] ?? 'PayFirst').toString(),
+        paymentMode: (j['paymentMode'] ?? 'OpenTab').toString(),
         paymentStatus: (j['paymentStatus'] ?? 'Unpaid').toString(),
         status: (j['status'] ?? 'Open').toString(),
         totalAmountTzs: (j['totalAmountTzs'] as num?)?.toDouble() ?? 0,
@@ -474,6 +589,10 @@ class BarOrderModel {
         tickets: ((j['tickets'] as List<dynamic>?) ?? [])
             .map((e) => BarStationTicketModel.fromJson(e as Map<String, dynamic>))
             .toList(),
+        venueTableId: j['venueTableId']?.toString(),
+        barGuestProfileId: j['barGuestProfileId']?.toString(),
+        appliedVoucherCode: j['appliedVoucherCode']?.toString(),
+        discountTzs: (j['discountTzs'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -636,7 +755,229 @@ class BarStationSettlementModel {
       );
 }
 
+class BarHourlyBreakdownModel {
+  final int hour;
+  final int orderCount;
+  final double revenueTzs;
+
+  const BarHourlyBreakdownModel({
+    required this.hour,
+    required this.orderCount,
+    required this.revenueTzs,
+  });
+
+  factory BarHourlyBreakdownModel.fromJson(Map<String, dynamic> j) => BarHourlyBreakdownModel(
+        hour: (j['hour'] as num?)?.toInt() ?? 0,
+        orderCount: (j['orderCount'] as num?)?.toInt() ?? 0,
+        revenueTzs: (j['revenueTzs'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class BarStationSlaModel {
+  final String stationId;
+  final String stationName;
+  final int ticketsIssued;
+  final double avgPrepMinutes;
+
+  const BarStationSlaModel({
+    required this.stationId,
+    required this.stationName,
+    required this.ticketsIssued,
+    required this.avgPrepMinutes,
+  });
+
+  factory BarStationSlaModel.fromJson(Map<String, dynamic> j) => BarStationSlaModel(
+        stationId: (j['barStationId'] ?? '').toString(),
+        stationName: (j['stationName'] ?? '').toString(),
+        ticketsIssued: (j['ticketsIssued'] as num?)?.toInt() ?? 0,
+        avgPrepMinutes: (j['avgPrepMinutes'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class BarVenueGuestConfigModel {
+  final String id;
+  final String businessUnitId;
+  final String venueDisplayName;
+  final String venueQrToken;
+  final String? wifiSsid;
+  final String? wifiPassword;
+  final String? lipaNambaCode;
+  final String? lipaNambaName;
+  final String? googleReviewUrl;
+  final int loyaltyTargetStamps;
+  final String loyaltyRewardTitle;
+  final bool allowGuestOrdering;
+
+  const BarVenueGuestConfigModel({
+    required this.id,
+    required this.businessUnitId,
+    required this.venueDisplayName,
+    required this.venueQrToken,
+    this.wifiSsid,
+    this.wifiPassword,
+    this.lipaNambaCode,
+    this.lipaNambaName,
+    this.googleReviewUrl,
+    this.loyaltyTargetStamps = 9,
+    this.loyaltyRewardTitle = 'Free House Drink',
+    this.allowGuestOrdering = false,
+  });
+
+  factory BarVenueGuestConfigModel.fromJson(Map<String, dynamic> j) => BarVenueGuestConfigModel(
+        id: (j['id'] ?? '').toString(),
+        businessUnitId: (j['businessUnitId'] ?? '').toString(),
+        venueDisplayName: (j['venueDisplayName'] ?? 'Magique Lounge').toString(),
+        venueQrToken: (j['venueQrToken'] ?? '').toString(),
+        wifiSsid: j['wifiSsid']?.toString(),
+        wifiPassword: j['wifiPassword']?.toString(),
+        lipaNambaCode: j['lipaNambaCode']?.toString(),
+        lipaNambaName: j['lipaNambaName']?.toString(),
+        googleReviewUrl: j['googleReviewUrl']?.toString(),
+        loyaltyTargetStamps: (j['loyaltyTargetStamps'] as num?)?.toInt() ?? 9,
+        loyaltyRewardTitle: (j['loyaltyRewardTitle'] ?? 'Free House Drink').toString(),
+        allowGuestOrdering: j['allowGuestOrdering'] == true,
+      );
+}
+
+class BarGuestProfileModel {
+  final String id;
+  final String businessUnitId;
+  final String fullName;
+  final String phoneNumber;
+  final String? email;
+  final int? birthdayMonth;
+  final int? birthdayDay;
+  final bool marketingOptIn;
+  final int stampCount;
+  final int totalVisits;
+  final double totalSpentTzs;
+  final String? favoriteCategory;
+  final DateTime? lastVisitAtUtc;
+  final String? notes;
+
+  const BarGuestProfileModel({
+    required this.id,
+    required this.businessUnitId,
+    required this.fullName,
+    required this.phoneNumber,
+    this.email,
+    this.birthdayMonth,
+    this.birthdayDay,
+    this.marketingOptIn = true,
+    this.stampCount = 0,
+    this.totalVisits = 0,
+    this.totalSpentTzs = 0,
+    this.favoriteCategory,
+    this.lastVisitAtUtc,
+    this.notes,
+  });
+
+  factory BarGuestProfileModel.fromJson(Map<String, dynamic> j) => BarGuestProfileModel(
+        id: (j['id'] ?? '').toString(),
+        businessUnitId: (j['businessUnitId'] ?? '').toString(),
+        fullName: (j['fullName'] ?? '').toString(),
+        phoneNumber: (j['phoneNumber'] ?? '').toString(),
+        email: j['email']?.toString(),
+        birthdayMonth: (j['birthdayMonth'] as num?)?.toInt(),
+        birthdayDay: (j['birthdayDay'] as num?)?.toInt(),
+        marketingOptIn: j['marketingOptIn'] != false,
+        stampCount: (j['stampCount'] as num?)?.toInt() ?? 0,
+        totalVisits: (j['totalVisits'] as num?)?.toInt() ?? 0,
+        totalSpentTzs: (j['totalSpentTzs'] as num?)?.toDouble() ?? 0,
+        favoriteCategory: j['favoriteCategory']?.toString(),
+        lastVisitAtUtc: j['lastVisitAtUtc'] != null ? DateTime.tryParse(j['lastVisitAtUtc'].toString()) : null,
+        notes: j['notes']?.toString(),
+      );
+}
+
+class BarGuestFeedbackModel {
+  final String id;
+  final String? venueTableId;
+  final String? tableLabel;
+  final String? orderNumber;
+  final int rating;
+  final String? comment;
+  final bool acknowledged;
+  final DateTime? createdAt;
+
+  const BarGuestFeedbackModel({
+    required this.id,
+    this.venueTableId,
+    this.tableLabel,
+    this.orderNumber,
+    required this.rating,
+    this.comment,
+    this.acknowledged = false,
+    this.createdAt,
+  });
+
+  factory BarGuestFeedbackModel.fromJson(Map<String, dynamic> j) => BarGuestFeedbackModel(
+        id: (j['id'] ?? '').toString(),
+        venueTableId: j['venueTableId']?.toString(),
+        tableLabel: j['tableLabel']?.toString(),
+        orderNumber: j['orderNumber']?.toString(),
+        rating: (j['rating'] as num?)?.toInt() ?? 3,
+        comment: j['comment']?.toString(),
+        acknowledged: j['acknowledged'] == true,
+        createdAt: j['createdAt'] != null ? DateTime.tryParse(j['createdAt'].toString()) : null,
+      );
+}
+
+class BarOfferVoucherModel {
+  final String id;
+  final String businessUnitId;
+  final String? barGuestProfileId;
+  final String? guestName;
+  final String voucherCode;
+  final String title;
+  final String discountType;
+  final double discountValue;
+  final bool isRedeemed;
+  final DateTime? redeemedAtUtc;
+  final DateTime? expiresAtUtc;
+
+  const BarOfferVoucherModel({
+    required this.id,
+    required this.businessUnitId,
+    this.barGuestProfileId,
+    this.guestName,
+    required this.voucherCode,
+    required this.title,
+    required this.discountType,
+    required this.discountValue,
+    this.isRedeemed = false,
+    this.redeemedAtUtc,
+    this.expiresAtUtc,
+  });
+
+  factory BarOfferVoucherModel.fromJson(Map<String, dynamic> j) => BarOfferVoucherModel(
+        id: (j['id'] ?? '').toString(),
+        businessUnitId: (j['businessUnitId'] ?? '').toString(),
+        barGuestProfileId: j['barGuestProfileId']?.toString(),
+        guestName: j['guestName']?.toString(),
+        voucherCode: (j['voucherCode'] ?? '').toString(),
+        title: (j['title'] ?? '').toString(),
+        discountType: (j['discountType'] ?? 'FixedTzs').toString(),
+        discountValue: (j['discountValue'] as num?)?.toDouble() ?? 0,
+        isRedeemed: j['isRedeemed'] == true,
+        redeemedAtUtc: j['redeemedAtUtc'] != null ? DateTime.tryParse(j['redeemedAtUtc'].toString()) : null,
+        expiresAtUtc: j['expiresAtUtc'] != null ? DateTime.tryParse(j['expiresAtUtc'].toString()) : null,
+      );
+}
+
+class BarStaffSummary {
+  final String name;
+  final double cash, other, outstanding;
+
+  BarStaffSummary.fromJson(Map<String, dynamic> j)
+      : name = (j['name'] ?? '').toString(),
+        cash = (j['cashTzs'] as num?)?.toDouble() ?? 0,
+        other = (j['otherTzs'] as num?)?.toDouble() ?? 0,
+        outstanding = (j['outstandingTzs'] as num?)?.toDouble() ?? 0;
+}
+
 class BarReportsModel {
+  final List<BarStaffSummary> staffSummary;
   final double totalSalesTzs;
   final double totalCollectedTzs;
   final double openTabsBalanceTzs;
@@ -645,8 +986,11 @@ class BarReportsModel {
   final List<BarPaymentBreakdownModel> paymentBreakdown;
   final List<BarStationSettlementModel> stationSettlements;
   final List<BarShiftSummaryModel> recentShifts;
+  final List<BarHourlyBreakdownModel> hourlyBreakdown;
+  final List<BarStationSlaModel> stationSlaStats;
 
   const BarReportsModel({
+    this.staffSummary = const [],
     required this.totalSalesTzs,
     required this.totalCollectedTzs,
     required this.openTabsBalanceTzs,
@@ -655,9 +999,15 @@ class BarReportsModel {
     required this.paymentBreakdown,
     required this.stationSettlements,
     required this.recentShifts,
+    this.hourlyBreakdown = const [],
+    this.stationSlaStats = const [],
   });
 
   factory BarReportsModel.fromJson(Map<String, dynamic> j) => BarReportsModel(
+        staffSummary: ((j['staffSummary'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(BarStaffSummary.fromJson)
+            .toList(),
         totalSalesTzs: (j['totalSalesTzs'] as num?)?.toDouble() ?? 0,
         totalCollectedTzs: (j['totalCollectedTzs'] as num?)?.toDouble() ?? 0,
         openTabsBalanceTzs: (j['openTabsBalanceTzs'] as num?)?.toDouble() ?? 0,
@@ -671,6 +1021,12 @@ class BarReportsModel {
             .toList(),
         recentShifts: ((j['recentShifts'] as List<dynamic>?) ?? [])
             .map((e) => BarShiftSummaryModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        hourlyBreakdown: ((j['hourlyBreakdown'] as List<dynamic>?) ?? [])
+            .map((e) => BarHourlyBreakdownModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        stationSlaStats: ((j['stationSlaStats'] as List<dynamic>?) ?? [])
+            .map((e) => BarStationSlaModel.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }
@@ -687,6 +1043,8 @@ class BarWorkspaceSnapshot {
   final List<BarStationTicketModel> stationTickets;
   final List<BarBreakageModel> breakages;
   final List<BarShiftSummaryModel> recentShifts;
+  final BarVenueGuestConfigModel? guestConfig;
+  final List<BarGuestFeedbackModel> recentFeedback;
 
   const BarWorkspaceSnapshot({
     this.businessUnitId,
@@ -700,6 +1058,8 @@ class BarWorkspaceSnapshot {
     required this.stationTickets,
     required this.breakages,
     required this.recentShifts,
+    this.guestConfig,
+    this.recentFeedback = const [],
   });
 
   factory BarWorkspaceSnapshot.fromJson(Map<String, dynamic> j) => BarWorkspaceSnapshot(
@@ -733,6 +1093,12 @@ class BarWorkspaceSnapshot {
             .toList(),
         recentShifts: ((j['recentShifts'] as List<dynamic>?) ?? [])
             .map((e) => BarShiftSummaryModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        guestConfig: j['guestConfig'] != null
+            ? BarVenueGuestConfigModel.fromJson(j['guestConfig'] as Map<String, dynamic>)
+            : null,
+        recentFeedback: ((j['recentFeedback'] as List<dynamic>?) ?? [])
+            .map((e) => BarGuestFeedbackModel.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }

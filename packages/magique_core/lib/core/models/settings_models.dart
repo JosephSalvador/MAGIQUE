@@ -111,6 +111,8 @@ class SettingsCapabilities {
           ],
         );
       case UserRole.frontBarBartender:
+      case UserRole.barCashier:
+      case UserRole.barSupervisor:
         return const SettingsCapabilities(
           canManageOrganization: false,
           canManageSecurityPolicies: false,
@@ -125,6 +127,7 @@ class SettingsCapabilities {
           ],
         );
       case UserRole.waiterFloorStaff:
+      case UserRole.kitchenChef:
       case UserRole.employeeRequester:
       case UserRole.departmentHead:
       case UserRole.inventoryAuditor:

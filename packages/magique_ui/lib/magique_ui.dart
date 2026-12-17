@@ -12,6 +12,7 @@ export 'shared/widgets/app_update_banner.dart';
 export 'shared/widgets/coming_soon_module_screen.dart';
 export 'shared/widgets/common_widgets.dart';
 export 'shared/widgets/magique_empty_state.dart';
+export 'shared/widgets/mandatory_credential_dialogs.dart';
 export 'shared/widgets/magique_skeleton.dart';
 export 'shared/widgets/module_sub_nav.dart';
 export 'shared/widgets/step_up_pin_dialog.dart';

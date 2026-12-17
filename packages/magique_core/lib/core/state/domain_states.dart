@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../localization/app_strings.dart';
 import '../models/app_models.dart' hide InvoiceLineItem;
 import '../models/invoice_models.dart';
 import '../services/api_service.dart';
@@ -36,6 +37,9 @@ class AuthSessionSlice extends ChangeNotifier {
       case MagiqueAppTarget.pos:
         return role == UserRole.waiterFloorStaff ||
             role == UserRole.frontBarBartender ||
+            role == UserRole.barCashier ||
+            role == UserRole.kitchenChef ||
+            role == UserRole.barSupervisor ||
             role == UserRole.barOperationsManager ||
             role == UserRole.mainStoreManager ||
             role == UserRole.managingDirector ||
@@ -104,6 +108,12 @@ class AssetsOpsSlice extends ChangeNotifier {
   }
 }
 
+/// Bilingual-safe error keys for [ClientPortalSlice].
+enum ClientPortalErrorKey {
+  syncFailed,
+  networkError,
+}
+
 /// Dedicated External Client Portal slice for `apps/magique_client`.
 class ClientPortalSlice extends ChangeNotifier {
   ClientProfile? _profile;
@@ -113,6 +123,7 @@ class ClientPortalSlice extends ChangeNotifier {
   bool _isExternalClientUser = false;
   bool _isLoading = false;
   String? _error;
+  ClientPortalErrorKey? _errorKey;
 
   ClientProfile? get profile => _profile;
   List<Invoice> get invoices => List.unmodifiable(_invoices);
@@ -121,6 +132,21 @@ class ClientPortalSlice extends ChangeNotifier {
   bool get isExternalClientUser => _isExternalClientUser;
   bool get isLoading => _isLoading;
   String? get error => _error;
+  ClientPortalErrorKey? get errorKey => _errorKey;
+
+  /// Returns a concise bilingual error message for the current [errorKey] or custom [error].
+  String? localizedError(AppLanguage language) {
+    if (_errorKey != null) {
+      final s = AppStrings.of(language);
+      switch (_errorKey!) {
+        case ClientPortalErrorKey.syncFailed:
+          return s.clientSyncError;
+        case ClientPortalErrorKey.networkError:
+          return s.clientNetworkError;
+      }
+    }
+    return _error;
+  }
 
   void setAuthenticatedUser(Map<String, dynamic> user) {
     final userType = (user['userType'] ?? '').toString().toLowerCase();
@@ -139,17 +165,20 @@ class ClientPortalSlice extends ChangeNotifier {
     List<Invoice>? invoices,
     Map<String, dynamic>? statement,
     String? error,
+    ClientPortalErrorKey? errorKey,
   }) {
     if (profile != null) _profile = profile;
     if (invoices != null) _invoices = invoices;
     if (statement != null) _statement = statement;
     _error = error;
+    _errorKey = errorKey;
     _isLoading = false;
     notifyListeners();
   }
 
-  Future<void> refreshFromApi() async {
+  Future<void> refreshFromApi({AppLanguage language = AppLanguage.english}) async {
     setLoading(true);
+    final s = AppStrings.of(language);
     try {
       final profileJson = await ApiService.fetchClientPortalProfile();
       final invoicesJson = await ApiService.fetchClientPortalInvoices();
@@ -158,7 +187,7 @@ class ClientPortalSlice extends ChangeNotifier {
       final parsedProfile = profileJson != null
           ? ClientProfile(
               id: (profileJson['id'] ?? '').toString(),
-              name: (profileJson['name'] ?? 'Corporate Client').toString(),
+              name: (profileJson['name'] ?? 'Client').toString(),
               tinNumber: profileJson['tinNumber']?.toString(),
               vrnNumber: profileJson['vrnNumber']?.toString(),
               billingAddress: (profileJson['billingAddress'] ?? '').toString(),
@@ -172,16 +201,19 @@ class ClientPortalSlice extends ChangeNotifier {
           ? invoicesJson.map((m) => _parseInvoice(m, parsedProfile)).toList()
           : _invoices;
 
+      final failed = profileJson == null && invoicesJson == null;
       setData(
         profile: parsedProfile,
         invoices: parsedInvoices,
         statement: statementJson,
-        error: profileJson == null && invoicesJson == null
-            ? 'Unable to sync client account data.'
-            : null,
+        error: failed ? s.clientSyncError : null,
+        errorKey: failed ? ClientPortalErrorKey.syncFailed : null,
       );
     } catch (_) {
-      setData(error: 'Network error while loading client portal.');
+      setData(
+        error: s.clientNetworkError,
+        errorKey: ClientPortalErrorKey.networkError,
+      );
     }
   }
 
@@ -193,6 +225,7 @@ class ClientPortalSlice extends ChangeNotifier {
     _invoices = const [];
     _statement = null;
     _error = null;
+    _errorKey = null;
     _isLoading = false;
     notifyListeners();
   }

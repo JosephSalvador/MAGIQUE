@@ -59,6 +59,7 @@ void main() {
 
   testWidgets('DataTable view toggles and renders requisitions table cleanly', (tester) async {
     final state = AppState();
+    state.setLanguage(AppLanguage.english);
     final req = _createTestRequest();
     state.assetRequests.add(req);
 
@@ -82,7 +83,7 @@ void main() {
     expect(find.text('Check-Out'), findsWidgets);
 
     // Switch to Cards view
-    final cardsViewButton = find.byTooltip('Cards View');
+    final cardsViewButton = find.byTooltip('Cards');
     if (cardsViewButton.evaluate().isNotEmpty) {
       await tester.tap(cardsViewButton);
       await tester.pumpAndSettle();

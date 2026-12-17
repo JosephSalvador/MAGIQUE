@@ -185,7 +185,10 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             user.LastLoginAt,
             user.CreatedAt,
             HasPin: !string.IsNullOrWhiteSpace(user.PinHash) && !string.IsNullOrWhiteSpace(user.PinSalt),
-            UserType: user.UserType
+            UserType: user.UserType,
+            SecondaryRoles: user.GetAllAssignedRoles().Skip(1).Select(r => r.ToString()).ToList(),
+            AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
+            MustChangePassword: user.MustChangePassword
         );
 
         // Issue Cryptographically Secure Refresh Token (7-day validity)

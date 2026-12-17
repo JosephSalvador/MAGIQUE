@@ -314,7 +314,10 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
             user.PinResetDue,
             user.LastLoginAt,
             user.CreatedAt,
-            HasPin: user.HasPin
+            HasPin: user.HasPin,
+            SecondaryRoles: user.GetAllAssignedRoles().Skip(1).Select(r => r.ToString()).ToList(),
+            AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
+            MustChangePassword: user.MustChangePassword
         );
 
         return new GoogleSsoResponse(

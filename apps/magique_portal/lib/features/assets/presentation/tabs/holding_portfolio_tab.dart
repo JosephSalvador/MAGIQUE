@@ -16,6 +16,7 @@ class HoldingPortfolioTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(state.currentLanguage);
+    final isSwahili = state.isSwahili;
     final double totalHoldingValue = state.assets.fold(0.0, (acc, a) => acc + a.valueTzs);
     final double totalBookValue = state.assets.fold(0.0, (acc, a) => acc + a.currentBookValueTzs);
     final double totalMonthlyDepreciation = state.assets.fold(0.0, (acc, a) => acc + a.monthlyDepreciationTzs);
@@ -23,11 +24,19 @@ class HoldingPortfolioTab extends StatelessWidget {
     final int inFieldCount = state.assets.where((a) => a.availableQuantity < a.totalQuantity).length;
     final int repairCount = state.assets.where((a) => a.damagePendingAssessment || a.status == 'Workshop Repair').length;
     final int serviceDueCount = state.assets.where((a) => a.isServiceDue).length;
+    final bool hasRepair = repairCount > 0;
+    final bool hasServiceDue = serviceDueCount > 0;
+    final Color healthColor = hasRepair
+        ? AppColors.dangerRed
+        : (hasServiceDue ? AppColors.warningAmber : AppColors.successGreen);
+    final Color healthBg = hasRepair
+        ? AppColors.dangerBg
+        : (hasServiceDue ? AppColors.warningBg : AppColors.successBg);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Executive KPI Metrics
+        // Asset Value Summary KPIs
         ResponsiveGrid(
           desktopColumns: 3,
           tabletColumns: 2,
@@ -44,39 +53,43 @@ class HoldingPortfolioTab extends StatelessWidget {
             ),
             KpiMetricCard(
               icon: Icons.auto_graph_rounded,
-              iconColor: AppColors.tealAccent,
-              iconBg: AppColors.tealTint,
-              label: 'Current Total Value',
+              iconColor: AppColors.successGreen,
+              iconBg: AppColors.successGreenBg,
+              label: s.currentBookValueLabel,
               value: formatTzs(totalBookValue),
             ),
             KpiMetricCard(
               icon: Icons.trending_down_rounded,
-              iconColor: AppColors.purpleAccent,
-              iconBg: AppColors.purpleTint,
-              label: 'Monthly Depreciation Run-Rate',
+              iconColor: AppColors.warningAmber,
+              iconBg: AppColors.warningAmberBg,
+              label: s.monthlyWearLabel,
               value: formatTzs(totalMonthlyDepreciation),
             ),
             KpiMetricCard(
               icon: Icons.inventory_2_outlined,
-              iconColor: AppColors.cyanAccent,
+              iconColor: AppColors.primaryBlue,
               iconBg: AppColors.primaryBlueTint,
               label: s.kpiTotalCount,
-              value: '$totalHoldingAssets Items',
+              value: '$totalHoldingAssets',
             ),
             KpiMetricCard(
               icon: Icons.local_shipping_outlined,
               iconColor: AppColors.warningAmber,
-              iconBg: AppColors.warningBg,
+              iconBg: AppColors.warningAmberBg,
               label: s.kpiInField,
-              value: '$inFieldCount In Custody',
+              value: '$inFieldCount',
             ),
             KpiMetricCard(
               icon: Icons.build_circle_outlined,
-              iconColor: (repairCount > 0 || serviceDueCount > 0) ? AppColors.dangerRed : AppColors.successGreen,
-              iconBg: (repairCount > 0 || serviceDueCount > 0) ? AppColors.dangerBg : AppColors.successBg,
-              label: 'Maintenance & Service Status',
-              value: serviceDueCount > 0 ? '$serviceDueCount Due · $repairCount Repair' : (repairCount > 0 ? '$repairCount Flagged' : 'All Healthy'),
-              subtitleColor: (repairCount > 0 || serviceDueCount > 0) ? AppColors.dangerRed : AppColors.successGreen,
+              iconColor: healthColor,
+              iconBg: healthBg,
+              label: isSwahili ? 'Hali ya Vifaa' : 'Asset Health',
+              value: hasRepair
+                  ? '$repairCount ${s.statusInRepair}'
+                  : (hasServiceDue
+                      ? '$serviceDueCount ${isSwahili ? 'Matunzo' : 'Service Due'}'
+                      : s.kpiInRepairSubOk),
+              subtitleColor: healthColor,
             ),
           ],
         ),
@@ -104,9 +117,7 @@ class HoldingPortfolioTab extends StatelessWidget {
                   InkWell(
                     onTap: () => state.selectBusinessUnit(null),
                     child: Text(
-                      state.isSwahili
-                          ? '← Onyesha makampuni yote (Holding Overview)'
-                          : '← Return to consolidated holding view',
+                      '← ${s.allCompaniesHolding}',
                       style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -125,14 +136,14 @@ class HoldingPortfolioTab extends StatelessWidget {
                       'Magique_Group_Asset_Register_$timestamp.csv',
                     );
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Exported Company Asset Inventory List!'),
+                      SnackBar(
+                        content: Text(isSwahili ? 'Orodha imepakuliwa' : 'List exported'),
                         backgroundColor: AppColors.successGreen,
                       ),
                     );
                   },
                   icon: const Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
-                  label: const Text('Export Inventory List (Excel)'),
+                  label: Text(isSwahili ? 'Pakua Excel' : 'Export Excel'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => showRegisterCompanyDialog(context, state),
@@ -213,7 +224,7 @@ class HoldingPortfolioTab extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        'Location: ${bu.officeLocation}',
+                        bu.officeLocation,
                         style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -226,9 +237,12 @@ class HoldingPortfolioTab extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('Catalogued', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
                                 Text(
-                                  '${buAssets.length} Assets',
+                                  isSwahili ? 'Vifaa' : 'Items',
+                                  style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                                ),
+                                Text(
+                                  '${buAssets.length}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
@@ -241,7 +255,10 @@ class HoldingPortfolioTab extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                const Text('Valuation', style: TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                                Text(
+                                  isSwahili ? 'Thamani' : 'Value',
+                                  style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                                ),
                                 Text(
                                   formatTzs(buTotalVal),
                                   maxLines: 1,

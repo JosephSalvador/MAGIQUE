@@ -5,11 +5,6 @@ import 'package:magique_ops_ui/magique_ops_ui.dart';
 import 'package:magique_ui/magique_ui.dart';
 
 /// Dedicated Mobile & Tablet Field / Warehouse Asset Operations Shell.
-/// Focused strictly on field workflows:
-/// 1. Scan & Lookup (`MQ-XXXX` QR/Barcode + BT/USB HID scanner + quick actions)
-/// 2. Custody & Requests (`MyInHandGearTab` / `IncomingRequisitionsTab`)
-/// 3. Dispatch & Return (`ConcertDispatchTab` / `ReturnCheckinTab` for Storekeepers & Auditors)
-/// 4. Offline Sync Outbox (`OfflineSyncQueue` status & manual retry)
 class OpsShell extends StatefulWidget {
   final AppState state;
 
@@ -23,8 +18,8 @@ class _OpsShellState extends State<OpsShell> {
   final TextEditingController _scanCtrl = TextEditingController();
   final OfflineSyncQueue _syncQueue = OfflineSyncQueue();
   int _selectedIndex = 0;
-  int _custodyMode = 0; // 0: My Gear, 1: Requisitions
-  int _dispatchMode = 0; // 0: Dispatch, 1: Check-In
+  int _custodyMode = 0; // 0: My Gear, 1: Requests
+  int _dispatchMode = 0; // 0: Check Out, 1: Check In
   AssetItem? _scannedMatch;
   String? _scanError;
   bool _isRefreshing = false;
@@ -53,6 +48,11 @@ class _OpsShellState extends State<OpsShell> {
     HardwareScannerService.instance.registerListener('ops_shell_scan', (code) {
       if (!mounted) return;
       _lookupTag(code);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        MandatoryCredentialDialogs.checkAndPrompt(context, widget.state);
+      }
     });
   }
 
@@ -95,14 +95,12 @@ class _OpsShellState extends State<OpsShell> {
     setState(() {
       _scannedMatch = found;
       _scanError = found == null
-          ? (widget.state.isSwahili
-              ? 'Kifaa "$query" hakikupatikana kwenye orodha.'
-              : 'No asset matching "$query" was found.')
+          ? (widget.state.isSwahili ? 'Haikupatikana: "$query"' : 'Not found: "$query"')
           : null;
     });
   }
 
-  void _openOpticalScanner() {
+  void _openTagScanner() {
     OpticalScannerModal.show(context, widget.state, (asset) {
       setState(() {
         _scannedMatch = asset;
@@ -113,6 +111,7 @@ class _OpsShellState extends State<OpsShell> {
   }
 
   void _openAssetDrawer(AssetItem asset) {
+    final sw = widget.state.isSwahili;
     AssetDetailDrawer.show(
       context,
       asset: asset,
@@ -121,9 +120,7 @@ class _OpsShellState extends State<OpsShell> {
       onPrintLabel: () {
         AppToast.info(
           context,
-          widget.state.isSwahili
-              ? 'Chapisha stika kupitia Web Portal au kituo cha printa.'
-              : 'Label printing is available from the Web Portal or bound printer station.',
+          sw ? 'Chapa kupitia Portal' : 'Print on Portal',
         );
       },
       onRequest: () => MobileRequestBottomSheet.show(
@@ -149,6 +146,7 @@ class _OpsShellState extends State<OpsShell> {
   @override
   Widget build(BuildContext context) {
     final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final persona = widget.state.currentPersona;
     final isWide = MediaQuery.sizeOf(context).width >= 768;
     final pendingReqs = widget.state.assetRequests
@@ -159,12 +157,12 @@ class _OpsShellState extends State<OpsShell> {
     final tabs = <_OpsNavTab>[
       _OpsNavTab(
         id: 'scan',
-        label: sw ? 'Scan' : 'Scan',
+        label: sw ? 'Skani' : 'Scan',
         icon: Icons.qr_code_scanner_rounded,
       ),
       _OpsNavTab(
         id: 'custody',
-        label: sw ? 'Vifaa' : 'Custody',
+        label: sw ? 'Vifaa' : 'Assets',
         icon: Icons.inventory_2_outlined,
         badgeCount: _canApproveRequests ? pendingReqs : 0,
       ),
@@ -176,7 +174,7 @@ class _OpsShellState extends State<OpsShell> {
         ),
       _OpsNavTab(
         id: 'sync',
-        label: sw ? 'Outbox' : 'Outbox',
+        label: sw ? 'Foleni' : 'Outbox',
         icon: Icons.cloud_sync_outlined,
         badgeCount: pendingOutbox,
       ),
@@ -201,16 +199,16 @@ class _OpsShellState extends State<OpsShell> {
     } else {
       switch (activeTabId) {
         case 'scan':
-          body = _buildScanView(sw);
+          body = _buildScanView(sw, s);
           break;
         case 'custody':
-          body = _buildCustodyView(sw, pendingReqs);
+          body = _buildCustodyView(sw, s, pendingReqs);
           break;
         case 'dispatch':
-          body = _buildDispatchReturnView(sw);
+          body = _buildDispatchReturnView(sw, s);
           break;
         default:
-          body = _buildOutboxView(sw);
+          body = _buildOutboxView(sw, s);
       }
     }
 
@@ -231,13 +229,13 @@ class _OpsShellState extends State<OpsShell> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'MAGIQUE FIELD OPS',
+                    'MAGIQUE OPS',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, letterSpacing: 0.6),
                   ),
                   Text(
-                    '${persona.name} · ${persona.businessUnitName}',
+                    persona.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 10.5, color: AppColors.sidebarTextMuted),
@@ -249,7 +247,7 @@ class _OpsShellState extends State<OpsShell> {
         ),
         actions: [
           IconButton(
-            tooltip: sw ? 'Pakia upya' : 'Refresh Assets',
+            tooltip: s.refreshLabel,
             icon: _isRefreshing
                 ? const SizedBox(
                     width: 18,
@@ -260,7 +258,7 @@ class _OpsShellState extends State<OpsShell> {
             onPressed: _isRefreshing ? null : _refreshData,
           ),
           PopupMenuButton<String>(
-            tooltip: sw ? 'Zaidi' : 'More',
+            tooltip: s.moreOptions,
             icon: const Icon(Icons.more_vert_rounded, size: 20),
             onSelected: (val) {
               if (val == 'lang') {
@@ -276,7 +274,7 @@ class _OpsShellState extends State<OpsShell> {
                   children: [
                     const Icon(Icons.translate_rounded, size: 18, color: AppColors.textPrimary),
                     const SizedBox(width: 10),
-                    Text(sw ? 'Switch to English' : 'Badili kwenda Kiswahili'),
+                    Text(sw ? 'English' : 'Kiswahili'),
                   ],
                 ),
               ),
@@ -286,10 +284,7 @@ class _OpsShellState extends State<OpsShell> {
                   children: [
                     const Icon(Icons.logout_rounded, size: 18, color: AppColors.dangerRed),
                     const SizedBox(width: 10),
-                    Text(
-                      sw ? 'Ondoka' : 'Sign Out',
-                      style: const TextStyle(color: AppColors.dangerRed),
-                    ),
+                    Text(s.signOutTooltip, style: const TextStyle(color: AppColors.dangerRed)),
                   ],
                 ),
               ),
@@ -300,10 +295,7 @@ class _OpsShellState extends State<OpsShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppUpdateBanner(
-            appId: 'magique-ops',
-            isSwahili: sw,
-          ),
+          AppUpdateBanner(appId: 'magique-ops', isSwahili: sw),
           _buildSyncBanner(sw, pendingOutbox),
           Expanded(
             child: isWide
@@ -349,39 +341,34 @@ class _OpsShellState extends State<OpsShell> {
   Widget _buildSyncBanner(bool sw, int pendingOutbox) {
     final isOnline = ApiService.hasActiveSession;
     final hasQueue = pendingOutbox > 0;
-    final bg = hasQueue
-        ? AppColors.warningBg
-        : (isOnline ? AppColors.successBg : AppColors.subtleSurface);
-    final fg = hasQueue
-        ? AppColors.warningAmber
-        : (isOnline ? AppColors.successGreen : AppColors.textSecondary);
+    final tone = hasQueue
+        ? TrafficLightTone.amber
+        : (isOnline ? TrafficLightTone.green : TrafficLightTone.amber);
     final icon = hasQueue
         ? Icons.cloud_upload_outlined
         : (isOnline ? Icons.cloud_done_outlined : Icons.cloud_off_rounded);
     final text = hasQueue
-        ? (sw
-            ? 'Mabadiliko $pendingOutbox yanasubiri mtandao kusawazishwa'
-            : '$pendingOutbox field action(s) queued offline — ready to sync')
+        ? (sw ? '$pendingOutbox Inasubiri' : '$pendingOutbox Queued')
         : (isOnline
-            ? (sw ? 'Mtandao Upo Sawa · Data Zote Zimesawazishwa' : 'Online · All warehouse custody records synced')
-            : (sw ? 'Hali ya Nje ya Mtandao (Demo / Local)' : 'Offline Mode · Local cache active'));
+            ? (sw ? 'Mtandao Sawa' : 'Online · Synced')
+            : (sw ? 'Nje ya Mtandao' : 'Offline Mode'));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: bg,
-        border: Border(bottom: BorderSide(color: fg.withValues(alpha: 0.25))),
+        color: tone.background,
+        border: Border(bottom: BorderSide(color: tone.foreground.withValues(alpha: 0.25))),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 15, color: fg),
+          Icon(icon, size: 15, color: tone.foreground),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: fg),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: tone.foreground),
             ),
           ),
           if (hasQueue)
@@ -392,8 +379,8 @@ class _OpsShellState extends State<OpsShell> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               ),
               child: Text(
-                sw ? 'Sawazisha' : 'Sync Now',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: fg),
+                sw ? 'Tuma' : 'Sync',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: tone.foreground),
               ),
             ),
         ],
@@ -401,7 +388,7 @@ class _OpsShellState extends State<OpsShell> {
     );
   }
 
-  Widget _buildScanView(bool sw) {
+  Widget _buildScanView(bool sw, AppStrings s) {
     final assets = widget.state.visibleAssets.take(6).toList();
     return SingleChildScrollView(
       padding: const EdgeInsets.all(14),
@@ -424,8 +411,8 @@ class _OpsShellState extends State<OpsShell> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        sw ? 'Scan au Tafuta Kifaa (Tag / Serial)' : 'Scan or Lookup Asset (Tag / Serial)',
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                        s.scanTagLabel,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                       ),
                     ),
                   ],
@@ -435,7 +422,7 @@ class _OpsShellState extends State<OpsShell> {
                   controller: _scanCtrl,
                   onSubmitted: _lookupTag,
                   decoration: InputDecoration(
-                    hintText: sw ? 'Ingiza MQ-0042 au serial...' : 'Enter MQ-0042 or serial...',
+                    hintText: s.searchGunHint,
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
                     suffixIcon: IconButton(
                       icon: const Icon(Icons.arrow_forward_rounded),
@@ -450,19 +437,25 @@ class _OpsShellState extends State<OpsShell> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    ElevatedButton.icon(
-                      onPressed: _openOpticalScanner,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryBlue,
-                        foregroundColor: Colors.white,
+                    SizedBox(
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: _openTagScanner,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryBlue,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                        label: Text(s.scanTagLabel),
                       ),
-                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                      label: Text(sw ? 'Fungua Scanner' : 'Open Scanner'),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () => MobileRequestBottomSheet.show(context, widget.state),
-                      icon: const Icon(Icons.add_box_outlined, size: 18),
-                      label: Text(sw ? 'Omba Kifaa' : 'Request Gear'),
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: () => MobileRequestBottomSheet.show(context, widget.state),
+                        icon: const Icon(Icons.add_box_outlined, size: 18),
+                        label: Text(s.gearRequestLabel),
+                      ),
                     ),
                   ],
                 ),
@@ -474,13 +467,13 @@ class _OpsShellState extends State<OpsShell> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.dangerBg,
+                color: AppColors.dangerRedBg,
                 borderRadius: AppRadius.radiusMd,
                 border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.3)),
               ),
               child: Text(
                 _scanError!,
-                style: const TextStyle(color: AppColors.dangerRed, fontWeight: FontWeight.w600, fontSize: 12.5),
+                style: const TextStyle(color: AppColors.dangerRed, fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
             ),
           ],
@@ -489,10 +482,7 @@ class _OpsShellState extends State<OpsShell> {
             AssetCardItem(
               asset: _scannedMatch!,
               language: widget.state.currentLanguage,
-              onPrintLabel: () => AppToast.info(
-                context,
-                sw ? 'Chapisha stika kupitia Web Portal.' : 'Label printing is available on Web Portal.',
-              ),
+              onPrintLabel: () => AppToast.info(context, sw ? 'Chapa kupitia Portal' : 'Print on Portal'),
               onViewAudit: () => _openAssetDrawer(_scannedMatch!),
               onRequest: () => MobileRequestBottomSheet.show(
                 context,
@@ -509,7 +499,7 @@ class _OpsShellState extends State<OpsShell> {
           ],
           const SizedBox(height: 16),
           Text(
-            sw ? 'VIFAA VINAVYOPATIKANA (${assets.length})' : 'RECENT REGISTRY ITEMS (${assets.length})',
+            '${s.tabAllItems.toUpperCase()} (${assets.length})',
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
@@ -522,10 +512,7 @@ class _OpsShellState extends State<OpsShell> {
             AssetCardItem(
               asset: asset,
               language: widget.state.currentLanguage,
-              onPrintLabel: () => AppToast.info(
-                context,
-                sw ? 'Chapisha stika kupitia Web Portal.' : 'Label printing is available on Web Portal.',
-              ),
+              onPrintLabel: () => AppToast.info(context, sw ? 'Chapa kupitia Portal' : 'Print on Portal'),
               onViewAudit: () => _openAssetDrawer(asset),
               onRequest: () => MobileRequestBottomSheet.show(
                 context,
@@ -546,7 +533,7 @@ class _OpsShellState extends State<OpsShell> {
     );
   }
 
-  Widget _buildCustodyView(bool sw, int pendingReqs) {
+  Widget _buildCustodyView(bool sw, AppStrings s, int pendingReqs) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -558,13 +545,11 @@ class _OpsShellState extends State<OpsShell> {
               segments: [
                 ButtonSegment(
                   value: 0,
-                  label: Text(sw ? 'Vifaa Vyangu' : 'My In-Hand Gear'),
+                  label: Text(s.tabMyItems),
                 ),
                 ButtonSegment(
                   value: 1,
-                  label: Text(
-                    sw ? 'Maombi ($pendingReqs)' : 'Requisitions ($pendingReqs)',
-                  ),
+                  label: Text(sw ? 'Maombi ($pendingReqs)' : 'Requests ($pendingReqs)'),
                 ),
               ],
               selected: {_custodyMode},
@@ -581,7 +566,7 @@ class _OpsShellState extends State<OpsShell> {
     );
   }
 
-  Widget _buildDispatchReturnView(bool sw) {
+  Widget _buildDispatchReturnView(bool sw, AppStrings s) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -592,12 +577,12 @@ class _OpsShellState extends State<OpsShell> {
             segments: [
               ButtonSegment(
                 value: 0,
-                label: Text(sw ? 'Toa Kifaa (Handshake)' : 'Dispatch Checkout'),
+                label: Text(s.tabDispatch),
                 icon: const Icon(Icons.outbox_rounded, size: 16),
               ),
               ButtonSegment(
                 value: 1,
-                label: Text(sw ? 'Pokea (Returns)' : 'Return Check-In'),
+                label: Text(s.tabReturn),
                 icon: const Icon(Icons.move_to_inbox_rounded, size: 16),
               ),
             ],
@@ -617,8 +602,9 @@ class _OpsShellState extends State<OpsShell> {
     );
   }
 
-  Widget _buildOutboxView(bool sw) {
+  Widget _buildOutboxView(bool sw, AppStrings s) {
     final ops = _syncQueue.pendingOperations;
+    final tone = ops.isEmpty ? TrafficLightTone.green : TrafficLightTone.amber;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -635,34 +621,25 @@ class _OpsShellState extends State<OpsShell> {
               children: [
                 Icon(
                   ops.isEmpty ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined,
-                  color: ops.isEmpty ? AppColors.successGreen : AppColors.warningAmber,
+                  color: tone.foreground,
                   size: 26,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ops.isEmpty
-                            ? (sw ? 'Kila kitu kimesawazishwa na Portal' : 'All field records synced with Portal')
-                            : (sw ? 'Miamala ${ops.length} inasubiri mtandao' : '${ops.length} queued offline actions'),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        sw
-                            ? 'Miamala inayofanyika bila intaneti hutumwa moja kwa moja mtandao ukirudi.'
-                            : 'Actions captured without connectivity replay automatically when online.',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                      ),
-                    ],
+                  child: Text(
+                    ops.isEmpty
+                        ? (sw ? 'Kila kitu kipo sawa' : 'All synced')
+                        : (sw ? '${ops.length} Inasubiri' : '${ops.length} Queued'),
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                   ),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _syncQueue.isSyncing ? null : () => _syncQueue.processSyncQueue(),
-                  child: Text(_syncQueue.isSyncing ? (sw ? 'Inatuma...' : 'Syncing...') : (sw ? 'Sawazisha' : 'Sync Now')),
+                SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: _syncQueue.isSyncing ? null : () => _syncQueue.processSyncQueue(),
+                    child: Text(_syncQueue.isSyncing ? (sw ? 'Inatuma...' : 'Syncing...') : (sw ? 'Sawazisha' : 'Sync Now')),
+                  ),
                 ),
               ],
             ),
@@ -678,7 +655,7 @@ class _OpsShellState extends State<OpsShell> {
               ),
               child: Center(
                 child: Text(
-                  sw ? 'Hakuna miamala inayosubiri.' : 'Offline queue is empty.',
+                  sw ? 'Hakuna miamala' : 'Queue empty',
                   style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -701,10 +678,7 @@ class _OpsShellState extends State<OpsShell> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            op.type.name.toUpperCase(),
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                          ),
+                          Text(op.type.name.toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                           Text(
                             'Retries: ${op.retryAttempts}${op.lastError != null ? " · ${op.lastError}" : ""}',
                             style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
@@ -722,10 +696,7 @@ class _OpsShellState extends State<OpsShell> {
 
   Widget _badgedIcon(IconData icon, int count) {
     if (count <= 0) return Icon(icon);
-    return Badge(
-      label: Text('$count'),
-      child: Icon(icon),
-    );
+    return Badge(label: Text('$count'), child: Icon(icon));
   }
 }
 

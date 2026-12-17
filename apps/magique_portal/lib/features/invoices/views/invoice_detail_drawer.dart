@@ -7,12 +7,54 @@ import 'package:magique_core/core/state/invoice_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
 import 'package:magique_billing_ui/magique_billing_ui.dart';
 import 'direct_receipt_print_dialog.dart';
 import 'invoice_action_dialogs.dart';
 
 class InvoiceDetailDrawer {
+  static TrafficLightTone _toneFor(Invoice invoice) {
+    if (invoice.status == InvoiceStatus.cancelled ||
+        invoice.isOverdue ||
+        invoice.status == InvoiceStatus.overdue) {
+      return TrafficLightTone.red;
+    }
+    if (invoice.status == InvoiceStatus.paid ||
+        invoice.documentType == DocumentType.receipt ||
+        invoice.documentType == DocumentType.deliveryNote) {
+      return TrafficLightTone.green;
+    }
+    return TrafficLightTone.amber;
+  }
+
+  static String _statusLabel(Invoice invoice, bool sw) {
+    switch (invoice.formattedStatus) {
+      case 'PAID':
+        return sw ? 'Imelipwa' : 'Paid';
+      case 'OVERDUE':
+        return sw ? 'Imechelewa' : 'Overdue';
+      case 'PARTIAL':
+        return sw ? 'Nusu' : 'Partial';
+      case 'SENT':
+        return sw ? 'Inasubiri' : 'Waiting';
+      case 'DRAFT':
+        return sw ? 'Rasimu' : 'Draft';
+      case 'CANCELLED':
+        return sw ? 'Imefutwa' : 'Void';
+      case 'PRO-FORMA':
+        return 'Pro-Forma';
+      case 'QUOTATION':
+        return sw ? 'Nukuu' : 'Quote';
+      case 'DISPATCHED':
+        return sw ? 'Imetumwa' : 'Sent';
+      case 'CREDIT NOTE':
+        return 'Credit Note';
+      case 'RECEIPT':
+        return sw ? 'Risiti' : 'Receipt';
+      default:
+        return invoice.formattedStatus;
+    }
+  }
+
   static Future<void> show(
     BuildContext context, {
     required Invoice invoice,
@@ -22,23 +64,27 @@ class InvoiceDetailDrawer {
     ValueChanged<Invoice>? onDuplicateInvoice,
   }) {
     final sw = state.appState.isSwahili;
+    final tone = _toneFor(invoice);
 
     return MagiqueDetailDrawer.show(
       context,
       title: invoice.invoiceNumber,
       subtitle: '${invoice.clientDisplayName} · ${invoice.businessUnitName}',
       icon: Icons.receipt_long_rounded,
-      iconColor: invoice.status == InvoiceStatus.cancelled ? AppColors.dangerRed : AppColors.primaryBlue,
-      badge: StatusBadge(status: invoice.formattedStatus),
+      iconColor: tone.foreground,
+      badge: MagiqueStatusBadge.trafficLight(
+        status: _statusLabel(invoice, sw),
+        tone: tone,
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Financial Strip: Grand Total, Paid, Balance Due
+          // Financial Strip: Total, Paid, Balance
           Row(
             children: [
               Expanded(
                 child: _InvoiceMetricTile(
-                  label: sw ? 'JUMLA KUU' : 'GRAND TOTAL',
+                  label: sw ? 'JUMLA' : 'TOTAL',
                   value: invoice.formatAmount(invoice.grandTotal),
                   valueColor: AppColors.textPrimary,
                 ),
@@ -46,7 +92,7 @@ class InvoiceDetailDrawer {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _InvoiceMetricTile(
-                  label: sw ? 'ILIYOLIPWA' : 'AMOUNT PAID',
+                  label: sw ? 'IMELIPWA' : 'PAID',
                   value: invoice.formatAmount(invoice.amountPaid),
                   valueColor: AppColors.successGreen,
                 ),
@@ -54,7 +100,7 @@ class InvoiceDetailDrawer {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _InvoiceMetricTile(
-                  label: sw ? 'SALIO' : 'BALANCE DUE',
+                  label: sw ? 'SALIO' : 'BALANCE',
                   value: invoice.formatAmount(invoice.balanceDue),
                   valueColor: invoice.balanceDue > 0 && invoice.status != InvoiceStatus.cancelled
                       ? AppColors.dangerRed
@@ -65,39 +111,39 @@ class InvoiceDetailDrawer {
           ),
           const SizedBox(height: AppSpacing.lg),
 
-          // Stripe-style Settlement Progress & Lifecycle Timeline
+          // Settlement Progress
           _InvoiceLifecycleCard(invoice: invoice, isSwahili: sw),
           const SizedBox(height: AppSpacing.lg),
 
-          // Invoice Metadata
+          // Details
           MagiqueDetailSection(
-            title: sw ? 'Taarifa za Hati' : 'Invoice Details',
+            title: sw ? 'Maelezo' : 'Details',
             children: [
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Mteja' : 'Client Name',
+                label: sw ? 'Mteja' : 'Client',
                 value: invoice.clientDisplayName,
               ),
               if (invoice.clientTinDisplay != null && invoice.clientTinDisplay!.isNotEmpty)
                 MagiqueDetailKeyValueRow(
-                  label: 'Client TIN',
+                  label: 'TIN',
                   value: invoice.clientTinDisplay!,
                   isTabular: true,
                 ),
               if (invoice.clientPoNumber != null && invoice.clientPoNumber!.isNotEmpty)
                 MagiqueDetailKeyValueRow(
-                  label: 'Client PO / LPO #',
+                  label: 'PO #',
                   value: invoice.clientPoNumber!,
                   isTabular: true,
                 ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Tarehe ya Kutolewa' : 'Issue Date',
+                label: sw ? 'Imetolewa' : 'Issued',
                 value: invoice.issueDate.toString().split(' ')[0],
                 isTabular: true,
               ),
               MagiqueDetailKeyValueRow(
                 label: invoice.documentType == DocumentType.quotation
-                    ? (sw ? 'Mwisho wa Ofa' : 'Valid Until')
-                    : (sw ? 'Mwisho wa Malipo' : 'Due Date'),
+                    ? (sw ? 'Mwisho' : 'Valid Until')
+                    : (sw ? 'Mwisho' : 'Due Date'),
                 value: (invoice.documentType == DocumentType.quotation
                         ? (invoice.validUntil ?? invoice.dueDate)
                         : invoice.dueDate)
@@ -107,8 +153,8 @@ class InvoiceDetailDrawer {
                 valueColor: invoice.isOverdue ? AppColors.dangerRed : null,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Aina ya Hati' : 'Document Type',
-                value: invoice.documentType.label,
+                label: sw ? 'Aina' : 'Type',
+                value: invoice.documentType.prefix,
               ),
               MagiqueDetailKeyValueRow(
                 label: sw ? 'Sarafu' : 'Currency',
@@ -118,7 +164,7 @@ class InvoiceDetailDrawer {
               ),
               if (invoice.totalDiscount > 0)
                 MagiqueDetailKeyValueRow(
-                  label: sw ? 'Punguzo' : 'Discounts',
+                  label: sw ? 'Punguzo' : 'Discount',
                   value: '-${invoice.formatAmount(invoice.totalDiscount)}',
                   isTabular: true,
                 ),
@@ -139,7 +185,7 @@ class InvoiceDetailDrawer {
           if (invoice.documentType == DocumentType.deliveryNote) ...[
             const SizedBox(height: AppSpacing.lg),
             MagiqueDetailSection(
-              title: sw ? 'Taarifa za Usafirishaji' : 'Dispatch Logistics',
+              title: sw ? 'Usafirishaji' : 'Dispatch',
               children: [
                 if (invoice.gatePassNumber != null)
                   MagiqueDetailKeyValueRow(
@@ -149,12 +195,12 @@ class InvoiceDetailDrawer {
                   ),
                 if (invoice.deliveredBy != null)
                   MagiqueDetailKeyValueRow(
-                    label: sw ? 'Mwasilishaji' : 'Delivered By',
+                    label: sw ? 'Mwasilishaji' : 'Driver',
                     value: invoice.deliveredBy!,
                   ),
                 if (invoice.vehicleReg != null)
                   MagiqueDetailKeyValueRow(
-                    label: sw ? 'Gari' : 'Vehicle Reg',
+                    label: sw ? 'Gari' : 'Vehicle',
                     value: invoice.vehicleReg!,
                     showDivider: false,
                   ),
@@ -165,7 +211,7 @@ class InvoiceDetailDrawer {
           if (invoice.notes != null && invoice.notes!.trim().isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
             MagiqueDetailSection(
-              title: sw ? 'Maelezo & Masharti' : 'Notes & Terms',
+              title: sw ? 'Maelezo' : 'Notes',
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -182,7 +228,7 @@ class InvoiceDetailDrawer {
 
           // Line Items
           MagiqueDetailSection(
-            title: '${sw ? "Vipengele" : "Line Items"} (${invoice.items.length})',
+            title: '${sw ? "Bidhaa" : "Items"} (${invoice.items.length})',
             children: [
               for (int i = 0; i < invoice.items.length; i++) ...[
                 Padding(
@@ -200,9 +246,9 @@ class InvoiceDetailDrawer {
                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                             ),
                             Text(
-                              'Qty: ${invoice.items[i].quantity} × ${invoice.formatAmount(invoice.items[i].unitPrice)}'
-                              '${invoice.items[i].discount > 0 ? " · Disc: ${invoice.formatAmount(invoice.items[i].effectiveDiscount)}" : ""}'
-                              '${invoice.items[i].applyVat ? " · +18% VAT" : " · Exempt"}',
+                              '${invoice.items[i].quantity} × ${invoice.formatAmount(invoice.items[i].unitPrice)}'
+                              '${invoice.items[i].discount > 0 ? " · -${invoice.formatAmount(invoice.items[i].effectiveDiscount)}" : ""}'
+                              '${invoice.items[i].applyVat ? " · VAT" : ""}',
                               style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
                             ),
                           ],
@@ -225,7 +271,7 @@ class InvoiceDetailDrawer {
           // Payment History
           if (invoice.payments.isNotEmpty) ...[
             MagiqueDetailSection(
-              title: '${sw ? "Historia ya Malipo" : "Payment Records"} (${invoice.payments.length})',
+              title: '${sw ? "Malipo" : "Payments"} (${invoice.payments.length})',
               children: [
                 for (int i = 0; i < invoice.payments.length; i++) ...[
                   Padding(
@@ -242,7 +288,7 @@ class InvoiceDetailDrawer {
                                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                               ),
                               Text(
-                                '${invoice.payments[i].paymentMethod} · Ref: ${invoice.payments[i].referenceNote ?? "N/A"}',
+                                '${invoice.payments[i].paymentMethod}${invoice.payments[i].referenceNote != null ? " · ${invoice.payments[i].referenceNote}" : ""}',
                                 style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -280,12 +326,15 @@ class InvoiceDetailDrawer {
               await Printing.layoutPdf(onLayout: (format) async => pdfBytes);
             } catch (e) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error generating PDF: $e')));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(sw ? 'Hitilafu ya PDF: $e' : 'PDF Error: $e')),
+                );
               }
             }
           },
           icon: const Icon(Icons.picture_as_pdf, size: 15),
           label: const Text('PDF', style: TextStyle(fontSize: 12)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
         ),
         OutlinedButton.icon(
           onPressed: () {
@@ -300,7 +349,8 @@ class InvoiceDetailDrawer {
             );
           },
           icon: const Icon(Icons.receipt_long_rounded, size: 15, color: AppColors.primaryBlue),
-          label: const Text('Thermal', style: TextStyle(fontSize: 12)),
+          label: Text(sw ? 'Risiti' : 'Receipt', style: const TextStyle(fontSize: 12)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
         ),
         OutlinedButton.icon(
           onPressed: () async {
@@ -312,15 +362,16 @@ class InvoiceDetailDrawer {
             );
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('50mm × 50mm TSPL sticker sent to printer queue.'),
+                SnackBar(
+                  content: Text(sw ? 'Stika Imetumwa' : 'Tag Sent'),
                   backgroundColor: AppColors.successGreen,
                 ),
               );
             }
           },
           icon: const Icon(Icons.qr_code_2_rounded, size: 15, color: AppColors.tealAccent),
-          label: const Text('TSPL', style: TextStyle(fontSize: 12)),
+          label: Text(sw ? 'Stika' : 'Print Tag', style: const TextStyle(fontSize: 12)),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
         ),
         if (onEditInvoice != null && invoice.isEditable)
           OutlinedButton.icon(
@@ -330,6 +381,7 @@ class InvoiceDetailDrawer {
             },
             icon: const Icon(Icons.edit_outlined, size: 15, color: AppColors.primaryBlue),
             label: Text(sw ? 'Hariri' : 'Edit', style: const TextStyle(fontSize: 12)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
           ),
         if (onDuplicateInvoice != null)
           OutlinedButton.icon(
@@ -338,7 +390,8 @@ class InvoiceDetailDrawer {
               onDuplicateInvoice(invoice);
             },
             icon: const Icon(Icons.copy_rounded, size: 15),
-            label: Text(sw ? 'Nakili' : 'Duplicate', style: const TextStyle(fontSize: 12)),
+            label: Text(sw ? 'Nakili' : 'Copy', style: const TextStyle(fontSize: 12)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
           ),
         if ((invoice.documentType == DocumentType.proForma || invoice.documentType == DocumentType.quotation) &&
             invoice.status != InvoiceStatus.cancelled)
@@ -353,13 +406,14 @@ class InvoiceDetailDrawer {
               );
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.tealAccent,
+              backgroundColor: AppColors.warningAmber,
               foregroundColor: Colors.white,
+              minimumSize: const Size(0, 48),
             ),
             icon: const Icon(Icons.transform_rounded, size: 15),
             label: Text(
-              sw ? 'Badilisha kuwa Ankara' : 'Convert to Tax Invoice',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              sw ? 'Badili Ankara' : 'Convert',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
           ),
         if (invoice.documentType == DocumentType.taxInvoice && invoice.status != InvoiceStatus.cancelled) ...[
@@ -370,13 +424,14 @@ class InvoiceDetailDrawer {
               onRefresh();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('Delivery Note / Waybill (${dn.invoiceNumber}) generated for dispatch!'),
+                  content: Text(sw ? 'Imeundwa: ${dn.invoiceNumber}' : 'Created: ${dn.invoiceNumber}'),
                   backgroundColor: AppColors.successGreen,
                 ),
               );
             },
             icon: const Icon(Icons.local_shipping_outlined, size: 15, color: AppColors.primaryBlue),
-            label: Text(sw ? 'Delivery Note' : 'Delivery Note', style: const TextStyle(fontSize: 12)),
+            label: Text(sw ? 'Risiti ya Safari' : 'Delivery Note', style: const TextStyle(fontSize: 12)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
           ),
           OutlinedButton.icon(
             onPressed: () {
@@ -389,7 +444,8 @@ class InvoiceDetailDrawer {
               );
             },
             icon: const Icon(Icons.assignment_return_outlined, size: 15, color: AppColors.warningAmber),
-            label: Text(sw ? 'Credit Note' : 'Credit Note', style: const TextStyle(fontSize: 12)),
+            label: const Text('Credit Note', style: TextStyle(fontSize: 12)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
           ),
         ],
         if (invoice.canRegisterPayment)
@@ -404,13 +460,14 @@ class InvoiceDetailDrawer {
               );
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryBlue,
+              backgroundColor: AppColors.successGreen,
               foregroundColor: Colors.white,
+              minimumSize: const Size(0, 48),
             ),
             icon: const Icon(Icons.payments_outlined, size: 15),
             label: Text(
-              sw ? 'Rekodi Malipo' : 'Register Payment',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              sw ? 'Lipa' : 'Pay',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
           ),
         if (invoice.status != InvoiceStatus.cancelled && invoice.status != InvoiceStatus.paid)
@@ -427,6 +484,7 @@ class InvoiceDetailDrawer {
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: AppColors.dangerRed.withValues(alpha: 0.5)),
               foregroundColor: AppColors.dangerRed,
+              minimumSize: const Size(0, 44),
             ),
             icon: const Icon(Icons.cancel_outlined, size: 14),
             label: Text(sw ? 'Futa' : 'Void', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -508,9 +566,9 @@ class _InvoiceLifecycleCard extends StatelessWidget {
     final isCancelled = invoice.status == InvoiceStatus.cancelled;
     final isPaid = invoice.status == InvoiceStatus.paid || (total > 0 && invoice.balanceDue <= 0.01);
 
-    final barColor = isCancelled
+    final barColor = (isCancelled || invoice.isOverdue || invoice.status == InvoiceStatus.overdue)
         ? AppColors.dangerRed
-        : (isPaid ? AppColors.successGreen : (invoice.isOverdue ? AppColors.warningAmber : AppColors.primaryBlue));
+        : (isPaid ? AppColors.successGreen : AppColors.warningAmber);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -526,7 +584,7 @@ class _InvoiceLifecycleCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                sw ? 'HATUA YA MALIPO & MFUATANO' : 'SETTLEMENT & LIFECYCLE',
+                sw ? 'MAENDELEO' : 'PROGRESS',
                 style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w800,
@@ -536,8 +594,8 @@ class _InvoiceLifecycleCard extends StatelessWidget {
               ),
               Text(
                 isCancelled
-                    ? (sw ? 'Imefutwa' : 'Cancelled')
-                    : (isPaid ? '100% ${sw ? "Imelipwa" : "Settled"}' : '$pct% ${sw ? "Imelipwa" : "Paid"}'),
+                    ? (sw ? 'Imefutwa' : 'Void')
+                    : (isPaid ? '100% ${sw ? "Imelipwa" : "Paid"}' : '$pct% ${sw ? "Imelipwa" : "Paid"}'),
                 style: AppTypography.tabularStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
@@ -569,15 +627,15 @@ class _InvoiceLifecycleCard extends StatelessWidget {
                 label: sw ? 'Imetumwa' : 'Sent',
                 date: isDraft ? (sw ? 'Rasimu' : 'Draft') : (sw ? 'Mteja' : 'Client'),
                 done: !isDraft && !isCancelled,
-                color: AppColors.primaryBlue,
+                color: AppColors.warningAmber,
               ),
               _TimelineStep(
-                label: sw ? 'Malipo' : 'Settled',
+                label: sw ? 'Malipo' : 'Paid',
                 date: isPaid
                     ? (sw ? 'Kamili' : 'Paid')
                     : (invoice.payments.isNotEmpty
                         ? '${invoice.payments.length}x'
-                        : (sw ? 'Inasubiri' : 'Pending')),
+                        : (sw ? 'Inasubiri' : 'Waiting')),
                 done: isPaid,
                 color: isPaid ? AppColors.successGreen : barColor,
                 isLast: true,

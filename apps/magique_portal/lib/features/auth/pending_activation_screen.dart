@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 
 class PendingActivationScreen extends StatelessWidget {
   final AppState state;
@@ -10,6 +12,8 @@ class PendingActivationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final persona = state.currentPersona;
+    final s = AppStrings.of(state.currentLanguage);
+    final sw = state.isSwahili;
 
     return Scaffold(
       backgroundColor: AppColors.workspaceBg,
@@ -17,7 +21,7 @@ class PendingActivationScreen extends StatelessWidget {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 580),
+            constraints: const BoxConstraints(maxWidth: 480),
             child: Card(
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -25,82 +29,62 @@ class PendingActivationScreen extends StatelessWidget {
                 side: const BorderSide(color: AppColors.borderLight),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(36),
+                padding: const EdgeInsets.all(28),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Shield Icon with Warning Glow
+                    // Amber Traffic-Light Icon
                     Container(
-                      width: 72,
-                      height: 72,
+                      width: 68,
+                      height: 68,
                       decoration: BoxDecoration(
-                        color: AppColors.warningBg,
+                        color: AppColors.warningAmberBg,
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.warningAmber.withOpacity(0.3), width: 2),
+                        border: Border.all(
+                          color: AppColors.warningAmber.withValues(alpha: 0.35),
+                          width: 2,
+                        ),
                       ),
                       child: const Center(
                         child: Icon(
-                          Icons.shield_outlined,
+                          Icons.hourglass_top_rounded,
                           color: AppColors.warningAmber,
-                          size: 38,
+                          size: 34,
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Badge: Zero-Trust Holding Queue
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.warningBg,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.warningAmber.withOpacity(0.4)),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.hourglass_top_rounded, color: AppColors.warningAmber, size: 14),
-                          SizedBox(width: 6),
-                          Text(
-                            'ZERO-TRUST HOLDING QUEUE ACTIVE',
-                            style: TextStyle(
-                              color: AppColors.warningAmber,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    const Text(
-                      'Account Awaiting Activation',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
+                    MagiqueStatusBadge.trafficLight(
+                      status: s.statusWaitingApproval,
+                      tone: TrafficLightTone.amber,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 14),
 
                     Text(
-                      'Hello ${persona.name}, your registration was received successfully. In compliance with Magique Group Enterprise Security Policy, newly registered accounts have 0 module access until approved.',
+                      sw ? 'Akaunti Inasubiri' : 'Pending Account',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      sw ? 'Wasiliana na Admin kukubali' : 'Contact Admin for approval',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: AppColors.textSecondary,
-                        fontSize: 13.5,
-                        height: 1.5,
+                        fontSize: 13,
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 22),
 
-                    // Details Card
+                    // Compact Details Card
                     Container(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
@@ -108,86 +92,58 @@ class PendingActivationScreen extends StatelessWidget {
                       ),
                       child: Column(
                         children: [
-                          _buildDetailRow('Applicant Name', persona.name),
+                          _buildDetailRow(sw ? 'Jina' : 'Name', persona.name),
                           const Divider(height: 18),
-                          _buildDetailRow('Work Email', persona.email),
+                          _buildDetailRow(s.loginEmailLabel, persona.email),
                           const Divider(height: 18),
-                          _buildDetailRow('Provisional Code', 'REG-2026-089'),
-                          const Divider(height: 18),
-                          _buildDetailRow('Applied Department', persona.department),
-                          const Divider(height: 18),
-                          _buildDetailRow('Target Subsidiary', persona.businessUnitName ?? 'Magique Group'),
-                          const Divider(height: 18),
-                          _buildDetailRow('Office Location', persona.officeLocation ?? 'Oysterbay Promenade'),
+                          _buildDetailRow(sw ? 'Idara' : 'Department', persona.department),
                           const Divider(height: 18),
                           _buildDetailRow(
-                            'Access Permissions',
-                            '0 modules (Completely isolated)',
+                            sw ? 'Kampuni' : 'Company',
+                            persona.businessUnitName ?? 'Magique Group',
+                          ),
+                          const Divider(height: 18),
+                          _buildDetailRow(
+                            sw ? 'Hali' : 'Status',
+                            s.statusWaitingApproval,
                             isWarning: true,
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 24),
 
-                    // Enterprise Security Advice
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryBlueTint.withOpacity(0.5),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.primaryBlue.withOpacity(0.15)),
-                      ),
-                      child: const Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(Icons.info_outline_rounded, color: AppColors.primaryBlue, size: 18),
-                          SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Please contact your Department Head, System Administrator, or Managing Director to activate your staff credentials and assign your official employee code (EMP-XXX).',
-                              style: TextStyle(
-                                color: AppColors.primaryBlue,
-                                fontSize: 12.5,
-                                height: 1.4,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Action Buttons
+                    // Action Buttons (48px minimum touch height)
                     Row(
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () => state.logout(),
-                            icon: const Icon(Icons.logout_rounded, size: 16),
-                            label: const Text('Sign Out'),
+                            icon: const Icon(Icons.logout_rounded, size: 18),
+                            label: Text(s.signOutTooltip),
                             style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              minimumSize: const Size(0, 48),
                               foregroundColor: AppColors.textSecondary,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: () {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Verification query sent. Account is still awaiting administrator activation.'),
+                                SnackBar(
+                                  content: Text(s.statusWaitingApproval),
                                   backgroundColor: AppColors.warningAmber,
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Refresh Status'),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(s.refreshLabel),
                             style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              minimumSize: const Size(0, 48),
                               backgroundColor: AppColors.primaryBlue,
+                              foregroundColor: Colors.white,
                             ),
                           ),
                         ),
@@ -209,14 +165,23 @@ class PendingActivationScreen extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            color: isWarning ? AppColors.warningAmber : AppColors.textPrimary,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
             fontSize: 13,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: isWarning ? AppColors.warningAmber : AppColors.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

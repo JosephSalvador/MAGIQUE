@@ -29,7 +29,7 @@ void main() {
       expect(slice.isRoleAllowedForApp(MagiqueAppTarget.pos), isFalse);
     });
 
-    test('ClientPortalSlice tracks loading and client-scoped invoices', () {
+    test('ClientPortalSlice tracks loading, client-scoped invoices, and bilingual error keys', () {
       final clientSlice = ClientPortalSlice();
       addTearDown(clientSlice.dispose);
 
@@ -41,6 +41,21 @@ void main() {
       expect(clientSlice.isLoading, isFalse);
       expect(clientSlice.invoices, isEmpty);
       expect(clientSlice.error, isNull);
+      expect(clientSlice.errorKey, isNull);
+
+      clientSlice.setData(
+        error: 'Sync failed',
+        errorKey: ClientPortalErrorKey.syncFailed,
+      );
+      expect(clientSlice.localizedError(AppLanguage.english), 'Sync failed');
+      expect(clientSlice.localizedError(AppLanguage.swahili), 'Imeshindwa kupakia taarifa');
+
+      clientSlice.setData(
+        error: 'Network error',
+        errorKey: ClientPortalErrorKey.networkError,
+      );
+      expect(clientSlice.localizedError(AppLanguage.english), 'Network error');
+      expect(clientSlice.localizedError(AppLanguage.swahili), 'Tatizo la mtandao');
     });
   });
 }

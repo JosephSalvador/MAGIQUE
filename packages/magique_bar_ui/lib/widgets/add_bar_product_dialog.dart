@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import '../bar_ui_kit.dart';
 
-/// Clean modal dialog to register a new Beverage, Spirit, or Kitchen item.
+/// Step-by-step Right Panel form to register a new Beverage, Spirit, or Kitchen item.
 class AddBarProductDialog extends StatefulWidget {
   final String businessUnitId;
   final List<BarStationModel> stations;
@@ -30,8 +31,9 @@ class AddBarProductDialog extends StatefulWidget {
     required Future<void> Function() onSuccess,
     required void Function(String message, {bool isError}) onNotify,
   }) {
-    return showDialog(
+    return MagiqueFormPanel.show<void>(
       context: context,
+      width: 540,
       builder: (_) => AddBarProductDialog(
         businessUnitId: businessUnitId,
         stations: stations,
@@ -47,61 +49,110 @@ class AddBarProductDialog extends StatefulWidget {
 }
 
 class _AddBarProductDialogState extends State<AddBarProductDialog> {
+  int _step = 0;
+  String? _error;
+
   final _nameCtrl = TextEditingController();
-  final _codeCtrl = TextEditingController();
-  final _costCtrl = TextEditingController(text: '2500');
-  final _priceCtrl = TextEditingController(text: '4000');
-  final _totPriceCtrl = TextEditingController(text: '8000');
+  final _costCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
+  final _totPriceCtrl = TextEditingController();
   final _volumeCtrl = TextEditingController(text: '500');
   final _crateCtrl = TextEditingController(text: '24');
-  final _totsCtrl = TextEditingController(text: '25');
-  final _initStoreCtrl = TextEditingController(text: '0');
-  final _initCounterCtrl = TextEditingController(text: '0');
+  final _totsCtrl = TextEditingController();
   final _minReorderCtrl = TextEditingController(text: '12');
 
+  int _startStock = 0;
   String _category = 'Beer';
   String _unitType = 'BTL';
   String _trackingMode = 'CrateAndUnit';
   String? _stationId;
-  final bool _allowWholeBottle = true;
+  IconData _pickedIcon = Icons.sports_bar_rounded;
   bool _allowTotSale = false;
   bool _requiresEmpties = true;
   bool _submitting = false;
 
+  String _savedName = '';
+  String _savedStation = '';
+  double _savedPrice = 0;
+  int _savedStock = 0;
+
+  static const _quickCategories =
+      <({String value, String en, String sw, IconData icon})>[
+    (value: 'Beer', en: 'Beer', sw: 'Bia', icon: Icons.sports_bar_rounded),
+    (value: 'SoftDrink', en: 'Soda', sw: 'Soda', icon: Icons.local_drink_rounded),
+    (value: 'Whisky', en: 'Whisky', sw: 'Whisky', icon: Icons.wine_bar_rounded),
+    (value: 'Spirit', en: 'Spirit', sw: 'Spirit', icon: Icons.liquor_rounded),
+    (value: 'Wine', en: 'Wine', sw: 'Divai', icon: Icons.wine_bar_outlined),
+    (value: 'Food', en: 'Food', sw: 'Chakula', icon: Icons.restaurant_rounded),
+    (value: 'Shisha', en: 'Shisha', sw: 'Shisha', icon: Icons.air_rounded),
+  ];
+
+  static const _quickIcons = <IconData>[
+    Icons.sports_bar_rounded,
+    Icons.local_drink_rounded,
+    Icons.wine_bar_rounded,
+    Icons.liquor_rounded,
+    Icons.local_bar_rounded,
+    Icons.restaurant_rounded,
+    Icons.coffee_rounded,
+  ];
+
   @override
   void initState() {
     super.initState();
-    if (widget.stations.isNotEmpty) {
-      _stationId = widget.stations.first.id;
+    _stationId = _resolveStationForCategory(_category);
+  }
+
+  String? _resolveStationForCategory(String cat) {
+    if (widget.stations.isEmpty) return null;
+    final wantsKitchen = cat == 'Food' || cat == 'Chipsi';
+    for (final s in widget.stations) {
+      final isKitchen = s.stationType.toLowerCase() == 'kitchen' ||
+          s.name.toLowerCase().contains('jiko') ||
+          s.name.toLowerCase().contains('kitchen');
+      if (wantsKitchen == isKitchen) {
+        return s.id;
+      }
     }
+    return widget.stations.first.id;
+  }
+
+  String _currentStationLabel(bool sw) {
+    final matched = widget.stations.where((st) => st.id == _stationId).firstOrNull;
+    if (matched != null) return matched.name;
+    return (_category == 'Food' || _category == 'Chipsi')
+        ? (sw ? 'Jiko & Grill' : 'Kitchen')
+        : (sw ? 'Kaunta Kuu' : 'Main Bar');
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _codeCtrl.dispose();
     _costCtrl.dispose();
     _priceCtrl.dispose();
     _totPriceCtrl.dispose();
     _volumeCtrl.dispose();
     _crateCtrl.dispose();
     _totsCtrl.dispose();
-    _initStoreCtrl.dispose();
-    _initCounterCtrl.dispose();
     _minReorderCtrl.dispose();
     super.dispose();
   }
 
   void _onCategoryChanged(String cat) {
+    final matched = _quickCategories.where((c) => c.value == cat).firstOrNull;
     setState(() {
       _category = cat;
+      _stationId = _resolveStationForCategory(cat);
+      if (matched != null) {
+        _pickedIcon = matched.icon;
+      }
       if (cat == 'Whisky' || cat == 'Cognac' || cat == 'Spirit' || cat == 'Wine') {
         _trackingMode = 'BottleAndTot';
         _unitType = 'BTL';
         _volumeCtrl.text = '750';
         _crateCtrl.text = '12';
         _allowTotSale = cat != 'Wine';
-        _requiresEmpties = true;
+        _requiresEmpties = false;
       } else if (cat == 'Food' || cat == 'Chipsi' || cat == 'Shisha' || cat == 'Cocktail') {
         _trackingMode = 'PortionOrService';
         _unitType = cat == 'Shisha' ? 'POT' : 'PLATE';
@@ -118,26 +169,44 @@ class _AddBarProductDialogState extends State<AddBarProductDialog> {
     });
   }
 
+  void _cycleIcon() {
+    final idx = _quickIcons.indexOf(_pickedIcon);
+    setState(() => _pickedIcon = _quickIcons[(idx + 1) % _quickIcons.length]);
+  }
+
+  void _handleNext() {
+    final sw = widget.isSwahili;
+    if (_step == 0) {
+      if (_nameCtrl.text.trim().isEmpty) {
+        setState(() => _error = sw ? 'Weka jina la bidhaa kwanza.' : 'Please enter item name first.');
+        return;
+      }
+      setState(() {
+        _error = null;
+        _step = 1;
+      });
+    }
+  }
+
   Future<void> _submit() async {
     final sw = widget.isSwahili;
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      widget.onNotify(sw ? 'Weka jina la kinywaji au bidhaa.' : 'Item name is required.', isError: true);
-      return;
-    }
-
-    final rawCode = _codeCtrl.text.trim();
-    final autoCode = rawCode.isNotEmpty
-        ? rawCode.toUpperCase()
-        : 'BAR-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-
     final price = double.tryParse(_priceCtrl.text.trim()) ?? 0;
     if (price <= 0) {
-      widget.onNotify(sw ? 'Weka bei sahihi ya kuuzia.' : 'Valid selling price is required.', isError: true);
+      setState(() => _error = sw ? 'Weka bei sahihi ya kuuza.' : 'Enter a valid selling price.');
       return;
     }
 
-    setState(() => _submitting = true);
+    final autoCode = 'BAR-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final isFood = _trackingMode == 'PortionOrService' ||
+        _trackingMode == 'Portion' ||
+        _category == 'Food' ||
+        _category == 'Shisha';
     final res = await ApiService.createBarProduct(
       businessUnitId: widget.businessUnitId,
       code: autoCode,
@@ -147,271 +216,386 @@ class _AddBarProductDialogState extends State<AddBarProductDialog> {
       volumeMl: int.tryParse(_volumeCtrl.text.trim()) ?? 500,
       priceTzs: price,
       costPriceTzs: double.tryParse(_costCtrl.text.trim()) ?? 0,
-      totSellingPriceTzs: _allowTotSale ? (double.tryParse(_totPriceCtrl.text.trim()) ?? 0) : 0,
-      initialMainStoreUnits: int.tryParse(_initStoreCtrl.text.trim()) ?? 0,
-      initialFrontBarUnits: int.tryParse(_initCounterCtrl.text.trim()) ?? 0,
+      totSellingPriceTzs:
+          _allowTotSale ? (double.tryParse(_totPriceCtrl.text.trim()) ?? 0) : 0,
+      initialMainStoreUnits: isFood ? 0 : _startStock,
+      initialFrontBarUnits: 0,
       minReorderPoint: int.tryParse(_minReorderCtrl.text.trim()) ?? 12,
       defaultStationId: _stationId,
       trackingMode: _trackingMode,
       unitsPerCrate: int.tryParse(_crateCtrl.text.trim()) ?? 24,
       totsPerBottle: int.tryParse(_totsCtrl.text.trim()) ?? 25,
-      allowWholeBottleSale: _allowWholeBottle,
+      allowWholeBottleSale: true,
       allowTotSale: _allowTotSale,
       requiresEmptyBottleReturn: _requiresEmpties,
+      imageUrl: '',
+      allergenTags: '',
+      isPopularQuickPick: false,
     );
 
     if (!mounted) return;
     setState(() => _submitting = false);
 
     if (res['success'] == true) {
-      Navigator.pop(context);
+      _savedName = name;
+      _savedStation = _currentStationLabel(sw);
+      _savedPrice = price;
+      _savedStock = _startStock;
       await widget.onSuccess();
-      widget.onNotify(sw ? '$name imeongezwa kwenye katalogi.' : '$name added to bar catalog.');
+      if (!mounted) return;
+      setState(() => _step = 2);
+      widget.onNotify(sw ? '$name imeongezwa' : '$name added');
     } else {
-      widget.onNotify(res['error']?.toString() ?? 'Failed to add bar item', isError: true);
+      setState(() {
+        _error = res['error']?.toString() ??
+            (sw ? 'Imeshindwa kuhifadhi bidhaa.' : 'Failed to save item.');
+      });
     }
+  }
+
+  void _resetForAnother() {
+    setState(() {
+      _step = 0;
+      _error = null;
+      _nameCtrl.clear();
+      _priceCtrl.clear();
+      _totPriceCtrl.clear();
+      _costCtrl.clear();
+      _totsCtrl.clear();
+      _startStock = 0;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
+    final catStyle = BarClassic.categoryStyle(_category);
 
-    return AlertDialog(
-      backgroundColor: BarClassic.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.radiusMd,
-        side: const BorderSide(color: BarClassic.border),
-      ),
-      title: Text(
-        sw ? 'Sajili Kinywaji / Bidhaa Mpya' : 'Add New Bar / Kitchen Item',
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-      ),
-      content: SizedBox(
-        width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return MagiqueStepFormScaffold(
+      title: sw ? 'Ongeza Bidhaa Mpya' : 'Add Menu Item',
+      subtitle: sw ? 'Sajili kinywaji au chakula hatua kwa hatua' : 'Register beverage or food step by step',
+      icon: _pickedIcon,
+      iconColor: catStyle.accent,
+      steps: sw
+          ? const ['Bidhaa & Aina', 'Bei & Stoo', 'Tayari']
+          : const ['Item & Category', 'Price & Stock', 'Done'],
+      nextLabel: sw ? 'Endelea' : 'Next',
+      currentStep: _step,
+      errorMessage: _error,
+      isSubmitting: _submitting,
+      submitLabel: sw ? 'Hifadhi Bidhaa' : 'Save Item',
+      addAnotherLabel: sw ? 'Ongeza Bidhaa Nyingine' : 'Add Another Item',
+      onClose: () => Navigator.of(context).pop(),
+      onBack: () => setState(() {
+        _error = null;
+        _step = (_step - 1).clamp(0, 2);
+      }),
+      onStepTap: (idx) => setState(() {
+        _error = null;
+        _step = idx;
+      }),
+      onNext: _handleNext,
+      onSubmit: _submit,
+      onResetForAnother: _resetForAnother,
+      child: _buildStepBody(sw, catStyle),
+    );
+  }
+
+  Widget _buildStepBody(bool sw, ({Color tint, Color accent, IconData icon}) catStyle) {
+    if (_step == 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextField(
-                      controller: _nameCtrl,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Jina la Bidhaa *' : 'Item Name *',
-                        hintText: 'e.g. Serengeti Lite 500ml',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
+              InkWell(
+                onTap: _cycleIcon,
+                borderRadius: AppRadius.radiusMd,
+                child: Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: catStyle.tint,
+                    borderRadius: AppRadius.radiusMd,
+                    border: Border.all(
+                      color: catStyle.accent.withValues(alpha: 0.4),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _codeCtrl,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Msimbo (SKU)' : 'SKU Code',
-                        hintText: 'Auto',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      value: _category,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Kundi' : 'Category',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: 'Beer', child: Text('Beer')),
-                        DropdownMenuItem(value: 'SoftDrink', child: Text('Soft Drink / Soda')),
-                        DropdownMenuItem(value: 'Whisky', child: Text('Whisky')),
-                        DropdownMenuItem(value: 'Cognac', child: Text('Cognac')),
-                        DropdownMenuItem(value: 'Spirit', child: Text('Spirit / Gin / Vodka')),
-                        DropdownMenuItem(value: 'Wine', child: Text('Wine')),
-                        DropdownMenuItem(value: 'Food', child: Text('Food / Jiko')),
-                        DropdownMenuItem(value: 'Chipsi', child: Text('Chipsi / Grill')),
-                        DropdownMenuItem(value: 'Shisha', child: Text('Shisha')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) _onCategoryChanged(v);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String?>(
-                      value: _stationId,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Kaunta Husika' : 'Assigned Counter',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                      items: [
-                        DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text(sw ? 'Kaunta Kuu (Default)' : 'General Counter'),
-                        ),
-                        ...widget.stations.map(
-                          (s) => DropdownMenuItem<String?>(value: s.id, child: Text(s.name)),
-                        ),
-                      ],
-                      onChanged: (v) => setState(() => _stationId = v),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _costCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Bei ya Kununua (TZS)' : 'Cost Price (TZS)',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _priceCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Bei ya Kuuza (TZS) *' : 'Selling Price (TZS) *',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _initStoreCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Idadi Stoo Kuu' : 'Opening Main Store',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _initCounterCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Idadi Kaunta' : 'Opening Counter',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _minReorderCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Par / Min Alert' : 'Par Alert',
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(
-                  sw ? 'Uza pia kwa Tot / Pima (30ml)' : 'Allow Tot / Peg Pouring Sales',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  child: Icon(_pickedIcon, size: 28, color: catStyle.accent),
                 ),
-                value: _allowTotSale,
-                onChanged: (v) => setState(() {
-                  _allowTotSale = v;
-                  if (v) _trackingMode = 'BottleAndTot';
-                }),
               ),
-              if (_allowTotSale) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _totPriceCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: sw ? 'Bei ya Tot 1 (TZS)' : 'Single Tot Price (TZS)',
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _totsCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: sw ? 'Tots / Chupa' : 'Tots / Bottle',
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                        ),
-                      ),
-                    ),
-                  ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _nameCtrl,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: sw ? 'Jina la Bidhaa *' : 'Item Name *',
+                    hintText: 'Serengeti Lite 500ml',
+                    border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                  ),
                 ),
-              ],
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(
-                  sw ? 'Dai kurudisha Chupa Tupu (Empties)' : 'Require Empty Bottle Return',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
-                value: _requiresEmpties,
-                onChanged: (v) => setState(() => _requiresEmpties = v),
               ),
             ],
           ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.pop(context),
-          child: Text(sw ? 'Ghairi' : 'Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _submitting ? null : _submit,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primaryBlue,
-            foregroundColor: Colors.white,
-            elevation: 0,
+          const SizedBox(height: 18),
+          Text(
+            sw ? 'Chagua Aina (Kaunta inachaguliwa kiotomatiki)' : 'Select Category (Counter auto-matched)',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textSecondary,
+            ),
           ),
-          child: Text(_submitting ? '...' : (sw ? 'Hifadhi Bidhaa' : 'Save Item')),
-        ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _quickCategories.map((c) {
+              final selected = _category == c.value;
+              return ChoiceChip(
+                showCheckmark: false,
+                avatar: Icon(
+                  c.icon,
+                  size: 16,
+                  color: selected ? Colors.white : AppColors.textPrimary,
+                ),
+                label: Text(
+                  sw ? c.sw : c.en,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : AppColors.textPrimary,
+                  ),
+                ),
+                selected: selected,
+                selectedColor: AppColors.primaryBlue,
+                backgroundColor: AppColors.subtleSurface,
+                onSelected: (_) => _onCategoryChanged(c.value),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.primaryBlue.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.primaryBlue.withValues(alpha: 0.22),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome_rounded,
+                    size: 16, color: AppColors.primaryBlue),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    sw
+                        ? 'Kaunta (Kiotomatiki): ${_currentStationLabel(sw)}'
+                        : 'Auto Counter: ${_currentStationLabel(sw)}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_step == 1) {
+      final isFood = _trackingMode == 'PortionOrService' ||
+          _trackingMode == 'Portion' ||
+          _category == 'Food' ||
+          _category == 'Shisha';
+      final canOfferTots = !isFood &&
+          (_category == 'Whisky' ||
+              _category == 'Spirit' ||
+              _category == 'Wine' ||
+              _category == 'Cognac');
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _priceCtrl,
+            keyboardType: TextInputType.number,
+            style: AppTypography.tabularStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+            decoration: InputDecoration(
+              labelText: sw ? 'Bei ya Kuuza (TZS) *' : 'Sell Price (TZS) *',
+              hintText: sw ? 'mf. 4000' : 'e.g. 4000',
+              prefixText: 'TZS ',
+              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+            ),
+          ),
+          if (canOfferTots) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Material(type: MaterialType.transparency, child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  sw ? 'Ruhusu Kuuza kwa Tot?' : 'Allow Selling by Tot?',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  sw
+                      ? 'Washa kama kinywaji hiki kinauzwa pia kwa tot (30ml) mbali na chupa nzima'
+                      : 'Enable to sell by single/double tot (30ml) in addition to full bottle',
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                ),
+                value: _allowTotSale,
+                onChanged: (v) => setState(() => _allowTotSale = v),
+              )),
+            ),
+            if (_allowTotSale) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _totPriceCtrl,
+                      keyboardType: TextInputType.number,
+                      style: AppTypography.tabularStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Bei ya Tot (30ml)' : 'Tot Price (30ml)',
+                        hintText: sw ? 'mf. 6000' : 'e.g. 6000',
+                        prefixText: 'TZS ',
+                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: _totsCtrl,
+                      keyboardType: TextInputType.number,
+                      style: AppTypography.tabularStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: sw ? 'Tots / Chupa' : 'Tots / Bottle',
+                        hintText: '25',
+                        border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+          const SizedBox(height: 16),
+          if (isFood)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.successBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppColors.successGreen.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.restaurant_rounded,
+                      size: 18, color: AppColors.successGreen),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      sw
+                          ? 'Chakula hakihitaji kuhesabiwa Stoo Kuu. Kila oda inatumwa moja kwa moja Jikoni kuandaliwa.'
+                          : 'Food is prepared fresh in the Kitchen on order and does not track Main Store stock.',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            MagiqueQuickStepper(
+              value: _startStock,
+              min: 0,
+              presets: const [6, 12, 24],
+              unitLabel: _unitType,
+              label: sw ? 'Stoo ya Mwanzo (Stoo Kuu)' : 'Starting Main Store Stock',
+              onChanged: (v) => setState(() => _startStock = v),
+            ),
+          if (_category == 'Beer' || _category == 'SoftDrink') ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Material(type: MaterialType.transparency, child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  sw ? 'Chupa ya Kurudisha (Kreti)?' : 'Returnable Glass Bottle?',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  sw
+                      ? 'Zima kama ni kopo (Can) au chupa ya plastiki ya kutupa'
+                      : 'Turn off for cans or disposable plastic bottles',
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                ),
+                value: _requiresEmpties,
+                onChanged: (v) => setState(() => _requiresEmpties = v),
+              )),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return MagiqueStepDoneView(
+      title: sw ? 'Bidhaa Imehifadhiwa!' : 'Item Added Successfully!',
+      subtitle: sw
+          ? 'Sasa inapatikana kwenye menyu na POS.'
+          : 'Now available on the menu and POS.',
+      summaryItems: [
+        MapEntry(sw ? 'Bidhaa' : 'Item', _savedName),
+        MapEntry(sw ? 'Kaunta' : 'Counter', _savedStation),
+        MapEntry(sw ? 'Bei ya Kuuza' : 'Sell Price',
+            'TZS ${_savedPrice.toStringAsFixed(0)}'),
+        if (_trackingMode == 'PortionOrService' ||
+            _trackingMode == 'Portion' ||
+            _category == 'Food' ||
+            _category == 'Shisha')
+          MapEntry(sw ? 'Stoo' : 'Stock',
+              sw ? 'Jikoni (Kwa Oda)' : 'Kitchen (Made to Order)')
+        else
+          MapEntry(sw ? 'Stoo ya Mwanzo' : 'Starting Stock',
+              '$_savedStock $_unitType'),
       ],
     );
   }

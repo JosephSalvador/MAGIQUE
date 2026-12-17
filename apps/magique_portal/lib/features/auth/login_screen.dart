@@ -204,31 +204,20 @@ class _LoginScreenState extends State<LoginScreen> {
                             letterSpacing: -0.6,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          isSwahili
-                              ? 'Ingia haraka kwa kutumia akaunti yako ya Google au kituo cha PIN.'
-                              : 'Sign in seamlessly with your corporate Google Account or Terminal PIN.',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: isMobile ? 12.5 : 13.5,
-                            height: 1.4,
-                          ),
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        // 1. PRIMARY: Continue with Google SSO Button
-                        _buildGoogleButton(s),
-
-                        const SizedBox(height: 12),
-
-                        // 2. SECONDARY: Workstation PIN Quick Switch
-                        _buildTerminalPinButton(s),
 
                         const SizedBox(height: 20),
 
-                        // 3. COLLAPSED EMERGENCY PASSWORD FORM
+                        // 1. PRIMARY: Fast 4-Digit Workstation PIN
+                        _buildTerminalPinButton(s),
+
+                        const SizedBox(height: 12),
+
+                        // 2. SECONDARY: Continue with Google
+                        _buildGoogleButton(s),
+
+                        const SizedBox(height: 16),
+
+                        // 3. COLLAPSED PASSWORD FORM
                         _buildEmergencyPasswordToggle(s, isSwahili),
 
                         if (_showPasswordForm) ...[
@@ -236,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           _buildEmergencyPasswordForm(s),
                         ],
 
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
 
                         _buildMobileAppsDownloadTrigger(isSwahili),
                       ],
@@ -403,21 +392,20 @@ class _LoginScreenState extends State<LoginScreen> {
                   height: 1.5,
                 ),
               ),
-              const SizedBox(height: 28),
-              // Enterprise Value Pills
+              const SizedBox(height: 24),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  _buildHeroChip(Icons.verified_user_outlined, 'Google Enterprise SSO'),
-                  _buildHeroChip(Icons.point_of_sale_outlined, 'Workstation Terminal PIN'),
-                  _buildHeroChip(Icons.sync_rounded, 'Real-time Business OS'),
+                  _buildHeroChip(Icons.dialpad_rounded, s.fourDigitPin),
+                  _buildHeroChip(Icons.inventory_2_outlined, s.menuAssetManagement),
+                  _buildHeroChip(Icons.local_bar_outlined, s.menuBarStock),
+                  _buildHeroChip(Icons.receipt_long_outlined, s.menuInvoices),
                 ],
               ),
             ],
           ),
 
-          // Bottom Enterprise Status Tag
           Row(
             children: [
               Container(
@@ -430,7 +418,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(width: 8),
               const Text(
-                'Enterprise Cloud Node Active · v2.0',
+                'Magique OS',
                 style: TextStyle(
                   color: AppColors.sidebarTextMuted,
                   fontSize: 11.5,
@@ -497,29 +485,19 @@ class _LoginScreenState extends State<LoginScreen> {
             letterSpacing: -0.7,
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          isSwahili
-              ? 'Ingia haraka kwa kutumia akaunti yako ya Google au kituo cha PIN.'
-              : 'Sign in seamlessly with your corporate Google Account or Terminal PIN.',
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 13.5,
-          ),
-        ),
-        const SizedBox(height: 28),
-
-        // 1. PRIMARY: Continue with Google SSO
-        _buildGoogleButton(s),
-
-        const SizedBox(height: 14),
-
-        // 2. SECONDARY: Workstation PIN Quick Switch
-        _buildTerminalPinButton(s),
-
         const SizedBox(height: 24),
 
-        // 3. COLLAPSED EMERGENCY PASSWORD FORM
+        // 1. PRIMARY: Fast 4-Digit PIN
+        _buildTerminalPinButton(s),
+
+        const SizedBox(height: 12),
+
+        // 2. SECONDARY: Continue with Google
+        _buildGoogleButton(s),
+
+        const SizedBox(height: 20),
+
+        // 3. COLLAPSED PASSWORD FORM
         _buildEmergencyPasswordToggle(s, isSwahili),
 
         if (_showPasswordForm) ...[
@@ -527,13 +505,12 @@ class _LoginScreenState extends State<LoginScreen> {
           _buildEmergencyPasswordForm(s),
         ],
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
 
         _buildMobileAppsDownloadTrigger(isSwahili),
 
-        const SizedBox(height: 28),
+        const SizedBox(height: 24),
 
-        // Bottom Enterprise Footer
         const Text(
           '© 2026 Magique Business OS',
           textAlign: TextAlign.center,
@@ -599,25 +576,26 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildTerminalPinButton(AppStrings s) {
-    return OutlinedButton(
+    return ElevatedButton(
       onPressed: _isLoading ? null : () => WorkstationTerminalDialog.show(context: context, state: widget.state),
-      style: OutlinedButton.styleFrom(
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size(0, 50),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        side: const BorderSide(color: AppColors.primaryBlue, width: 1.2),
-        foregroundColor: AppColors.primaryBlue,
-        backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.03),
+        backgroundColor: AppColors.primaryBlue,
+        foregroundColor: Colors.white,
+        elevation: 0,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.point_of_sale_rounded, size: 18),
-          const SizedBox(width: 8),
+          const Icon(Icons.dialpad_rounded, size: 19),
+          const SizedBox(width: 10),
           Flexible(
             child: Text(
               s.loginTerminalBtn,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -637,9 +615,7 @@ class _LoginScreenState extends State<LoginScreen> {
           color: AppColors.textMuted,
         ),
         label: Text(
-          _showPasswordForm
-              ? (isSwahili ? 'Ficha fomu ya nenosiri' : 'Hide password sign-in')
-              : (isSwahili ? 'Ingia kwa nenosiri la dharura' : 'Use emergency password login'),
+          _showPasswordForm ? s.loginHide : s.usePassword,
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -651,8 +627,6 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildEmergencyPasswordForm(AppStrings s) {
-    final isSwahili = widget.state.isSwahili;
-
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -706,12 +680,13 @@ class _LoginScreenState extends State<LoginScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryBlue,
               foregroundColor: Colors.white,
+              minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             child: _isLoading && !_isGoogleLoading
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : Text(isSwahili ? 'Thibitisha Nenosiri' : 'Authenticate Password'),
+                : Text(s.loginBtnSubmit),
           ),
         ],
       ),
@@ -766,6 +741,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     // 2. Fallback dialog if Google GIS popup was closed, suppressed, or in test environment
     final emailCtrl = TextEditingController();
+    final s = AppStrings.of(widget.state.currentLanguage);
 
     final selectedEmail = await showDialog<String>(
       context: context,
@@ -781,32 +757,22 @@ class _LoginScreenState extends State<LoginScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Google Brand Header
                 Row(
                   children: [
                     _buildGoogleGLogo(),
                     const SizedBox(width: 10),
                     Text(
-                      isSwahili ? 'Ingia kwa Akaunti ya Google' : 'Sign in with Google',
+                      s.loginGoogleBtn,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(left: 32),
-                  child: Text(
-                    isSwahili ? 'kuendelea kwenye mfumo wa Magique' : 'to continue to Magique Group suite',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                  ),
-                ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 const Divider(color: AppColors.borderLight, height: 1),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
-                // Clean Google Account Input Field (Completely empty, zero hardcoding)
                 Text(
-                  isSwahili ? 'Barua pepe yako ya Google:' : 'Your corporate Google email:',
+                  s.loginEmailLabel,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 6),
@@ -815,21 +781,20 @@ class _LoginScreenState extends State<LoginScreen> {
                   autofocus: true,
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
-                    hintText: 'e.g. name@magique.co.tz or @gmail.com',
+                    hintText: s.loginEmailHint,
                     prefixIcon: const Icon(Icons.alternate_email_rounded, size: 18),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
 
-                // Action Buttons
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: Text(isSwahili ? 'Ghairi' : 'Cancel'),
+                      child: Text(s.cancelLabel),
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton(
@@ -840,7 +805,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         } else {
                           AppToast.warning(
                             ctx,
-                            isSwahili ? 'Tafadhali ingiza barua pepe ya Google.' : 'Please enter a Google email.',
+                            isSwahili ? 'Weka barua pepe' : 'Enter email',
                           );
                         }
                       },
@@ -849,16 +814,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
-                      child: Text(isSwahili ? 'Thibitisha na Uingie' : 'Verify & Sign In'),
+                      child: Text(s.confirmLabel),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  isSwahili
-                      ? 'Kumbuka: Akaunti lazima iwe imesajiliwa kwenye mfumo na idara ya HR/Utawala.'
-                      : 'Note: Your Google email must be pre-authorized on the staff registry.',
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted, height: 1.3),
                 ),
               ],
             ),
@@ -893,30 +851,48 @@ class _LoginScreenState extends State<LoginScreen> {
         final requiresPinSetup = res['requiresPinSetup'] == true;
 
         if (user != null) {
+          final isSw = widget.state.isSwahili;
           if (requiresPinSetup) {
             final pinEnrolled = await _showInitialPinSetupModal(user['fullName']?.toString() ?? 'Staff');
             if (pinEnrolled == true && mounted) {
               widget.state.loginWithUserData(user);
-              AppToast.success(context, 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!');
+              AppToast.success(
+                context,
+                isSw
+                    ? 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!'
+                    : 'Welcome, ${user['fullName'] ?? 'SuperAdmin'}!',
+              );
             }
           } else if (mounted) {
             widget.state.loginWithUserData(user);
-            AppToast.success(context, 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!');
+            AppToast.success(
+              context,
+              isSw
+                  ? 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!'
+                  : 'Welcome, ${user['fullName'] ?? 'SuperAdmin'}!',
+            );
           }
         }
       } else if (mounted) {
+        final isSw = widget.state.isSwahili;
         AppToast.error(
           context,
-          res['error']?.toString() ?? 'Akaunti ya Google haijasajiliwa au haina ruhusa.',
-          title: widget.state.isSwahili ? 'Kuingia Kumeshindwa' : 'Google Sign-In Failed',
+          res['error']?.toString() ??
+              (isSw
+                  ? 'Akaunti ya Google haijasajiliwa au haina ruhusa.'
+                  : 'Google account is not registered or authorized.'),
+          title: isSw ? 'Kuingia Kumeshindwa' : 'Google Sign-In Failed',
         );
       }
     } catch (_) {
       if (mounted) {
+        final isSw = widget.state.isSwahili;
         AppToast.error(
           context,
-          'Huduma ya uthibitisho haipatikani. Tafadhali hakikisha backend inafanya kazi.',
-          title: 'Hitilafu ya Muunganisho',
+          isSw
+              ? 'Huduma ya uthibitisho haipatikani. Tafadhali hakikisha backend inafanya kazi.'
+              : 'Authentication service is unavailable. Please ensure the backend is running.',
+          title: isSw ? 'Hitilafu ya Muunganisho' : 'Connection Error',
         );
       }
     } finally {
@@ -931,13 +907,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<bool?> _showInitialPinSetupModal(String staffName) {
     final pinCtrl = TextEditingController();
+    final s = AppStrings.of(widget.state.currentLanguage);
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          widget.state.isSwahili ? 'Karibu, $staffName!' : 'Welcome, $staffName!',
+          s.loginSetPinTitle,
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
         ),
         content: Column(
@@ -945,9 +922,7 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.state.isSwahili
-                  ? 'Weka PIN yako ya tarakimu 4 ya usalama. Hii itatumika kusaini vifaa stoo na vinywaji baa.'
-                  : 'Create your 4-digit Security PIN. This will be used for in-person gear checkout and bar dispensing signatures.',
+              s.loginSetPinSubtitle,
               style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 14),
@@ -958,10 +933,10 @@ class _LoginScreenState extends State<LoginScreen> {
               maxLength: 4,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
-                labelText: '4-Digit PIN',
+              decoration: InputDecoration(
+                labelText: s.fourDigitPin,
                 counterText: '',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -976,7 +951,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Navigator.of(ctx).pop(res['success'] == true);
               }
             },
-            child: const Text('Save PIN & Enter'),
+            child: Text(s.saveLabel),
           ),
         ],
       ),
@@ -1019,25 +994,31 @@ class _LoginScreenState extends State<LoginScreen> {
             title: isSw ? 'Imekamilika' : 'Signed In',
           );
         } else {
+          final isSw = widget.state.isSwahili;
           AppToast.error(
             context,
-            'Jibu kutoka kwa server halijakamilika.',
-            title: 'Hitilafu ya Server',
+            isSw ? 'Jibu kutoka kwa server halijakamilika.' : 'Incomplete response from server.',
+            title: isSw ? 'Hitilafu ya Server' : 'Server Error',
           );
         }
       } else {
+        final isSw = widget.state.isSwahili;
         AppToast.error(
           context,
-          response['error']?.toString() ?? 'Barua pepe au nenosiri siyo sahihi.',
-          title: widget.state.isSwahili ? 'Kuingia Kumeshindwa' : 'Authentication Failed',
+          response['error']?.toString() ??
+              (isSw ? 'Barua pepe au nenosiri siyo sahihi.' : 'Invalid email or password.'),
+          title: isSw ? 'Kuingia Kumeshindwa' : 'Authentication Failed',
         );
       }
     } catch (_) {
       if (mounted) {
+        final isSw = widget.state.isSwahili;
         AppToast.error(
           context,
-          'Server haipatikani kwa sasa. Hakikisha backend inafanya kazi.',
-          title: 'Hitilafu ya Mtandao',
+          isSw
+              ? 'Server haipatikani kwa sasa. Hakikisha backend inafanya kazi.'
+              : 'Server is currently unreachable. Please ensure the backend is running.',
+          title: isSw ? 'Hitilafu ya Mtandao' : 'Network Error',
         );
       }
     } finally {
@@ -1071,20 +1052,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isSwahili
-                          ? 'Pakua Programu za Android (APK)'
-                          : 'Get Staff & Client Mobile Apps (APK)',
+                      isSwahili ? 'Programu za Simu' : 'Mobile Apps',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    Text(
-                      isSwahili
-                          ? 'POS Bar · Field Ops · Client Portal (QR / Direct Download)'
-                          : 'POS Bar · Field Ops · Client Portal (Direct Download & QR)',
-                      style: const TextStyle(
+                    const Text(
+                      'POS · Ops · Client',
+                      style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textSecondary,
                       ),

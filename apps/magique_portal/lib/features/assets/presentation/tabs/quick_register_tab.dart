@@ -1,18 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/shared/design_system/enterprise_styles.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import 'package:magique_ui/shared/widgets/unsaved_changes_guard.dart';
 import '../components/asset_sticker_preview.dart';
 
-/// Fast, Progressive-Disclosure Asset Registration & Edit Form.
+class _CategoryOption {
+  final String key;
+  final String en;
+  final String sw;
+  final IconData icon;
+
+  const _CategoryOption({
+    required this.key,
+    required this.en,
+    required this.sw,
+    required this.icon,
+  });
+}
+
+/// 30-Second Progressive-Disclosure Asset Registration & Edit Form.
 ///
-/// Only the essentials are visible up front (Type, Name, Category, optional Serial/Place)
-/// so an item can be saved in ~10 seconds. Cost, Accounting, Kit/Notes, and Technical Specs
-/// sit neatly collapsed below for optional entry anytime.
+/// Default quick intake exposes only 4 fast inputs:
+/// 1. Category Icon & Chips
+/// 2. Item Name
+/// 3. MagiqueQuickStepper Qty (with Single/Bulk toggle)
+/// 4. Place / Store Chip
+///
+/// All specialist, IT, vehicle, accounting, and barcode preview fields
+/// sit collapsed under an optional "More Specs" / "Maelezo Zaidi" section.
 class QuickRegisterTab extends StatefulWidget {
   final AppState state;
   final VoidCallback onRegistrationSuccess;
@@ -75,7 +95,7 @@ class QuickRegisterTab extends StatefulWidget {
     return showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Close register item panel',
+      barrierLabel: 'Close',
       barrierColor: const Color(0xFF0A1628).withValues(alpha: 0.40),
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (ctx, _, __) {
@@ -129,15 +149,23 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final FocusNode _nameFocus = FocusNode();
 
-  static const List<String> _defaultCategories = [
-    'IT & Computers',
-    'Furniture & Fixtures',
-    'Vehicles & Fleet',
-    'Kitchen & Bar Equipment',
-    'Power & Machinery',
-    'Sound & Stage',
-    'Cameras & Media',
-    'Bulk Event Supplies',
+  static const List<_CategoryOption> _categoryOptions = [
+    _CategoryOption(key: 'IT & Computers', en: 'IT & Office', sw: 'Kompyuta', icon: Icons.laptop_mac_rounded),
+    _CategoryOption(key: 'Furniture & Fixtures', en: 'Furniture', sw: 'Samani', icon: Icons.chair_rounded),
+    _CategoryOption(key: 'Vehicles & Fleet', en: 'Vehicles', sw: 'Magari', icon: Icons.directions_car_rounded),
+    _CategoryOption(key: 'Kitchen & Bar Equipment', en: 'Bar & Kitchen', sw: 'Baa & Jiko', icon: Icons.kitchen_rounded),
+    _CategoryOption(key: 'Power & Machinery', en: 'Power', sw: 'Mitambo', icon: Icons.bolt_rounded),
+    _CategoryOption(key: 'Sound & Stage', en: 'Sound', sw: 'Sauti', icon: Icons.speaker_rounded),
+    _CategoryOption(key: 'Cameras & Media', en: 'Media', sw: 'Media', icon: Icons.movie_creation_rounded),
+    _CategoryOption(key: 'Bulk Event Supplies', en: 'Supplies', sw: 'Vya Jumla', icon: Icons.inventory_2_rounded),
+  ];
+
+  static const List<({String en, String sw})> _placePresets = [
+    (en: 'Main Store', sw: 'Stoo Kuu'),
+    (en: 'Main Bar', sw: 'Baa Kuu'),
+    (en: 'Studio', sw: 'Studio'),
+    (en: 'Reception', sw: 'Mapokezi'),
+    (en: 'Yard', sw: 'Uwanja'),
   ];
 
   late List<String> _categories;
@@ -146,6 +174,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   AssetClass _assetClass = AssetClass.itAndOffice;
   AssetTrackingType _trackingType = AssetTrackingType.serialized;
   DepreciationMethod _depreciationMethod = DepreciationMethod.straightLine;
+  int _qty = 1;
 
   // Core fast-intake controllers
   final TextEditingController _nameController = TextEditingController();
@@ -153,11 +182,8 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   final TextEditingController _qtyController = TextEditingController(text: '1');
   final TextEditingController _placeController = TextEditingController();
 
-  // Optional section toggles
-  bool _showCostSection = false;
-  bool _showDepreciationAdvanced = false;
-  bool _showKitAndNotes = false;
-  bool _showExtraDetails = false;
+  // Single progressive-disclosure toggle for all specialist/accounting/tech specs
+  bool _showMoreSpecs = false;
   bool _showStickerPreview = false;
 
   // Optional financial controllers
@@ -200,7 +226,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   void initState() {
     super.initState();
 
-    _categories = List<String>.from(_defaultCategories);
+    _categories = _categoryOptions.map((c) => c.key).toList();
     _selectedBusinessUnitId = widget.state.currentBusinessUnit.id;
 
     if (widget.assetToEdit != null) {
@@ -216,28 +242,33 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       _trackingType = a.trackingType;
       _assetClass = a.assetClass;
       _depreciationMethod = a.depreciationMethod;
-      _qtyController.text = a.totalQuantity.toString();
+      _qty = a.totalQuantity.clamp(1, 100000);
+      _qtyController.text = '$_qty';
+
+      if (_serialController.text.isNotEmpty) {
+        _showMoreSpecs = true;
+      }
 
       if (a.valueTzs > 0) {
         _valueController.text = a.valueTzs.toStringAsFixed(0);
-        _showCostSection = true;
+        _showMoreSpecs = true;
       }
       _usefulLifeYearsController.text = (a.usefulLifeMonths ~/ 12).clamp(1, 30).toString();
       if (a.salvageValueTzs > 0) {
         _salvageValueController.text = a.salvageValueTzs.toStringAsFixed(0);
-        _showCostSection = true;
+        _showMoreSpecs = true;
       }
 
       if (a.conditionNotes != null && a.conditionNotes!.trim().isNotEmpty) {
         _conditionNotesController.text = a.conditionNotes!.trim();
-        _showKitAndNotes = true;
+        _showMoreSpecs = true;
       }
 
       if (a.classAttributes['kit'] is List) {
         final list = a.classAttributes['kit'] as List;
         if (list.isNotEmpty) {
           _kitController.text = list.map((e) => e.toString()).join(', ');
-          _showKitAndNotes = true;
+          _showMoreSpecs = true;
         }
       }
 
@@ -248,7 +279,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
         final digits = a.classAttributes['ram'].toString().replaceAll(RegExp(r'[^0-9]'), '');
         if (digits.isNotEmpty) {
           _ramController.text = digits;
-          _showExtraDetails = true;
+          _showMoreSpecs = true;
         }
       }
       _hydrateSpecField(a.classAttributes['storage'], _storageSsdController);
@@ -269,7 +300,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   void _hydrateSpecField(dynamic value, TextEditingController controller) {
     if (value != null && value.toString().trim().isNotEmpty) {
       controller.text = value.toString().trim();
-      _showExtraDetails = true;
+      _showMoreSpecs = true;
     }
   }
 
@@ -327,6 +358,32 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     );
   }
 
+  IconData _iconForCategory(String category) {
+    for (final opt in _categoryOptions) {
+      if (opt.key == category) return opt.icon;
+    }
+    switch (_classForCategory(category, _trackingType)) {
+      case AssetClass.vehiclesAndFleet:
+        return Icons.directions_car_rounded;
+      case AssetClass.itAndOffice:
+        return Icons.laptop_mac_rounded;
+      case AssetClass.hospitalityAndMachinery:
+        return Icons.precision_manufacturing_rounded;
+      case AssetClass.bulkAndConsumables:
+        return Icons.inventory_2_rounded;
+      case AssetClass.mediaAndProduction:
+      case AssetClass.all:
+        return Icons.movie_creation_rounded;
+    }
+  }
+
+  String _categoryChipLabel(String category, bool sw) {
+    for (final opt in _categoryOptions) {
+      if (opt.key == category) return sw ? opt.sw : opt.en;
+    }
+    return category;
+  }
+
   void _applyCategoryDefaults(String category, {bool resetLife = false}) {
     _assetClass = _classForCategory(category, _trackingType);
     if (resetLife && widget.assetToEdit == null) {
@@ -381,34 +438,25 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
 
   String _serialHint(bool sw) {
     if (_trackingType == AssetTrackingType.bulkQuantity) {
-      return sw ? 'mfano: LOT-2026-A (si lazima)' : 'e.g. LOT-2026-A (optional)';
+      return sw ? 'mf. LOT-2026' : 'e.g. LOT-2026';
     }
     switch (_assetClass) {
       case AssetClass.vehiclesAndFleet:
-        return sw ? 'mfano: T 482 DXP (si lazima)' : 'e.g. T 482 DXP (optional)';
+        return 'T 482 DXP';
       case AssetClass.itAndOffice:
-        return sw ? 'mfano: C02Z9183MD6R (si lazima)' : 'e.g. C02Z9183MD6R (optional)';
+        return 'C02Z9183MD6R';
       default:
-        return sw ? 'Weka namba ya serial kama ipo' : 'Leave blank if none';
+        return sw ? 'Hiari' : 'Optional';
     }
   }
 
   String? _validateName(String? v) {
     final t = (v ?? '').trim();
     if (t.isEmpty) {
-      return widget.state.isSwahili ? 'Jina la mali linahitajika' : 'Item name is required';
+      return widget.state.isSwahili ? 'Weka jina' : 'Name required';
     }
     if (t.length < 2) {
-      return widget.state.isSwahili ? 'Jina ni fupi sana' : 'Name is too short';
-    }
-    return null;
-  }
-
-  String? _validateQty(String? v) {
-    if (_trackingType != AssetTrackingType.bulkQuantity) return null;
-    final n = int.tryParse((v ?? '').trim());
-    if (n == null || n < 1) {
-      return widget.state.isSwahili ? 'Weka 1 au zaidi' : 'Enter 1 or more';
+      return widget.state.isSwahili ? 'Jina fupi sana' : 'Too short';
     }
     return null;
   }
@@ -418,7 +466,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     if (t.isEmpty) return null;
     final parsed = double.tryParse(t);
     if (parsed == null || parsed < 0) {
-      return widget.state.isSwahili ? 'Weka namba sahihi' : 'Enter a valid amount';
+      return widget.state.isSwahili ? 'Namba si sahihi' : 'Invalid amount';
     }
     return null;
   }
@@ -429,13 +477,14 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     final salvage = double.tryParse((v ?? '').replaceAll(',', '').trim()) ?? 0.0;
     final cost = double.tryParse(_valueController.text.replaceAll(',', '').trim()) ?? 0.0;
     if (cost > 0 && salvage > cost) {
-      return widget.state.isSwahili ? 'Isizidi thamani ya kununua' : 'Cannot exceed purchase cost';
+      return widget.state.isSwahili ? 'Isizidi bei ya awali' : 'Exceeds cost';
     }
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final sw = widget.state.isSwahili;
     final isEdit = widget.assetToEdit != null;
     final canPickBranch = !isEdit &&
@@ -443,7 +492,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
         widget.state.businessUnits.length > 1;
 
     final header = EnterpriseHeader(
-      title: isEdit ? (sw ? 'Hariri Mali' : 'Edit Asset') : (sw ? 'Sajili Mali Mpya' : 'Register New Asset'),
+      title: isEdit ? (sw ? 'Hariri Kifaa' : 'Edit Asset') : s.registerTitle,
       badge: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
@@ -463,6 +512,8 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       onClose: widget.onCancel != null ? _handleAttemptClose : null,
     );
 
+    final activeIcon = _iconForCategory(_category);
+
     final formBody = Form(
       key: _formKey,
       autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -474,13 +525,71 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Single vs Bulk Toggle
-          _buildTrackingToggle(sw),
+          // 1. Visual Icon + Category Chips (Photo/Icon-first fast tap)
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryBlueTint,
+                  borderRadius: AppRadius.radiusMd,
+                  border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.25)),
+                ),
+                child: Icon(activeIcon, size: 28, color: AppColors.primaryBlue),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: _buildTrackingToggle(sw)),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          EnterpriseField(
+            label: s.fieldCategory,
+            required: true,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final cat in _categories)
+                  ChoiceChip(
+                    avatar: Icon(
+                      _iconForCategory(cat),
+                      size: 15,
+                      color: _category == cat ? Colors.white : AppColors.primaryBlue,
+                    ),
+                    label: Text(
+                      _categoryChipLabel(cat, sw),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: _category == cat ? FontWeight.w700 : FontWeight.w600,
+                        color: _category == cat ? Colors.white : AppColors.textPrimary,
+                      ),
+                    ),
+                    selected: _category == cat,
+                    selectedColor: AppColors.primaryBlue,
+                    backgroundColor: Colors.white,
+                    side: BorderSide(
+                      color: _category == cat ? AppColors.primaryBlue : AppColors.borderLight,
+                    ),
+                    showCheckmark: false,
+                    onSelected: (selected) {
+                      if (!selected) return;
+                      setState(() {
+                        _category = cat;
+                        _isDirty = true;
+                        _applyCategoryDefaults(cat, resetLife: true);
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: 14),
 
           // 2. Item Name (Required)
           EnterpriseField(
-            label: sw ? 'Jina la Kifaa / Mali' : 'Item Name',
+            label: s.fieldEquipmentName,
             required: true,
             child: TextFormField(
               controller: _nameController,
@@ -488,297 +597,247 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
               autofocus: !isEdit,
               textCapitalization: TextCapitalization.words,
               validator: _validateName,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               decoration: enterpriseInputDecoration(
-                hintText: sw
-                    ? 'mfano: Friji ya Vinywaji, Meza ya Ofisi, Gari HiAce'
-                    : 'e.g. Beverage Display Fridge, HiAce Van, Office Laptop',
-                prefixIcon: Icons.inventory_2_outlined,
+                hintText: s.hintEquipmentName,
+                prefixIcon: activeIcon,
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // 3. Category (+ Quantity inline when Multiple / Bulk is chosen)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 3,
-                child: EnterpriseField(
-                  label: sw ? 'Kitengo' : 'Category',
-                  required: true,
-                  child: DropdownButtonFormField<String>(
-                    value: _category,
-                    isExpanded: true,
-                    decoration: enterpriseInputDecoration(hintText: sw ? 'Chagua kitengo' : 'Select category'),
-                    items: [
-                      for (final c in _categories)
-                        DropdownMenuItem(
-                          value: c,
-                          child: Text(
-                            c,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() {
-                          _category = val;
-                          _applyCategoryDefaults(val, resetLife: true);
-                        });
-                      }
-                    },
-                  ),
-                ),
-              ),
-              if (_trackingType == AssetTrackingType.bulkQuantity) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: EnterpriseField(
-                    label: sw ? 'Idadi' : 'Quantity',
-                    required: true,
-                    child: TextFormField(
-                      controller: _qtyController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      validator: _validateQty,
-                      style: AppTypography.tabularStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                      decoration: enterpriseInputDecoration(hintText: '10'),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          // 3. Quick Stepper Qty
+          MagiqueQuickStepper(
+            label: s.fieldQuantity,
+            value: _qty,
+            min: 1,
+            presets: const [5, 10, 25],
+            additivePresets: true,
+            onChanged: (next) {
+              setState(() {
+                _qty = next;
+                _qtyController.text = '$next';
+                _isDirty = true;
+                if (next > 1 && _trackingType != AssetTrackingType.bulkQuantity) {
+                  _trackingType = AssetTrackingType.bulkQuantity;
+                  _applyCategoryDefaults(_category);
+                }
+              });
+            },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // 4. Serial / Plate / Batch (Optional)
+          // 4. Place / Store Chip (Fast tap, optional)
           EnterpriseField(
-            label: _trackingType == AssetTrackingType.bulkQuantity
-                ? (sw ? 'Msimbo wa Batch (Si lazima)' : 'Batch / Lot Code (Optional)')
-                : (_assetClass == AssetClass.vehiclesAndFleet
-                    ? (sw ? 'Namba ya Gari / Serial (Si lazima)' : 'Plate / Serial # (Optional)')
-                    : (sw ? 'Namba ya Serial (Si lazima)' : 'Serial Number (Optional)')),
-            child: TextFormField(
-              controller: _serialController,
-              style: const TextStyle(fontSize: 13, fontFamily: 'monospace', fontWeight: FontWeight.w600),
-              decoration: enterpriseInputDecoration(
-                hintText: _serialHint(sw),
-                prefixIcon: Icons.qr_code_rounded,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 5. Branch / Company (if global owner) + Optional Place/Area (Never forces "Shelf")
-          if (canPickBranch) ...[
-            EnterpriseField(
-              label: sw ? 'Kampuni / Tawi' : 'Company / Branch',
-              child: DropdownButtonFormField<String>(
-                value: _selectedBusinessUnitId,
-                isExpanded: true,
-                decoration: enterpriseInputDecoration(hintText: sw ? 'Chagua kampuni' : 'Select branch'),
-                items: [
-                  for (final bu in widget.state.businessUnits)
-                    DropdownMenuItem(
-                      value: bu.id,
-                      child: Text(
-                        '${bu.name} (${bu.officeLocation})',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+            label: s.fieldStorageRack,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final preset in _placePresets)
+                  Builder(builder: (context) {
+                    final placeText = sw ? preset.sw : preset.en;
+                    final isSelected = _placeController.text.trim() == placeText;
+                    return ChoiceChip(
+                      avatar: Icon(
+                        Icons.place_outlined,
+                        size: 14,
+                        color: isSelected ? Colors.white : AppColors.textSecondary,
                       ),
-                    ),
-                ],
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedBusinessUnitId = val);
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          EnterpriseField(
-            label: sw ? 'Mahali Kilipo (Si lazima)' : 'Place / Area (Optional)',
-            child: TextFormField(
-              controller: _placeController,
-              style: const TextStyle(fontSize: 13),
-              decoration: enterpriseInputDecoration(
-                hintText: sw ? 'mfano: Bar Kuu, Reception, Yard' : 'e.g. Main Bar, Reception, Office, Yard',
-                prefixIcon: Icons.place_outlined,
-              ),
+                      label: Text(
+                        placeText,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                          color: isSelected ? Colors.white : AppColors.textPrimary,
+                        ),
+                      ),
+                      selected: isSelected,
+                      selectedColor: AppColors.primaryBlue,
+                      backgroundColor: Colors.white,
+                      side: BorderSide(
+                        color: isSelected ? AppColors.primaryBlue : AppColors.borderLight,
+                      ),
+                      showCheckmark: false,
+                      onSelected: (_) {
+                        setState(() {
+                          _placeController.text = isSelected ? '' : placeText;
+                          _isDirty = true;
+                        });
+                      },
+                    );
+                  }),
+              ],
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           const Divider(height: 1, color: AppColors.borderLight),
           const SizedBox(height: 12),
 
-          // ── Optional Accordion 1: Cost & Accounting ──
+          // ── Single Collapsible "More Specs" / "Maelezo Zaidi" Section ──
           _buildAccordion(
-            isOpen: _showCostSection,
-            title: sw ? 'Gharama & Uhasibu (Si lazima)' : 'Cost & Accounting (Optional)',
-            icon: Icons.payments_outlined,
-            onTap: () => setState(() => _showCostSection = !_showCostSection),
+            isOpen: _showMoreSpecs,
+            title: sw ? 'Maelezo Zaidi' : 'More Specs',
+            icon: Icons.tune_rounded,
+            onTap: () => setState(() => _showMoreSpecs = !_showMoreSpecs),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                EnterpriseField(
-                  label: sw ? 'Bei ya Kununua (TZS)' : 'Purchase Cost',
-                  child: TextFormField(
-                    controller: _valueController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
-                    validator: _validateMoney,
-                    style: AppTypography.tabularStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                    decoration: enterpriseInputDecoration(
-                      hintText: '0',
-                      prefixText: 'TZS ',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                InkWell(
-                  onTap: () => setState(() => _showDepreciationAdvanced = !_showDepreciationAdvanced),
-                  borderRadius: BorderRadius.circular(5),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _showDepreciationAdvanced ? Icons.expand_less_rounded : Icons.tune_rounded,
-                          size: 14,
-                          color: AppColors.primaryBlue,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            sw
-                                ? 'Mipangilio ya Uchakavu (Auto: ${_usefulLifeYearsController.text} miaka)'
-                                : 'Depreciation Settings (Auto: ${_usefulLifeYearsController.text} yrs · ${_depreciationLabel(_depreciationMethod)})',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primaryBlue,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_showDepreciationAdvanced) ...[
-                  const SizedBox(height: 10),
+                if (canPickBranch) ...[
                   EnterpriseField(
-                    label: sw ? 'Njia ya Uchakavu' : 'Depreciation Method',
-                    child: DropdownButtonFormField<DepreciationMethod>(
-                      value: _depreciationMethod,
+                    label: sw ? 'Kampuni' : 'Company',
+                    child: DropdownButtonFormField<String>(
+                      value: _selectedBusinessUnitId,
                       isExpanded: true,
-                      decoration: enterpriseInputDecoration(hintText: 'Select method'),
+                      decoration: enterpriseInputDecoration(hintText: s.selectCompanyView),
                       items: [
-                        for (final m in DepreciationMethod.values)
+                        for (final bu in widget.state.businessUnits)
                           DropdownMenuItem(
-                            value: m,
-                            child: Text(_depreciationLabel(m), style: const TextStyle(fontSize: 12.5)),
+                            value: bu.id,
+                            child: Text(
+                              '${bu.name} (${bu.officeLocation})',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                            ),
                           ),
                       ],
                       onChanged: (val) {
-                        if (val != null) setState(() => _depreciationMethod = val);
+                        if (val != null) setState(() => _selectedBusinessUnitId = val);
                       },
                     ),
                   ),
-                  if (_depreciationMethod != DepreciationMethod.none) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: EnterpriseField(
-                            label: sw ? 'Muda (Miaka)' : 'Useful Life (Yrs)',
-                            child: TextFormField(
-                              controller: _usefulLifeYearsController,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                              style: const TextStyle(fontSize: 13),
-                              decoration: enterpriseInputDecoration(hintText: '4'),
-                            ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: EnterpriseField(
+                        label: _trackingType == AssetTrackingType.bulkQuantity
+                            ? s.fieldBatchCode
+                            : (_assetClass == AssetClass.vehiclesAndFleet ? s.fieldPlateNumber : s.fieldSerialNumber),
+                        child: TextFormField(
+                          controller: _serialController,
+                          style: const TextStyle(fontSize: 13, fontFamily: 'monospace', fontWeight: FontWeight.w600),
+                          decoration: enterpriseInputDecoration(
+                            hintText: _serialHint(sw),
+                            prefixIcon: Icons.qr_code_rounded,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: EnterpriseField(
-                            label: sw ? 'Thamani ya Baadae' : 'Salvage Value',
-                            child: TextFormField(
-                              controller: _salvageValueController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
-                              validator: _validateSalvage,
-                              style: AppTypography.tabularStyle(fontSize: 13),
-                              decoration: enterpriseInputDecoration(hintText: '0', prefixText: 'TZS '),
-                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: EnterpriseField(
+                        label: s.fieldStorageRack,
+                        child: TextFormField(
+                          controller: _placeController,
+                          style: const TextStyle(fontSize: 13),
+                          decoration: enterpriseInputDecoration(
+                            hintText: s.hintStorageRack,
+                            prefixIcon: Icons.place_outlined,
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ],
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // ── Optional Accordion 2: Kit & Condition Notes ──
-          _buildAccordion(
-            isOpen: _showKitAndNotes,
-            title: sw ? 'Vifaa Vya Pamoja & Maelezo (Si lazima)' : 'Included Accessories & Notes (Optional)',
-            icon: Icons.checklist_rounded,
-            onTap: () => setState(() => _showKitAndNotes = !_showKitAndNotes),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+                ),
+                const SizedBox(height: 10),
+                _buildClassSpecificForm(sw),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: EnterpriseField(
+                        label: s.fieldValueTzs,
+                        child: TextFormField(
+                          controller: _valueController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+                          validator: _validateMoney,
+                          style: AppTypography.tabularStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          decoration: enterpriseInputDecoration(hintText: '0', prefixText: 'TZS '),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: EnterpriseField(
+                        label: s.fieldDepreciationYears,
+                        child: TextFormField(
+                          controller: _usefulLifeYearsController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          style: const TextStyle(fontSize: 13),
+                          decoration: enterpriseInputDecoration(hintText: '4'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EnterpriseField(
+                        label: s.fieldSalvageValue,
+                        child: TextFormField(
+                          controller: _salvageValueController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))],
+                          validator: _validateSalvage,
+                          style: AppTypography.tabularStyle(fontSize: 13),
+                          decoration: enterpriseInputDecoration(hintText: '0', prefixText: 'TZS '),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: EnterpriseField(
+                        label: sw ? 'Uchakavu' : 'Depreciation',
+                        child: DropdownButtonFormField<DepreciationMethod>(
+                          value: _depreciationMethod,
+                          isExpanded: true,
+                          decoration: enterpriseInputDecoration(),
+                          items: [
+                            for (final m in DepreciationMethod.values)
+                              DropdownMenuItem(
+                                value: m,
+                                child: Text(_depreciationLabel(m, sw), style: const TextStyle(fontSize: 12)),
+                              ),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) setState(() => _depreciationMethod = val);
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 EnterpriseField(
-                  label: sw ? 'Vifaa Vinavyoambatana Navyo' : 'Included Items / Accessories',
+                  label: sw ? 'Vifaa Vya Pamoja' : 'Kit Items',
                   child: TextFormField(
                     controller: _kitController,
-                    maxLines: 2,
                     style: const TextStyle(fontSize: 13),
                     decoration: enterpriseInputDecoration(
-                      hintText: sw
-                          ? 'mfano: Chaja, Remote, Funguo 2 (tenganisha kwa mkato)'
-                          : 'e.g. Power Cable, Remote, 2x Keys (comma separated)',
+                      hintText: sw ? 'mf. Chaja, Remote' : 'e.g. Charger, Remote',
                     ),
                   ),
                 ),
                 const SizedBox(height: 10),
                 EnterpriseField(
-                  label: sw ? 'Hali ya Kifaa / Maelezo' : 'Condition Notes',
+                  label: sw ? 'Maelezo ya Hali' : 'Condition Notes',
                   child: TextFormField(
                     controller: _conditionNotesController,
-                    maxLines: 2,
                     style: const TextStyle(fontSize: 13),
                     decoration: enterpriseInputDecoration(
-                      hintText: sw ? 'mfano: Mpya kabisa, inafanya kazi vizuri' : 'e.g. Brand new, working condition',
+                      hintText: sw ? 'mf. Mpya kabisa' : 'e.g. Brand new',
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // ── Optional Accordion 3: Extra Details & Label ──
-          _buildAccordion(
-            isOpen: _showExtraDetails,
-            title: sw ? 'Maelezo ya Ziada & Kibandiko (Si lazima)' : 'Extra Details & Label (Optional)',
-            icon: Icons.tune_rounded,
-            onTap: () => setState(() => _showExtraDetails = !_showExtraDetails),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildClassSpecificForm(sw),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 InkWell(
                   onTap: () => setState(() => _showStickerPreview = !_showStickerPreview),
                   borderRadius: BorderRadius.circular(6),
@@ -795,7 +854,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            sw ? 'Hakiki Kibandiko cha Barcode (50×50mm)' : 'Preview Barcode Sticker (50×50mm)',
+                            s.previewStickerTitle,
                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -815,7 +874,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                       businessUnitName: _selectedBusinessUnit.name,
                       displayTag: _suggestedTag,
                       scanPayload: _suggestedTag,
-                      itemName: _nameController.text.trim().isEmpty ? 'Asset Name' : _nameController.text.trim(),
+                      itemName: _nameController.text.trim().isEmpty ? s.fieldEquipmentName : _nameController.text.trim(),
                       category: _category,
                       serialNumber: _serialController.text.trim().isEmpty ? 'N/A' : _serialController.text.trim(),
                     ),
@@ -847,7 +906,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                 foregroundColor: AppColors.textSecondary,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               ),
-              child: Text(sw ? 'Ghairi' : 'Cancel', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              child: Text(s.cancelLabel, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
             )
           else
             const SizedBox.shrink(),
@@ -864,7 +923,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
                   child: Text(
-                    sw ? 'Hifadhi & Ongeza Jingine' : 'Save & Add Another',
+                    sw ? 'Hifadhi & Ongeza' : 'Save & Add',
                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -884,7 +943,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
                       )
                     : const Icon(Icons.check_circle_outline_rounded, size: 16),
                 label: Text(
-                  isEdit ? (sw ? 'Hifadhi Mabadiliko' : 'Save Changes') : (sw ? 'Hifadhi Mali' : 'Save Asset'),
+                  s.saveLabel,
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -944,16 +1003,16 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     );
   }
 
-  String _depreciationLabel(DepreciationMethod method) {
+  String _depreciationLabel(DepreciationMethod method, bool sw) {
     switch (method) {
       case DepreciationMethod.none:
-        return 'No Depreciation';
+        return sw ? 'Hakuna' : 'None';
       case DepreciationMethod.straightLine:
-        return 'Straight-Line';
+        return sw ? 'Sawa Kila Mwaka' : 'Straight-Line';
       case DepreciationMethod.decliningBalance:
-        return 'Declining Balance';
+        return sw ? 'Inayopungua' : 'Declining';
       case DepreciationMethod.unitsOfUsage:
-        return 'Units of Usage';
+        return sw ? 'Kwa Matumizi' : 'Usage';
     }
   }
 
@@ -1023,11 +1082,13 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
         children: [
           Expanded(
             child: _SegmentPill(
-              label: sw ? 'Kitu Kimoja' : 'Single Item',
+              label: sw ? 'Kimoja' : 'Single',
               icon: Icons.qr_code_scanner_rounded,
               isSelected: _trackingType == AssetTrackingType.serialized,
               onTap: () => setState(() {
                 _trackingType = AssetTrackingType.serialized;
+                _qty = 1;
+                _qtyController.text = '1';
                 _applyCategoryDefaults(_category);
               }),
             ),
@@ -1035,7 +1096,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
           const SizedBox(width: 3),
           Expanded(
             child: _SegmentPill(
-              label: sw ? 'Vitu Vingi (Jumla)' : 'Multiple / Bulk',
+              label: sw ? 'Vingi' : 'Bulk',
               icon: Icons.layers_outlined,
               isSelected: _trackingType == AssetTrackingType.bulkQuantity,
               onTap: () => setState(() {
@@ -1050,28 +1111,29 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
   }
 
   Widget _buildClassSpecificForm(bool sw) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     switch (_assetClass) {
       case AssetClass.vehiclesAndFleet:
         return Row(
           children: [
             Expanded(
               child: EnterpriseField(
-                label: sw ? 'Namba ya Gari' : 'Plate Number',
+                label: s.fieldPlateNumber,
                 child: TextFormField(
                   controller: _plateController,
-                  decoration: enterpriseInputDecoration(hintText: 'e.g. T 482 DXP'),
+                  decoration: enterpriseInputDecoration(hintText: s.hintPlateNumber),
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: EnterpriseField(
-                label: sw ? 'Kilomita (Km)' : 'Mileage (Km)',
+                label: s.fieldMileageKm,
                 child: TextFormField(
                   controller: _mileageController,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: enterpriseInputDecoration(hintText: 'e.g. 64000'),
+                  decoration: enterpriseInputDecoration(hintText: '64000'),
                 ),
               ),
             ),
@@ -1081,10 +1143,10 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
         return Column(
           children: [
             EnterpriseField(
-              label: 'Processor / CPU',
+              label: s.fieldProcessor,
               child: TextFormField(
                 controller: _processorController,
-                decoration: enterpriseInputDecoration(hintText: 'e.g. Apple M3 Pro / Intel i7'),
+                decoration: enterpriseInputDecoration(hintText: s.hintProcessor),
               ),
             ),
             const SizedBox(height: 10),
@@ -1092,22 +1154,22 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
               children: [
                 Expanded(
                   child: EnterpriseField(
-                    label: 'RAM (GB)',
+                    label: s.fieldRamGb,
                     child: TextFormField(
                       controller: _ramController,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: enterpriseInputDecoration(hintText: 'e.g. 16'),
+                      decoration: enterpriseInputDecoration(hintText: '16'),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: EnterpriseField(
-                    label: 'Storage / SSD',
+                    label: s.fieldStorageSsd,
                     child: TextFormField(
                       controller: _storageSsdController,
-                      decoration: enterpriseInputDecoration(hintText: 'e.g. 512GB'),
+                      decoration: enterpriseInputDecoration(hintText: s.hintStorageSsd),
                     ),
                   ),
                 ),
@@ -1120,20 +1182,20 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
           children: [
             Expanded(
               child: EnterpriseField(
-                label: sw ? 'Nguvu ya Umeme' : 'Voltage / Power',
+                label: s.fieldVoltage,
                 child: TextFormField(
                   controller: _voltageController,
-                  decoration: enterpriseInputDecoration(hintText: 'e.g. 240V / 7kVA'),
+                  decoration: enterpriseInputDecoration(hintText: s.hintVoltage),
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: EnterpriseField(
-                label: sw ? 'Gesi / Mafuta' : 'Gas / Fuel Type',
+                label: s.fieldRefrigerant,
                 child: TextFormField(
                   controller: _refrigerantController,
-                  decoration: enterpriseInputDecoration(hintText: 'e.g. R290 / Petrol'),
+                  decoration: enterpriseInputDecoration(hintText: s.hintRefrigerant),
                 ),
               ),
             ),
@@ -1144,22 +1206,22 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
           children: [
             Expanded(
               child: EnterpriseField(
-                label: sw ? 'Kipimo' : 'Unit of Measure',
+                label: sw ? 'Kipimo' : 'Unit',
                 child: TextFormField(
                   controller: _unitOfMeasureController,
-                  decoration: enterpriseInputDecoration(hintText: 'e.g. Pieces / Rolls'),
+                  decoration: enterpriseInputDecoration(hintText: sw ? 'Vipande' : 'Pieces'),
                 ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: EnterpriseField(
-                label: sw ? 'Kiwango cha Tahadhari' : 'Low Stock Alert',
+                label: sw ? 'Kiwango cha Chini' : 'Low Alert',
                 child: TextFormField(
                   controller: _reorderPointController,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: enterpriseInputDecoration(hintText: 'e.g. 5'),
+                  decoration: enterpriseInputDecoration(hintText: '5'),
                 ),
               ),
             ),
@@ -1168,10 +1230,10 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       case AssetClass.mediaAndProduction:
       default:
         return EnterpriseField(
-          label: sw ? 'Maelezo ya Model / Mount' : 'Mount / Model Spec',
+          label: s.fieldLensMount,
           child: TextFormField(
             controller: _lensMountController,
-            decoration: enterpriseInputDecoration(hintText: 'e.g. Sony E-Mount / XLR'),
+            decoration: enterpriseInputDecoration(hintText: s.hintLensMount),
           ),
         );
     }
@@ -1261,9 +1323,8 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
     _lensMountController.clear();
     _unitOfMeasureController.clear();
     _reorderPointController.clear();
-    if (_trackingType == AssetTrackingType.bulkQuantity) {
-      _qtyController.text = '1';
-    }
+    _qty = 1;
+    _qtyController.text = '1';
     setState(() => _showStickerPreview = false);
     _nameFocus.requestFocus();
   }
@@ -1277,10 +1338,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       if (_validateName(_nameController.text) != null) {
         _nameFocus.requestFocus();
       } else if (_validateSalvage(_salvageValueController.text) != null) {
-        setState(() {
-          _showCostSection = true;
-          _showDepreciationAdvanced = true;
-        });
+        setState(() => _showMoreSpecs = true);
       }
       return;
     }
@@ -1289,7 +1347,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
 
     final name = _nameController.text.trim();
     final valTzs = double.tryParse(_valueController.text.replaceAll(',', '').trim()) ?? 0.0;
-    final qty = _trackingType == AssetTrackingType.bulkQuantity ? (int.tryParse(_qtyController.text) ?? 1) : 1;
+    final qty = _trackingType == AssetTrackingType.bulkQuantity ? _qty : 1;
     final classAttrs = _buildClassAttributes();
     final lifespanYears = (int.tryParse(_usefulLifeYearsController.text.trim()) ?? _defaultLifeYearsForClass(_assetClass)).clamp(1, 50);
     final usefulLifeMonths = lifespanYears * 12;
@@ -1316,7 +1374,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(sw ? 'Taarifa za "$name" zimesasishwa.' : '"$name" updated successfully.'),
+            content: Text(sw ? '"$name" imesasishwa' : '"$name" updated'),
             backgroundColor: AppColors.successGreen,
             behavior: SnackBarBehavior.floating,
           ),
@@ -1353,7 +1411,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            sw ? 'Mali "$name" imehifadhiwa (${registered.displayTag}).' : '"$name" saved (${registered.displayTag}).',
+            sw ? 'Imehifadhiwa (${registered.displayTag})' : 'Saved (${registered.displayTag})',
           ),
           backgroundColor: AppColors.successGreen,
           behavior: SnackBarBehavior.floating,
@@ -1375,7 +1433,7 @@ class _QuickRegisterTabState extends State<QuickRegisterTab> {
       final msg = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(msg.isNotEmpty ? msg : (sw ? 'Imeshindwa kuhifadhi mali.' : 'Failed to save asset.')),
+          content: Text(msg.isNotEmpty ? msg : (sw ? 'Imeshindwa kuhifadhi' : 'Save failed')),
           backgroundColor: AppColors.dangerRed,
           behavior: SnackBarBehavior.floating,
         ),

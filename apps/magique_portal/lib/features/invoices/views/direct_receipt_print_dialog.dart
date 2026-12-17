@@ -46,6 +46,7 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
 
   ReceiptPaperWidth _paperWidth = ReceiptPaperWidth.width58mm;
   bool _kickCashDrawer = false;
+  bool _showTechnicalSetup = false;
   bool _isTesting = false;
   bool _isPrinting = false;
   String? _statusMessage;
@@ -69,16 +70,13 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
     final isOnline = await NetworkPrinterService.testConnection(ipAddress: target, port: port);
 
     if (!mounted) return;
+    final sw = widget.language == AppLanguage.swahili;
     setState(() {
       _isTesting = false;
       _isSuccessStatus = isOnline;
       _statusMessage = isOnline
-          ? (widget.language == AppLanguage.swahili
-              ? 'Printa ipo hewani ($target)!'
-              : 'Printer port is ONLINE and ready ($target)!')
-          : (widget.language == AppLanguage.swahili
-              ? 'Haikuweza kuunganishwa na printa kwenye $target. Hakiki Bluetooth au USB.'
-              : 'Could not connect to printer at $target. Check Bluetooth or USB.');
+          ? (sw ? 'Printa Tayari ($target)' : 'Printer Ready ($target)')
+          : (sw ? 'Printa Haipatikani ($target)' : 'Printer Offline ($target)');
     });
   }
 
@@ -106,20 +104,19 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
     );
 
     if (!mounted) return;
+    final sw = widget.language == AppLanguage.swahili;
     setState(() {
       _isPrinting = false;
       _isSuccessStatus = result.isSuccess;
       _statusMessage = result.isSuccess
-          ? (widget.language == AppLanguage.swahili
-              ? 'Risiti imechapishwa kikamilifu kwenye printa ya joto!'
-              : 'Receipt successfully printed to thermal POS printer!')
+          ? (sw ? 'Risiti Imechapishwa' : 'Receipt Printed')
           : result.message;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final isSwahili = widget.language == AppLanguage.swahili;
+    final sw = widget.language == AppLanguage.swahili;
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
@@ -139,7 +136,7 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isSwahili ? 'Chapisha Risiti ya Joto (ESC/POS)' : 'Thermal POS Receipt Print',
+                  sw ? 'Risiti ya Joto' : 'Thermal Receipt',
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
                 Text(
@@ -152,66 +149,15 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
         ],
       ),
       content: SizedBox(
-        width: Responsive.dialogWidth(context, maxWidth: 480),
+        width: Responsive.dialogWidth(context, maxWidth: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Paper Width Selection
               Text(
-                isSwahili
-                    ? 'Inatuma amri za ESC/POS moja kwa moja kupitia Bluetooth/USB (COM4) au LAN TCP (Port 9100).'
-                    : 'Sends raw ESC/POS commands over Bluetooth/USB (COM4) or LAN TCP (Port 9100).',
-                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: AppSpacing.base),
-
-              // Network / Serial configuration
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: _ipController,
-                      decoration: InputDecoration(
-                        labelText: isSwahili ? 'Mlango au IP ya Printa' : 'Printer Port or IP',
-                        hintText: 'COM4 au 192.168.1.200',
-                        prefixIcon: const Icon(Icons.bluetooth_connected_rounded, size: 18),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  if (!_ipController.text.toUpperCase().startsWith('COM')) ...[
-                    Expanded(
-                      flex: 1,
-                      child: TextField(
-                        controller: _portController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Port',
-                          hintText: '9100',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
-                  OutlinedButton(
-                    onPressed: _isTesting ? null : _testConnection,
-                    child: _isTesting
-                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(isSwahili ? 'Pima' : 'Test'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.base),
-
-              // Paper Size Selection
-              Text(
-                isSwahili ? 'Upana wa Karatasi ya Joto:' : 'Thermal Paper Width:',
+                sw ? 'Ukubwa wa Karatasi' : 'Paper Size',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -220,7 +166,8 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
                   Expanded(
                     child: ChoiceChip(
                       selected: _paperWidth == ReceiptPaperWidth.width58mm,
-                      label: const Text('58mm (KD582 / Mobile)'),
+                      label: Text(sw ? 'Karatasi 58mm' : '58mm Paper'),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       onSelected: (val) {
                         if (val) setState(() => _paperWidth = ReceiptPaperWidth.width58mm);
                       },
@@ -230,7 +177,8 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
                   Expanded(
                     child: ChoiceChip(
                       selected: _paperWidth == ReceiptPaperWidth.width80mm,
-                      label: const Text('80mm (Standard POS)'),
+                      label: Text(sw ? 'Karatasi 80mm' : '80mm Paper'),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       onSelected: (val) {
                         if (val) setState(() => _paperWidth = ReceiptPaperWidth.width80mm);
                       },
@@ -238,22 +186,105 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.base),
+              const SizedBox(height: AppSpacing.md),
 
-              // Cash Drawer Toggle
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  isSwahili ? 'Fungua Droo ya Pesa (Kick Pulse)' : 'Open Cash Drawer (Kick Pulse)',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                ),
-                subtitle: Text(
-                  isSwahili ? 'Hutuma amri ya ESC/POS kufungua droo ya fedha' : 'Sends RJ11 pulse to open physical cash till',
-                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                ),
-                value: _kickCashDrawer,
-                onChanged: (val) => setState(() => _kickCashDrawer = val),
+              // 1-Tap Connection Test + Technical Setup Toggle
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => setState(() => _showTechnicalSetup = !_showTechnicalSetup),
+                      icon: Icon(
+                        _showTechnicalSetup ? Icons.expand_less_rounded : Icons.tune_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        sw ? 'Mipangilio ya Kiufundi' : 'Technical Setup',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        alignment: Alignment.centerLeft,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  OutlinedButton.icon(
+                    onPressed: _isTesting ? null : _testConnection,
+                    icon: _isTesting
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.wifi_tethering_rounded, size: 16),
+                    label: Text(sw ? 'Pima' : 'Test'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                  ),
+                ],
               ),
+
+              if (_showTechnicalSetup) ...[
+                const SizedBox(height: AppSpacing.md),
+                Material(
+                  color: AppColors.subtleSurface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadius.radiusMd,
+                    side: const BorderSide(color: AppColors.borderLight),
+                  ),
+                  child: Padding(
+                    padding: AppSpacing.paddingMd,
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: _ipController,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  labelText: sw ? 'Anwani ya Printa' : 'Printer Address',
+                                  hintText: 'USB / IP',
+                                  prefixIcon: const Icon(Icons.print_outlined, size: 18),
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            if (!_ipController.text.toUpperCase().startsWith('COM'))
+                              Expanded(
+                                flex: 1,
+                                child: TextField(
+                                  controller: _portController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: sw ? 'Mlango' : 'Port',
+                                    border: const OutlineInputBorder(),
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            sw ? 'Fungua Droo ya Pesa' : 'Open Cash Drawer',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                          value: _kickCashDrawer,
+                          onChanged: (val) => setState(() => _kickCashDrawer = val),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
 
               if (_statusMessage != null) ...[
                 const SizedBox(height: AppSpacing.base),
@@ -261,8 +292,8 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
                   padding: AppSpacing.paddingMd,
                   decoration: BoxDecoration(
                     color: _isSuccessStatus
-                        ? AppColors.successGreen.withValues(alpha: 0.1)
-                        : AppColors.dangerRed.withValues(alpha: 0.1),
+                        ? AppColors.successGreenBg
+                        : AppColors.dangerRedBg,
                     borderRadius: AppRadius.radiusMd,
                     border: Border.all(
                       color: _isSuccessStatus ? AppColors.successGreen : AppColors.dangerRed,
@@ -297,18 +328,20 @@ class _DirectReceiptPrintDialogState extends State<DirectReceiptPrintDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(isSwahili ? 'Funga' : 'Close'),
+          style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+          child: Text(sw ? 'Funga' : 'Close'),
         ),
         ElevatedButton.icon(
           onPressed: _isPrinting ? null : _printReceipt,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primaryBlue,
             foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
           ),
           icon: _isPrinting
               ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : const Icon(Icons.print_rounded, size: 16),
-          label: Text(isSwahili ? 'Chapisha Risiti' : 'Print Receipt'),
+          label: Text(sw ? 'Chapisha Risiti' : 'Print Receipt'),
         ),
       ],
     );

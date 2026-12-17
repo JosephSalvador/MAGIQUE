@@ -8,6 +8,7 @@ import 'package:magique_hardware/services/network_printer_native.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ops_ui/magique_ops_ui.dart';
 import 'package:magique_portal/features/auth/login_screen.dart';
+import 'package:magique_portal/features/auth/pending_activation_screen.dart';
 import 'package:magique_ui/shared/widgets/step_up_pin_dialog.dart';
 import 'package:magique_ui/shared/widgets/top_header_bar.dart';
 
@@ -94,6 +95,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -120,6 +122,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       const targetAsset = AssetItem(
         id: '1',
         code: 'AST-001',
@@ -164,6 +167,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState();
+      state.setLanguage(AppLanguage.english);
       await tester.pumpWidget(
         MaterialApp(
           home: LoginScreen(state: state),
@@ -171,15 +175,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Modern Passwordless Google SSO & Workstation PIN
+      // Fast 4-Digit PIN & Google Sign-In
+      expect(find.text('4-Digit PIN'), findsWidgets);
       expect(find.text('Continue with Google'), findsOneWidget);
-      expect(find.text('Workstation PIN / Shift Quick Switch'), findsOneWidget);
 
       // Open Terminal PIN Workstation dialog
-      await tester.tap(find.text('Workstation PIN / Shift Quick Switch'));
+      await tester.tap(find.text('4-Digit PIN').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Workstation Terminal Access'), findsOneWidget);
+      expect(find.text('PIN Sign-In'), findsOneWidget);
       expect(find.text('Staff ID:'), findsOneWidget);
 
       // Numeric keypad 0-9, Clear, Backspace
@@ -209,6 +213,7 @@ void main() {
       expect(parsed.isRead, isFalse);
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       await state.openNotification(parsed);
       expect(state.activeModule, equals(AppModule.usersAccess));
       expect(state.consumePendingNavigationTab(), equals('holding_queue'));
@@ -290,6 +295,35 @@ void main() {
       expect(submittedPins, equals(['9999', '1234']));
       expect(dialogResult, equals('EMP-1001'));
       expect(find.text('Authorize Staff Activation'), findsNothing);
+    });
+
+    testWidgets('PendingActivationScreen renders concise bilingual labels in English and Swahili', (tester) async {
+      final state = AppState();
+      state.setLanguage(AppLanguage.english);
+      state.loginWithUserData({
+        'fullName': 'Amina Hassan',
+        'email': 'amina@magique.co.tz',
+        'department': 'Bar',
+        'status': 'PendingActivation',
+        'authorizedModules': ['systemHub'],
+      });
+
+      await tester.pumpWidget(MaterialApp(home: PendingActivationScreen(state: state)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending Account'), findsOneWidget);
+      expect(find.text('Waiting Approval'), findsNWidgets(2));
+      expect(find.text('Sign Out'), findsOneWidget);
+      expect(find.text('Refresh'), findsOneWidget);
+
+      state.setLanguage(AppLanguage.swahili);
+      await tester.pumpWidget(MaterialApp(home: PendingActivationScreen(state: state)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Akaunti Inasubiri'), findsOneWidget);
+      expect(find.text('Inasubiri Idhini'), findsNWidgets(2));
+      expect(find.text('Toka'), findsOneWidget);
+      expect(find.text('Sasisha'), findsOneWidget);
     });
   });
 }

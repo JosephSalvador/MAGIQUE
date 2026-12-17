@@ -134,6 +134,9 @@ class AppState extends ChangeNotifier {
   bool _requiresPinSetup = false;
   bool get requiresPinSetup => _requiresPinSetup;
 
+  bool _requiresPasswordChange = false;
+  bool get requiresPasswordChange => _requiresPasswordChange;
+
   // --- Shared Bar POS Terminal Config (Never-Blank Idle Timeout & Provisioning) ---
   bool _posTerminalProvisioned = false;
   bool get posTerminalProvisioned => _posTerminalProvisioned;
@@ -190,6 +193,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void markPasswordChangeComplete() {
+    _requiresPasswordChange = false;
+    notifyListeners();
+  }
+
   UserRole _currentRole = UserRole.managingDirector;
   UserRole get currentRole => _currentRole;
 
@@ -223,19 +231,57 @@ class AppState extends ChangeNotifier {
   int _subScreenIndex = 0;
   int get subScreenIndex => _subScreenIndex;
 
-  // Multi-Business Scoping: Owner can view All Businesses (null) or filter by subsidiary
+  // Multi-Business Scoping: Owner/Global can view All Businesses (null) or filter by subsidiary.
+  // BusinessUnit-scoped staff are strictly restricted to their assigned Business Unit(s).
   String? _selectedBusinessUnitId;
-  String? get selectedBusinessUnitId => _selectedBusinessUnitId;
+  String? get selectedBusinessUnitId {
+    if (!currentPersona.canViewAllBusinessUnits) {
+      final allowed = currentPersona.allowedBusinessUnitIds;
+      if (allowed.isNotEmpty) {
+        if (_selectedBusinessUnitId != null && allowed.contains(_selectedBusinessUnitId)) {
+          return _selectedBusinessUnitId;
+        }
+        return allowed.first;
+      }
+    }
+    return _selectedBusinessUnitId;
+  }
+
+  List<BusinessUnit> get accessibleBusinessUnits {
+    if (currentPersona.canViewAllBusinessUnits) {
+      return businessUnits;
+    }
+    final allowed = currentPersona.allowedBusinessUnitIds;
+    if (allowed.isEmpty) {
+      return businessUnits;
+    }
+    final filtered = businessUnits.where((b) => allowed.contains(b.id)).toList();
+    return filtered.isNotEmpty ? List.unmodifiable(filtered) : businessUnits;
+  }
 
   void selectBusinessUnit(String? unitId) {
+    if (!currentPersona.canViewAllBusinessUnits) {
+      final allowed = currentPersona.allowedBusinessUnitIds;
+      if (allowed.isNotEmpty) {
+        if (unitId == null || !allowed.contains(unitId)) {
+          _selectedBusinessUnitId = allowed.first;
+          notifyListeners();
+          return;
+        }
+      }
+    }
     _selectedBusinessUnitId = unitId;
     notifyListeners();
   }
 
-  BusinessUnit get currentBusinessUnit => businessUnits.firstWhere(
-        (b) => b.id == _selectedBusinessUnitId,
-        orElse: () => businessUnits.first,
-      );
+  BusinessUnit get currentBusinessUnit {
+    final activeId = selectedBusinessUnitId;
+    final pool = accessibleBusinessUnits;
+    return pool.firstWhere(
+      (b) => b.id == activeId,
+      orElse: () => pool.first,
+    );
+  }
 
   // Registered Companies / Offices (Mutable to allow registering new companies)
   final List<BusinessUnit> _businessUnits = [
@@ -728,6 +774,13 @@ class AppState extends ChangeNotifier {
     // Set custom persona for this authenticated session
     _currentRole = mappedRole;
     final rawRoleTitle = (userData['roleTitle'] ?? userData['role'] ?? mappedRole.name).toString();
+    final extraBuIds = (userData['additionalBusinessUnitIds'] is List)
+        ? (userData['additionalBusinessUnitIds'] as List)
+            .map((e) => e.toString())
+            .where((e) => e.trim().isNotEmpty)
+            .toList()
+        : const <String>[];
+    final primaryBuId = userData['businessUnitId']?.toString();
     _customPersona = RolePersona(
       role: mappedRole,
       title: _formatRoleTitle(rawRoleTitle),
@@ -738,15 +791,26 @@ class AppState extends ChangeNotifier {
       authorizedModules: authModules.isNotEmpty ? authModules : (personas[mappedRole]?.authorizedModules ?? const [AppModule.systemHub]),
       accountStatus: mappedStatus,
       scope: (userData['scope'] == 0 || userData['scope'] == 'Global') ? UserScope.global : UserScope.businessUnit,
-      businessUnitId: userData['businessUnitId']?.toString(),
+      businessUnitId: primaryBuId,
+      additionalBusinessUnitIds: extraBuIds,
       businessUnitName: userData['businessUnitName'] ?? 'Magique Group Holding',
       officeLocation: userData['officeLocation'] ?? 'Masaki Creative Hub',
     );
+
+    // Enforce company scope immediately upon login:
+    // Global/Owner users default to All Companies (null); BusinessUnit staff lock to their primary company.
+    if (_customPersona!.canViewAllBusinessUnits) {
+      _selectedBusinessUnitId = null;
+    } else if (_customPersona!.allowedBusinessUnitIds.isNotEmpty) {
+      _selectedBusinessUnitId = _customPersona!.allowedBusinessUnitIds.first;
+    }
 
     // Post-login PIN setup: prompt active staff who haven't set a PIN yet (or need PIN rotation)
     _hasPin = userData['hasPin'] != false;
     _requiresPinSetup = mappedStatus == AccountStatus.active &&
         (!_hasPin || userData['pinResetDue'] == true);
+    _requiresPasswordChange = mappedStatus == AccountStatus.active &&
+        (userData['mustChangePassword'] == true);
 
     // If active module is not in authorized list, select first available
     if (!_customPersona!.authorizedModules.contains(_activeModule)) {
@@ -956,6 +1020,7 @@ class AppState extends ChangeNotifier {
                   : (statusStr == 'PendingActivation' ? 'Never (Provisional Registration)' : 'Never'),
               status: statusStr,
               pinResetDue: u['pinResetDue'] == true,
+              hasPendingInitialCredentials: u['hasPendingInitialCredentials'] == true,
               scope: scope,
               accountStatus: acctStatus,
               businessUnitId: u['businessUnitId']?.toString(),
@@ -1692,6 +1757,7 @@ class AppState extends ChangeNotifier {
     _currentUserId = null;
     _hasPin = true;
     _requiresPinSetup = false;
+    _requiresPasswordChange = false;
     _hasSyncedLiveData = false;
     _lastSyncedAt = null;
     ApiService.logoutAndRevoke();
@@ -2132,17 +2198,33 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    final rawClass = (a['assetClass'] as num?)?.toInt();
-    final assetClass = (rawClass != null && rawClass >= 1 && rawClass < AssetClass.values.length)
-        ? AssetClass.values[rawClass]
-        : (trackingType == AssetTrackingType.bulkQuantity
-            ? AssetClass.bulkAndConsumables
-            : AssetClass.mediaAndProduction);
+    final rawClassVal = a['assetClass'];
+    AssetClass assetClass = trackingType == AssetTrackingType.bulkQuantity
+        ? AssetClass.bulkAndConsumables
+        : AssetClass.mediaAndProduction;
+    if (rawClassVal is num) {
+      final idx = rawClassVal.toInt();
+      if (idx >= 1 && idx < AssetClass.values.length) {
+        assetClass = AssetClass.values[idx];
+      }
+    } else if (rawClassVal is String && rawClassVal.trim().isNotEmpty) {
+      final norm = rawClassVal.trim().toLowerCase();
+      final matched = AssetClass.values.where((v) => v.name.toLowerCase() == norm).firstOrNull;
+      if (matched != null) assetClass = matched;
+    }
 
-    final rawDep = (a['depreciationMethod'] as num?)?.toInt();
-    final depreciationMethod = (rawDep != null && rawDep >= 0 && rawDep < DepreciationMethod.values.length)
-        ? DepreciationMethod.values[rawDep]
-        : DepreciationMethod.straightLine;
+    final rawDepVal = a['depreciationMethod'];
+    DepreciationMethod depreciationMethod = DepreciationMethod.straightLine;
+    if (rawDepVal is num) {
+      final idx = rawDepVal.toInt();
+      if (idx >= 0 && idx < DepreciationMethod.values.length) {
+        depreciationMethod = DepreciationMethod.values[idx];
+      }
+    } else if (rawDepVal is String && rawDepVal.trim().isNotEmpty) {
+      final norm = rawDepVal.trim().toLowerCase();
+      final matched = DepreciationMethod.values.where((v) => v.name.toLowerCase() == norm).firstOrNull;
+      if (matched != null) depreciationMethod = matched;
+    }
 
     Map<String, dynamic> parsedAttrs = const {};
     final rawAttrs = a['classAttributesJson'] ?? a['classAttributes'];

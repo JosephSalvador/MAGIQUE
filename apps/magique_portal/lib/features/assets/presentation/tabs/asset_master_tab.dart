@@ -18,13 +18,7 @@ import '../components/batch_print_dialog.dart';
 import '../components/direct_network_print_dialog.dart';
 import 'quick_register_tab.dart';
 
-/// Screen 3.1: Master Asset Inventory Hub (Katalogi Kuu ya Vifaa).
-/// Standalone, Amazon/Odoo-inspired enterprise inventory workspace.
-/// Features:
-/// - Standalone Breadcrumb & Executive Title Header with live branch scope.
-/// - Interactive 4-Card KPI Status Bar (Click to filter: Total, Available, Deployed, Repair).
-/// - Universal Search & Camera/Hardware Barcode Scanning (Works across both Card & Table views).
-/// - Responsive layout optimized for Small (Mobile 360-480px), Medium (Tablet 600-1000px), and Large (Desktop 1024px+).
+/// Screen 3.1: All Assets (Vifaa Vyote).
 class AssetMasterTab extends StatefulWidget {
   final AppState state;
   final Function(AssetItem asset) onPrintLabel;
@@ -140,9 +134,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           widget.state.checkInAsset(assetId: matched.id);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(isSwahili
-                  ? 'Kifaa ${matched.name} kimepokelewa stoo!'
-                  : 'Asset ${matched.name} returned to store!'),
+              content: Text(isSwahili ? 'Kimepokelewa: ${matched.name}' : 'Returned: ${matched.name}'),
               backgroundColor: AppColors.successGreen,
             ),
           );
@@ -200,7 +192,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       case AssetClass.all:
         return Icons.all_inclusive_rounded;
       case AssetClass.mediaAndProduction:
-        return Icons.videocam_rounded;
+        return Icons.movie_creation_rounded;
       case AssetClass.itAndOffice:
         return Icons.laptop_mac_rounded;
       case AssetClass.hospitalityAndMachinery:
@@ -311,9 +303,9 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
 
         const SizedBox(height: 12),
 
-        // 2. Interactive 4-Card KPI Status Strip (Amazon/Odoo Metric Click-to-Filter)
+        // 2. Interactive 4-Card KPI Status Strip (Traffic-Light Semantics)
         _buildInteractiveKpiStrip(
-          isSwahili: isSwahili,
+          s: s,
           totalCount: totalCount,
           availableCount: availableCount,
           deployedCount: deployedCount,
@@ -322,7 +314,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
 
         const SizedBox(height: 14),
 
-        // 3. Universal Search & Camera Scan Command Bar (Universal across Card & Table views)
+        // 3. Universal Search & Tag Scan Command Bar
         _buildUniversalCommandBar(
           s: s,
           isSwahili: isSwahili,
@@ -334,7 +326,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
         // 4. Active Filters Indicator & Quick Reset
         if (hasActiveFilters) ...[
           const SizedBox(height: 8),
-          _buildActiveFilterIndicator(isSwahili: isSwahili, resultCount: filteredList.length),
+          _buildActiveFilterIndicator(s: s, isSwahili: isSwahili, resultCount: filteredList.length),
         ],
 
         const SizedBox(height: 14),
@@ -422,9 +414,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                         widget.state.checkInAsset(assetId: a.id);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(isSwahili
-                                ? 'Kifaa ${a.name} kimepokelewa stoo!'
-                                : 'Asset ${a.name} returned to store!'),
+                            content: Text(isSwahili ? 'Kimepokelewa: ${a.name}' : 'Returned: ${a.name}'),
                             backgroundColor: AppColors.successGreen,
                           ),
                         );
@@ -437,9 +427,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
               // Mobile / Card View Item Counter
               Center(
                 child: Text(
-                  isSwahili
-                      ? 'Inaonyesha vifaa ${filteredList.length} kati ya $totalCount'
-                      : 'Showing ${filteredList.length} of $totalCount assets',
+                  '${filteredList.length} / $totalCount',
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -462,91 +450,72 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
     final persona = widget.state.currentPersona;
     final isOnline = ApiService.hasActiveSession;
 
-    final headerTextColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final headerTextColumn = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        // Breadcrumb
         Text(
-          s.assetMasterEyebrow,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          s.assetMasterTitle,
           style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textMuted,
-            letterSpacing: 1.1,
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: AppColors.textPrimary,
+            letterSpacing: -0.4,
           ),
         ),
-        const SizedBox(height: 2),
-        // Title & Scope Badge Row
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              s.assetMasterTitle,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-                letterSpacing: -0.4,
-              ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: persona.isGroupOwner
+                ? AppColors.primaryBlue.withValues(alpha: 0.08)
+                : AppColors.warningAmber.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: (persona.isGroupOwner ? AppColors.primaryBlue : AppColors.warningAmber)
+                  .withValues(alpha: 0.25),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: persona.isGroupOwner
-                    ? AppColors.primaryBlue.withValues(alpha: 0.08)
-                    : AppColors.purpleAccent.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: (persona.isGroupOwner ? AppColors.primaryBlue : AppColors.purpleAccent)
-                      .withValues(alpha: 0.25),
+          ),
+          child: Text(
+            persona.isGroupOwner
+                ? s.allCompaniesHolding
+                : (persona.businessUnitName ?? (isSwahili ? 'Tawi' : 'Branch')),
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: persona.isGroupOwner ? AppColors.primaryBlue : AppColors.warningAmber,
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.borderLight),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: isOnline ? AppColors.successGreen : AppColors.textMuted,
+                  shape: BoxShape.circle,
                 ),
               ),
-              child: Text(
-                persona.isGroupOwner
-                    ? (isSwahili ? 'Kampuni Zote (Holding)' : 'Global Consolidated Scope')
-                    : (persona.businessUnitName ?? (isSwahili ? 'Tawi la Kazi' : 'Branch Scope')),
+              const SizedBox(width: 5),
+              Text(
+                isOnline ? 'Online' : 'Offline',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
-                  color: persona.isGroupOwner ? AppColors.primaryBlue : AppColors.purpleAccent,
+                  color: isOnline ? AppColors.textPrimary : AppColors.textMuted,
                 ),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: isOnline ? AppColors.successGreen : AppColors.textMuted,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    isOnline ? 'Online' : 'Offline',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: isOnline ? AppColors.textPrimary : AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -586,9 +555,9 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
     );
   }
 
-  /// 2. Interactive 4-Card Status Bar (Amazon/Odoo Style)
+  /// 2. Interactive 4-Card Status Bar (Traffic-Light Semantics)
   Widget _buildInteractiveKpiStrip({
-    required bool isSwahili,
+    required AppStrings s,
     required int totalCount,
     required int availableCount,
     required int deployedCount,
@@ -605,7 +574,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           filterKey: 'all',
           icon: Icons.inventory_2_outlined,
           color: AppColors.primaryBlue,
-          label: isSwahili ? 'Jumla ya Vifaa' : 'Total Equipment',
+          label: s.assetMasterTitle,
           count: totalCount,
           isSelected: _statusFilter == 'all',
         ),
@@ -613,23 +582,23 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           filterKey: 'available',
           icon: Icons.warehouse_outlined,
           color: AppColors.successGreen,
-          label: isSwahili ? 'Stoo / Tayari' : 'In Store (Available)',
+          label: s.statusInStore,
           count: availableCount,
           isSelected: _statusFilter == 'available',
         ),
         _buildKpiCard(
           filterKey: 'deployed',
           icon: Icons.local_shipping_outlined,
-          color: AppColors.purpleAccent,
-          label: isSwahili ? 'Viko Nje' : 'Out in Use',
+          color: AppColors.warningAmber,
+          label: s.statusAtEvent,
           count: deployedCount,
           isSelected: _statusFilter == 'deployed',
         ),
         _buildKpiCard(
           filterKey: 'repair',
           icon: Icons.build_circle_outlined,
-          color: repairCount > 0 ? AppColors.warningAmber : AppColors.tealAccent,
-          label: isSwahili ? 'Karakana / Fundi' : 'Workshop Repair',
+          color: repairCount > 0 ? AppColors.dangerRed : AppColors.successGreen,
+          label: s.statusInRepair,
           count: repairCount,
           isSelected: _statusFilter == 'repair',
         ),
@@ -742,9 +711,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       controller: _searchCtrl,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
-        hintText: isSwahili
-            ? 'Tafuta kwa jina, tag (MQ-...), serial...'
-            : 'Search by item name, tag, serial...',
+        hintText: s.searchGunHint,
         prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textSecondary),
         suffixIcon: _searchCtrl.text.isNotEmpty
             ? IconButton(
@@ -774,9 +741,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
       ),
     );
 
-    final isTablet = Responsive.isTablet(context);
-
-    final cameraScanButton = Container(
+    final scanTagButton = Container(
       height: 38,
       decoration: BoxDecoration(
         color: Colors.white,
@@ -789,16 +754,12 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           visualDensity: VisualDensity.compact,
           foregroundColor: AppColors.primaryBlue,
         ),
-        icon: Icon(
-          (isMobile || isTablet) ? Icons.qr_code_scanner_rounded : Icons.barcode_reader,
+        icon: const Icon(
+          Icons.qr_code_scanner_rounded,
           size: 17,
         ),
         label: Text(
-          isMobile
-              ? (isSwahili ? 'Scan' : 'Scan')
-              : (isTablet
-                  ? (isSwahili ? 'Scan QR (Tablet)' : 'Scan Camera (Tablet)')
-                  : (isSwahili ? 'Scanner ya Barcode' : 'Barcode Scanner')),
+          s.btnScanCamera,
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
         ),
         onPressed: () => OpticalScannerModal.show(context, widget.state, (asset) {
@@ -816,9 +777,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
               widget.state.checkInAsset(assetId: asset.id);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(isSwahili
-                      ? 'Kifaa ${asset.name} kimepokelewa stoo!'
-                      : 'Asset ${asset.name} returned to store!'),
+                  content: Text(isSwahili ? 'Kimepokelewa: ${asset.name}' : 'Returned: ${asset.name}'),
                   backgroundColor: AppColors.successGreen,
                 ),
               );
@@ -948,21 +907,21 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             'Magique_Asset_Inventory_Register_$timestamp.csv',
           );
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Exported Company Asset Inventory List!'),
+            SnackBar(
+              content: Text(isSwahili ? 'Orodha imepakuliwa' : 'List exported'),
               backgroundColor: AppColors.successGreen,
             ),
           );
         }
       },
       itemBuilder: (context) => [
-        const PopupMenuItem(
+        PopupMenuItem(
           value: 'excel',
           child: Row(
             children: [
-              Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
-              SizedBox(width: 8),
-              Text('Export Excel / Spreadsheet'),
+              const Icon(Icons.table_chart_rounded, size: 16, color: AppColors.tealAccent),
+              const SizedBox(width: 8),
+              Text(isSwahili ? 'Pakua Excel' : 'Export Excel'),
             ],
           ),
         ),
@@ -972,7 +931,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             children: [
               const Icon(Icons.download_rounded, size: 16, color: AppColors.textSecondary),
               const SizedBox(width: 8),
-              Text(isSwahili ? 'Pakua CSV (Audit)' : 'Download CSV'),
+              Text(isSwahili ? 'Pakua CSV' : 'Download CSV'),
             ],
           ),
         ),
@@ -1009,7 +968,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             children: [
               Expanded(child: searchField),
               const SizedBox(width: 8),
-              cameraScanButton,
+              scanTagButton,
             ],
           ),
           const SizedBox(height: 8),
@@ -1031,7 +990,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           children: [
             Expanded(child: searchField),
             const SizedBox(width: 8),
-            cameraScanButton,
+            scanTagButton,
             const SizedBox(width: 8),
             exportMenu,
             const SizedBox(width: 8),
@@ -1046,16 +1005,17 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
 
   /// 4. Active Filters Indicator Bar
   Widget _buildActiveFilterIndicator({
+    required AppStrings s,
     required bool isSwahili,
     required int resultCount,
   }) {
     String statusDesc = '';
     if (_statusFilter == 'available') {
-      statusDesc = isSwahili ? 'Stoo / Tayari' : 'In Store';
+      statusDesc = s.statusInStore;
     } else if (_statusFilter == 'deployed') {
-      statusDesc = isSwahili ? 'Viko Nje' : 'Out in Use';
+      statusDesc = s.statusAtEvent;
     } else if (_statusFilter == 'repair') {
-      statusDesc = isSwahili ? 'Karakana / Fundi' : 'In Repair';
+      statusDesc = s.statusInRepair;
     }
 
     return Container(
@@ -1072,8 +1032,8 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           Expanded(
             child: Text(
               isSwahili
-                  ? 'Vichujio vimewashwa${statusDesc.isNotEmpty ? ' [$statusDesc]' : ''} • Vifaa $resultCount'
-                  : 'Filters active${statusDesc.isNotEmpty ? ' [$statusDesc]' : ''} • $resultCount matching',
+                  ? '${statusDesc.isNotEmpty ? '$statusDesc · ' : ''}Vifaa $resultCount'
+                  : '${statusDesc.isNotEmpty ? '$statusDesc · ' : ''}$resultCount shown',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -1091,7 +1051,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text(
-              isSwahili ? 'Futa vichujio' : 'Clear filters',
+              isSwahili ? 'Futa' : 'Clear',
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -1104,7 +1064,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
     );
   }
 
-  /// 5. Empty State (Amazon Minimalist Style with 1-Click Demo Seed)
+  /// 5. Empty State
   Widget _buildEmptyState({
     required bool isSwahili,
     required bool hasActiveFilters,
@@ -1144,7 +1104,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             ),
             const SizedBox(height: 12),
             Text(
-              isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
+              isSwahili ? 'Hakuna vifaa' : 'No assets',
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 16,
@@ -1165,9 +1125,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            isSwahili
-                                ? 'Vifaa 7 vya mfano vimewekwa stoo!'
-                                : 'Loaded 7 realistic demo assets into catalog!',
+                            isSwahili ? 'Vifaa 7 vimewekwa' : '7 demo items loaded',
                           ),
                         ),
                       ],
@@ -1177,9 +1135,9 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
                   ),
                 );
               },
-              icon: const Icon(Icons.auto_awesome_rounded, size: 16, color: AppColors.purpleAccent),
+              icon: const Icon(Icons.inventory_2_outlined, size: 16, color: AppColors.primaryBlue),
               label: Text(
-                isSwahili ? 'Weka Vifaa vya Mfano (Demo)' : 'Load Demo Inventory',
+                isSwahili ? 'Weka Mfano' : 'Load Demo',
                 style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary, fontSize: 13),
               ),
               style: OutlinedButton.styleFrom(
@@ -1207,7 +1165,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
           const Icon(Icons.inventory_2_outlined, size: 36, color: AppColors.textMuted),
           const SizedBox(height: 12),
           Text(
-            isSwahili ? 'Hakuna vifaa vilivyopatikana' : 'No assets found',
+            isSwahili ? 'Hakuna vifaa' : 'No assets',
             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.textPrimary),
           ),
           if (hasActiveFilters) ...[
@@ -1215,7 +1173,7 @@ class _AssetMasterTabState extends State<AssetMasterTab> {
             OutlinedButton.icon(
               onPressed: _resetAllFilters,
               icon: const Icon(Icons.clear_all_rounded, size: 15),
-              label: Text(isSwahili ? 'Futa Vichujio' : 'Clear Filters'),
+              label: Text(isSwahili ? 'Futa' : 'Clear'),
               style: OutlinedButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),

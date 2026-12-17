@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
-import 'package:magique_hardware/services/hardware_scanner_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
+import 'package:magique_hardware/services/hardware_scanner_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import 'package:magique_ui/shared/widgets/common_widgets.dart';
 
 class ReturnCheckinTab extends StatefulWidget {
@@ -25,32 +26,27 @@ class ReturnCheckinTab extends StatefulWidget {
 }
 
 class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
-  int _activeMode = 0; // 0: Rapid Scanner Ingest, 1: Bulk Return by Gig, 2: Single Inspection
+  int _activeMode = 0; // 0: Quick Scan, 1: By Event, 2: Single Return
   String? _assetId;
-  final TextEditingController _qtyController = TextEditingController(text: '1');
+  int _qtyReturned = 1;
   bool _isDamaged = false;
   final TextEditingController _damageNotesController = TextEditingController();
 
-  // Rapid Scan Activity Log
   final List<String> _rapidScanLog = [];
-
-  // Bulk Return Selected Gig
   String? _selectedGigForBulkReturn;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialQuantity != null) {
-      _qtyController.text = widget.initialQuantity.toString();
+    if (widget.initialQuantity != null && widget.initialQuantity! > 0) {
+      _qtyReturned = widget.initialQuantity!;
     }
 
-    // Default gig for bulk return
     final activeGigs = _getActiveGigs();
     if (activeGigs.isNotEmpty) {
       _selectedGigForBulkReturn = activeGigs.first;
     }
 
-    // Zero-Click Hardware Barcode Gun Listener
     HardwareScannerService.instance.registerListener('return_checkin_tab', (scannedBarcode) {
       if (!mounted) return;
       _handleBarcodeScan(scannedBarcode);
@@ -60,7 +56,6 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
   @override
   void dispose() {
     HardwareScannerService.instance.unregisterListener('return_checkin_tab');
-    _qtyController.dispose();
     _damageNotesController.dispose();
     super.dispose();
   }
@@ -74,42 +69,52 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
   }
 
   void _handleBarcodeScan(String barcode) {
+    final sw = widget.state.isSwahili;
     final matched = widget.state.lookupAssetByScan(barcode);
     if (matched == null) {
-      _showFeedback('Scanned tag "$barcode" not found in registry.', isError: true);
+      _showFeedback(sw ? 'Haikupatikana: $barcode' : 'Not found: $barcode', isError: true);
       return;
     }
 
     if (_activeMode == 0) {
-      // Rapid Ingest Mode: Automatically checks in 1 unit instantly!
       final success = widget.state.checkInAsset(
         assetId: matched.displayTag,
         quantityReturned: 1,
         isDamaged: _isDamaged,
-        damageNotes: _isDamaged ? (_damageNotesController.text.trim().isNotEmpty ? _damageNotesController.text.trim() : 'Flagged damaged during rapid unload') : null,
+        damageNotes: _isDamaged
+            ? (_damageNotesController.text.trim().isNotEmpty
+                ? _damageNotesController.text.trim()
+                : (sw ? 'Kimeharibika' : 'Damaged'))
+            : null,
       );
 
       setState(() {
         final timeStr = TimeOfDay.now().format(context);
         if (success) {
+          final statusTag = sw ? (_isDamaged ? 'IMEHARIBIKA' : 'SAWA') : (_isDamaged ? 'DAMAGED' : 'OK');
           _rapidScanLog.insert(
             0,
-            '$timeStr · [${matched.displayTag}] ${matched.name} checked into ${matched.storageLocationNote ?? "Warehouse"} (${_isDamaged ? "DAMAGED" : "INTACT"})',
+            '$timeStr · [${matched.displayTag}] ${matched.name} ($statusTag)',
           );
-          _showFeedback('Rapid Check-In: "${matched.name}" restored to store inventory!', isSuccess: true);
+          _showFeedback(
+            sw ? 'Imerudi: ${matched.name}' : 'Returned: ${matched.name}',
+            isSuccess: true,
+          );
         } else {
-          _showFeedback('Failed to return "${matched.name}": Item may already be marked Available.', isError: true);
+          _showFeedback(
+            sw ? 'Tayari ipo stoo: ${matched.name}' : 'Already in store: ${matched.name}',
+            isError: true,
+          );
         }
       });
     } else {
-      // Sets selected asset in the form
       setState(() {
         _assetId = matched.id;
         if (matched.trackingType == AssetTrackingType.serialized) {
-          _qtyController.text = '1';
+          _qtyReturned = 1;
         }
       });
-      _showFeedback('Selected "${matched.name} (${matched.displayTag})"');
+      _showFeedback('${matched.name} (${matched.displayTag})');
     }
   }
 
@@ -118,7 +123,9 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? AppColors.dangerRed : (isSuccess ? AppColors.successGreen : AppColors.primaryBlue),
+        backgroundColor: isError
+            ? AppColors.dangerRed
+            : (isSuccess ? AppColors.successGreen : AppColors.primaryBlue),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -127,10 +134,15 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(widget.state.currentLanguage);
-    final activeItems = widget.state.assets.where((a) =>
-        a.status == 'On Location (Gig)' || a.status == 'In Use' || a.status == 'Personal Custody' || a.status == 'Inter-Company Loan').toList();
+    final sw = widget.state.isSwahili;
+    final activeItems = widget.state.assets
+        .where((a) =>
+            a.status == 'On Location (Gig)' ||
+            a.status == 'In Use' ||
+            a.status == 'Personal Custody' ||
+            a.status == 'Inter-Company Loan')
+        .toList();
 
-    // Check if initial tag matches
     if (_assetId == null && widget.initialAssetShortTag != null) {
       final match = activeItems.where((a) => a.displayTag == widget.initialAssetShortTag).firstOrNull;
       if (match != null) {
@@ -155,11 +167,29 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
             clipBehavior: Clip.antiAlias,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final expandTabs = constraints.maxWidth >= 760;
+                final expandTabs = constraints.maxWidth >= 600;
                 final tabs = [
-                  _buildModeTab(0, 'Rapid Laser Ingest (Truck Unload)', Icons.flash_on_rounded, AppColors.tealAccent, expanded: expandTabs),
-                  _buildModeTab(1, 'Bulk Return by Gig / Project (${activeGigs.length})', Icons.all_inbox_rounded, AppColors.primaryBlue, expanded: expandTabs),
-                  _buildModeTab(2, 'Single Item Inspection', Icons.search_rounded, AppColors.purpleAccent, expanded: expandTabs),
+                  _buildModeTab(
+                    0,
+                    sw ? 'Skani Haraka' : 'Quick Scan',
+                    Icons.qr_code_scanner_rounded,
+                    AppColors.tealAccent,
+                    expanded: expandTabs,
+                  ),
+                  _buildModeTab(
+                    1,
+                    sw ? 'Kwa Tukio (${activeGigs.length})' : 'By Event (${activeGigs.length})',
+                    Icons.all_inbox_rounded,
+                    AppColors.primaryBlue,
+                    expanded: expandTabs,
+                  ),
+                  _buildModeTab(
+                    2,
+                    sw ? 'Kifaa Kimoja' : 'Single Return',
+                    Icons.assignment_turned_in_rounded,
+                    AppColors.successGreen,
+                    expanded: expandTabs,
+                  ),
                 ];
                 if (expandTabs) {
                   return Row(children: tabs);
@@ -173,7 +203,6 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
           ),
         ),
 
-        // Main Content Area
         ResponsiveGrid(
           desktopColumns: 2,
           tabletColumns: 1,
@@ -181,7 +210,6 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
           spacing: AppSpacing.lg,
           runSpacing: AppSpacing.lg,
           children: [
-            // Left Card: Mode Action Gateway
             Card(
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -191,12 +219,13 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
               child: Padding(
                 padding: AppSpacing.paddingXl,
                 child: _activeMode == 0
-                    ? _buildRapidIngestView(s)
-                    : (_activeMode == 1 ? _buildBulkGigReturnView(s, activeGigs) : _buildSingleReturnView(s, activeItems)),
+                    ? _buildRapidIngestView(s, sw)
+                    : (_activeMode == 1
+                        ? _buildBulkGigReturnView(s, sw, activeGigs)
+                        : _buildSingleReturnView(s, sw, activeItems)),
               ),
             ),
 
-            // Right Card: In-Field Assets or Live Scan Log
             Card(
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -213,41 +242,39 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                       children: [
                         Expanded(
                           child: Text(
-                            _activeMode == 0 ? 'Live Check-In Activity Stream' : 'Currently Deployed in Field',
+                            _activeMode == 0
+                                ? (sw ? 'Yaliyorudi' : 'Returned Log')
+                                : s.outOfStoreTitle,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(color: AppColors.primaryBlueTint, borderRadius: AppRadius.radiusPill),
-                          child: Text(
-                            _activeMode == 0 ? '${_rapidScanLog.length} Ingested' : '${activeItems.length} in Custody',
-                            style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11, fontWeight: FontWeight.w800),
-                          ),
+                        MagiqueStatusBadge.trafficLight(
+                          status: _activeMode == 0
+                              ? '${_rapidScanLog.length}'
+                              : (sw ? '${activeItems.length} Nje' : '${activeItems.length} Out'),
+                          tone: _activeMode == 0
+                              ? TrafficLightTone.green
+                              : (activeItems.isEmpty ? TrafficLightTone.green : TrafficLightTone.amber),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      _activeMode == 0
-                          ? 'Real-time ledger of items restored to store custody during this unload shift'
-                          : 'Assets currently on gigs, in personal work custody, or on inter-company loans',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                     ),
                     const SizedBox(height: AppSpacing.base),
 
                     if (_activeMode == 0) ...[
                       if (_rapidScanLog.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 40),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
                           child: Center(
                             child: Column(
                               children: [
-                                Icon(Icons.barcode_reader, size: 36, color: AppColors.textMuted),
-                                SizedBox(height: 8),
-                                Text('Scan returned items with the barcode gun to watch this feed.', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                                const Icon(Icons.barcode_reader, size: 34, color: AppColors.textMuted),
+                                const SizedBox(height: 8),
+                                Text(
+                                  sw ? 'Skani stika kurejesha' : 'Scan asset to return',
+                                  style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                ),
                               ],
                             ),
                           ),
@@ -260,12 +287,16 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                           separatorBuilder: (_, __) => const Divider(height: 1),
                           itemBuilder: (context, idx) {
                             final log = _rapidScanLog[idx];
-                            final isDamaged = log.contains('DAMAGED');
+                            final isDamaged = log.contains('DAMAGED') || log.contains('IMEHARIBIKA');
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               child: Row(
                                 children: [
-                                  Icon(isDamaged ? Icons.warning_rounded : Icons.check_circle_rounded, color: isDamaged ? AppColors.warningAmber : AppColors.successGreen, size: 16),
+                                  Icon(
+                                    isDamaged ? Icons.warning_rounded : Icons.check_circle_rounded,
+                                    color: isDamaged ? AppColors.dangerRed : AppColors.successGreen,
+                                    size: 16,
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(log, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -280,42 +311,26 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                         Container(
                           padding: const EdgeInsets.all(24),
                           decoration: BoxDecoration(
-                            color: AppColors.cardSurface,
+                            color: AppColors.successGreenBg,
                             borderRadius: AppRadius.radiusMd,
-                            border: Border.all(color: AppColors.borderLight),
+                            border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
                           ),
                           child: Column(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppColors.successBg,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
-                                ),
-                                child: const Icon(Icons.check_circle_outline_rounded, size: 32, color: AppColors.successGreen),
+                              const Icon(Icons.check_circle_outline_rounded, size: 32, color: AppColors.successGreen),
+                              const SizedBox(height: 10),
+                              Text(
+                                s.allItemsAccounted,
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.successGreen),
                               ),
                               const SizedBox(height: 12),
-                              Text(
-                                s.isSwahili ? 'Vifaa Vyote Vipo Ghalani' : '100% In-Store Custody',
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.textPrimary),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                s.isSwahili
-                                    ? 'Hakuna vifaa vilivyo nje kwa sasa. Vifaa vyote vya kampuni viko salama stoo.'
-                                    : 'Zero assets currently deployed in the field. All company equipment is safely accounted for in warehouse storage.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                              ),
-                              const SizedBox(height: 14),
-                              OutlinedButton.icon(
-                                onPressed: () {
-                                  // Switch to dispatch view or refresh
-                                  widget.state.syncAllLiveDataFromApi();
-                                },
-                                icon: const Icon(Icons.sync_rounded, size: 15),
-                                label: Text(s.isSwahili ? 'Sasisha Hali ya Stoo' : 'Refresh Inventory Status'),
+                              SizedBox(
+                                height: 48,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => widget.state.syncAllLiveDataFromApi(),
+                                  icon: const Icon(Icons.sync_rounded, size: 15),
+                                  label: Text(s.refreshLabel),
+                                ),
                               ),
                             ],
                           ),
@@ -340,20 +355,23 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                                     children: [
                                       Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                                       Text(
-                                        '${item.assignedTo ?? "Field Job"} • ${item.currentProjectName ?? item.status}',
+                                        '${item.assignedTo ?? (sw ? 'Kwenye Kazi' : 'At Event')} · ${item.currentProjectName ?? _localizedOutStatus(item.normalizedStatus, s)}',
                                         style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
                                       ),
                                     ],
                                   ),
                                 ),
-                                TextButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _assetId = item.id;
-                                      _activeMode = 2; // Switch to single inspection
-                                    });
-                                  },
-                                  child: const Text('Inspect Return', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                SizedBox(
+                                  height: 48,
+                                  child: TextButton(
+                                    onPressed: () {
+                                      setState(() {
+                                        _assetId = item.id;
+                                        _activeMode = 2;
+                                      });
+                                    },
+                                    child: Text(s.btnSelectThis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                                  ),
                                 ),
                               ],
                             ),
@@ -370,13 +388,25 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
     );
   }
 
+  String _localizedOutStatus(String normalized, AppStrings s) {
+    final lower = normalized.trim().toLowerCase();
+    if (lower == 'personal custody' || lower == 'with staff') return s.statusWithStaff;
+    if (lower == 'on location (gig)' || lower == 'in use' || lower == 'at event') return s.statusAtEvent;
+    if (lower == 'workshop repair' || lower == 'maintenance' || lower == 'damaged' || lower == 'in repair') {
+      return s.statusInRepair;
+    }
+    if (lower == 'available' || lower == 'in store') return s.statusInStore;
+    return normalized;
+  }
+
   Widget _buildModeTab(int modeIndex, String label, IconData icon, Color color, {bool expanded = true}) {
     final isSelected = _activeMode == modeIndex;
     final tabContent = InkWell(
       onTap: () => setState(() => _activeMode = modeIndex),
       borderRadius: AppRadius.radiusLg,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
         decoration: BoxDecoration(
           color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
           border: Border(
@@ -390,30 +420,20 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
           mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 16, color: isSelected ? color : AppColors.textMuted),
+            Icon(icon, size: 17, color: isSelected ? color : AppColors.textMuted),
             const SizedBox(width: 8),
-            if (expanded)
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                    color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
-                  ),
-                ),
-              )
-            else
-              Text(
+            Flexible(
+              child: Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                   color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -421,7 +441,7 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
     return expanded ? Expanded(child: tabContent) : tabContent;
   }
 
-  Widget _buildRapidIngestView(AppStrings s) {
+  Widget _buildRapidIngestView(AppStrings s, bool sw) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -430,25 +450,21 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
             Container(
               padding: AppSpacing.paddingSm,
               decoration: BoxDecoration(color: AppColors.tealTint, borderRadius: AppRadius.radiusMd),
-              child: const Icon(Icons.flash_on_rounded, color: AppColors.tealAccent, size: 24),
+              child: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.tealAccent, size: 22),
             ),
             const SizedBox(width: AppSpacing.md),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Rapid Shipment Inbound Scanner Radar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  Text('Every barcode gun beep instantly checks in 1 item unit into store inventory', style: TextStyle(color: AppColors.textMuted, fontSize: 11.5)),
-                ],
+            Expanded(
+              child: Text(
+                s.quickReturnLabel,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.base),
 
-        // Big Scanner Ingest Target
         Container(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
             color: AppColors.tealAccent.withValues(alpha: 0.05),
             borderRadius: AppRadius.radiusLg,
@@ -456,18 +472,19 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
           ),
           child: Column(
             children: [
-              const Icon(Icons.barcode_reader, size: 48, color: AppColors.tealAccent),
+              const Icon(Icons.barcode_reader, size: 42, color: AppColors.tealAccent),
               const SizedBox(height: AppSpacing.sm),
-              const Text('Scanner Gun Ready & Listening', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.textPrimary)),
-              const SizedBox(height: 4),
-              const Text('Pull the trigger on incoming item tags to ingest immediately', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+              Text(
+                sw ? 'Kiskani Tayari' : 'Scanner Ready',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
               const SizedBox(height: AppSpacing.md),
               SizedBox(
-                width: 320,
+                width: 300,
                 child: TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Or enter tag manually & press Enter...',
-                    prefixIcon: Icon(Icons.keyboard_alt_outlined, size: 18),
+                  decoration: InputDecoration(
+                    hintText: sw ? 'Andika stika (MQ-)...' : 'Type tag (MQ-)...',
+                    prefixIcon: const Icon(Icons.keyboard_alt_outlined, size: 18),
                     isDense: true,
                   ),
                   onSubmitted: (val) {
@@ -478,32 +495,36 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.base),
 
-        // Quick Ingest Condition Switch (Material ancestor prevents ListTile splash assertion)
         Material(
-          color: AppColors.subtleSurface,
+          color: _isDamaged ? AppColors.dangerRedBg : AppColors.subtleSurface,
           shape: RoundedRectangleBorder(
             borderRadius: AppRadius.radiusMd,
-            side: const BorderSide(color: AppColors.borderLight),
+            side: BorderSide(
+              color: _isDamaged ? AppColors.dangerRed.withValues(alpha: 0.4) : AppColors.borderLight,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: AppSpacing.paddingMd,
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Flag Incoming Items as Damaged', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-              value: _isDamaged,
-              activeColor: AppColors.warningAmber,
-              onChanged: (val) => setState(() => _isDamaged = val),
+          child: SwitchListTile(
+            title: Text(
+              s.switchDamaged,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: _isDamaged ? AppColors.dangerRed : AppColors.textPrimary,
+              ),
             ),
+            value: _isDamaged,
+            activeColor: AppColors.dangerRed,
+            onChanged: (val) => setState(() => _isDamaged = val),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildBulkGigReturnView(AppStrings s, List<String> activeGigs) {
+  Widget _buildBulkGigReturnView(AppStrings s, bool sw, List<String> activeGigs) {
     final selectedGig = _selectedGigForBulkReturn;
     final gigItems = selectedGig != null
         ? widget.state.assetCheckoutHistory.where((h) => h.projectName == selectedGig && h.returnedAt == null).toList()
@@ -517,31 +538,33 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
             Container(
               padding: AppSpacing.paddingSm,
               decoration: BoxDecoration(color: AppColors.primaryBlueTint, borderRadius: AppRadius.radiusMd),
-              child: const Icon(Icons.all_inbox_rounded, color: AppColors.primaryBlue, size: 24),
+              child: const Icon(Icons.all_inbox_rounded, color: AppColors.primaryBlue, size: 22),
             ),
             const SizedBox(width: AppSpacing.md),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Bulk Gig & Tour Equipment Check-In', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  Text('Check in all equipment checked out for an entire production gig with a single authorization', style: TextStyle(color: AppColors.textMuted, fontSize: 11.5)),
-                ],
+            Expanded(
+              child: Text(
+                sw ? 'Rudisha Zote' : 'Bulk Return',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.base),
 
         if (activeGigs.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 36),
-            child: Center(child: Text('No active concert or gig dispatches currently in the field.', style: TextStyle(color: AppColors.textMuted))),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 30),
+            child: Center(
+              child: Text(
+                s.allItemsAccounted,
+                style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+              ),
+            ),
           )
         else ...[
           DropdownButtonFormField<String>(
             value: _selectedGigForBulkReturn ?? activeGigs.first,
-            decoration: const InputDecoration(labelText: 'Select Returning Gig / Production Job'),
+            decoration: InputDecoration(labelText: s.fieldJobName),
             items: activeGigs.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
             onChanged: (val) => setState(() => _selectedGigForBulkReturn = val),
           ),
@@ -560,83 +583,87 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('DEPLOYED ITEMS FOR $selectedGig', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textMuted)),
-                    Text('${gigItems.length} lines deployed', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primaryBlue)),
+                    Text(selectedGig ?? '', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                    Text('${gigItems.length}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryBlue)),
                   ],
                 ),
                 const SizedBox(height: 8),
-                for (final g in gigItems) ...[
+                for (final g in gigItems)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
-                        Text('[${g.shortTag}]', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5, color: AppColors.primaryBlue)),
+                        AssetTagBadge(tag: g.shortTag, fontSize: 10.5),
                         const SizedBox(width: 8),
                         Expanded(child: Text(g.assetName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
                         Text('${g.quantity}x', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ),
-                ],
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.base),
 
-          ElevatedButton.icon(
-            onPressed: gigItems.isEmpty
-                ? null
-                : () {
-                    final count = widget.state.bulkCheckInGig(_selectedGigForBulkReturn!);
-                    setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Bulk Ingest Complete: Successfully returned $count items from "$_selectedGigForBulkReturn"!'),
-                        backgroundColor: AppColors.successGreen,
-                      ),
-                    );
-                  },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.successGreen,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              onPressed: gigItems.isEmpty
+                  ? null
+                  : () {
+                      final count = widget.state.bulkCheckInGig(_selectedGigForBulkReturn!);
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(sw ? 'Vimerudi: $count' : 'Returned: $count'),
+                          backgroundColor: AppColors.successGreen,
+                        ),
+                      );
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.successGreen,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+              label: Text(
+                sw ? 'Pokea Zote (${gigItems.length})' : 'Return All (${gigItems.length})',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
-            icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-            label: Text('Check-In All ${gigItems.length} Items Intact', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ],
     );
   }
 
-  Widget _buildSingleReturnView(AppStrings s, List<AssetItem> activeItems) {
+  Widget _buildSingleReturnView(AppStrings s, bool sw, List<AssetItem> activeItems) {
+    final selectedId = _assetId ?? (activeItems.isNotEmpty ? activeItems.first.id : null);
+    final selectedAsset = activeItems.where((a) => a.id == selectedId).firstOrNull;
+    final maxReturn = selectedAsset != null
+        ? (selectedAsset.totalQuantity - selectedAsset.computedAvailableQuantity).clamp(1, 999)
+        : 99;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            const Icon(Icons.assignment_turned_in_rounded, color: AppColors.primaryBlue, size: 24),
+            const Icon(Icons.assignment_turned_in_rounded, color: AppColors.primaryBlue, size: 22),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: Text(
-                s.returnTitle,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
+              child: Text(s.returnTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(s.returnSubtitle, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.base),
 
-        // Select Asset
         Text(s.fieldSelectReturnAsset, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
         const SizedBox(height: AppSpacing.xxs),
         DropdownButtonFormField<String>(
-          value: _assetId ?? (activeItems.isNotEmpty ? activeItems.first.id : null),
+          value: selectedId,
           isExpanded: true,
           items: activeItems.map((a) {
-            final assignedStr = a.assignedTo ?? (widget.state.isSwahili ? 'Kazi ya Nje' : 'Field Job');
+            final assignedStr = a.assignedTo ?? (sw ? 'Kwenye Kazi' : 'At Event');
             return DropdownMenuItem(
               value: a.id,
               child: Text(
@@ -646,27 +673,47 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
             );
           }).toList(),
           onChanged: (val) {
-            if (val != null) setState(() => _assetId = val);
+            if (val != null) {
+              setState(() {
+                _assetId = val;
+                _qtyReturned = 1;
+              });
+            }
           },
         ),
         const SizedBox(height: AppSpacing.md),
 
-        // Quantity
-        Text(s.fieldQtyReturned, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-        const SizedBox(height: AppSpacing.xxs),
-        TextField(
-          controller: _qtyController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(hintText: '1'),
+        MagiqueQuickStepper(
+          label: s.fieldQtyReturned,
+          value: _qtyReturned.clamp(1, maxReturn),
+          min: 1,
+          max: maxReturn,
+          onChanged: (v) => setState(() => _qtyReturned = v),
         ),
         const SizedBox(height: AppSpacing.base),
 
-        // Damage Toggle
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(s.switchDamaged, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          value: _isDamaged,
-          onChanged: (val) => setState(() => _isDamaged = val),
+        Material(
+          color: _isDamaged ? AppColors.dangerRedBg : AppColors.subtleSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.radiusMd,
+            side: BorderSide(
+              color: _isDamaged ? AppColors.dangerRed.withValues(alpha: 0.4) : AppColors.borderLight,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SwitchListTile(
+            title: Text(
+              s.switchDamaged,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: _isDamaged ? AppColors.dangerRed : AppColors.textPrimary,
+              ),
+            ),
+            value: _isDamaged,
+            activeColor: AppColors.dangerRed,
+            onChanged: (val) => setState(() => _isDamaged = val),
+          ),
         ),
 
         if (_isDamaged) ...[
@@ -679,47 +726,44 @@ class _ReturnCheckinTabState extends State<ReturnCheckinTab> {
             decoration: InputDecoration(hintText: s.hintDamageNotes),
           ),
         ],
+        const SizedBox(height: AppSpacing.base),
 
-        const SizedBox(height: AppSpacing.lg),
+        SizedBox(
+          height: 48,
+          child: ElevatedButton.icon(
+            onPressed: activeItems.isEmpty
+                ? null
+                : () {
+                    if (selectedId == null) return;
+                    final assetObj = widget.state.assets.firstWhere((a) => a.id == selectedId, orElse: () => activeItems.first);
+                    final success = widget.state.checkInAsset(
+                      assetId: selectedId,
+                      quantityReturned: _qtyReturned,
+                      isDamaged: _isDamaged,
+                      damageNotes: _damageNotesController.text.trim().isNotEmpty
+                          ? _damageNotesController.text.trim()
+                          : null,
+                    );
 
-        ElevatedButton(
-          onPressed: () {
-            final assetId = _assetId ?? (activeItems.isNotEmpty ? activeItems.first.id : null);
-            if (assetId == null) return;
-            final qty = int.tryParse(_qtyController.text) ?? 1;
-            final assetObj = widget.state.assets.firstWhere((a) => a.id == assetId, orElse: () => activeItems.first);
-
-            final success = widget.state.checkInAsset(
-              assetId: assetId,
-              quantityReturned: qty,
-              isDamaged: _isDamaged,
-              damageNotes: _damageNotesController.text.trim().isNotEmpty ? _damageNotesController.text.trim() : null,
-            );
-
-            if (success) {
-              setState(() {
-                _assetId = null;
-                _damageNotesController.clear();
-                _isDamaged = false;
-              });
-              _showFeedback('Successfully checked in ${assetObj.name}!', isSuccess: true);
-            }
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _isDamaged ? AppColors.warningAmber : AppColors.successGreen,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(_isDamaged ? Icons.build_circle_outlined : Icons.check_circle_outline_rounded, size: 18),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                _isDamaged ? s.btnRouteToRepair : s.btnCompleteCleanReturn,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ],
+                    if (success) {
+                      setState(() {
+                        _assetId = null;
+                        _qtyReturned = 1;
+                        _damageNotesController.clear();
+                        _isDamaged = false;
+                      });
+                      _showFeedback(sw ? 'Imerudi: ${assetObj.name}' : 'Returned: ${assetObj.name}', isSuccess: true);
+                    }
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _isDamaged ? AppColors.dangerRed : AppColors.successGreen,
+              foregroundColor: Colors.white,
+            ),
+            icon: Icon(_isDamaged ? Icons.build_circle_outlined : Icons.check_circle_outline_rounded, size: 18),
+            label: Text(
+              _isDamaged ? s.btnRouteToRepair : s.btnCompleteCleanReturn,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ),
       ],

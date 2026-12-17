@@ -16,6 +16,7 @@ void main() {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       state = AppState();
+      state.setLanguage(AppLanguage.english);
       state.assets.addAll([
         const AssetItem(
           id: '1',
@@ -164,6 +165,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final emptyState = AppState();
+      emptyState.setLanguage(AppLanguage.english);
       emptyState.navigateToModule(AppModule.assetManagement, subScreenIndex: 5);
 
       await tester.pumpWidget(
@@ -176,8 +178,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Barcode & Sticker Studio'), findsOneWidget);
-      expect(find.text('No assets available for Sticker Studio'), findsOneWidget);
+      expect(find.text('Print Tag'), findsOneWidget);
+      expect(find.text('No Assets'), findsOneWidget);
 
       // Simulate background sync completing after tab is already open
       emptyState.assets.add(

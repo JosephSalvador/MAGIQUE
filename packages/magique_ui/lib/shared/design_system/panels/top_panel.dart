@@ -22,6 +22,7 @@ class MagiqueTopPanel extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onOpenDrawer;
   final bool isSidebarCollapsed;
   final Widget? trailingActions;
+  final String? searchHint;
 
   const MagiqueTopPanel({
     super.key,
@@ -46,6 +47,7 @@ class MagiqueTopPanel extends StatelessWidget implements PreferredSizeWidget {
     this.onOpenDrawer,
     this.isSidebarCollapsed = false,
     this.trailingActions,
+    this.searchHint,
   });
 
   @override
@@ -273,9 +275,8 @@ class MagiqueTopPanel extends StatelessWidget implements PreferredSizeWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                isSwahili
-                    ? 'Tafuta nambari ya ankara, kadi ya vifaa (MQ-)...'
-                    : 'Search assets (MQ-), invoices, clients, SKU...',
+                searchHint ??
+                    (isSwahili ? 'Tafuta stika au kitu...' : 'Search tag or item...'),
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
               ),

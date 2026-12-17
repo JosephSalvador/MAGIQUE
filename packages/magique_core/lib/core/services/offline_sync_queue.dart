@@ -14,6 +14,9 @@ enum OfflineActionType {
   transferBarStock,
   createAssetRequest,
   settleRepair,
+  barOfflineCashOrder,
+  barOfflineCashCollect,
+  barOfflineTicketIssue,
 }
 
 class QueuedOfflineOperation {
@@ -106,6 +109,11 @@ class OfflineSyncQueue with ChangeNotifier {
 
   /// Buffers an operation to disk. Executes immediately on local state and queues for backend sync.
   void enqueue(OfflineActionType type, Map<String, dynamic> payload) {
+    if (type == OfflineActionType.barOfflineCashOrder ||
+        type == OfflineActionType.barOfflineCashCollect ||
+        type == OfflineActionType.barOfflineTicketIssue) {
+      throw StateError('Bar transactions require the secure offline till journal.');
+    }
     final op = QueuedOfflineOperation(
       id: 'queue-${DateTime.now().millisecondsSinceEpoch}-${_queue.length}',
       type: type,
@@ -209,6 +217,45 @@ class OfflineSyncQueue with ChangeNotifier {
               notes: op.payload['notes'] as String?,
             );
             success = res != null;
+            break;
+
+          case OfflineActionType.barOfflineCashOrder:
+          case OfflineActionType.barOfflineCashCollect:
+          case OfflineActionType.barOfflineTicketIssue:
+            final unitId = op.payload['businessUnitId'] as String? ?? '';
+            if (unitId.isEmpty) {
+              success = false;
+              break;
+            }
+            final opName = op.type == OfflineActionType.barOfflineCashOrder
+                ? 'CashOrder'
+                : op.type == OfflineActionType.barOfflineCashCollect
+                    ? 'CashCollect'
+                    : 'TicketIssue';
+            final syncRes = await ApiService.syncOfflineBarTransactions(unitId, [
+              {
+                'clientTransactionId': op.payload['clientTransactionId'] ?? op.id,
+                'deviceId': op.payload['deviceId'] ?? 'OFFLINE-TILL',
+                if (op.payload['stationId'] != null) 'stationId': op.payload['stationId'],
+                'operationType': opName,
+                'clientTimestampUtc': op.timestamp.toUtc().toIso8601String(),
+                if (op.payload['venueTableId'] != null) 'venueTableId': op.payload['venueTableId'],
+                if (op.payload['tableOrTabLabel'] != null) 'tableOrTabLabel': op.payload['tableOrTabLabel'],
+                if (op.payload['items'] != null) 'items': op.payload['items'],
+                if (op.payload['orderId'] != null) 'orderId': op.payload['orderId'],
+                if (op.payload['amountTzs'] != null) 'amountTzs': op.payload['amountTzs'],
+                if (op.payload['ticketId'] != null) 'ticketId': op.payload['ticketId'],
+              }
+            ]);
+            if (syncRes['success'] == true) {
+              final results = (syncRes['results'] as List?) ?? const [];
+              final first = results.isNotEmpty ? results.first as Map<String, dynamic> : null;
+              final status = first?['status']?.toString();
+              success = status == 'Applied' || status == 'AlreadySynced';
+              if (!success && first?['errorMessage'] != null) {
+                op.lastError = first!['errorMessage'].toString();
+              }
+            }
             break;
         }
 

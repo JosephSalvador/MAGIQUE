@@ -50,7 +50,13 @@ public class GetUsersQueryHandler : IRequestHandler<GetUsersQuery, List<UserPers
             u.IsLocked,
             u.PinResetDue,
             u.LastLoginAt,
-            u.CreatedAt
+            u.CreatedAt,
+            HasPin: u.HasPin,
+            UserType: u.UserType,
+            SecondaryRoles: u.GetAllAssignedRoles().Skip(1).Select(r => r.ToString()).ToList(),
+            AdditionalBusinessUnitIds: u.GetAllBusinessUnitIds().Skip(1).ToList(),
+            MustChangePassword: u.MustChangePassword,
+            HasPendingInitialCredentials: !string.IsNullOrEmpty(u.PendingInitialPassword) || !string.IsNullOrEmpty(u.PendingInitialPin)
         )).ToList();
     }
 }

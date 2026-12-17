@@ -65,13 +65,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Mobile Apps & Direct APK Hub'), findsOneWidget);
-    expect(find.text('STAGING CHANNEL'), findsOneWidget);
+    expect(find.text('Mobile Apps'), findsOneWidget);
+    expect(find.text('TEST'), findsOneWidget);
     expect(find.text('Magique POS'), findsOneWidget);
     expect(find.text('Magique Field Ops'), findsOneWidget);
     expect(find.text('Magique Client'), findsOneWidget);
-    expect(find.text('28.0 MB · READY'), findsOneWidget);
-    expect(find.text('PENDING BUILD'), findsOneWidget);
+    expect(find.text('28.0 MB · Ready'), findsOneWidget);
+    expect(find.text('Pending'), findsOneWidget);
     expect(find.text('Download APK'), findsNWidgets(3));
     expect(find.byType(QrMatrixWidget), findsNWidgets(3));
   });

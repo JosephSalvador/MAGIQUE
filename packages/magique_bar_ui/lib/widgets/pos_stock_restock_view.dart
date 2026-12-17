@@ -1,0 +1,520 @@
+import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_core/core/utils/slip_file_picker.dart';
+import 'package:magique_ui/magique_ui.dart';
+import '../bar_ui_kit.dart';
+
+/// Fast Counter-to-Store Stock Request & Manager Approve/Move Stock view for Magique POS.
+/// Lets Counter staff request drinks in 1 tap, and Store/Bar Managers approve & move stock
+/// or receive supplier stock with slip upload right inside Magique POS.
+class PosStockRestockView extends StatefulWidget {
+  final BarWorkspaceSnapshot snapshot;
+  final bool isSwahili;
+  final bool canApproveAndMove;
+  final bool darkMode;
+  final Future<void> Function() onRefresh;
+  final void Function(String message, {bool isError}) onNotify;
+
+  const PosStockRestockView({
+    super.key,
+    required this.snapshot,
+    required this.isSwahili,
+    required this.canApproveAndMove,
+    required this.darkMode,
+    required this.onRefresh,
+    required this.onNotify,
+  });
+
+  @override
+  State<PosStockRestockView> createState() => _PosStockRestockViewState();
+}
+
+class _PosStockRestockViewState extends State<PosStockRestockView> {
+  String _search = '';
+
+  Future<void> _requestForCounter(BarCatalogItem item) async {
+    final sw = widget.isSwahili;
+    final stationId = item.defaultStationId ??
+        (widget.snapshot.stations.isNotEmpty ? widget.snapshot.stations.first.id : null);
+    if (stationId == null) return;
+
+    int qty = item.isCrateAndUnit ? item.unitsPerCrate : 6;
+    final presets = item.isCrateAndUnit && item.unitsPerCrate > 1
+        ? [item.unitsPerCrate, item.unitsPerCrate * 2]
+        : [6, 12, 24];
+
+    int step = 0;
+    String? errorMsg;
+    bool submitting = false;
+
+    await MagiqueFormPanel.show<void>(
+      context: context,
+      width: 480,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Omba Kinywaji · ${item.name}' : 'Request Stock · ${item.name}',
+          subtitle: sw ? 'Ombi litaenda moja kwa moja kwa Meneja wa Stoo' : 'Sent directly to Store Manager',
+          icon: Icons.move_to_inbox_rounded,
+          steps: sw ? const ['Idadi', 'Thibitisha', 'Tayari'] : const ['Quantity', 'Confirm', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Tuma Ombi' : 'Send Request',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () => setDlg(() => step = 1),
+          onSubmit: () async {
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.createBarRestockRequest(
+              barStationId: stationId,
+              barProductId: item.id,
+              requestedUnits: qty,
+            );
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
+              await widget.onRefresh();
+              setDlg(() => step = 2);
+              widget.onNotify(sw ? 'Ombi limetumwa kwa Meneja wa Stoo.' : 'Request sent to Store Manager.');
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'));
+            }
+          },
+          child: step == 0
+              ? MagiqueQuickStepper(
+                  label: sw ? 'Idadi ya Kuleta Kaunta' : 'Qty for Counter',
+                  unitLabel: item.unitType,
+                  value: qty,
+                  min: 1,
+                  presets: presets,
+                  additivePresets: false,
+                  onChanged: (v) => setDlg(() => qty = v),
+                )
+              : step == 1
+                  ? Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('${sw ? "Bidhaa" : "Item"}: ${item.name}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 6),
+                          Text('${sw ? "Idadi" : "Quantity"}: $qty ${item.unitType}'),
+                        ],
+                      ),
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Ombi Limetumwa!' : 'Request Sent!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Bidhaa' : 'Item', item.name),
+                        MapEntry(sw ? 'Idadi' : 'Quantity', '$qty ${item.unitType}'),
+                      ],
+                    ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _approveAndMove(BarRestockModel transfer) async {
+    final sw = widget.isSwahili;
+    final pin = await BarClassic.promptPin(
+      context,
+      title: sw ? 'Idhinisha & Hamisha Stoo' : 'Approve & Move Stock',
+      subtitle: '${transfer.productName} (${transfer.requestedUnits} → ${transfer.stationName})',
+      isSwahili: sw,
+    );
+    if (pin == null || !mounted) return;
+    final res = await ApiService.fulfillBarRestock(
+      transferId: transfer.id,
+      issuedUnits: transfer.requestedUnits,
+      emptyBottlesReturned: 0,
+      pin: pin,
+    );
+    if (res['success'] == true) {
+      await widget.onRefresh();
+      widget.onNotify(sw ? 'Mzigo umehamishwa kwenda ${transfer.stationName}.' : 'Stock moved to ${transfer.stationName}.');
+    } else {
+      widget.onNotify(res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'), isError: true);
+    }
+  }
+
+  Future<void> _confirmCounterReceipt(BarRestockModel transfer) async {
+    final sw = widget.isSwahili;
+    final pin = await BarClassic.promptPin(
+      context,
+      title: sw ? 'Pokea Kaunta' : 'Confirm Counter Receipt',
+      subtitle: '${transfer.productName} (${transfer.issuedUnits} → ${transfer.stationName})',
+      isSwahili: sw,
+    );
+    if (pin == null || !mounted) return;
+    final res = await ApiService.confirmBarRestockReceipt(
+      transferId: transfer.id,
+      pin: pin,
+    );
+    if (res['success'] == true) {
+      await widget.onRefresh();
+      widget.onNotify(sw ? 'Mzigo umepokelewa kaunta.' : 'Received at counter.');
+    } else {
+      widget.onNotify(res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'), isError: true);
+    }
+  }
+
+  Future<void> _openReceiveSupplierModal(List<BarCatalogItem> stockItems) async {
+    if (stockItems.isEmpty) return;
+    final sw = widget.isSwahili;
+    BarCatalogItem selected = stockItems.first;
+    final vendors = await ApiService.fetchFinanceVendors(businessUnitId: widget.snapshot.businessUnitId);
+    if (!mounted) return;
+    final vendorNames = vendors
+        .map((v) => v['name']?.toString() ?? '')
+        .where((n) => n.isNotEmpty)
+        .toSet()
+        .toList();
+    if (vendorNames.isEmpty) {
+      vendorNames.add('Msambazaji wa Jumla (General Supplier)');
+    }
+    String selectedSupplier = vendorNames.first;
+    final receiptCtrl = TextEditingController();
+    int crates = selected.isCrateAndUnit ? 2 : 0;
+    int loose = selected.isCrateAndUnit ? 0 : 12;
+    PickedSlipFile? slip;
+
+    int step = 0;
+    String? errorMsg;
+    bool submitting = false;
+
+    await MagiqueFormPanel.show<void>(
+      context: context,
+      width: 520,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Pokea Mzigo (Stoo Kuu)' : 'Receive Supplier Stock',
+          subtitle: sw ? 'Ingiza mzigo mpya na pakia slip/invoice' : 'Record delivery & attach slip/invoice',
+          icon: Icons.local_shipping_rounded,
+          steps: sw ? const ['Bidhaa & Idadi', 'Msambazaji & Slip', 'Tayari'] : const ['Item & Qty', 'Supplier & Slip', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Hifadhi Mzigo' : 'Save Stock',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () {
+            if (crates <= 0 && loose <= 0) {
+              setDlg(() => errorMsg = sw ? 'Weka idadi ya kreti au chupa.' : 'Enter quantity.');
+              return;
+            }
+            setDlg(() {
+              errorMsg = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            if (selectedSupplier.trim().isEmpty) {
+              setDlg(() => errorMsg = sw ? 'Chagua msambazaji.' : 'Select a supplier.');
+              return;
+            }
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.submitBarGrn(
+              barProductId: selected.id,
+              supplierName: selectedSupplier.trim(),
+              supplierInvoiceRef: receiptCtrl.text.trim().isEmpty ? null : receiptCtrl.text.trim(),
+              cratesReceived: crates,
+              looseUnitsReceived: loose,
+              unitCostTzs: selected.costPriceTzs,
+              invoiceAttachmentName: slip?.fileName,
+              invoiceAttachmentDataUrl: slip?.dataUrl,
+            );
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
+              await widget.onRefresh();
+              setDlg(() => step = 2);
+              widget.onNotify(sw ? 'Mzigo umehifadhiwa Stoo Kuu.' : 'Supplier stock saved.');
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'));
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DropdownButtonFormField<BarCatalogItem>(
+                      initialValue: selected,
+                      decoration: InputDecoration(labelText: sw ? 'Bidhaa *' : 'Item *', border: const OutlineInputBorder()),
+                      items: stockItems.map((p) => DropdownMenuItem(value: p, child: Text(p.name))).toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setDlg(() {
+                            selected = v;
+                            crates = v.isCrateAndUnit ? 1 : 0;
+                            loose = v.isCrateAndUnit ? 0 : 1;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    if (selected.isCrateAndUnit)
+                      MagiqueQuickStepper(
+                        label: sw ? 'Kreti (x${selected.unitsPerCrate})' : 'Crates (x${selected.unitsPerCrate})',
+                        value: crates,
+                        min: 0,
+                        presets: const [1, 2, 5, 10],
+                        onChanged: (v) => setDlg(() {
+                          crates = v;
+                          loose = 0;
+                        }),
+                      )
+                    else
+                      MagiqueQuickStepper(
+                        label: sw ? 'Chupa (${selected.unitType})' : 'Units (${selected.unitType})',
+                        unitLabel: selected.unitType,
+                        value: loose,
+                        min: 0,
+                        presets: const [1, 6, 12],
+                        onChanged: (v) => setDlg(() {
+                          crates = 0;
+                          loose = v;
+                        }),
+                      ),
+                  ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: selectedSupplier,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Msambazaji (kutoka Fedha) *' : 'Supplier (from Finance) *',
+                            border: const OutlineInputBorder(),
+                          ),
+                          items: vendorNames
+                              .map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setDlg(() => selectedSupplier = v);
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: receiptCtrl,
+                          decoration: InputDecoration(labelText: sw ? 'Namba ya Risiti / Invoice' : 'Receipt / Invoice #', border: const OutlineInputBorder()),
+                        ),
+                        const SizedBox(height: 14),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await pickSupplierSlipFile();
+                            if (picked != null) setDlg(() => slip = picked);
+                          },
+                          icon: const Icon(Icons.upload_file_outlined, size: 18),
+                          label: Text(slip != null ? slip!.fileName : (sw ? 'Pakia Slip / Invoice (PDF/Picha)' : 'Attach Slip / Invoice')),
+                          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Mzigo Umepokelewa!' : 'Stock Received!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Bidhaa' : 'Item', selected.name),
+                        MapEntry(sw ? 'Msambazaji' : 'Supplier', selectedSupplier.trim()),
+                        if (slip != null) MapEntry('Slip', slip!.fileName),
+                      ],
+                    ),
+        ),
+      ),
+    );
+
+    receiptCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sw = widget.isSwahili;
+    final palette = BarPosPalette.of(widget.darkMode);
+    final stockItems = widget.snapshot.products.where((p) => !p.isPortion).toList();
+    final filtered = _search.trim().isEmpty
+        ? stockItems
+        : stockItems.where((p) => p.name.toLowerCase().contains(_search.trim().toLowerCase())).toList();
+
+    final pendingRequests = widget.snapshot.restockTransfers.where((r) => r.status == 'Pending').toList();
+    final incomingDeliveries = widget.snapshot.restockTransfers.where((r) => r.status == 'Dispatched').toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                sw ? 'Stoo & Maombi ya Kaunta' : 'Stock & Counter Requests',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: palette.ink),
+              ),
+            ),
+            if (widget.canApproveAndMove)
+              ElevatedButton.icon(
+                onPressed: () => _openReceiveSupplierModal(stockItems),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
+                icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                label: Text(sw ? 'Pokea Mzigo' : 'Receive Stock', style: const TextStyle(fontSize: 12)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        if (widget.canApproveAndMove && pendingRequests.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: AppRadius.radiusMd,
+              border: Border.all(color: TrafficLightTone.amber.foreground.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  sw ? 'Maombi Kutoka Kaunta (${pendingRequests.length})' : 'Counter Requests (${pendingRequests.length})',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: palette.ink),
+                ),
+                const SizedBox(height: 8),
+                for (final r in pendingRequests)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${r.productName} (${r.requestedUnits}) → ${r.stationName}',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.ink),
+                          ),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => _approveAndMove(r),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: Text(sw ? 'Idhinisha & Hamisha' : 'Approve & Move', style: const TextStyle(fontSize: 11.5)),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        if (incomingDeliveries.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: AppRadius.radiusMd,
+              border: Border.all(color: TrafficLightTone.green.foreground.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  sw ? 'Mzigo Unaoingia Kaunta (${incomingDeliveries.length})' : 'Incoming Counter Stock (${incomingDeliveries.length})',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: palette.ink),
+                ),
+                const SizedBox(height: 8),
+                for (final r in incomingDeliveries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${r.productName} (${r.issuedUnits} → ${r.stationName})',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.ink),
+                          ),
+                        ),
+                        ElevatedButton(
+                          onPressed: () => _confirmCounterReceipt(r),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: TrafficLightTone.green.foreground,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          child: Text(sw ? 'Pokea Kaunta' : 'Confirm', style: const TextStyle(fontSize: 11.5)),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        TextField(
+          onChanged: (v) => setState(() => _search = v),
+          decoration: InputDecoration(
+            hintText: sw ? 'Tafuta kinywaji...' : 'Search item...',
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            isDense: true,
+            border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final p in filtered)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: AppRadius.radiusMd,
+              border: Border.all(color: palette.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(p.name, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: palette.ink)),
+                      Text(
+                        '${sw ? 'Stoo' : 'Store'}: ${p.mainStoreFormatted} · ${sw ? 'Kaunta' : 'Counter'}: ${p.counterStockFormatted}',
+                        style: TextStyle(fontSize: 11.5, color: p.needsRestock ? TrafficLightTone.red.foreground : palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () => _requestForCounter(p),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: p.needsRestock ? AppColors.primaryBlue : palette.subtleSurface,
+                    foregroundColor: p.needsRestock ? Colors.white : palette.ink,
+                    elevation: 0,
+                  ),
+                  child: Text(sw ? 'Omba' : 'Request', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}

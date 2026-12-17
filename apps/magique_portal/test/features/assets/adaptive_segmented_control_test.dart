@@ -12,6 +12,7 @@ void main() {
 
     setUp(() {
       state = AppState();
+      state.setLanguage(AppLanguage.english);
       state.assets.add(
         const AssetItem(
           id: '1',
@@ -76,7 +77,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Action toolbar: Primary action is present
-      expect(find.text('New Item'), findsOneWidget);
+      expect(find.text('Add Asset'), findsOneWidget);
     });
 
     testWidgets('MobileRequestBottomSheet allows staff to submit item request', (tester) async {
@@ -103,7 +104,7 @@ void main() {
       await tester.tap(find.text('Open Request'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Request Equipment'), findsOneWidget);
+      expect(find.text('Request Asset'), findsOneWidget);
       expect(find.text('Submit Item Request'), findsOneWidget);
 
       await tester.tap(find.text('Submit Item Request'));

@@ -12,5 +12,11 @@ public enum UserRole
     FrontBarBartender,
     AccountantBilling,
     InventoryAuditor,
-    SystemAdministrator
+    SystemAdministrator,
+    BarCashier,
+    KitchenChef,
+    BarSupervisor,
+    ExecutiveOwner,
+    DirectorOfOperations,
+    GroupBarManager
 }
