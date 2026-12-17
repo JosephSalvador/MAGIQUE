@@ -68,7 +68,7 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/desktop_key ~/.ssh/known_hosts
           curl -fsS --retry 60 --retry-delay 10 --retry-all-errors https://api.magiquegroup.com/api/v1/desktop/pos/status >/dev/null
-          cp deploy/desktop-pos/publish-desktop-pos.sh desktop-out/
+          tr -d '\r' < deploy/desktop-pos/publish-desktop-pos.sh > desktop-out/publish-desktop-pos.sh
           remote="/tmp/magique-pos-$RUN_ID"
           ssh -i ~/.ssh/desktop_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "umask 077; mkdir '$remote'"
           tar -C desktop-out -cf - . | ssh -i ~/.ssh/desktop_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "tar -xf - -C '$remote'"
