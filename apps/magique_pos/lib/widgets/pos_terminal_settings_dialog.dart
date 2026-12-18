@@ -77,6 +77,30 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
     final sw = widget.state.isSwahili;
     setState(() => _updatingApp = true);
     try {
+      // 1-Click Windows Desktop In-Place Force Update (clears daily lock & relaunches MagiqueBar.exe)
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        final status = await platformForceUpdateDesktopPos();
+        if (!mounted) return;
+        if (status == 'LAUNCHED') {
+          AppToast.success(
+            context,
+            sw
+                ? 'Inaanzisha sasisho la POS... Programu itafunguka upya yenyewe.'
+                : 'Starting POS update... App will restart automatically.',
+          );
+          return;
+        }
+        if (status == 'RESET_ONLY') {
+          AppToast.info(
+            context,
+            sw
+                ? 'Sasisho limewezeshwa — funga na ufungue tena Magique Bar POS.'
+                : 'Update check unlocked — close and reopen Magique Bar POS.',
+          );
+          return;
+        }
+      }
+
       final catalog = await ApiService.fetchMobileAppReleases();
       final posRelease = catalog.apps.where((a) => a.appId == 'magique-pos').firstOrNull;
       final downloadUrl = (posRelease != null && posRelease.downloadUrl.isNotEmpty)
