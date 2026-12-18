@@ -260,22 +260,29 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
   String _friendlyRoleLabel(String rawRole, bool sw) {
     final lower = rawRole.toLowerCase();
+    if (lower.contains('executive') || lower.contains('owner')) return sw ? 'Mmiliki' : 'Executive Owner';
+    if (lower.contains('director of operations') || lower.contains('directorofoperations')) {
+      return sw ? 'Mkurugenzi Operesheni' : 'Director of Operations';
+    }
+    if (lower.contains('group bar') || lower.contains('groupbar')) {
+      return sw ? 'Meneja Baa Zote (Group)' : 'Group Bar Manager (All Bars)';
+    }
     if (lower.contains('bartender')) return sw ? 'Mhudumu Baa' : 'Bartender';
     if (lower.contains('cashier') || lower.contains('keshia')) return sw ? 'Keshia' : 'Cashier';
     if (lower.contains('kitchen') || lower.contains('chef') || lower.contains('jikoni')) {
-      return sw ? 'Mpishi / Jikoni' : 'Cooker / Jikoni';
+      return sw ? 'Mpishi / Jikoni' : 'Kitchen / Chef';
     }
-    if (lower.contains('supervisor')) return sw ? 'Msimamizi' : 'Bar Supervisor';
-    if (lower.contains('waiter') || lower.contains('floor')) return sw ? 'Muhudumu' : 'Muhudumu';
-    if (lower.contains('store keeper') || lower.contains('storekeeper')) return sw ? 'Mtunza Stoo' : 'Storekeeper';
-    if (lower.contains('store manager') || lower.contains('mainstore')) return sw ? 'Mkuu Stoo' : 'Store Lead';
-    if (lower.contains('bar operations') || lower.contains('baroperations')) return sw ? 'Meneja Baa' : 'Bar Manager';
-    if (lower.contains('department head')) return sw ? 'Meneja' : 'Manager';
-    if (lower.contains('accountant') || lower.contains('billing')) return sw ? 'Mhasibu' : 'Accountant';
-    if (lower.contains('auditor')) return sw ? 'Mkaguzi' : 'Auditor';
-    if (lower.contains('managing director')) return sw ? 'Mkurugenzi' : 'Director';
-    if (lower.contains('administrator')) return 'Admin';
-    return sw ? 'Mfanyakazi' : 'Staff';
+    if (lower.contains('supervisor')) return sw ? 'Msimamizi Baa' : 'Bar Supervisor';
+    if (lower.contains('waiter') || lower.contains('floor')) return sw ? 'Mhudumu' : 'Waiter / Floor Staff';
+    if (lower.contains('store keeper') || lower.contains('storekeeper')) return sw ? 'Mtunza Stoo' : 'Asset Storekeeper';
+    if (lower.contains('store manager') || lower.contains('mainstore')) return sw ? 'Mkuu Stoo' : 'Main Store Manager';
+    if (lower.contains('bar operations') || lower.contains('baroperations')) return sw ? 'Meneja Baa' : 'Bar Operations Manager';
+    if (lower.contains('department head')) return sw ? 'Mkuu wa Idara' : 'Department Head';
+    if (lower.contains('accountant') || lower.contains('billing')) return sw ? 'Mhasibu' : 'Accountant / Billing';
+    if (lower.contains('auditor')) return sw ? 'Mkaguzi' : 'Inventory Auditor';
+    if (lower.contains('managing director')) return sw ? 'Mkurugenzi Mkuu' : 'Managing Director';
+    if (lower.contains('administrator')) return sw ? 'Msimamizi Mfumo' : 'System Admin';
+    return sw ? 'Mfanyakazi' : 'Employee / Staff';
   }
 
   String _friendlyRolesSummary(EmployeeAccount emp, bool sw) {
