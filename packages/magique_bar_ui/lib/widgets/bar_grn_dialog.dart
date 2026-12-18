@@ -37,10 +37,11 @@ class BarGrnDialog extends StatefulWidget {
       String? receiptRef,
     ) onSubmit,
   }) {
-    return showDialog(
+    return MagiqueFormPanel.show<void>(
       context: context,
+      width: 580,
       barrierDismissible: false,
-      builder: (c) => BarGrnDialog(
+      builder: (_) => BarGrnDialog(
         isSwahili: isSwahili,
         products: products,
         availableVendors: availableVendors,
@@ -188,18 +189,28 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
 
-    final s = MagiqueStepWizardConfig(
+    return MagiqueStepFormScaffold(
       title: sw ? 'Pokea Mzigo (GRN)' : 'Receive Stock (GRN)',
-      steps: [
-        sw ? 'Bidhaa' : 'Item',
-        sw ? 'Ankara' : 'Invoice',
-        sw ? 'Kamilisha' : 'Finish',
-      ],
+      subtitle: sw ? 'Rekodi mzigo wa stoo' : 'Record a store delivery',
+      icon: Icons.inventory_2_rounded,
+      steps: sw
+          ? const ['Bidhaa', 'Risiti', 'Kamilisha']
+          : const ['Item', 'Delivery', 'Done'],
       currentStep: _step,
+      errorMessage: _error,
       isSubmitting: _isSubmitting,
-      errorText: _error,
+      nextLabel: sw ? 'Endelea' : 'Next',
+      backLabel: sw ? 'Nyuma' : 'Back',
+      cancelLabel: sw ? 'Ghairi' : 'Cancel',
+      submitLabel: sw ? 'Pokea Mzigo' : 'Receive Stock',
+      doneCloseLabel: sw ? 'Funga' : 'Done',
+      addAnotherLabel: sw ? 'Pokea Mzigo Mwingine' : 'Receive Another Delivery',
       onClose: () => Navigator.pop(context),
-      onStepTapped: (idx) => setState(() {
+      onBack: () => setState(() {
+        _error = null;
+        _step = (_step - 1).clamp(0, 1);
+      }),
+      onStepTap: (idx) => setState(() {
         if (idx > _step) return;
         _error = null;
         _step = idx;
@@ -212,11 +223,10 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
         _receiptCtrl.clear();
         _cratesReceived = _selected.isCrateAndUnit ? 1 : 0;
         _looseReceived = _selected.isCrateAndUnit ? 0 : 1;
+        _calculateTotalCost();
       }),
       child: _buildStepBody(sw),
     );
-
-    return MagiqueStepWizard(config: s);
   }
 
   Widget _buildStepBody(bool sw) {
@@ -229,7 +239,7 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: sw ? 'Bidhaa *' : 'Item *',
-              border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
             items: widget.products
                 .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
@@ -255,7 +265,6 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
               label: sw
                   ? 'Kreti (x${_selected.unitsPerCrate})'
                   : 'Crates (x${_selected.unitsPerCrate})',
-              isSwahili: sw,
               onChanged: (v) {
                 setState(() {
                   _cratesReceived = v;
@@ -267,7 +276,6 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
             value: _looseReceived,
             presets: const [1, 6, 12, 24],
             label: sw ? 'Rejareja (${_selected.unitType})' : 'Loose (${_selected.unitType})',
-            isSwahili: sw,
             onChanged: (v) {
               setState(() {
                 _looseReceived = v;
@@ -325,7 +333,7 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: sw ? 'Msambazaji *' : 'Supplier *',
-              border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
             items: vendorNames
                 .map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)))
@@ -337,9 +345,9 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
           const SizedBox(height: 14),
           TextField(
             controller: _receiptCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Invoice / Receipt Ref',
-              hintText: 'INV-001 / RCP-001',
+            decoration: InputDecoration(
+              labelText: sw ? 'Risiti ya Mzigo' : 'Delivery Receipt #',
+              hintText: 'DEL-001 / RCP-001',
               border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
           ),
@@ -352,9 +360,9 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
                   keyboardType: TextInputType.number,
                   onChanged: (v) => _calculateUnitCost(),
                   decoration: InputDecoration(
-                    labelText: sw ? 'Gharama ya Jumla' : 'Total Invoice Cost',
+                    labelText: sw ? 'Gharama ya Jumla' : 'Total Delivery Cost',
                     prefixText: 'TZS ',
-                    border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                    border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
                   ),
                 ),
               ),
@@ -367,7 +375,7 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
                   decoration: InputDecoration(
                     labelText: sw ? 'Bei ya Chupa Moja' : 'Unit Cost',
                     prefixText: 'TZS ',
-                    border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                    border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
                   ),
                 ),
               ),
@@ -387,7 +395,7 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
         MapEntry(sw ? 'Idadi' : 'Quantity', '+$_totalUnits ${_selected.unitType}'),
         MapEntry(sw ? 'Msambazaji' : 'Supplier', _selectedSupplierName.trim()),
         if (_receiptCtrl.text.trim().isNotEmpty)
-          MapEntry(sw ? 'Namba ya Risiti' : 'Receipt Ref', _receiptCtrl.text.trim()),
+          MapEntry(sw ? 'Risiti ya Mzigo' : 'Delivery Receipt #', _receiptCtrl.text.trim()),
       ],
     );
   }
@@ -397,107 +405,25 @@ class _FastCountBlock extends StatelessWidget {
   final int value;
   final List<int> presets;
   final String label;
-  final bool isSwahili;
   final ValueChanged<int> onChanged;
 
   const _FastCountBlock({
     required this.value,
     required this.presets,
     required this.label,
-    required this.isSwahili,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x08000000),
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          )
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                value.toString(),
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.primaryBlue,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in presets)
-                InkWell(
-                  onTap: () => onChanged(value + p),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlue.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
-                    ),
-                    child: Text(
-                      '+$p',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryBlue,
-                      ),
-                    ),
-                  ),
-                ),
-              InkWell(
-                onTap: () => onChanged(0),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red.withOpacity(0.3)),
-                  ),
-                  child: Text(
-                    isSwahili ? 'Futa' : 'Clear',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.red,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: MagiqueQuickStepper(
+        value: value,
+        min: 0,
+        label: label,
+        presets: presets,
+        onChanged: onChanged,
       ),
     );
   }

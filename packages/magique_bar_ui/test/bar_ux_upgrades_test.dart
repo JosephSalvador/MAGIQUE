@@ -254,8 +254,7 @@ void main() {
             body: BarGrnDialog(
               products: [item],
               isSwahili: false,
-              onSuccess: () async {},
-              onNotify: (_, {bool isError = false}) {},
+              onSubmit: (productId, crates, loose, unitCost, supplierName, receiptRef) async {},
             ),
           ),
         ),
@@ -274,8 +273,7 @@ void main() {
             body: BarGrnDialog(
               products: [item],
               isSwahili: true,
-              onSuccess: () async {},
-              onNotify: (_, {bool isError = false}) {},
+              onSubmit: (productId, crates, loose, unitCost, supplierName, receiptRef) async {},
             ),
           ),
         ),
