@@ -93,11 +93,209 @@ class _DutyState extends State<_DutyPage> {
   String shiftType = 'Evening';
   int hours = 8;
   final reason = TextEditingController();
+  final _searchCtrl = TextEditingController();
   final selected = <String>{};
   bool get sw => widget.config.sw;
   String t(String kiswahili, String english) => sw ? kiswahili : english;
   List<_Row> rows(String name) => (data[name] as List? ?? []).cast<_Row>();
   String money(num value) => BarClassic.tzs(value.toDouble());
+
+  String _friendlyRole(String raw) {
+    final l = raw.toLowerCase();
+    if (l.contains('bartender')) return t('Mhudumu Baa', 'Bartender');
+    if (l.contains('waiter') || l.contains('floor')) return t('Mhudumu', 'Waiter');
+    if (l.contains('cashier')) return t('Keshia', 'Cashier');
+    if (l.contains('kitchen') || l.contains('chef')) return t('Mpishi / Jikoni', 'Kitchen / Chef');
+    if (l.contains('supervisor')) return t('Msimamizi Baa', 'Bar Supervisor');
+    if (l.contains('mainstore') || l.contains('store')) return t('Mkuu Stoo', 'Store Lead');
+    if (l.contains('baroperations')) return t('Meneja Baa', 'Bar Manager');
+    if (l.contains('groupbar')) return t('Meneja Baa Zote', 'Group Bar Manager');
+    if (l.contains('accountant')) return t('Mhasibu', 'Accountant');
+    if (l.contains('auditor')) return t('Mkaguzi', 'Auditor');
+    if (l.contains('owner')) return t('Mmiliki', 'Owner');
+    return raw;
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  Future<void> _openShiftRulesDialog(List<BarStationModel> stations) async {
+    String? dlgCounter = counter ?? (stations.isNotEmpty ? stations.first.id : null);
+    String? dlgEmployee = employee;
+    String dlgShiftType = shiftType;
+    int dlgHours = hours;
+    String dlgMode = mode;
+    int dlgDeposit = depositPercent;
+    int tab = 0; // 0 = Assign Shift, 1 = Payment Rules
+    reason.clear();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t('Panga Zamu / Malipo', 'Shift & Payment Rules'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<int>(
+                    segments: [
+                      ButtonSegment(value: 0, label: Text(t('Panga Zamu', 'Assign Shift'))),
+                      ButtonSegment(value: 1, label: Text(t('Malipo', 'Payment Rules'))),
+                    ],
+                    selected: {tab},
+                    onSelectionChanged: (s) => setDlg(() => tab = s.first),
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    initialValue: dlgCounter,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: t('Kaunta', 'Counter'), isDense: true),
+                    items: [
+                      for (final s in stations)
+                        DropdownMenuItem(value: s.id, child: Text(s.name)),
+                    ],
+                    onChanged: (v) => setDlg(() => dlgCounter = v),
+                  ),
+                  const SizedBox(height: 10),
+                  if (tab == 0) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: dlgEmployee,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: t('Mfanyakazi', 'Employee'), isDense: true),
+                      items: [
+                        for (final s in rows('staff'))
+                          DropdownMenuItem<String>(value: s['id'], child: Text(s['fullName'].toString())),
+                      ],
+                      onChanged: (v) => setDlg(() => dlgEmployee = v),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: dlgShiftType,
+                            decoration: InputDecoration(labelText: t('Aina', 'Shift Type'), isDense: true),
+                            items: [
+                              for (final st in const ['Morning', 'Afternoon', 'Evening', 'Night', 'Emergency'])
+                                DropdownMenuItem(value: st, child: Text(st)),
+                            ],
+                            onChanged: (v) => setDlg(() => dlgShiftType = v!),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            initialValue: dlgHours,
+                            decoration: InputDecoration(labelText: t('Muda', 'Hours'), isDense: true),
+                            items: [
+                              for (final h in const [2, 4, 6, 8, 10, 12, 16])
+                                DropdownMenuItem(value: h, child: Text(t('Saa $h', '${h}h'))),
+                            ],
+                            onChanged: (v) => setDlg(() => dlgHours = v!),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: dlgMode,
+                      decoration: InputDecoration(labelText: t('Utaratibu wa malipo', 'Payment policy'), isDense: true),
+                      items: [
+                        DropdownMenuItem(value: 'PayFirst', child: Text(t('Lipa kwanza', 'Pay First'))),
+                        DropdownMenuItem(value: 'OpenTab', child: Text(t('Bili wazi', 'Open Tab'))),
+                        DropdownMenuItem(value: 'DepositFirst', child: Text(t('Amana kwanza', 'Deposit First'))),
+                        DropdownMenuItem(value: 'AuthorizedCreditOnly', child: Text(t('Mkopo ulioidhinishwa tu', 'Authorized Credit Only'))),
+                      ],
+                      onChanged: (v) => setDlg(() => dlgMode = v!),
+                    ),
+                    if (dlgMode == 'DepositFirst') ...[
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<int>(
+                        initialValue: dlgDeposit,
+                        decoration: InputDecoration(labelText: t('Asilimia ya amana', 'Deposit %'), isDense: true),
+                        items: [
+                          for (final p in const [10, 20, 25, 30, 40, 50, 60, 75, 100])
+                            DropdownMenuItem(value: p, child: Text('$p%')),
+                        ],
+                        onChanged: (v) => setDlg(() => dlgDeposit = v!),
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: reason,
+                    decoration: InputDecoration(labelText: t('Sababu *', 'Reason *'), isDense: true),
+                    onChanged: (_) => setDlg(() {}),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('Ghairi', 'Cancel'))),
+            FilledButton(
+              onPressed: (dlgCounter == null || reason.text.trim().isEmpty || (tab == 0 && dlgEmployee == null))
+                  ? null
+                  : () async {
+                      Navigator.pop(ctx);
+                      if (tab == 0) {
+                        await send(
+                          'assign',
+                          t('Panga zamu', 'Assign shift'),
+                          "${rows('staff').firstWhere((s) => s['id'] == dlgEmployee)['fullName']} - ${stations.firstWhere((s) => s.id == dlgCounter).name} - $dlgShiftType (${dlgHours}h)",
+                          {
+                            'id': dlgCounter,
+                            'employeeId': dlgEmployee,
+                            'hours': dlgHours,
+                            'shiftType': dlgShiftType,
+                            'isEmergency': dlgShiftType == 'Emergency',
+                            'reason': reason.text.trim(),
+                          },
+                        );
+                      } else {
+                        await send(
+                          'policy',
+                          t('Badili utaratibu', 'Change payment rules'),
+                          '${stations.firstWhere((s) => s.id == dlgCounter).name} - $dlgMode - ${dlgHours}h',
+                          {
+                            'id': dlgCounter,
+                            'mode': dlgMode,
+                            if (dlgMode == 'DepositFirst') 'depositMinPercent': dlgDeposit,
+                            'hours': dlgHours,
+                            'reason': reason.text.trim(),
+                          },
+                        );
+                      }
+                    },
+              child: Text(tab == 0 ? t('Hifadhi Zamu', 'Save Shift') : t('Hifadhi Malipo', 'Save Policy')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -108,6 +306,7 @@ class _DutyState extends State<_DutyPage> {
   @override
   void dispose() {
     reason.dispose();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -415,37 +614,28 @@ class _DutyState extends State<_DutyPage> {
                   absorbing: busy,
                   child: Center(
                       child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 620),
+                          constraints: const BoxConstraints(maxWidth: 1020),
                           child: ListView(
-                              padding: const EdgeInsets.all(16),
+                              padding: const EdgeInsets.all(20),
                               children: [
-                                heading(t('Zamu yangu', 'My shift')),
-                                if (!busy)
+                                if (!busy && data['onDuty'] == false) ...[
                                   Card(
-                                    color: data['onDuty'] == false ? Colors.red.shade50 : Colors.green.shade50,
+                                    color: Colors.red.shade50,
                                     child: ListTile(
-                                      leading: Icon(
-                                        data['onDuty'] == false ? Icons.block_rounded : Icons.check_circle_rounded,
-                                        color: data['onDuty'] == false ? Colors.red.shade700 : Colors.green.shade700,
-                                      ),
+                                      leading: Icon(Icons.block_rounded, color: Colors.red.shade700),
                                       title: Text(
-                                        data['onDuty'] == false
-                                            ? t('Umezuiwa Zamu (Off Duty)', 'Blocked Off-Duty')
-                                            : t('Upo Kwenye Zamu (Kiotomatiki)', 'On Duty (Default Active)'),
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          color: data['onDuty'] == false ? Colors.red.shade900 : Colors.green.shade900,
-                                        ),
+                                        t('Umezuiwa Zamu', 'Blocked Off-Duty'),
+                                        style: TextStyle(fontWeight: FontWeight.w800, color: Colors.red.shade900),
                                       ),
                                       subtitle: Text(
-                                        data['onDuty'] == false
-                                            ? ((data['blockReason']?.toString().isNotEmpty == true)
-                                                ? data['blockReason'].toString()
-                                                : t('Meneja amekuzuia kwa sasa. Wasiliana naye.', 'Your Manager has set you off-duty.'))
-                                            : t('Wafanyakazi wote wapo kwenye zamu moja kwa moja.', 'All active staff are on duty by default.'),
+                                        (data['blockReason']?.toString().isNotEmpty == true)
+                                            ? data['blockReason'].toString()
+                                            : t('Meneja amekuzuia kwa sasa.', 'Your Manager has set you off-duty.'),
                                       ),
                                     ),
                                   ),
+                                  const SizedBox(height: 12),
+                                ],
                                 for (final duty in rows('duties'))
                                   Card(
                                       child: ListTile(
@@ -513,233 +703,272 @@ class _DutyState extends State<_DutyPage> {
                                     ),
                                 ],
                                 if (data['manage'] == true) ...[
-                                  heading(t('Jedwali la Zamu (Wafanyakazi Wote)', 'Staff Duty Control (On-Duty by Default)')),
-                                  Text(
-                                    t(
-                                      'Kila mfanyakazi yupo kwenye zamu kiotomatiki. Zima swichi ili kumzuia mfanyakazi asiwe zamu.',
-                                      'Every staff member is ON DUTY by default. Turn off the switch to block someone off-duty.',
-                                    ),
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Card(
-                                    clipBehavior: Clip.antiAlias,
-                                    child: rows('staff').isEmpty
-                                        ? Padding(
-                                            padding: const EdgeInsets.all(16),
-                                            child: Text(t('Hakuna wafanyakazi wengine kwenye baa hii bado.', 'No other staff assigned to this venue yet.')),
-                                          )
-                                        : SingleChildScrollView(
-                                            scrollDirection: Axis.horizontal,
-                                            child: DataTable(
-                                              headingRowHeight: 40,
-                                              dataRowMinHeight: 48,
-                                              dataRowMaxHeight: 56,
-                                              columnSpacing: 20,
-                                              columns: [
-                                                DataColumn(label: Text(t('Mfanyakazi', 'Staff'), style: const TextStyle(fontWeight: FontWeight.w800))),
-                                                DataColumn(label: Text(t('Cheo', 'Role'), style: const TextStyle(fontWeight: FontWeight.w800))),
-                                                DataColumn(label: Text(t('Hali ya Zamu', 'Duty Status'), style: const TextStyle(fontWeight: FontWeight.w800))),
-                                                DataColumn(label: Text(t('Zamu / Zuia', 'Allow / Block'), style: const TextStyle(fontWeight: FontWeight.w800))),
-                                              ],
-                                              rows: [
-                                                for (final s in rows('staff'))
-                                                  DataRow(
-                                                    cells: [
-                                                      DataCell(Text((s['fullName'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w700))),
-                                                      DataCell(Text((s['role'] ?? '').toString())),
-                                                      DataCell(
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                          decoration: BoxDecoration(
-                                                            color: (s['isOnDuty'] != false) ? Colors.green.shade50 : Colors.red.shade50,
-                                                            borderRadius: BorderRadius.circular(20),
-                                                            border: Border.all(
-                                                              color: (s['isOnDuty'] != false) ? Colors.green.shade300 : Colors.red.shade300,
-                                                            ),
+                                  Builder(builder: (context) {
+                                    final q = _searchCtrl.text.trim().toLowerCase();
+                                    final allStaff = rows('staff');
+                                    final filtered = q.isEmpty
+                                        ? allStaff
+                                        : allStaff.where((s) {
+                                            final n = (s['fullName'] ?? '').toString().toLowerCase();
+                                            final c = (s['employeeCode'] ?? '').toString().toLowerCase();
+                                            final r = _friendlyRole((s['role'] ?? '').toString()).toLowerCase();
+                                            return n.contains(q) || c.contains(q) || r.contains(q);
+                                          }).toList();
+                                    return Container(
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                                            child: Wrap(
+                                              spacing: 12,
+                                              runSpacing: 10,
+                                              alignment: WrapAlignment.spaceBetween,
+                                              crossAxisAlignment: WrapCrossAlignment.center,
+                                              children: [
+                                                Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      t('Wafanyakazi Kwenye Zamu', 'Staff Duty Roster'),
+                                                      style: const TextStyle(
+                                                        fontSize: 16,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: Color(0xFF0F172A),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFFF1F5F9),
+                                                        borderRadius: BorderRadius.circular(12),
+                                                      ),
+                                                      child: Text(
+                                                        '${allStaff.length}',
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w700,
+                                                          color: Color(0xFF475569),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    SizedBox(
+                                                      width: 210,
+                                                      height: 36,
+                                                      child: TextField(
+                                                        controller: _searchCtrl,
+                                                        onChanged: (_) => setState(() {}),
+                                                        style: const TextStyle(fontSize: 13),
+                                                        decoration: InputDecoration(
+                                                          hintText: t('Tafuta jina...', 'Search staff...'),
+                                                          prefixIcon: const Icon(Icons.search, size: 17),
+                                                          isDense: true,
+                                                          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                                                          border: OutlineInputBorder(
+                                                            borderRadius: BorderRadius.circular(8),
+                                                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                                                           ),
-                                                          child: Text(
-                                                            (s['isOnDuty'] != false)
-                                                                ? t('Zamu Hai', 'On Duty')
-                                                                : t('Amezuiwa', 'Blocked'),
-                                                            style: TextStyle(
-                                                              fontSize: 11.5,
-                                                              fontWeight: FontWeight.w800,
-                                                              color: (s['isOnDuty'] != false) ? Colors.green.shade800 : Colors.red.shade800,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    FilledButton.icon(
+                                                      onPressed: stations.isEmpty ? null : () => _openShiftRulesDialog(stations),
+                                                      icon: const Icon(Icons.tune_rounded, size: 16),
+                                                      label: Text(
+                                                        t('Panga Zamu / Malipo', 'Shift & Rules'),
+                                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                                      ),
+                                                      style: FilledButton.styleFrom(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFFF8FAFC),
+                                              border: Border(
+                                                top: BorderSide(color: Color(0xFFE2E8F0)),
+                                                bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  flex: 4,
+                                                  child: Text(
+                                                    t('MFANYAKAZI', 'STAFF'),
+                                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  flex: 3,
+                                                  child: Text(
+                                                    t('CHEO', 'ROLE'),
+                                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  flex: 2,
+                                                  child: Text(
+                                                    t('HALI', 'STATUS'),
+                                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  flex: 2,
+                                                  child: Align(
+                                                    alignment: Alignment.centerRight,
+                                                    child: Text(
+                                                      t('ZAMU / ZUIA', 'ON / BLOCK'),
+                                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (filtered.isEmpty)
+                                            Padding(
+                                              padding: const EdgeInsets.all(24),
+                                              child: Center(
+                                                child: Text(
+                                                  t('Hakuna wafanyakazi waliopatikana.', 'No staff found.'),
+                                                  style: const TextStyle(color: Color(0xFF64748B)),
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            for (int i = 0; i < filtered.length; i++)
+                                              Builder(builder: (_) {
+                                                final s = filtered[i];
+                                                final onDuty = s['isOnDuty'] != false;
+                                                final name = (s['fullName'] ?? '').toString();
+                                                final code = (s['employeeCode'] ?? '').toString();
+                                                final roleLabel = _friendlyRole((s['role'] ?? '').toString());
+                                                return Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                                                  decoration: BoxDecoration(
+                                                    border: i > 0 ? const Border(top: BorderSide(color: Color(0xFFF1F5F9))) : null,
+                                                  ),
+                                                  child: Row(
+                                                    children: [
+                                                      Expanded(
+                                                        flex: 4,
+                                                        child: Row(
+                                                          children: [
+                                                            CircleAvatar(
+                                                              radius: 17,
+                                                              backgroundColor: onDuty ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+                                                              child: Text(
+                                                                _initials(name),
+                                                                style: TextStyle(
+                                                                  fontSize: 11.5,
+                                                                  fontWeight: FontWeight.w800,
+                                                                  color: onDuty ? const Color(0xFF166534) : const Color(0xFF991B1B),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            const SizedBox(width: 12),
+                                                            Expanded(
+                                                              child: Column(
+                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                children: [
+                                                                  Text(
+                                                                    name,
+                                                                    overflow: TextOverflow.ellipsis,
+                                                                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                                                  ),
+                                                                  if (code.isNotEmpty)
+                                                                    Text(
+                                                                      code,
+                                                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                                                    ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      Expanded(
+                                                        flex: 3,
+                                                        child: Align(
+                                                          alignment: Alignment.centerLeft,
+                                                          child: Container(
+                                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                            decoration: BoxDecoration(
+                                                              color: const Color(0xFFEFF6FF),
+                                                              borderRadius: BorderRadius.circular(14),
+                                                              border: Border.all(color: const Color(0xFFBFDBFE)),
+                                                            ),
+                                                            child: Text(
+                                                              roleLabel,
+                                                              overflow: TextOverflow.ellipsis,
+                                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
                                                             ),
                                                           ),
                                                         ),
                                                       ),
-                                                      DataCell(
-                                                        Switch(
-                                                          value: s['isOnDuty'] != false,
-                                                          activeThumbColor: Colors.green.shade700,
-                                                          onChanged: busy ? null : (val) => _toggleStaffDuty(s, val),
+                                                      Expanded(
+                                                        flex: 2,
+                                                        child: Align(
+                                                          alignment: Alignment.centerLeft,
+                                                          child: Container(
+                                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                            decoration: BoxDecoration(
+                                                              color: onDuty ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                                                              borderRadius: BorderRadius.circular(14),
+                                                              border: Border.all(color: onDuty ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA)),
+                                                            ),
+                                                            child: Text(
+                                                              onDuty ? t('Zamu Hai', 'On Duty') : t('Amezuiwa', 'Blocked'),
+                                                              style: TextStyle(
+                                                                fontSize: 11.5,
+                                                                fontWeight: FontWeight.w700,
+                                                                color: onDuty ? const Color(0xFF047857) : const Color(0xFFB91C1C),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Expanded(
+                                                        flex: 2,
+                                                        child: Align(
+                                                          alignment: Alignment.centerRight,
+                                                          child: Switch(
+                                                            value: onDuty,
+                                                            activeThumbColor: const Color(0xFF15803D),
+                                                            onChanged: busy ? null : (val) => _toggleStaffDuty(s, val),
+                                                          ),
                                                         ),
                                                       ),
                                                     ],
                                                   ),
-                                              ],
-                                            ),
-                                          ),
-                                  ),
+                                                );
+                                              }),
+                                        ],
+                                      ),
+                                    );
+                                  }),
                                   const SizedBox(height: 16),
-                                  heading(t('Panga zamu au malipo',
-                                      'Assign staff or set payment rules')),
-                                  DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      decoration: InputDecoration(
-                                          labelText: t('Kaunta', 'Counter')),
-                                      items: [
-                                        for (final s in stations)
-                                          DropdownMenuItem(
-                                              value: s.id, child: Text(s.name))
-                                      ],
-                                      onChanged: (v) =>
-                                          setState(() => counter = v)),
-                                  const SizedBox(height: 10),
-                                  DropdownButtonFormField<int>(
-                                      initialValue: hours,
-                                      decoration: InputDecoration(
-                                          labelText: t('Muda', 'Duration')),
-                                      items: [
-                                        for (final h in [
-                                          1,
-                                          2,
-                                          4,
-                                          6,
-                                          8,
-                                          10,
-                                          12,
-                                          16
-                                        ])
-                                          DropdownMenuItem(
-                                              value: h,
-                                              child:
-                                                  Text(t('Saa $h', '$h hours')))
-                                      ],
-                                      onChanged: (v) =>
-                                          setState(() => hours = v!)),
-                                  const SizedBox(height: 10),
-                                  TextField(
-                                      controller: reason,
-                                      decoration: InputDecoration(
-                                          labelText: t('Sababu', 'Reason')),
-                                      onChanged: (_) => setState(() {})),
-                                  const SizedBox(height: 16),
-                                  const SizedBox(height: 10),
-                                  DropdownButtonFormField<String>(
-                                      initialValue: shiftType,
-                                      decoration: InputDecoration(
-                                          labelText:
-                                              t('Aina ya zamu', 'Shift type')),
-                                      items: [
-                                        for (final st in const [
-                                          'Morning',
-                                          'Afternoon',
-                                          'Evening',
-                                          'Night',
-                                          'Overnight',
-                                          'Weekend',
-                                          'SpecialEvent',
-                                          'Emergency',
-                                        ])
-                                          DropdownMenuItem(
-                                              value: st, child: Text(st))
-                                      ],
-                                      onChanged: (v) =>
-                                          setState(() => shiftType = v!)),
-                                  const SizedBox(height: 10),
-                                  DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      decoration: InputDecoration(
-                                          labelText:
-                                              t('Mfanyakazi', 'Employee')),
-                                      items: [
-                                        for (final s in rows('staff'))
-                                          DropdownMenuItem<String>(
-                                              value: s['id'],
-                                              child: Text(s['fullName']))
-                                      ],
-                                      onChanged: (v) =>
-                                          setState(() => employee = v)),
-                                  const SizedBox(height: 12),
-                                  FilledButton(
-                                      onPressed: counter == null ||
-                                              employee == null ||
-                                              reason.text.trim().isEmpty
-                                          ? null
-                                          : () =>
-                                              send(
-                                                  'assign',
-                                                  t('Panga zamu',
-                                                      'Assign shift'),
-                                                  "${rows('staff').firstWhere((s) => s['id'] == employee)['fullName']} - ${stations.firstWhere((s) => s.id == counter).name} - $shiftType (${hours}h)",
-                                                  {
-                                                    'id': counter,
-                                                    'employeeId': employee,
-                                                    'hours': hours,
-                                                    'shiftType': shiftType,
-                                                    'isEmergency':
-                                                        shiftType == 'Emergency',
-                                                    'reason': reason.text
-                                                  }),
-                                      child: Text(t('Panga zamu sasa',
-                                          'Assign shift now'))),
-                                  const Divider(height: 36),
-                                  DropdownButtonFormField<String>(
-                                      initialValue: mode,
-                                      decoration: InputDecoration(
-                                          labelText: t('Utaratibu wa malipo',
-                                              'Payment policy')),
-                                      items: [
-                                        DropdownMenuItem(
-                                            value: 'PayFirst',
-                                            child: Text(
-                                                t('Lipa kwanza', 'Pay First'))),
-                                        DropdownMenuItem(
-                                            value: 'OpenTab',
-                                            child: Text(
-                                                t('Bili wazi', 'Open Tab'))),
-                                        DropdownMenuItem(
-                                            value: 'DepositFirst',
-                                            child: Text(t('Amana kwanza',
-                                                'Deposit First'))),
-                                        DropdownMenuItem(
-                                            value: 'AuthorizedCreditOnly',
-                                            child: Text(t(
-                                                'Mkopo ulioidhinishwa tu',
-                                                'Authorized Credit Only'))),
-                                      ],
-                                      onChanged: (v) =>
-                                          setState(() => mode = v!)),
-                                  const SizedBox(height: 12),
-                                  if (mode == 'DepositFirst')
-                                    DropdownButtonFormField<int>(
-                                      value: depositPercent,
-                                      decoration: InputDecoration(labelText: t('Asilimia ya amana', 'Deposit percentage')),
-                                      items: [for (final p in [10, 20, 25, 30, 40, 50, 60, 75, 100])
-                                        DropdownMenuItem(value: p, child: Text('$p%'))],
-                                      onChanged: (v) => setState(() => depositPercent = v!),
-                                    ),
-                                  OutlinedButton(
-                                      onPressed: counter == null ||
-                                              reason.text.trim().isEmpty
-                                          ? null
-                                          : () => send(
-                                                  'policy',
-                                                  t('Badili utaratibu',
-                                                      'Change payment rules'),
-                                                  '${stations.firstWhere((s) => s.id == counter).name} - $mode - ${hours}h',
-                                                  {
-                                                    'id': counter,
-                                                    'mode': mode,
-                                                    if (mode == 'DepositFirst') 'depositMinPercent': depositPercent,
-                                                    'hours': hours,
-                                                    'reason': reason.text
-                                                  }),
-                                      child: Text(t('Weka utaratibu wa malipo',
-                                          'Set payment rules'))),
                                 ],
                                 if (data['collect'] == true) ...[
                                   if (data['waiterSummary'] is Map) ...[
