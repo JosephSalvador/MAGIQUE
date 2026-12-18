@@ -243,8 +243,20 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
                 $"Umezuiwa kuingia zamu na Meneja{reasonText}. / You have been set OFF DUTY by your Manager{reasonText}.");
         }
 
-        // 4. Resolve active role for this shift (multi-role support: strictly scoped to SelectedRole)
-        var assignedRoles = user.GetAllAssignedRoles();
+        // 4. Resolve latest active roles & permissions directly from DB (including multi-company RBAC assignments)
+        var assignedRoles = user.GetAllAssignedRoles().ToList();
+        var liveDbRoles = await _dbContext.UserBusinessUnitRoles.AsNoTracking()
+            .Where(r => r.UserId == user.Id && r.IsActive &&
+                        (r.BusinessUnitId == null || r.BusinessUnitId == user.BusinessUnitId ||
+                         (request.TerminalBusinessUnitId.HasValue && r.BusinessUnitId == request.TerminalBusinessUnitId.Value)))
+            .Select(r => r.Role)
+            .ToListAsync(cancellationToken);
+        foreach (var dbRole in liveDbRoles)
+        {
+            if (!assignedRoles.Contains(dbRole))
+                assignedRoles.Add(dbRole);
+        }
+
         var activeRole = user.Role;
         if (!string.IsNullOrWhiteSpace(request.SelectedRole))
         {
@@ -270,8 +282,9 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
         }
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // 6. Generate Session Token scoped strictly to activeRole
+        // 6. Generate Session Token & fresh permission set scoped strictly to latest activeRole
         var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(activeRole, user.AccountStatus);
+        var livePermissions = RolePermissionMatrix.GetPermissions(activeRole);
         var token = _jwtTokenGenerator.GenerateToken(user, authorizedModules, activeRole);
 
         await _auditService.LogAsync(
@@ -324,7 +337,8 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
             // POS terminal logins authenticate via 4-digit PIN only: never force a temporary password
             // dialog on POS; first-time / admin-reset PIN rotation is enforced via PinResetDue.
-            MustChangePassword: false
+            MustChangePassword: false,
+            Permissions: livePermissions
         );
 
         return new LoginResponse(token, personaDto);

@@ -182,6 +182,86 @@ public partial class BarController
 
             return Ok(new { success = true, employeeId = target.Id, isOnDuty = nextOnDuty });
         }
+        if (actionName is "bulk-assign" or "bulk-duty")
+        {
+            var callerRoles = actor.GetAllAssignedRoles();
+            if (!callerRoles.Any(r => r is UserRole.BarOperationsManager or UserRole.ManagingDirector
+                or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations or UserRole.GroupBarManager))
+            {
+                return Forbid();
+            }
+
+            var targetIds = (input.EmployeeIds ?? new List<Guid>()).Where(g => g != Guid.Empty && g != actor.Id).Distinct().ToList();
+            if (targetIds.Count == 0)
+                return BadRequest(new { error = "Select at least one staff member." });
+
+            var targets = (await _db.Users
+                .Where(u => targetIds.Contains(u.Id) && u.AccountStatus == AccountStatus.Active && !u.IsLocked)
+                .ToListAsync(ct))
+                .Where(u => u.GetAllBusinessUnitIds().Contains(unit))
+                .ToList();
+
+            if (targets.Count == 0)
+                return BadRequest(new { error = "No valid staff members found for this venue." });
+
+            if (actionName == "bulk-duty")
+            {
+                bool nextOnDuty = input.IsOnDuty ?? true;
+                foreach (var target in targets)
+                {
+                    target.IsBarDutyBlocked = !nextOnDuty;
+                    target.BarDutyBlockReason = target.IsBarDutyBlocked
+                        ? (string.IsNullOrWhiteSpace(input.Reason) ? "Amezuiwa na Meneja / Blocked by Manager" : input.Reason.Trim())
+                        : null;
+                    target.UpdatedAt = now;
+                }
+                await _db.SaveChangesAsync(ct);
+                return Ok(new { success = true, updatedCount = targets.Count, isOnDuty = nextOnDuty });
+            }
+
+            // bulk-assign: 1-click Morning / Evening / Night shift for multiple staff at once
+            Guid stationId = id;
+            if (stationId == Guid.Empty || !await _db.BarStations.AnyAsync(s => s.Id == stationId && s.BusinessUnitId == unit && s.IsActive, ct))
+            {
+                stationId = await _db.BarStations.AsNoTracking()
+                    .Where(s => s.BusinessUnitId == unit && s.IsActive)
+                    .OrderBy(s => s.Name)
+                    .Select(s => s.Id)
+                    .FirstOrDefaultAsync(ct);
+            }
+            if (stationId == Guid.Empty)
+                return BadRequest(new { error = "No active bar counter configured for this venue." });
+
+            var shiftType = Enum.TryParse<BarShiftScheduleType>(input.ShiftType, true, out var parsedType)
+                ? parsedType
+                : BarShiftScheduleType.Evening;
+            var durationHours = Math.Clamp(input.Hours > 0 ? input.Hours : 8, 1, 16);
+            var start = input.StartUtc?.ToUniversalTime() ?? now;
+            var shiftReason = string.IsNullOrWhiteSpace(input.Reason) ? $"{shiftType} shift ({durationHours}h)" : input.Reason.Trim();
+
+            foreach (var target in targets)
+            {
+                target.IsBarDutyBlocked = false;
+                target.BarDutyBlockReason = null;
+                target.UpdatedAt = now;
+                _db.BarDuties.Add(new BarDuty
+                {
+                    BusinessUnitId = unit,
+                    StationId = stationId,
+                    EmployeeId = target.Id,
+                    ManagerId = actor.Id,
+                    ShiftType = shiftType,
+                    IsEmergency = shiftType == BarShiftScheduleType.Emergency,
+                    AssignedRole = target.Role,
+                    Reason = shiftReason,
+                    FromUtc = start,
+                    UntilUtc = start.AddHours(durationHours),
+                    AcceptedAt = now
+                });
+            }
+            await _db.SaveChangesAsync(ct);
+            return Ok(new { success = true, updatedCount = targets.Count, shiftType = shiftType.ToString() });
+        }
         if (actionName is "assign" or "policy" or "extend")
         {
             if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 500)
@@ -415,5 +495,6 @@ public record BarControlRequest(
     string? PaymentMethod = null,
     string? ReferenceCode = null,
     string? ClientRequestId = null,
-    bool? IsOnDuty = null
+    bool? IsOnDuty = null,
+    List<Guid>? EmployeeIds = null
 );

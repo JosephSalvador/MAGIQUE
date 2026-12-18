@@ -83,7 +83,8 @@ public record UserPersonaDto(
     bool MustChangePassword = false,
     bool HasPendingInitialCredentials = false,
     string? InitialPassword = null,
-    string? InitialPin = null
+    string? InitialPin = null,
+    IReadOnlyList<string>? Permissions = null
 );
 
 public record ChangePasswordRequest(string OldPassword, string NewPassword);

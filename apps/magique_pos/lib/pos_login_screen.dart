@@ -222,6 +222,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         await widget.state.recordPosStaffUsage(staff.id);
         onCloseSheet?.call();
         if (user != null) {
+          // Immediately apply the latest DB role, secondary roles & permissions returned by terminalPinLogin
           widget.state.loginWithUserData(user);
         }
         return;

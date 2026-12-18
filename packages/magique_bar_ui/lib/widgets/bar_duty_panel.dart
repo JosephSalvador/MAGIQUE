@@ -95,6 +95,7 @@ class _DutyState extends State<_DutyPage> {
   final reason = TextEditingController();
   final _searchCtrl = TextEditingController();
   final selected = <String>{};
+  final _checkedStaff = <String>{};
   bool get sw => widget.config.sw;
   String t(String kiswahili, String english) => sw ? kiswahili : english;
   List<_Row> rows(String name) => (data[name] as List? ?? []).cast<_Row>();
@@ -383,6 +384,81 @@ class _DutyState extends State<_DutyPage> {
           nextOnDuty
               ? t('$name amerudishwa kwenye zamu', '$name is back ON DUTY')
               : t('$name amezuiwa asiwe zamu', '$name set OFF DUTY (blocked)'),
+        ),
+      ),
+    );
+    await load();
+  }
+
+  Future<void> _runBulkShift(String shiftType, {int durationHours = 8}) async {
+    if (busy || _checkedStaff.isEmpty) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final res = await ApiService.barControls(
+      widget.unit,
+      action: 'bulk-assign',
+      body: {
+        'id': counter ?? '00000000-0000-0000-0000-000000000000',
+        'pin': '',
+        'employeeIds': _checkedStaff.toList(),
+        'shiftType': shiftType,
+        'hours': durationHours,
+      },
+    );
+    if (!mounted) return;
+    if (res['success'] != true) {
+      setState(() {
+        busy = false;
+        error = res['error']?.toString() ?? t('Imeshindikana kupanga zamu', 'Bulk shift assign failed');
+      });
+      return;
+    }
+    final count = _checkedStaff.length;
+    _checkedStaff.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          t('Wafanyakazi $count wamepewa zamu ($shiftType)', '$count staff assigned to $shiftType shift'),
+        ),
+      ),
+    );
+    await load();
+  }
+
+  Future<void> _runBulkDuty(bool nextOnDuty) async {
+    if (busy || _checkedStaff.isEmpty) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final res = await ApiService.barControls(
+      widget.unit,
+      action: 'bulk-duty',
+      body: {
+        'id': '00000000-0000-0000-0000-000000000000',
+        'pin': '',
+        'employeeIds': _checkedStaff.toList(),
+        'isOnDuty': nextOnDuty,
+      },
+    );
+    if (!mounted) return;
+    if (res['success'] != true) {
+      setState(() {
+        busy = false;
+        error = res['error']?.toString() ?? t('Imeshindikana kubadili zamu', 'Bulk duty update failed');
+      });
+      return;
+    }
+    final count = _checkedStaff.length;
+    _checkedStaff.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          nextOnDuty
+              ? t('Wafanyakazi $count wamerudishwa zamu', '$count staff set ON DUTY')
+              : t('Wafanyakazi $count wamezuiwa zamu', '$count staff set OFF DUTY'),
         ),
       ),
     );
@@ -801,6 +877,57 @@ class _DutyState extends State<_DutyPage> {
                                               ],
                                             ),
                                           ),
+                                          if (_checkedStaff.isNotEmpty)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                              decoration: const BoxDecoration(
+                                                color: Color(0xFFEFF6FF),
+                                                border: Border(top: BorderSide(color: Color(0xFFBFDBFE))),
+                                              ),
+                                              child: Wrap(
+                                                spacing: 8,
+                                                runSpacing: 8,
+                                                crossAxisAlignment: WrapCrossAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    t('Wamechaguliwa ${_checkedStaff.length}', '${_checkedStaff.length} selected'),
+                                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  FilledButton.tonal(
+                                                    onPressed: busy ? null : () => _runBulkShift('Morning'),
+                                                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                                                    child: Text(t('Asubuhi (8h)', 'Morning (8h)')),
+                                                  ),
+                                                  FilledButton.tonal(
+                                                    onPressed: busy ? null : () => _runBulkShift('Evening'),
+                                                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                                                    child: Text(t('Jioni (8h)', 'Evening (8h)')),
+                                                  ),
+                                                  FilledButton.tonal(
+                                                    onPressed: busy ? null : () => _runBulkShift('Night'),
+                                                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                                                    child: Text(t('Usiku (8h)', 'Night (8h)')),
+                                                  ),
+                                                  OutlinedButton(
+                                                    onPressed: busy ? null : () => _runBulkDuty(true),
+                                                    style: OutlinedButton.styleFrom(
+                                                      visualDensity: VisualDensity.compact,
+                                                      foregroundColor: const Color(0xFF047857),
+                                                    ),
+                                                    child: Text(t('Ruhusu', 'Allow')),
+                                                  ),
+                                                  OutlinedButton(
+                                                    onPressed: busy ? null : () => _runBulkDuty(false),
+                                                    style: OutlinedButton.styleFrom(
+                                                      visualDensity: VisualDensity.compact,
+                                                      foregroundColor: const Color(0xFFB91C1C),
+                                                    ),
+                                                    child: Text(t('Zuia', 'Block')),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                                             decoration: const BoxDecoration(
@@ -812,6 +939,23 @@ class _DutyState extends State<_DutyPage> {
                                             ),
                                             child: Row(
                                               children: [
+                                                SizedBox(
+                                                  width: 34,
+                                                  child: Checkbox(
+                                                    visualDensity: VisualDensity.compact,
+                                                    value: filtered.isNotEmpty &&
+                                                        filtered.every((s) => _checkedStaff.contains(s['id'].toString())),
+                                                    onChanged: (v) => setState(() {
+                                                      if (v == true) {
+                                                        for (final s in filtered) {
+                                                          _checkedStaff.add(s['id'].toString());
+                                                        }
+                                                      } else {
+                                                        _checkedStaff.clear();
+                                                      }
+                                                    }),
+                                                  ),
+                                                ),
                                                 Expanded(
                                                   flex: 4,
                                                   child: Text(
@@ -871,6 +1015,21 @@ class _DutyState extends State<_DutyPage> {
                                                   ),
                                                   child: Row(
                                                     children: [
+                                                      SizedBox(
+                                                        width: 34,
+                                                        child: Checkbox(
+                                                          visualDensity: VisualDensity.compact,
+                                                          value: _checkedStaff.contains(s['id'].toString()),
+                                                          onChanged: (v) => setState(() {
+                                                            final sid = s['id'].toString();
+                                                            if (v == true) {
+                                                              _checkedStaff.add(sid);
+                                                            } else {
+                                                              _checkedStaff.remove(sid);
+                                                            }
+                                                          }),
+                                                        ),
+                                                      ),
                                                       Expanded(
                                                         flex: 4,
                                                         child: Row(

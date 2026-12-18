@@ -33,6 +33,7 @@ class _PosShellState extends State<PosShell> {
   bool _isSyncingWorkspace = false;
   int _idleSecondsRemaining = 60;
   String? _lastActiveUserId;
+  UserRole? _lastActiveRole;
 
   bool get _canManageShift {
     final role = widget.state.currentRole;
@@ -95,6 +96,7 @@ class _PosShellState extends State<PosShell> {
     super.initState();
     _selectedIndex = _resolveDefaultTabIndex();
     _lastActiveUserId = widget.state.currentUserId;
+    _lastActiveRole = widget.state.currentRole;
     widget.state.addListener(_onAppStateChanged);
     widget.state.onRealtimeNotificationReceived = _onRealtimeEvent;
     _resetIdleTimer();
@@ -175,8 +177,10 @@ class _PosShellState extends State<PosShell> {
 
   void _onAppStateChanged() {
     if (!mounted) return;
-    if (widget.state.currentUserId != _lastActiveUserId) {
+    if (widget.state.currentUserId != _lastActiveUserId ||
+        widget.state.currentRole != _lastActiveRole) {
       _lastActiveUserId = widget.state.currentUserId;
+      _lastActiveRole = widget.state.currentRole;
       _selectedIndex = _resolveDefaultTabIndex();
       _resetIdleTimer();
       _loadWorkspace(silent: true);
