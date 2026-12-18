@@ -181,6 +181,8 @@ class VenueZoneModel {
   final String paymentMode; // PayFirst | OpenTab
   final String zoneMode; // TableFree | TableTracked
   final bool allowGuestSelfOrder;
+  final String? defaultBarStationId;
+  final String? defaultBarStationName;
   final double? maxTabLimitTzs;
   final List<VenueTableModel> tables;
 
@@ -191,6 +193,8 @@ class VenueZoneModel {
     required this.paymentMode,
     this.zoneMode = 'TableTracked',
     this.allowGuestSelfOrder = false,
+    this.defaultBarStationId,
+    this.defaultBarStationName,
     this.maxTabLimitTzs,
     required this.tables,
   });
@@ -205,6 +209,8 @@ class VenueZoneModel {
         paymentMode: (j['paymentMode'] ?? 'OpenTab').toString(),
         zoneMode: (j['zoneMode'] ?? 'TableTracked').toString(),
         allowGuestSelfOrder: j['allowGuestSelfOrder'] == true,
+        defaultBarStationId: j['defaultBarStationId']?.toString(),
+        defaultBarStationName: j['defaultBarStationName']?.toString(),
         maxTabLimitTzs: (j['maxTabLimitTzs'] as num?)?.toDouble(),
         tables: ((j['tables'] as List<dynamic>?) ?? [])
             .map((e) => VenueTableModel.fromJson(e as Map<String, dynamic>))

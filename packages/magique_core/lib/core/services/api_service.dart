@@ -1748,6 +1748,26 @@ class ApiService {
     } catch (_) {}
   }
 
+  /// Sets the default bar counter for a VenueZone (Zone -> Counter routing, e.g. VIP Zone -> VIP Bar).
+  static Future<Map<String, dynamic>> setBarZoneDefaultStation(
+    String zoneId,
+    String? defaultBarStationId,
+  ) async {
+    try {
+      final response = await _authenticatedRequest(() => http.patch(
+            Uri.parse('$baseUrl/api/v1/bar/zones/$zoneId/default-station'),
+            headers: _headers(),
+            body: jsonEncode({'defaultBarStationId': defaultBarStationId}),
+          ).timeout(const Duration(seconds: 10)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to update zone counter')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
+    }
+  }
+
   static Future<List<Map<String, dynamic>>?> fetchBarProducts({String? businessUnitId}) async {
     try {
       final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';

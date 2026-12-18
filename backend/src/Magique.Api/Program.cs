@@ -204,6 +204,7 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LockedByUserId"" UUID;
                 ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LockedByName"" VARCHAR(120);
                 ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LockedUntilUtc"" TIMESTAMP;
+                ALTER TABLE hospitality.venue_zones ADD COLUMN IF NOT EXISTS ""DefaultBarStationId"" UUID;
                 UPDATE hospitality.venue_tables SET ""QrToken"" = UPPER(SUBSTR(MD5(random()::text || clock_timestamp()::text || ""Id""::text), 1, 12)) WHERE ""QrToken"" IS NULL OR ""QrToken"" = '';
                 ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""BarGuestProfileId"" UUID;
                 ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""AppliedVoucherCode"" VARCHAR(40);

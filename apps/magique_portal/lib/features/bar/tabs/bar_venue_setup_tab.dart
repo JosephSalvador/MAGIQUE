@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/magique_ui.dart';
 
 /// Dedicated Venue Configuration Screen (`Ukumbi, Kaunta & QR Moja`):
@@ -154,6 +155,59 @@ class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
                   return Text('$preview$extra',
                       style: const TextStyle(
                           fontSize: 12, color: AppColors.textSecondary));
+                },
+              ),
+              MagiqueTableColumn<VenueZoneModel>(
+                id: 'drink_counter',
+                label: sw ? 'KAUNTA YA VINYWAJI' : 'DRINK COUNTER',
+                cellBuilder: (_, z) {
+                  final barStations = widget.snapshot.stations.where((s) {
+                    final t = s.stationType.toLowerCase();
+                    return !t.contains('kitchen') && !t.contains('chipsi') && !t.contains('shisha');
+                  }).toList();
+                  final currentId = (z.defaultBarStationId != null &&
+                          barStations.any((s) => s.id == z.defaultBarStationId))
+                      ? z.defaultBarStationId
+                      : null;
+                  if (!widget.canManageSetup || barStations.isEmpty) {
+                    return Text(
+                      z.defaultBarStationName ?? (sw ? 'Kiotomatiki' : 'Auto'),
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    );
+                  }
+                  return DropdownButtonHideUnderline(
+                    child: DropdownButton<String?>(
+                      isDense: true,
+                      value: currentId,
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      items: [
+                        DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text(sw ? 'Kiotomatiki (Bidhaa)' : 'Auto (Product)'),
+                        ),
+                        for (final st in barStations)
+                          DropdownMenuItem<String?>(
+                            value: st.id,
+                            child: Text(st.name),
+                          ),
+                      ],
+                      onChanged: (nextId) async {
+                        final res = await ApiService.setBarZoneDefaultStation(z.id, nextId);
+                        if (!mounted) return;
+                        if (res['success'] == true) {
+                          widget.onNotify(
+                            sw ? 'Kaunta ya ${z.name} imehifadhiwa.' : '${z.name} counter updated.',
+                          );
+                          await widget.onRefresh();
+                        } else {
+                          widget.onNotify(
+                            res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Update failed'),
+                            isError: true,
+                          );
+                        }
+                      },
+                    ),
+                  );
                 },
               ),
               MagiqueTableColumn<VenueZoneModel>(

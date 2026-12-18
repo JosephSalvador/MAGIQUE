@@ -250,6 +250,29 @@ public partial class BarController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, zone);
     }
 
+    [HttpPatch("zones/{id:guid}/default-station")]
+    [HasPermission(Permissions.BarGrnManage)]
+    public async Task<IActionResult> SetZoneDefaultStation(Guid id, [FromBody] SetZoneDefaultStationRequest request, CancellationToken ct)
+    {
+        var zone = await _db.VenueZones.SingleOrDefaultAsync(z => z.Id == id && z.IsActive, ct);
+        if (zone == null) return NotFound(new { message = "Venue zone not found." });
+
+        await ScopeAsync(zone.BusinessUnitId);
+
+        if (request.DefaultBarStationId.HasValue)
+        {
+            var validStation = await _db.BarStations.AsNoTracking()
+                .AnyAsync(s => s.Id == request.DefaultBarStationId.Value && s.BusinessUnitId == zone.BusinessUnitId && s.IsActive, ct);
+            if (!validStation)
+                return BadRequest(new { message = "Selected counter does not belong to this venue." });
+        }
+
+        zone.DefaultBarStationId = request.DefaultBarStationId;
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(new { id = zone.Id, name = zone.Name, defaultBarStationId = zone.DefaultBarStationId });
+    }
+
     [HttpPatch("zones/{id:guid}")]
     [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(VenueZoneDto), StatusCodes.Status200OK)]
@@ -870,3 +893,5 @@ public record CreateBarOfferVoucherRequest(
 public record RedeemBarVoucherRequest(string VoucherCode);
 
 public record BarPinRequest(string? Pin);
+
+public record SetZoneDefaultStationRequest(Guid? DefaultBarStationId);

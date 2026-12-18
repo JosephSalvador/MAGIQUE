@@ -39,6 +39,7 @@ public class VenueZone
     public BarPaymentMode PaymentMode { get; set; } = BarPaymentMode.OpenTab;
     public VenueZoneMode ZoneMode { get; set; } = VenueZoneMode.TableTracked;
     public bool AllowGuestSelfOrder { get; set; } = false;
+    public Guid? DefaultBarStationId { get; set; } // Optional: route bar drinks ordered in this zone to this counter (e.g. VIP Zone -> VIP Bar)
     public decimal? MaxTabLimitTzs { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -62,7 +62,9 @@ public record VenueZoneDto(
     decimal? MaxTabLimitTzs,
     List<VenueTableDto> Tables,
     string ZoneMode = "TableTracked",
-    bool AllowGuestSelfOrder = false
+    bool AllowGuestSelfOrder = false,
+    Guid? DefaultBarStationId = null,
+    string? DefaultBarStationName = null
 );
 
 public record BarCatalogItemDto(
@@ -439,7 +441,11 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                     lockActive ? t.LockedUntilUtc : null);
             }).ToList(),
             z.ZoneMode.ToString(),
-            z.AllowGuestSelfOrder
+            z.AllowGuestSelfOrder,
+            z.DefaultBarStationId,
+            z.DefaultBarStationId.HasValue && stationMap.TryGetValue(z.DefaultBarStationId.Value, out var zst)
+                ? zst.Name
+                : null
         )).ToList();
 
         var products = await _db.BarProducts.AsNoTracking()
@@ -1246,6 +1252,20 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
                 var prod = await _db.BarProducts.FirstOrDefaultAsync(p => p.Id == line.BarProductId.Value && p.BusinessUnitId == buId && p.IsActive, ct)
                     ?? throw new KeyNotFoundException("Bar product not found.");
                 Guid stationId = prod.DefaultStationId ?? defaultStation.Id;
+                // Zone -> Counter routing: if this table's zone has a dedicated bar counter (e.g. VIP Zone -> VIP Bar),
+                // route bar drinks there automatically while keeping Kitchen / Chipsi / Shisha items on their own stations.
+                if (table?.VenueZone?.DefaultBarStationId is Guid zoneStationId &&
+                    stationMap.TryGetValue(zoneStationId, out var zoneStation) &&
+                    prod.TrackingMode != BarProductTrackingMode.PortionOrService)
+                {
+                    var prodDefaultType = prod.DefaultStationId.HasValue && stationMap.TryGetValue(prod.DefaultStationId.Value, out var pd)
+                        ? pd.StationType
+                        : BarStationType.LocalBeerAndSoda;
+                    if (prodDefaultType is not (BarStationType.Kitchen or BarStationType.Chipsi or BarStationType.Shisha))
+                    {
+                        stationId = zoneStation.Id;
+                    }
+                }
 
                 if ((saleMode == BarOrderItemSaleMode.SingleTot || saleMode == BarOrderItemSaleMode.DoubleTot) && !prod.AllowTotSale)
                     throw new InvalidOperationException($"Tot sales are not enabled for {prod.Name}.");
