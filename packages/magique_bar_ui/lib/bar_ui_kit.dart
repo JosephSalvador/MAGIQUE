@@ -132,6 +132,9 @@ class BarClassic {
   /// Visual icon & accent color for bar product categories.
   static ({Color accent, Color tint, IconData icon}) categoryStyle(String cat) {
     final c = cat.toLowerCase();
+    if (c.contains('coffee') || c.contains('tea') || c.contains('cafe')) {
+      return (accent: const Color(0xFF8B5E3C), tint: const Color(0xFFF3E8DC), icon: Icons.coffee_rounded);
+    }
     if (c.contains('whisky') || c.contains('cognac') || c.contains('spirit') || c.contains('wine')) {
       return (accent: AppColors.purpleAccent, tint: AppColors.purpleTint, icon: Icons.wine_bar_rounded);
     }

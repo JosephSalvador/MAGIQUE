@@ -13,6 +13,7 @@ class PosProductTile extends StatelessWidget {
   final bool darkMode;
   final int inCartQuantity;
   final bool isSwahili;
+  final bool largeArtwork;
 
   const PosProductTile({
     super.key,
@@ -21,6 +22,7 @@ class PosProductTile extends StatelessWidget {
     this.darkMode = false,
     this.inCartQuantity = 0,
     this.isSwahili = false,
+    this.largeArtwork = false,
   });
 
   @override
@@ -77,24 +79,51 @@ class PosProductTile extends StatelessWidget {
                       Row(
                         children: [
                           Container(
-                            width: 34,
-                            height: 34,
+                            width: largeArtwork ? 64 : 34,
+                            height: largeArtwork ? 64 : 34,
                             decoration: BoxDecoration(
-                              color: style.tint,
-                              borderRadius: BorderRadius.circular(8),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [style.tint, palette.surface],
+                              ),
+                              borderRadius: BorderRadius.circular(largeArtwork ? 12 : 8),
                             ),
                             child: (p.imageUrl != null && p.imageUrl!.trim().isNotEmpty)
                                 ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(largeArtwork ? 12 : 8),
                                     child: Image.network(
                                       p.imageUrl!.trim(),
-                                      width: 34,
-                                      height: 34,
+                                      width: largeArtwork ? 64 : 34,
+                                      height: largeArtwork ? 64 : 34,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Icon(style.icon, size: 22, color: style.accent),
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        style.icon,
+                                        size: largeArtwork ? 40 : 22,
+                                        color: style.accent,
+                                      ),
                                     ),
                                   )
-                                : Icon(style.icon, size: 22, color: style.accent),
+                                : Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      if (largeArtwork)
+                                        Positioned(
+                                          right: -8,
+                                          bottom: -12,
+                                          child: Icon(
+                                            style.icon,
+                                            size: 58,
+                                            color: style.accent.withValues(alpha: 0.10),
+                                          ),
+                                        ),
+                                      Icon(
+                                        style.icon,
+                                        size: largeArtwork ? 38 : 22,
+                                        color: style.accent,
+                                      ),
+                                    ],
+                                  ),
                           ),
                           const Spacer(),
                           if (hasInCart)
@@ -174,6 +203,16 @@ class PosProductTile extends StatelessWidget {
                               ),
                             ),
                           ],
+                          const SizedBox(width: 6),
+                          Container(
+                            width: 27,
+                            height: 27,
+                            decoration: BoxDecoration(
+                              color: hasInCart ? AppColors.primaryBlue : style.accent,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.add_rounded, size: 19, color: Colors.white),
+                          ),
                         ],
                       ),
                     ],

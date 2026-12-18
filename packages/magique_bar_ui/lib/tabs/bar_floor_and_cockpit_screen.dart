@@ -7,6 +7,7 @@ import '../widgets/bar_starter_setup_card.dart';
 import '../widgets/bar_visual_floor_map.dart';
 import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_cashier_dialog.dart';
+import '../widgets/pos_product_tile.dart';
 import '../widgets/pos_spirit_modal.dart';
 
 /// Unified Spatial Floor (`leVeau`) + 3-Column Live Table Cockpit (`Table №8`).
@@ -50,11 +51,14 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
 
 class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   bool _showCockpit = false;
+  bool _showCatalogScreen = false;
   String? _selectedTableId;
   late String _selectedTableLabel;
   String _paymentMode = 'OpenTab';
   bool _isTakeaway = false;
   bool _submitting = false;
+  String _catalogSearch = '';
+  String? _catalogCategory;
 
   static final _drafts=<String,Map<String,PosCartLineItem>>{};
   Map<String,PosCartLineItem> _cart={};
@@ -114,20 +118,17 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       _switchDraft();
       _localReservations.remove(table.id); // Guest seated
       _showCockpit = true;
+      _showCatalogScreen = widget.canPlaceOrder;
     });
-
-    // Fast 1-tap order creation: jump straight to adding drinks/items ONLY if user can place orders
-    if (widget.canPlaceOrder && !table.hasOpenTab && _cart.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openAddDishPanel();
-      });
-    }
   }
 
   Future<void> _backToFloorMap() async {
     final tableId = _selectedTableId;
     final hadNoOrder = _activeTableOrder == null && _cart.isEmpty;
-    setState(() => _showCockpit = false);
+    setState(() {
+      _showCockpit = false;
+      _showCatalogScreen = false;
+    });
     if (tableId != null && hadNoOrder && ApiService.hasActiveSession) {
       await ApiService.releaseBarTableClaim(tableId);
     }
@@ -143,12 +144,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       _isTakeaway = takeaway;
       _switchDraft();
       _showCockpit = true;
+      _showCatalogScreen = widget.canPlaceOrder;
     });
-    if (takeaway || _cart.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _openAddDishPanel();
-      });
-    }
   }
 
   Future<void> _toggleReservation(VenueTableModel table) async {
@@ -238,238 +235,289 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   }
 
   Future<void> _openAddDishPanel() async {
-    final sw = widget.isSwahili;
-    String search = '';
-    String? selectedCat;
-    final categories = widget.snapshot.products
-        .map((p) => p.category)
-        .where((c) => c.trim().isNotEmpty)
-        .toSet()
-        .toList();
+    if (!mounted) return;
+    setState(() {
+      _catalogSearch = '';
+      _catalogCategory = null;
+      _showCatalogScreen = true;
+    });
+  }
 
-    await MagiqueFormPanel.show<void>(
-      context: context,
-      width: 540,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setPanel) {
-          final filtered = widget.snapshot.products.where((p) {
-            if (selectedCat != null && p.category != selectedCat) return false;
-            if (search.trim().isNotEmpty &&
-                !p.name.toLowerCase().contains(search.trim().toLowerCase())) {
-              return false;
-            }
-            return true;
-          }).toList();
-
-          final draftCount =
-              _cart.values.fold<int>(0, (acc, e) => acc + e.quantity);
-
-          return MagiqueStepFormScaffold(
-            title: sw
-                ? 'Ongeza Kwenye $_selectedTableLabel'
-                : 'Add to $_selectedTableLabel',
-            subtitle: draftCount > 0
-                ? (sw
-                    ? 'Bidhaa $draftCount zimechaguliwa'
-                    : '$draftCount items in draft')
-                : (sw ? 'Gusa kinywaji au chakula kuongeza' : 'Tap item to add'),
-            icon: Icons.restaurant_menu_rounded,
-            steps: [sw ? 'Menyu' : 'Menu'],
-            currentStep: 0,
-            hasDoneStep: false,
-            submitLabel: draftCount > 0
-                ? (sw ? 'Tayari ($draftCount)' : 'Done ($draftCount)')
-                : (sw ? 'Funga' : 'Close'),
-            onClose: () => Navigator.pop(ctx),
-            onSubmit: () => Navigator.pop(ctx),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  onChanged: (v) => setPanel(() => search = v),
-                  decoration: InputDecoration(
-                    hintText:
-                        sw ? 'Tafuta kinywaji au chakula...' : 'Search drink or dish...',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    isDense: true,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          showCheckmark: false,
-                          label: Text(sw ? 'Zote' : 'All'),
-                          selected: selectedCat == null,
-                          selectedColor: AppColors.primaryBlue,
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: selectedCat == null
-                                ? Colors.white
-                                : AppColors.textPrimary,
-                          ),
-                          onSelected: (_) => setPanel(() => selectedCat = null),
-                        ),
-                      ),
-                      for (final cat in categories)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(cat),
-                            selected: selectedCat == cat,
-                            selectedColor: AppColors.primaryBlue,
-                            labelStyle: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: selectedCat == cat
-                                  ? Colors.white
-                                  : AppColors.textPrimary,
-                            ),
-                            onSelected: (_) => setPanel(() => selectedCat = cat),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (final p in filtered)
-                  Builder(builder: (_) {
-                    final style = BarClassic.categoryStyle(p.category);
-                    final key = '${p.id}::Bottle';
-                    final inCart = _cart[key]?.quantity ?? 0;
-                    return InkWell(
-                      onTap: () {
-                        if (p.allowTotSale) {
-                          PosSpiritModal.show(
-                            ctx,
-                            product: p,
-                            isSwahili: sw,
-                            onSelect: (saleMode, label, unitPrice) {
-                              _addToCart(
-                                productId: p.id,
-                                saleMode: saleMode,
-                                label: label,
-                                stationName: p.stationName,
-                                unitPrice: unitPrice,
-                              );
-                              setPanel(() {});
-                            },
-                          );
-                        } else {
-                          _addToCart(
-                            productId: p.id,
-                            saleMode: 'Bottle',
-                            label: p.name,
-                            stationName: p.stationName,
-                            unitPrice: p.priceTzs,
-                          );
-                          setPanel(() {});
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: inCart > 0
-                              ? AppColors.primaryBlueTint
-                              : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: inCart > 0
-                                ? AppColors.primaryBlue
-                                : AppColors.borderLight,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: style.tint,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child:
-                                  Icon(style.icon, color: style.accent, size: 20),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    p.name,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${p.category} · ${p.isPortion ? (sw ? "Jikoni" : "Kitchen") : "${p.counterSealedUnits} ${p.unitType}"}',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              BarClassic.tzs(p.priceTzs),
-                              style: AppTypography.tabularStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: inCart > 0
-                                    ? AppColors.primaryBlue
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: inCart > 0
-                                      ? AppColors.primaryBlue
-                                      : AppColors.borderLight,
-                                ),
-                              ),
-                              child: Text(
-                                inCart > 0 ? '+$inCart' : '+',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: inCart > 0
-                                      ? Colors.white
-                                      : AppColors.primaryBlue,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-              ],
-            ),
-          );
-        },
-      ),
+  void _addCatalogProduct(BarCatalogItem product, bool sw) {
+    if (product.isOutOfStock) {
+      widget.onNotify(
+        sw ? '${product.name} imeisha stoo ya kaunta.' : '${product.name} is out of stock at this counter.',
+        isError: true,
+      );
+      return;
+    }
+    if (product.allowTotSale) {
+      PosSpiritModal.show(
+        context,
+        product: product,
+        isSwahili: sw,
+        onSelect: (mode, label, price) => _addToCart(
+          productId: product.id,
+          saleMode: mode,
+          label: label,
+          stationName: product.stationName,
+          unitPrice: price,
+        ),
+      );
+      return;
+    }
+    _addToCart(
+      productId: product.id,
+      saleMode: 'WholeUnit',
+      label: product.name,
+      stationName: product.stationName,
+      unitPrice: product.priceTzs,
     );
+  }
+
+  Widget _buildOrderEntryScreen(BuildContext context, bool sw) {
+    final palette = BarPosPalette.of(widget.darkMode);
+    final categories = widget.snapshot.products
+        .map((p) => p.category.trim())
+        .where((c) => c.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    final query = _catalogSearch.trim().toLowerCase();
+    final products = widget.snapshot.products.where((p) {
+      if (p.isOutOfStock) {
+        return false;
+      }
+      if (_catalogCategory != null && p.category != _catalogCategory) {
+        return false;
+      }
+      if (query.isNotEmpty &&
+          !p.name.toLowerCase().contains(query) &&
+          !p.code.toLowerCase().contains(query)) {
+        return false;
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        if (a.isPopularQuickPick != b.isPopularQuickPick) {
+          return a.isPopularQuickPick ? -1 : 1;
+        }
+        final score = b.salesScore.compareTo(a.salesScore);
+        return score != 0 ? score : a.name.compareTo(b.name);
+      });
+    final order = _activeTableOrder;
+    final count = _cart.values.fold<int>(0, (sum, item) => sum + item.quantity);
+    final total = _cart.values.fold<double>(0, (sum, item) => sum + item.lineTotal);
+
+    final cartTape = PosCartTape(
+      tableLabel: _selectedTableLabel,
+      paymentMode: _paymentMode,
+      activeTabOrderNumber: order == null ? null : shortOrder(order.orderNumber),
+      cart: _cart,
+      isSwahili: sw,
+      submitting: _submitting,
+      darkMode: widget.darkMode,
+      onUpdateQty: (key, delta) {
+        setState(() {
+          final line = _cart[key];
+          if (line == null) return;
+          if (delta > 0) {
+            line.quantity++;
+          } else if (line.quantity > 1) {
+            line.quantity--;
+          } else {
+            _cart.remove(key);
+          }
+        });
+      },
+      onClear: () => setState(() => _cart.clear()),
+      onPayAndPour: ([cash]) => _submitDraftToTab(),
+      onSendToTab: _submitDraftToTab,
+      isTakeaway: _isTakeaway,
+    );
+
+    final catalog = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          autofocus: false,
+          onChanged: (value) => setState(() => _catalogSearch = value),
+          decoration: InputDecoration(
+            hintText: sw ? 'Tafuta kinywaji au chakula' : 'Search drinks or food',
+            prefixIcon: const Icon(Icons.search_rounded),
+            isDense: true,
+            filled: true,
+            fillColor: palette.surface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final category in <String?>[null, ...categories])
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                  showCheckmark: false,
+                  label: Text(category ?? (sw ? 'Zote' : 'All')),
+                  selected: _catalogCategory == category,
+                  onSelected: (_) => setState(() => _catalogCategory = category),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        if (products.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(28),
+            child: Center(
+              child: Text(
+                sw ? 'Hakuna bidhaa zinazopatikana.' : 'No available products found.',
+                style: TextStyle(color: palette.muted),
+              ),
+            ),
+          )
+        else
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 850
+                ? 4
+                : (constraints.maxWidth >= 520 ? 3 : 2);
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 9,
+                childAspectRatio: 0.94,
+              ),
+              itemCount: products.length,
+              itemBuilder: (context, index) {
+                final product = products[index];
+                final quantity = _cart.values
+                    .where((item) => item.productId == product.id)
+                    .fold<int>(0, (sum, item) => sum + item.quantity);
+                return PosProductTile(
+                  product: product,
+                  largeArtwork: true,
+                  inCartQuantity: quantity,
+                  isSwahili: sw,
+                  darkMode: widget.darkMode,
+                  onTap: () => _addCatalogProduct(product, sw),
+                );
+              },
+            );
+          }),
+      ],
+    );
+
+    final cart = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (order != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.primaryBlueTint,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.25)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.receipt_long_outlined, color: AppColors.primaryBlue),
+              const SizedBox(width: 9),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(sw ? 'Bili ya sasa' : 'Current bill', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                Text('${order.items.length} ${sw ? 'bidhaa' : 'items'} · ${BarClassic.tzs(order.balanceDueTzs)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              ])),
+            ]),
+          ),
+        if (order != null && order.items.any((line) => !line.isVoided))
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(sw ? 'Vilivyoagizwa tayari' : 'Already ordered', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              for (final line in order.items.where((item) => !item.isVoided).take(4))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(children: [
+                    Expanded(child: Text('${line.quantity} × ${line.itemName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5))),
+                    Text(BarClassic.tzs(line.lineTotalTzs), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              if (order.items.where((item) => !item.isVoided).length > 4)
+                Text(sw ? 'Na bidhaa nyingine...' : 'And more items...', style: TextStyle(fontSize: 11, color: palette.muted)),
+            ]),
+          ),
+        cartTape,
+      ],
+    );
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 900;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          IconButton(
+            tooltip: sw ? 'Rudi kwenye meza' : 'Back to tables',
+            onPressed: _backToFloorMap,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_selectedTableLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            Text(order != null
+                ? (sw ? 'Ongeza bidhaa kwenye bili iliyopo' : 'Add items to the existing bill')
+                : (sw ? 'Chagua bidhaa kuongeza kwenye oda' : 'Choose products for this order'),
+                style: TextStyle(fontSize: 12, color: palette.muted)),
+          ])),
+          if (_selectedTableId == null)
+            PopupMenuButton<bool>(
+              tooltip: _isTakeaway ? 'Takeaway' : (sw ? 'Mezani' : 'Dine in'),
+              onSelected: (takeaway) => setState(() {
+                _isTakeaway = takeaway;
+                _paymentMode = takeaway ? 'PayFirst' : 'OpenTab';
+              }),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: false, child: Text(sw ? 'Mezani' : 'Dine in')),
+                PopupMenuItem(value: true, child: Text(sw ? 'Kuchukua' : 'Takeaway')),
+              ],
+              icon: Icon(_isTakeaway ? Icons.takeout_dining_outlined : Icons.restaurant_outlined),
+            ),
+          if (!wide && count > 0)
+            FilledButton.icon(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (ctx) => SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.viewInsetsOf(ctx).bottom),
+                    child: SingleChildScrollView(child: cart),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.receipt_long_outlined, size: 17),
+              label: Text('${sw ? 'Oda' : 'Order'} $count · ${BarClassic.tzs(total)}'),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        if (wide)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 7, child: catalog),
+            const SizedBox(width: 14),
+            SizedBox(width: 350, child: cart),
+          ])
+        else ...[
+          catalog,
+        ],
+      ]);
+    });
   }
 
   Future<void> _submitDraftToTab() async {
@@ -597,6 +645,9 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       );
     }
 
+    if (_showCatalogScreen && widget.canPlaceOrder) {
+      return _buildOrderEntryScreen(context, sw);
+    }
     return _buildThreeColumnCockpit(context, sw, buId);
   }
 
