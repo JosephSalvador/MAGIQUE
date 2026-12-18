@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:magique_bar_ui/widgets/staff_bills.dart';
+import 'package:magique_bar_ui/widgets/counter_desk.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -129,8 +131,10 @@ class _PosShellState extends State<PosShell> {
     return false;
   }
 
+  int get _timeout => widget.state.posLockAfterOrder && widget.state.currentRole==UserRole.waiterFloorStaff
+      ? 15 : widget.state.posIdleTimeoutSeconds;
   void _resetIdleTimer() {
-    final configured = widget.state.posIdleTimeoutSeconds;
+    final configured = _timeout;
     _idleSecondsRemaining = configured;
   }
 
@@ -138,12 +142,13 @@ class _PosShellState extends State<PosShell> {
     _idleTimer?.cancel();
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      final configured = widget.state.posIdleTimeoutSeconds;
+      final configured = _timeout;
       if (configured <= 0) return;
       if (_idleSecondsRemaining > 1) {
         setState(() => _idleSecondsRemaining--);
       } else {
         _idleTimer?.cancel();
+        Navigator.of(context,rootNavigator:true).popUntil((r)=>r.isFirst);
         widget.state.lockToTerminalGrid();
       }
     });
@@ -590,8 +595,9 @@ class _PosShellState extends State<PosShell> {
                 builder: (_) => BarOfflineTillScreen(sw: sw),
               )),
             ),
-          if (widget.state.currentRole != UserRole.kitchenChef)
-            BarDutyButton(
+          if((role==UserRole.waiterFloorStaff||isBartender)&&_snapshot.businessUnitId!=null)
+            StaffBills.button(context,_snapshot.businessUnitId!,sw,_loadWorkspace),
+          BarDutyButton(
               snapshot: _snapshot,
               venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
               sw: sw,
@@ -774,6 +780,8 @@ class _PosShellState extends State<PosShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
+            CounterDesk(key:ValueKey(_snapshot.businessUnitId),snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
           AppUpdateBanner(
             appId: 'magique-pos',
             isSwahili: sw,

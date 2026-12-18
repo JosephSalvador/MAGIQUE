@@ -36,12 +36,18 @@ public partial class BarController
 
     private async Task RequireDuty(Guid unit, Guid? station = null)
     {
-        // Opt-out duty model: every active staff member is ON DUTY by default unless explicitly blocked off-duty by a Manager.
-        var user = GetCurrentUserId();
-        var actor = await _db.Users.AsNoTracking()
-            .Where(u => u.Id == user)
-            .Select(u => new { u.IsBarDutyBlocked, u.BarDutyBlockReason })
-            .SingleAsync();
+        var actor = await Staff(unit);
+        var roles = actor.GetAllAssignedRoles();
+        if (!roles.Any(r => r is UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ExecutiveOwner
+            or UserRole.GroupBarManager or UserRole.DirectorOfOperations or UserRole.ManagingDirector) &&
+            roles.Any(r => r is UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.WaiterFloorStaff or UserRole.KitchenChef))
+        {
+            var now = DateTime.UtcNow;
+            if (!await _db.BarDuties.AnyAsync(d => d.EmployeeId == actor.Id && d.BusinessUnitId == unit &&
+                (!station.HasValue || d.StationId == station.Value) && d.AcceptedAt != null && d.FromUtc <= now &&
+                (d.ExtendedUntilUtc ?? d.UntilUtc) > now))
+                throw new InvalidOperationException("Hakuna zamu hai hapa. Kubali zamu au wasiliana na meneja. / Active shift required.");
+        }
         if (actor.IsBarDutyBlocked)
         {
             var reasonText = string.IsNullOrWhiteSpace(actor.BarDutyBlockReason)
@@ -69,6 +75,9 @@ public partial class BarController
             d.EmployeeId == actor.Id && (d.ExtendedUntilUtc ?? d.UntilUtc) > now)
             .OrderBy(d => d.FromUtc).ToListAsync();
 
+        var activeIds = manage ? await _db.BarDuties.AsNoTracking().Where(d => d.BusinessUnitId == unit &&
+            d.AcceptedAt != null && d.FromUtc <= now && (d.ExtendedUntilUtc ?? d.UntilUtc) > now)
+            .Select(d => d.EmployeeId).Distinct().ToListAsync() : new List<Guid>();
         var staff = manage ? (await _db.Users.AsNoTracking().Where(x => x.AccountStatus == AccountStatus.Active &&
             !x.IsLocked && x.Id != actor.Id && (x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
             .Where(x => x.GetAllBusinessUnitIds().Contains(unit))
@@ -79,7 +88,8 @@ public partial class BarController
                 x.FullName,
                 x.EmployeeCode,
                 role = x.Role.ToString(),
-                isOnDuty = !x.IsBarDutyBlocked,
+                isOnDuty = !x.IsBarDutyBlocked && activeIds.Contains(x.Id),
+                hasShift = activeIds.Contains(x.Id),
                 blockReason = x.BarDutyBlockReason
             }).ToList() : null;
 
@@ -161,6 +171,9 @@ public partial class BarController
         var id = input.Id;
         if (actionName == "approve-credit")
             return await ApproveCredit(id, new ApproveBarCreditRequest(input.Pin, input.Amount, input.Reason ?? ""), ct);
+        if (actionName is "toggle-duty" or "bulk-assign" or "bulk-duty")
+            await ConfirmAsync(unit, input.Pin, "BAR_DUTY_CHANGE", unit, UserRole.BarOperationsManager,
+                UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.DirectorOfOperations, UserRole.GroupBarManager);
         if (actionName == "toggle-duty")
         {
             var callerRoles = actor.GetAllAssignedRoles();
@@ -422,7 +435,7 @@ public partial class BarController
                         .Where(c => c.BusinessUnitId == unit && c.CollectorId == actor.Id &&
                                     c.ReceivedAt == null && c.Status != BarCashCustodyStatus.Reversed)
                         .SumAsync(c => c.Amount - c.Received, ct);
-                    if (currentlyHeld >= cfg.MaxCashHoldTzs)
+                    if (currentlyHeld + input.Amount > cfg.MaxCashHoldTzs)
                     {
                         return Conflict(new
                         {

@@ -13,6 +13,7 @@ dependencies:
   flutter:
     sdk: flutter
   magique_core: ^2.0.0
+  magique_hardware: ^2.0.0
   magique_ui: ^2.0.0
 
 dev_dependencies:

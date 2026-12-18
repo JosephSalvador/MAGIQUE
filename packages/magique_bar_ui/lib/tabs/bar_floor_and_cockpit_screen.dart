@@ -56,29 +56,30 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   bool _isTakeaway = false;
   bool _submitting = false;
 
-  final Map<String, PosCartLineItem> _cart = {};
+  static final _drafts=<String,Map<String,PosCartLineItem>>{};
+  Map<String,PosCartLineItem> _cart={};
+  late final String? _owner;
+  void _switchDraft(){
+    if(_owner==null)return;
+    final key='$_owner/${widget.snapshot.businessUnitId??widget.fallbackBusinessUnitId}/${_selectedTableId??(_isTakeaway?"takeaway":"counter")}';
+    _drafts.removeWhere((_,v)=>v.isEmpty);
+    _cart=_drafts.putIfAbsent(key,()=>{});
+  }
   final Map<String, String> _localReservations = {};
 
   @override
   void initState() {
     super.initState();
+    _owner=ApiService.currentUserId;
     _selectedTableLabel = widget.isSwahili ? 'Kaunta' : 'Bar Counter';
   }
 
   BarOrderModel? get _activeTableOrder {
+    if (_selectedTableId==null) return null;
     final openOrders = widget.snapshot.activeOrders
         .where((o) => o.status != 'Voided' && o.paymentStatus != 'Paid')
         .toList();
-    if (_selectedTableId != null && _selectedTableId!.isNotEmpty) {
-      final byId =
-          openOrders.where((o) => o.venueTableId == _selectedTableId).firstOrNull;
-      if (byId != null) return byId;
-    }
-    return openOrders
-        .where((o) =>
-            o.tableOrTabLabel.toLowerCase() ==
-            _selectedTableLabel.toLowerCase())
-        .firstOrNull;
+    return openOrders.where((o) => o.venueTableId == _selectedTableId).firstOrNull;
   }
 
   bool _claimingTable = false;
@@ -110,6 +111,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       _selectedTableLabel = table.label;
       _paymentMode = zone?.paymentMode ?? 'OpenTab';
       _isTakeaway = false;
+      _switchDraft();
       _localReservations.remove(table.id); // Guest seated
       _showCockpit = true;
     });
@@ -139,6 +141,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
           : (widget.isSwahili ? 'Kaunta' : 'Bar Counter');
       _paymentMode = takeaway ? 'PayFirst' : 'OpenTab';
       _isTakeaway = takeaway;
+      _switchDraft();
       _showCockpit = true;
     });
     if (takeaway || _cart.isEmpty) {

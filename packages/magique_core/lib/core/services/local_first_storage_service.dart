@@ -21,7 +21,7 @@ class LocalFirstStorageService {
   static const String keyPosStaffUsageCounts = 'magique_pos_staff_usage_v1';
   static const String keyPreferredLanguage = 'magique_preferred_language_v1';
 
-  static const int defaultPosIdleTimeoutSeconds = 60;
+  static const int defaultPosIdleTimeoutSeconds = 30;
   static const List<int> allowedPosIdleTimeouts = [15, 30, 60, 120, 300, 0];
 
   static SharedPreferences? _prefs;
@@ -232,7 +232,7 @@ class LocalFirstStorageService {
       'terminalCode': 'POS-BAR-01',
       'businessUnitId': null,
       'idleTimeoutSeconds': defaultPosIdleTimeoutSeconds,
-      'lockAfterOrder': false,
+      'lockAfterOrder': true,
       'darkMode': true,
     };
   }

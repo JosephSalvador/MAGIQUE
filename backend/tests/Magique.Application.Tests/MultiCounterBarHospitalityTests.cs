@@ -176,6 +176,14 @@ public class MultiCounterBarHospitalityTests
         foreach (var t in paidOrder.Tickets)
         {
             var issued = await issueHandler.Handle(new IssueStationTicketCommand(t.Id, manager.Id), CancellationToken.None);
+            var stored = await db.BarStationTickets.SingleAsync(x => x.Id == t.Id);
+            Assert.Equal(0, stored.PrintedCount);
+            using var bill = System.Text.Json.JsonDocument.Parse(stored.BillSnapshot!);
+            Assert.True(bill.RootElement.GetProperty("paid").GetBoolean());
+            Assert.Equal(0m, bill.RootElement.GetProperty("balance").GetDecimal());
+            Assert.NotEmpty(bill.RootElement.GetProperty("items").EnumerateArray());
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                issueHandler.Handle(new IssueStationTicketCommand(t.Id, manager.Id), CancellationToken.None));
             Assert.Equal("Issued", issued.Status);
         }
 

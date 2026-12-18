@@ -589,7 +589,13 @@ public partial class BarController : ControllerBase
         await RequireDuty(entry.BusinessUnitId, entry.BarStationId);
         await ConfirmAsync(entry.BusinessUnitId, request.Pin, "BAR_TICKET_ISSUE", id,
             UserRole.FrontBarBartender, UserRole.KitchenChef);
+        var db = _db as DbContext;
+        await using var tx = db?.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+            ? await db.Database.BeginTransactionAsync() : null;
+        if (tx != null)
+            await db!.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_orders WHERE \"Id\" = {entry.BarOrderId} FOR UPDATE");
         var ticket = await _mediator.Send(new IssueStationTicketCommand(id, GetCurrentUserId()));
+        if (tx != null) await tx.CommitAsync();
         return Ok(ticket);
     }
 

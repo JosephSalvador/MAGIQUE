@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:magique_bar_ui/widgets/staff_bills.dart';
 import 'bulk_bottles.dart';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
@@ -36,6 +40,25 @@ class BarInventoryScreen extends StatefulWidget {
 }
 
 class _BarInventoryScreenState extends State<BarInventoryScreen> {
+  Timer? _idle;
+  void _touch(PointerEvent e){if(e is PointerDownEvent||e is PointerScrollEvent)_reset();}
+  bool _key(KeyEvent e){_reset();return false;}
+  void _reset(){
+    _idle?.cancel();
+    if(![UserRole.waiterFloorStaff,UserRole.frontBarBartender,UserRole.barCashier,UserRole.kitchenChef].contains(widget.state.currentRole))return;
+    _idle=Timer(const Duration(seconds:30),(){
+      if(!mounted)return;
+      Navigator.of(context,rootNavigator:true).popUntil((r)=>r.isFirst);
+      widget.state.lockToTerminalGrid();
+    });
+  }
+  @override
+  void dispose(){
+    _idle?.cancel();
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_touch);
+    HardwareKeyboard.instance.removeHandler(_key);
+    super.dispose();
+  }
   int _activeScreen = 0;
   ShiftAuditMode _shiftMode = ShiftAuditMode.open;
   bool _loading = true;
@@ -62,6 +85,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_touch);
+    HardwareKeyboard.instance.addHandler(_key);
+    _reset();
     _activeScreen = _resolveAuthorizedScreen(widget.state.subScreenIndex);
     _loadWorkspace();
   }
@@ -254,6 +280,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             ],
           ),
 
+          if (_activeScreen==0 && _snapshot.businessUnitId!=null &&
+              (widget.state.currentRole==UserRole.waiterFloorStaff||widget.state.currentRole==UserRole.frontBarBartender))
+            StaffBills(key:ValueKey(_snapshot.businessUnitId),venue:_snapshot.businessUnitId!,sw:sw,cashier:false,refresh:_loadWorkspace),
           // DEDICATED SINGLE-PURPOSE WORKSPACE SCREEN (Zero Numbered Sub-Pills)
           if (_activeScreen == 0)
             BarFloorAndCockpitScreen(
