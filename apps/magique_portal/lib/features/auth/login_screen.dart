@@ -865,7 +865,14 @@ class _LoginScreenState extends State<LoginScreen> {
           } else if (requiresPinSetup) {
             final pinEnrolled = await _showInitialPinSetupModal(user['fullName']?.toString() ?? 'Staff');
             if (pinEnrolled == true && mounted) {
-              widget.state.loginWithUserData(user);
+              // Mark PIN as already enrolled so MainShell does NOT pop up a second Weka PIN modal
+              final updatedUser = <String, dynamic>{
+                ...user,
+                'hasPin': true,
+                'pinResetDue': false,
+              };
+              widget.state.loginWithUserData(updatedUser);
+              widget.state.markPinSetupComplete();
               AppToast.success(
                 context,
                 isSw

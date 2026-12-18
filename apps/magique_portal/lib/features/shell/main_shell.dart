@@ -380,10 +380,12 @@ class _MainShellState extends State<MainShell> {
                           errorMsg = null;
                         });
 
-                        final res = await ApiService.changePin(
-                          oldPin: isFirstTime ? null : oldPin,
-                          newPin: newPin,
-                        );
+                        final res = isFirstTime
+                            ? await ApiService.setInitialPin(pin: newPin)
+                            : await ApiService.changePin(
+                                oldPin: oldPin,
+                                newPin: newPin,
+                              );
                         if (!ctx.mounted) return;
 
                         if (res['success'] == true) {
