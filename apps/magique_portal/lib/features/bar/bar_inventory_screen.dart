@@ -42,24 +42,38 @@ class BarInventoryScreen extends StatefulWidget {
 
 class _BarInventoryScreenState extends State<BarInventoryScreen> {
   Timer? _idle;
-  void _touch(PointerEvent e){if(e is PointerDownEvent||e is PointerScrollEvent)_reset();}
-  bool _key(KeyEvent e){_reset();return false;}
-  void _reset(){
+  void _touch(PointerEvent e) {
+    if (e is PointerDownEvent || e is PointerScrollEvent) _reset();
+  }
+
+  bool _key(KeyEvent e) {
+    _reset();
+    return false;
+  }
+
+  void _reset() {
     _idle?.cancel();
-    if(![UserRole.waiterFloorStaff,UserRole.frontBarBartender,UserRole.barCashier,UserRole.kitchenChef].contains(widget.state.currentRole))return;
-    _idle=Timer(const Duration(seconds:30),(){
-      if(!mounted)return;
-      Navigator.of(context,rootNavigator:true).popUntil((r)=>r.isFirst);
+    if (![
+      UserRole.waiterFloorStaff,
+      UserRole.frontBarBartender,
+      UserRole.barCashier,
+      UserRole.kitchenChef
+    ].contains(widget.state.currentRole)) return;
+    _idle = Timer(const Duration(seconds: 30), () {
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
       widget.state.lockToTerminalGrid();
     });
   }
+
   @override
-  void dispose(){
+  void dispose() {
     _idle?.cancel();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_touch);
     HardwareKeyboard.instance.removeHandler(_key);
     super.dispose();
   }
+
   int _activeScreen = 0;
   ShiftAuditMode _shiftMode = ShiftAuditMode.open;
   bool _loading = true;
@@ -75,10 +89,15 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   }
 
   bool get _canAuditOrReport =>
-      _isManagerOrStore || widget.state.currentRole == UserRole.inventoryAuditor;
+      _isManagerOrStore ||
+      widget.state.currentRole == UserRole.inventoryAuditor;
 
   int _resolveAuthorizedScreen(int requested) {
-    if ((requested == 3 || requested == 4 || requested == 7 || requested == 8) && !_isManagerOrStore) return 0;
+    if ((requested == 3 ||
+            requested == 4 ||
+            requested == 7 ||
+            requested == 8) &&
+        !_isManagerOrStore) return 0;
     if ((requested == 5 || requested == 6) && !_canAuditOrReport) return 0;
     return requested.clamp(0, 8);
   }
@@ -138,34 +157,46 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+        content: Text(message,
+            style:
+                const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
         backgroundColor: isError ? AppColors.dangerRed : BarClassic.ink,
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  Future<void> _openExcelProducts(String unit, bool sw) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(sw ? 'Ongeza bidhaa kwa Excel' : 'Add products from Excel'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.inventory_2_outlined),
-            title: Text(sw ? 'Orodha ya stock sheet (bidhaa 338)' : 'Stock sheet list (338 products)'),
-            subtitle: Text(sw ? 'Kagua orodha; bidhaa mpya zinaanza na stock 0.' : 'Review the list; new products start at 0 stock.'),
-            onTap: () => Navigator.pop(context, 'stock-sheet'),
+  Future<void> _openExcelProducts(String unit, bool sw,
+      {String? initialChoice}) async {
+    final choice = initialChoice ??
+        await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(
+                sw ? 'Ongeza bidhaa kwa Excel' : 'Add products from Excel'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: Text(sw
+                    ? 'Orodha ya stock sheet (bidhaa 338)'
+                    : 'Stock sheet list (338 products)'),
+                subtitle: Text(sw
+                    ? 'Kagua orodha; bidhaa mpya zinaanza na stock 0.'
+                    : 'Review the list; new products start at 0 stock.'),
+                onTap: () => Navigator.pop(context, 'stock-sheet'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.upload_file_outlined),
+                title: Text(
+                    sw ? 'Pakia Excel yako' : 'Upload your Excel template'),
+                subtitle: Text(sw
+                    ? 'Kwa bidhaa mpya zisizo kwenye orodha.'
+                    : 'For custom products outside the stock sheet list.'),
+                onTap: () => Navigator.pop(context, 'upload'),
+              ),
+            ]),
           ),
-          ListTile(
-            leading: const Icon(Icons.upload_file_outlined),
-            title: Text(sw ? 'Pakia Excel yako' : 'Upload your Excel template'),
-            subtitle: Text(sw ? 'Kwa bidhaa mpya zisizo kwenye orodha.' : 'For custom products outside the stock sheet list.'),
-            onTap: () => Navigator.pop(context, 'upload'),
-          ),
-        ]),
-      ),
-    );
+        );
     if (choice == 'stock-sheet' && mounted) {
       await DailyStockSheet.openCatalog(
         context: context,
@@ -182,7 +213,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
         builder: (_) => BulkBottles(
           unit: unit,
           sw: sw,
-          stations: _snapshot.stations.where((s) => s.businessUnitId == unit).toList(),
+          stations: _snapshot.stations
+              .where((s) => s.businessUnitId == unit)
+              .toList(),
         ),
       );
       if (count == null || !mounted) return;
@@ -234,7 +267,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     final s = AppStrings.of(widget.state.currentLanguage);
     final resolvedBusinessUnitId = _snapshot.businessUnitId ??
         widget.state.selectedBusinessUnitId ??
-        (widget.state.businessUnits.isNotEmpty ? widget.state.businessUnits.first.id : null);
+        (widget.state.businessUnits.isNotEmpty
+            ? widget.state.businessUnits.first.id
+            : null);
 
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
@@ -250,51 +285,103 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                   widget.state.currentRole == UserRole.frontBarBartender ||
                   widget.state.currentRole == UserRole.barCashier ||
                   widget.state.currentRole == UserRole.barSupervisor)
-                BarDutyButton(snapshot: _snapshot, venue: resolvedBusinessUnitId, sw: sw, refresh: _loadWorkspace),
+                BarDutyButton(
+                    snapshot: _snapshot,
+                    venue: resolvedBusinessUnitId,
+                    sw: sw,
+                    refresh: _loadWorkspace),
               OutlinedButton.icon(
                 onPressed: _loading ? null : _loadWorkspace,
                 icon: _loading
                     ? const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: AppColors.primaryBlue),
                       )
                     : const Icon(Icons.sync_rounded, size: 16),
                 label: Text(
                   s.refreshLabel,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w700),
                 ),
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.textPrimary,
                   side: const BorderSide(color: AppColors.borderLight),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
-              if (_activeScreen == 3 && _isManagerOrStore && resolvedBusinessUnitId != null)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.playlist_add),
-                  label: Text(sw ? 'Bidhaa za Excel' : 'Excel products'),
-                  onPressed: () => _openExcelProducts(resolvedBusinessUnitId, sw),
+              if (_activeScreen == 3 &&
+                  _isManagerOrStore &&
+                  resolvedBusinessUnitId != null)
+                PopupMenuButton<String>(
+                  tooltip: sw ? 'Bidhaa' : 'Products',
+                  onSelected: (action) {
+                    if (action == 'new') {
+                      AddBarProductDialog.show(
+                        context: context,
+                        businessUnitId: resolvedBusinessUnitId,
+                        stations: _snapshot.stations,
+                        isSwahili: sw,
+                        onSuccess: _loadWorkspace,
+                        onNotify: _notify,
+                      );
+                    } else {
+                      _openExcelProducts(resolvedBusinessUnitId, sw,
+                          initialChoice: action);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                        value: 'new',
+                        child: Text(sw ? 'Bidhaa mpya' : 'Add product')),
+                    PopupMenuItem(
+                        value: 'stock-sheet',
+                        child: Text(
+                            sw ? 'Orodha ya stock sheet' : 'Stock sheet list')),
+                    PopupMenuItem(
+                        value: 'upload',
+                        child: Text(sw ? 'Pakia Excel yako' : 'Upload Excel')),
+                  ],
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.inventory_2_outlined,
+                          size: 17, color: AppColors.textPrimary),
+                      const SizedBox(width: 7),
+                      Text(sw ? 'Bidhaa' : 'Products',
+                          style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary)),
+                      const SizedBox(width: 5),
+                      const Icon(Icons.arrow_drop_down,
+                          size: 18, color: AppColors.textSecondary),
+                    ]),
+                  ),
                 ),
-              if (_isManagerOrStore && resolvedBusinessUnitId != null)
+              if (_activeScreen == 3 && _isManagerOrStore)
                 ElevatedButton.icon(
-                  onPressed: () => AddBarProductDialog.show(
+                  onPressed: () => BarReceiveStockTab.openReceivePanel(
                     context: context,
+                    snapshot: _snapshot,
                     businessUnitId: resolvedBusinessUnitId,
-                    stations: _snapshot.stations,
                     isSwahili: sw,
-                    onSuccess: _loadWorkspace,
+                    onRefresh: _loadWorkspace,
                     onNotify: _notify,
                   ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 17),
-                  label: Text(sw ? 'Bidhaa Mpya' : 'Add Item', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 17),
+                  label: Text(sw ? 'Pokea stoo kuu' : 'Receive at main store',
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
               if (_activeScreen == 4 && _isManagerOrStore)
                 ElevatedButton.icon(
@@ -310,17 +397,27 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                     backgroundColor: AppColors.primaryBlue,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
                   ),
                   icon: const Icon(Icons.local_shipping_outlined, size: 17),
-                  label: Text(sw ? '+ Pokea Mzigo' : '+ Receive Stock', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  label: Text(sw ? '+ Pokea Mzigo' : '+ Receive Stock',
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
             ],
           ),
 
-          if (_activeScreen==0 && _snapshot.businessUnitId!=null &&
-              (widget.state.currentRole==UserRole.waiterFloorStaff||widget.state.currentRole==UserRole.frontBarBartender))
-            StaffBills(key:ValueKey(_snapshot.businessUnitId),venue:_snapshot.businessUnitId!,sw:sw,cashier:false,refresh:_loadWorkspace),
+          if (_activeScreen == 0 &&
+              _snapshot.businessUnitId != null &&
+              (widget.state.currentRole == UserRole.waiterFloorStaff ||
+                  widget.state.currentRole == UserRole.frontBarBartender))
+            StaffBills(
+                key: ValueKey(_snapshot.businessUnitId),
+                venue: _snapshot.businessUnitId!,
+                sw: sw,
+                cashier: false,
+                refresh: _loadWorkspace),
           // DEDICATED SINGLE-PURPOSE WORKSPACE SCREEN (Zero Numbered Sub-Pills)
           if (_activeScreen == 0)
             BarFloorAndCockpitScreen(
@@ -328,14 +425,17 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
               canManageCatalog: _isManagerOrStore,
-              canPlaceOrder: widget.state.currentRole == UserRole.waiterFloorStaff ||
-                  widget.state.currentRole == UserRole.frontBarBartender,
+              canPlaceOrder:
+                  widget.state.currentRole == UserRole.waiterFloorStaff ||
+                      widget.state.currentRole == UserRole.frontBarBartender,
               canCloseOrder: _isManagerOrStore ||
                   widget.state.currentRole == UserRole.barCashier ||
                   widget.state.currentRole == UserRole.barSupervisor,
               currentUserName: widget.state.currentPersona.name,
-              showBarCounter: widget.state.currentRole != UserRole.waiterFloorStaff,
-              bartenderCounterOnly: widget.state.currentRole == UserRole.frontBarBartender,
+              showBarCounter:
+                  widget.state.currentRole != UserRole.waiterFloorStaff,
+              bartenderCounterOnly:
+                  widget.state.currentRole == UserRole.frontBarBartender,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
@@ -343,7 +443,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             PosCashierView(
               snapshot: _snapshot,
               isSwahili: sw,
-              canConfirmPayments: widget.state.currentRole == UserRole.barCashier ||
+              canConfirmPayments: widget.state.currentRole ==
+                      UserRole.barCashier ||
                   widget.state.currentRole == UserRole.barOperationsManager ||
                   widget.state.currentRole == UserRole.barSupervisor ||
                   widget.state.currentPersona.isGroupOwner,
@@ -354,13 +455,16 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             PosBdsQueueView(
               snapshot: _snapshot,
               isSwahili: sw,
-              canAcceptRestockDelivery: widget.state.currentRole == UserRole.frontBarBartender,
-              canRequestRestock: widget.state.currentRole == UserRole.frontBarBartender ||
+              canAcceptRestockDelivery:
+                  widget.state.currentRole == UserRole.frontBarBartender,
+              canRequestRestock: widget.state.currentRole ==
+                      UserRole.frontBarBartender ||
                   widget.state.currentRole == UserRole.barOperationsManager ||
                   widget.state.currentRole == UserRole.barSupervisor ||
                   widget.state.currentPersona.isGroupOwner,
-              canIssueTickets: widget.state.currentRole == UserRole.frontBarBartender ||
-                  widget.state.currentRole == UserRole.kitchenChef,
+              canIssueTickets:
+                  widget.state.currentRole == UserRole.frontBarBartender ||
+                      widget.state.currentRole == UserRole.kitchenChef,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
@@ -402,12 +506,14 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                       ),
                       ButtonSegment(
                         value: ShiftAuditMode.close,
-                        icon: const Icon(Icons.assignment_turned_in_outlined, size: 16),
+                        icon: const Icon(Icons.assignment_turned_in_outlined,
+                            size: 16),
                         label: Text(s.barCloseShift),
                       ),
                     ],
                     selected: {_shiftMode},
-                    onSelectionChanged: (sel) => setState(() => _shiftMode = sel.first),
+                    onSelectionChanged: (sel) =>
+                        setState(() => _shiftMode = sel.first),
                   ),
                 ),
                 const SizedBox(height: 14),

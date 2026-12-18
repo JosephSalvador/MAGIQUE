@@ -27,7 +27,8 @@ class BarEnterpriseOversightTab extends StatefulWidget {
 }
 
 class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
-  int _section = 0; // 0 = Executive Overview, 1 = Revenue Protection, 2 = Product Trends
+  int _section =
+      0; // 0 = Executive Overview, 1 = Revenue Protection, 2 = Product Trends
   bool _loading = false;
   Map<String, dynamic>? _overview;
   Map<String, dynamic>? _protection;
@@ -38,10 +39,24 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
   String t(String kiswahili, String english) => sw ? kiswahili : english;
   String money(num? v) => BarClassic.tzs((v ?? 0).toDouble());
 
+  String _loadErrorMessage(Object? error, String swDefault, String enDefault) {
+    final message = error?.toString() ?? '';
+    if (message.contains('403') ||
+        message.toLowerCase().contains('forbidden') ||
+        message.toLowerCase().contains('unauthorized')) {
+      return t(
+        'Huna ruhusa ya kuona taarifa hizi. Muombe meneja wa kundi akukague ruhusa zako.',
+        'You do not have access to this report. Ask your group manager to review your access.',
+      );
+    }
+    return message.isNotEmpty ? message : t(swDefault, enDefault);
+  }
+
   Color get _cardBg => dark ? const Color(0xFF132238) : Colors.white;
   Color get _border => dark ? const Color(0xFF233A59) : AppColors.borderLight;
   Color get _textPrimary => dark ? Colors.white : AppColors.textPrimary;
-  Color get _textMuted => dark ? const Color(0xFF9FB3C8) : AppColors.textSecondary;
+  Color get _textMuted =>
+      dark ? const Color(0xFF9FB3C8) : AppColors.textSecondary;
 
   @override
   void initState() {
@@ -226,9 +241,7 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
     return ChoiceChip(
       selected: active,
       onSelected: (_) => setState(() => _section = index),
-      avatar: Icon(icon,
-          size: 16,
-          color: active ? Colors.white : _textMuted),
+      avatar: Icon(icon, size: 16, color: active ? Colors.white : _textMuted),
       label: Text(label,
           style: TextStyle(
               fontWeight: FontWeight.w700,
@@ -282,8 +295,11 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
     if (ov == null || ov['error'] != null) {
       return _emptyBox(
           Icons.info_outline_rounded,
-          ov?['error']?.toString() ??
-              t('Hakuna taarifa za muhtasari.', 'No executive overview data.'));
+          _loadErrorMessage(
+            ov?['error'],
+            'Hakuna taarifa za muhtasari.',
+            'No executive overview data.',
+          ));
     }
     final venues = (ov['venues'] as List? ?? []).cast<Map<String, dynamic>>();
     return Column(
@@ -298,24 +314,51 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
                 '${ov['activeVenues'] ?? 0} / ${ov['totalVenues'] ?? 0}',
                 Icons.storefront_rounded,
                 AppColors.primaryBlue),
-            _kpiTile(t('Mauzo ya leo', "Today's sales"),
-                money(ov['todaySalesTzs']), Icons.point_of_sale_rounded, AppColors.successGreen),
-            _kpiTile(t('Taslimu zilizothibitishwa', 'Cash confirmed'),
-                money(ov['cashConfirmedTzs']), Icons.payments_rounded, AppColors.tealAccent),
-            _kpiTile(t('Simu zilizothibitishwa', 'Mobile confirmed'),
-                money(ov['mobileConfirmedTzs']), Icons.phone_android_rounded, Colors.indigo),
-            _kpiTile(t('Pesa mikononi mwa wahudumu', 'Cash with staff'),
-                money(ov['cashWithStaffTzs']), Icons.account_balance_wallet_rounded, AppColors.warningAmber),
-            _kpiTile(t('Bili wazi', 'Outstanding bills'),
-                money(ov['outstandingBillsTzs']), Icons.receipt_long_rounded, Colors.blueGrey),
-            _kpiTile(t('Upungufu wa stoo', 'Stock shortage'),
-                money(ov['stockShortageAtCostTzs']), Icons.inventory_2_outlined, Colors.deepOrange),
-            _kpiTile(t('Tofauti ya pesa', 'Cash discrepancy'),
-                money(ov['cashDiscrepancyTzs']), Icons.warning_amber_rounded, AppColors.dangerRed),
-            _kpiTile(t('Tahadhari muhimu', 'Critical alerts'),
-                '${ov['criticalAlerts'] ?? 0}', Icons.gpp_maybe_rounded, AppColors.dangerRed),
-            _kpiTile(t('Ripoti zisizosainiwa', 'Unsigned reports'),
-                '${ov['unsignedReports'] ?? 0}', Icons.draw_rounded, AppColors.warningAmber),
+            _kpiTile(
+                t('Mauzo ya leo', "Today's sales"),
+                money(ov['todaySalesTzs']),
+                Icons.point_of_sale_rounded,
+                AppColors.successGreen),
+            _kpiTile(
+                t('Taslimu zilizothibitishwa', 'Cash confirmed'),
+                money(ov['cashConfirmedTzs']),
+                Icons.payments_rounded,
+                AppColors.tealAccent),
+            _kpiTile(
+                t('Simu zilizothibitishwa', 'Mobile confirmed'),
+                money(ov['mobileConfirmedTzs']),
+                Icons.phone_android_rounded,
+                Colors.indigo),
+            _kpiTile(
+                t('Pesa mikononi mwa wahudumu', 'Cash with staff'),
+                money(ov['cashWithStaffTzs']),
+                Icons.account_balance_wallet_rounded,
+                AppColors.warningAmber),
+            _kpiTile(
+                t('Bili wazi', 'Outstanding bills'),
+                money(ov['outstandingBillsTzs']),
+                Icons.receipt_long_rounded,
+                Colors.blueGrey),
+            _kpiTile(
+                t('Upungufu wa stoo', 'Stock shortage'),
+                money(ov['stockShortageAtCostTzs']),
+                Icons.inventory_2_outlined,
+                Colors.deepOrange),
+            _kpiTile(
+                t('Tofauti ya pesa', 'Cash discrepancy'),
+                money(ov['cashDiscrepancyTzs']),
+                Icons.warning_amber_rounded,
+                AppColors.dangerRed),
+            _kpiTile(
+                t('Tahadhari muhimu', 'Critical alerts'),
+                '${ov['criticalAlerts'] ?? 0}',
+                Icons.gpp_maybe_rounded,
+                AppColors.dangerRed),
+            _kpiTile(
+                t('Ripoti zisizosainiwa', 'Unsigned reports'),
+                '${ov['unsignedReports'] ?? 0}',
+                Icons.draw_rounded,
+                AppColors.warningAmber),
           ],
         ),
         const SizedBox(height: 16),
@@ -397,9 +440,11 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
     if (rp == null || rp['error'] != null) {
       return _emptyBox(
           Icons.shield_outlined,
-          rp?['error']?.toString() ??
-              t('Chagua tawi kuona ulinzi wa mapato.',
-                  'Select a venue to view revenue protection.'));
+          _loadErrorMessage(
+            rp?['error'],
+            'Chagua tawi kuona ulinzi wa mapato.',
+            'Select a venue to view revenue protection.',
+          ));
     }
     final liveAlerts =
         (rp['liveCashHoldAlerts'] as List? ?? []).cast<Map<String, dynamic>>();
@@ -411,8 +456,8 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
       children: [
         if (liveAlerts.isNotEmpty) ...[
           Text(t('Tahadhari za pesa mikononi', 'Live cash-holding alerts'),
-              style: TextStyle(
-                  fontWeight: FontWeight.w800, color: _textPrimary)),
+              style:
+                  TextStyle(fontWeight: FontWeight.w800, color: _textPrimary)),
           const SizedBox(height: 8),
           for (final a in liveAlerts)
             Container(
@@ -452,8 +497,7 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
                                 color: _textPrimary)),
                         Text(
                             '${a['oldestHeldMinutes']} min • ${a['alertLevel']} (${a['unhandedBillsCount']} bills)',
-                            style:
-                                TextStyle(fontSize: 12, color: _textMuted)),
+                            style: TextStyle(fontSize: 12, color: _textMuted)),
                       ],
                     ),
                   ),
@@ -464,8 +508,7 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
         ],
         Text(
             '${t("Rekodi za uchunguzi", "Investigation records")} (${investigations.length})',
-            style:
-                TextStyle(fontWeight: FontWeight.w800, color: _textPrimary)),
+            style: TextStyle(fontWeight: FontWeight.w800, color: _textPrimary)),
         const SizedBox(height: 8),
         if (investigations.isEmpty)
           _emptyBox(
@@ -618,8 +661,7 @@ class _BarEnterpriseOversightTabState extends State<BarEnterpriseOversightTab> {
         children: [
           Icon(icon, color: _textMuted),
           const SizedBox(width: 12),
-          Expanded(
-              child: Text(message, style: TextStyle(color: _textMuted))),
+          Expanded(child: Text(message, style: TextStyle(color: _textMuted))),
         ],
       ),
     );
