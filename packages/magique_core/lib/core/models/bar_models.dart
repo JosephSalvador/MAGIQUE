@@ -491,6 +491,9 @@ class BarOrderLineModel {
   final double unitPriceTzs;
   final double lineTotalTzs;
   final bool isVoided;
+  final String? amendmentReason;
+  final String? amendmentDisposition;
+  final String? replacedByItemId;
 
   const BarOrderLineModel({
     required this.id,
@@ -503,6 +506,9 @@ class BarOrderLineModel {
     required this.unitPriceTzs,
     required this.lineTotalTzs,
     this.isVoided = false,
+    this.amendmentReason,
+    this.amendmentDisposition,
+    this.replacedByItemId,
   });
 
   factory BarOrderLineModel.fromJson(Map<String, dynamic> j) => BarOrderLineModel(
@@ -516,6 +522,9 @@ class BarOrderLineModel {
         unitPriceTzs: (j['unitPriceTzs'] as num?)?.toDouble() ?? 0,
         lineTotalTzs: (j['lineTotalTzs'] as num?)?.toDouble() ?? 0,
         isVoided: j['isVoided'] == true,
+        amendmentReason: j['amendmentReason']?.toString(),
+        amendmentDisposition: j['amendmentDisposition']?.toString(),
+        replacedByItemId: j['replacedByItemId']?.toString(),
       );
 }
 

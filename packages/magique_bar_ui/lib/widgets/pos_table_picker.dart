@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'bar_visual_floor_map.dart';
 import 'quick_table.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -80,13 +81,15 @@ class _LiveFloorMapSheet extends StatefulWidget {
 }
 
 class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
-  final _offsets = <String,int>{};
+  final _offsets = <String, int>{};
   int _offset(VenueZoneModel z) {
     final start = _offsets[z.id] ?? 0;
     return start < z.tables.length ? start : 0;
   }
+
   final _walkInTagCtrl = TextEditingController();
   bool _busy = false;
+  String _statusFilter = 'all'; // 'all' | 'free' | 'active'
 
   @override
   void dispose() {
@@ -532,6 +535,40 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
           ),
         ],
 
+        // 2.5 STATUS FILTER STRIP
+        if (trackedZones.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final f in [
+                ('all', sw ? 'Zote' : 'All'),
+                ('free', sw ? 'Wazi' : 'Free'),
+                ('active', sw ? 'Zinatumika' : 'Active'),
+              ])
+                ChoiceChip(
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  selected: _statusFilter == f.$1,
+                  selectedColor: AppColors.primaryBlue,
+                  label: Text(
+                    f.$2,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _statusFilter == f.$1 ? Colors.white : BarClassic.ink,
+                    ),
+                  ),
+                  onSelected: (_) => setState(() {
+                    _statusFilter = f.$1;
+                    _offsets.clear();
+                  }),
+                ),
+            ],
+          ),
+        ],
+
         // 3. TABLE-TRACKED ZONES
         if (trackedZones.isEmpty) ...[
           const SizedBox(height: 18),
@@ -549,7 +586,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
           ),
         ] else
           for (final zone in trackedZones) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -578,125 +615,163 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
               ],
             ),
             const SizedBox(height: 8),
-            QuickTable(key: ValueKey(zone.id), zone:zone, sw:sw,
-              start:_offset(zone),page:(v)=>setState(()=>_offsets[zone.id]=v),
-              open:(t)=>_onTableTapped(zone,t)),
-            const SizedBox(height:12),
-            LayoutBuilder(
-              builder: (ctx, box) {
-                final cols = box.maxWidth >= 600 ? 4 : (box.maxWidth >= 380 ? 3 : 2);
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: cols,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    mainAxisExtent: 138,
-                  ),
-                  itemCount: (zone.tables.length-_offset(zone)).clamp(0,QuickTable.size),
-                  itemBuilder: (ctx, i) {
-                    final t = zone.tables[i+_offset(zone)];
-                    final isSelected = widget.selectedTableId == t.id;
-                    final hasAlert = t.waiterCallRequested || t.billRequested;
-                    final needsClean = t.floorStatus == 'NeedsClearing' && t.activeTabs.isEmpty;
-                    final locked = t.isCurrentlyLocked && t.activeTabs.isEmpty;
-                    final occupied = t.activeTabs.isNotEmpty || t.floorStatus == 'Occupied' || locked;
+            QuickTable(
+              key: ValueKey(zone.id),
+              zone: zone,
+              sw: sw,
+              start: _offset(zone),
+              page: (v) => setState(() => _offsets[zone.id] = v),
+              open: (t) => _onTableTapped(zone, t),
+            ),
+            const SizedBox(height: 10),
+            Builder(
+              builder: (ctx) {
+                final sorted = List<VenueTableModel>.from(zone.tables)
+                  ..sort((a, b) => compareVenueTableLabels(a.label, b.label));
+                final filtered = sorted.where((t) {
+                  final active = t.activeTabs.isNotEmpty ||
+                      t.floorStatus == 'Occupied' ||
+                      t.isCurrentlyLocked ||
+                      t.waiterCallRequested ||
+                      t.billRequested;
+                  if (_statusFilter == 'free') return !active && t.floorStatus != 'NeedsClearing';
+                  if (_statusFilter == 'active') return active;
+                  return true;
+                }).toList();
+                final start = _offset(zone) < filtered.length ? _offset(zone) : 0;
+                final pageItems = filtered.skip(start).take(QuickTable.size).toList();
+                if (pageItems.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      sw ? 'Hakuna meza kwenye kichujio hiki.' : 'No tables in this filter.',
+                      style: const TextStyle(fontSize: 12, color: BarClassic.muted),
+                    ),
+                  );
+                }
+                return LayoutBuilder(
+                  builder: (ctx, box) {
+                    final cols = box.maxWidth >= 720
+                        ? 5
+                        : (box.maxWidth >= 520 ? 4 : (box.maxWidth >= 340 ? 3 : 2));
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        mainAxisExtent: 108,
+                      ),
+                      itemCount: pageItems.length,
+                      itemBuilder: (ctx, i) {
+                        final t = pageItems[i];
+                        final isSelected = widget.selectedTableId == t.id;
+                        final hasAlert = t.waiterCallRequested || t.billRequested;
+                        final needsClean = t.floorStatus == 'NeedsClearing' && t.activeTabs.isEmpty;
+                        final locked = t.isCurrentlyLocked && t.activeTabs.isEmpty;
+                        final occupied = t.activeTabs.isNotEmpty || t.floorStatus == 'Occupied' || locked;
 
-                    final TrafficLightTone tone = (needsClean || hasAlert || occupied)
-                        ? TrafficLightTone.amber
-                        : TrafficLightTone.green;
+                        final TrafficLightTone tone = (needsClean || hasAlert || occupied)
+                            ? TrafficLightTone.amber
+                            : TrafficLightTone.green;
 
-                    return InkWell(
-                      onTap: () => _onTableTapped(zone, t),
-                      onLongPress: widget.canManageTables ? () => _renameTable(t) : null,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: tone.background,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected ? BarClassic.ink : tone.foreground,
-                            width: isSelected ? 2.4 : 1.4,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
+                        return InkWell(
+                          onTap: () => _onTableTapped(zone, t),
+                          onLongPress: widget.canManageTables ? () => _renameTable(t) : null,
+                          borderRadius: BorderRadius.circular(11),
+                          child: Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: tone.background,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: isSelected ? BarClassic.ink : tone.foreground,
+                                width: isSelected ? 2.2 : 1.2,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    t.label,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: BarClassic.ink),
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        t.label,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: BarClassic.ink),
+                                      ),
+                                    ),
+                                    if (widget.canManageTables)
+                                      InkWell(
+                                        onTap: () => _renameTable(t),
+                                        child: const Icon(Icons.edit_outlined, size: 14, color: BarClassic.muted),
+                                      ),
+                                  ],
                                 ),
-                                if (widget.canManageTables)
+                                if (hasAlert)
+                                  Text(
+                                    t.billRequested ? (sw ? '🧾 BILI' : '🧾 BILL') : (sw ? '🔔 ANAITA' : '🔔 CALL'),
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: tone.foreground),
+                                  )
+                                else if (locked)
+                                  Text(
+                                    '🔒 ${t.lockedByName ?? (sw ? 'Inahudumiwa' : 'In use')}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: tone.foreground),
+                                  )
+                                else if (needsClean)
                                   InkWell(
-                                    onTap: () => _renameTable(t),
-                                    child: const Icon(Icons.edit_outlined, size: 15, color: BarClassic.muted),
+                                    onTap: () => _markClean(t),
+                                    child: Container(
+                                      constraints: const BoxConstraints(minHeight: 34),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: TrafficLightTone.amber.foreground,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        sw ? 'Safisha' : 'Mark Clean',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                                      ),
+                                    ),
+                                  )
+                                else if (occupied)
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      if ((t.activeTabs.firstOrNull?.waiterName ?? '').isNotEmpty)
+                                        Text(
+                                          t.activeTabs.firstOrNull!.waiterName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: tone.foreground),
+                                        ),
+                                      Text(
+                                        BarClassic.tzs(t.activeTabTotalTzs),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: tone.foreground),
+                                      ),
+                                      Text(
+                                        '${t.activeTabs.length} · ${_elapsedLabel(t.lastOrderAtUtc ?? t.seatedAtUtc)}',
+                                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: BarClassic.muted),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  Text(
+                                    sw ? '✓ Wazi · ${t.capacity}' : 'Free · ${t.capacity}',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: tone.foreground),
                                   ),
                               ],
                             ),
-                            if (hasAlert)
-                              Text(
-                                t.billRequested ? (sw ? '🧾 BILI' : '🧾 BILL') : (sw ? '🔔 ANAITA' : '🔔 CALL'),
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: tone.foreground),
-                              )
-                            else if (locked)
-                              Text(
-                                '🔒 ${t.lockedByName ?? (sw ? 'Inahudumiwa' : 'In use')}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: tone.foreground),
-                              )
-                            else if (needsClean)
-                              InkWell(
-                                onTap: () => _markClean(t),
-                                child: Container(
-                                  constraints: const BoxConstraints(minHeight: 48),
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: TrafficLightTone.amber.foreground,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    sw ? 'Safisha' : 'Mark Clean',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
-                                  ),
-                                ),
-                              )
-                            else if (occupied)
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    t.activeTabs.firstOrNull?.waiterName ?? '',
-                                    maxLines:1,overflow:TextOverflow.ellipsis,
-                                    style:TextStyle(fontWeight:FontWeight.bold,color:tone.foreground),
-                                  ),
-                                  Text(
-                                    BarClassic.tzs(t.activeTabTotalTzs),
-                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: tone.foreground),
-                                  ),
-                                  Text(
-                                    '${t.activeTabs.length} · ${_elapsedLabel(t.lastOrderAtUtc ?? t.seatedAtUtc)}',
-                                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: BarClassic.muted),
-                                  ),
-                                ],
-                              )
-                            else
-                              Text(
-                                sw ? '✓ Wazi · ${t.capacity}' : 'Free · ${t.capacity}',
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: tone.foreground),
-                              ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     );
                   },
                 );
