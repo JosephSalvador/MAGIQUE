@@ -175,19 +175,46 @@ class ApiService {
 
   // --- Auth & IAM Endpoints ---
 
+  /// Silently retries transient network/502/503/504/timeout errors (up to 2 retries with backoff)
+  /// so brief server restarts or Wi-Fi hiccups never surface as scary login errors.
+  /// Never retries 4xx responses (e.g. wrong PIN / 401) so 3-strike security stays exact.
+  static Future<http.Response> _postWithTransientRetry(
+    Future<http.Response> Function() request, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    const delays = [Duration(milliseconds: 1000), Duration(milliseconds: 2500)];
+    Object? lastError;
+    for (var attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        final response = await request().timeout(timeout);
+        if (response.statusCode != 502 && response.statusCode != 503 && response.statusCode != 504) {
+          return response;
+        }
+        if (attempt == delays.length) return response;
+      } catch (e) {
+        lastError = e;
+        if (attempt == delays.length) rethrow;
+      }
+      await Future<void>.delayed(delays[attempt]);
+    }
+    throw lastError ?? Exception('Request failed');
+  }
+
   static Future<Map<String, dynamic>> login({
     required String email,
     required String password,
   }) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/v1/auth/login'),
-        headers: _headers(requiresAuth: false),
-        body: jsonEncode({
-          'email': email.trim(),
-          'password': password,
-        }),
-      ).timeout(const Duration(seconds: 8));
+      final response = await _postWithTransientRetry(
+        () => http.post(
+          Uri.parse('$baseUrl/api/v1/auth/login'),
+          headers: _headers(requiresAuth: false),
+          body: jsonEncode({
+            'email': email.trim(),
+            'password': password,
+          }),
+        ),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -205,7 +232,7 @@ class ApiService {
     } catch (_) {
       return {
         'success': false,
-        'error': 'Could not connect to authentication server at $baseUrl. Verify your network or backend service.',
+        'error': 'Network unreachable — please check your internet connection and try again.',
       };
     }
   }
@@ -222,19 +249,21 @@ class ApiService {
     String? fullName,
   }) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/v1/auth/google-sso'),
-        headers: _headers(requiresAuth: false),
-        body: jsonEncode({
-          if (email != null && email.isNotEmpty) 'email': email.trim().toLowerCase(),
-          if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
-          if (googleSubjectId != null && googleSubjectId.isNotEmpty) 'googleSubjectId': googleSubjectId,
-          'deviceName': deviceName ?? 'Magique Workstation Client',
-          if (requestAccessIfUnregistered) 'requestAccessIfUnregistered': true,
-          if (phoneOrNote != null && phoneOrNote.trim().isNotEmpty) 'phoneOrNote': phoneOrNote.trim(),
-          if (fullName != null && fullName.trim().isNotEmpty) 'fullName': fullName.trim(),
-        }),
-      ).timeout(const Duration(seconds: 12));
+      final response = await _postWithTransientRetry(
+        () => http.post(
+          Uri.parse('$baseUrl/api/v1/auth/google-sso'),
+          headers: _headers(requiresAuth: false),
+          body: jsonEncode({
+            if (email != null && email.isNotEmpty) 'email': email.trim().toLowerCase(),
+            if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
+            if (googleSubjectId != null && googleSubjectId.isNotEmpty) 'googleSubjectId': googleSubjectId,
+            'deviceName': deviceName ?? 'Magique Workstation Client',
+            if (requestAccessIfUnregistered) 'requestAccessIfUnregistered': true,
+            if (phoneOrNote != null && phoneOrNote.trim().isNotEmpty) 'phoneOrNote': phoneOrNote.trim(),
+            if (fullName != null && fullName.trim().isNotEmpty) 'fullName': fullName.trim(),
+          }),
+        ),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -267,7 +296,7 @@ class ApiService {
     } catch (_) {
       return {
         'success': false,
-        'error': 'Could not reach Magique authentication service at $baseUrl.',
+        'error': 'Network unreachable — please check your internet connection and try again.',
       };
     }
   }
@@ -296,11 +325,13 @@ class ApiService {
       if (terminalDeviceToken != null && terminalDeviceToken.trim().isNotEmpty) {
         payload['terminalDeviceToken'] = terminalDeviceToken.trim();
       }
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
-        headers: _headers(requiresAuth: false),
-        body: jsonEncode(payload),
-      ).timeout(const Duration(seconds: 8));
+      final response = await _postWithTransientRetry(
+        () => http.post(
+          Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
+          headers: _headers(requiresAuth: false),
+          body: jsonEncode(payload),
+        ),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -318,7 +349,7 @@ class ApiService {
     } catch (_) {
       return {
         'success': false,
-        'error': 'Could not connect to terminal auth service at $baseUrl.',
+        'error': 'No internet connection — check Wi-Fi or switch to Offline Till and try again.',
       };
     }
   }
