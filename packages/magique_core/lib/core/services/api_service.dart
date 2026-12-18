@@ -86,7 +86,7 @@ class ApiService {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        return (decoded['message'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
+        return (decoded['message'] ?? decoded['error'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
       }
     } catch (_) {}
     return '$fallback (${response.statusCode})';
@@ -494,6 +494,7 @@ class ApiService {
   /// Server strictly derives actor from JWT sub claim.
   static Future<Map<String, dynamic>> changePin({
     String? oldPin,
+    String? currentPassword,
     required String newPin,
   }) async {
     try {
@@ -503,6 +504,7 @@ class ApiService {
             body: jsonEncode({
               'userId': _currentUserId ?? '00000000-0000-0000-0000-000000000000',
               'oldPin': oldPin?.trim(),
+              if (currentPassword != null) 'currentPassword': currentPassword,
               'newPin': newPin.trim(),
             }),
           ).timeout(const Duration(seconds: 8)));
@@ -1927,13 +1929,14 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> addSingleBarTable({
+    int? number,
     required String venueZoneId,
     String? label,
     int capacity = 4,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
-            Uri.parse('$baseUrl/api/v1/bar/tables'),
+            Uri.parse(number == null ? '$baseUrl/api/v1/bar/tables' : '$baseUrl/api/v1/bar/zones/$venueZoneId/number/$number'),
             headers: _headers(),
             body: jsonEncode({
               'venueZoneId': venueZoneId,
@@ -3085,6 +3088,14 @@ class ApiService {
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<String> companyAction(String id,String action,String pin) async {
+    final response = await _authenticatedRequest(()=>http.post(
+      Uri.parse('$baseUrl/api/v1/business-units/$id/lifecycle'),headers:_headers(),
+      body:jsonEncode({'action':action,'pin':pin})).timeout(const Duration(seconds:25)));
+    if(response.statusCode!=200) throw Exception(_extractError(response,'Check PIN and permissions'));
+    return jsonDecode(response.body)['action'] as String;
   }
 
   static Future<Map<String, dynamic>> updateBusinessUnit({
