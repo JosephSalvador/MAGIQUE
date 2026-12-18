@@ -1,3 +1,4 @@
+import 'bulk_bottles.dart';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
@@ -192,6 +193,21 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
+                if (_activeScreen == 3 && _isManagerOrStore && resolvedBusinessUnitId != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.playlist_add),
+                    label: Text(sw ? 'Ongeza nyingi' : 'Bulk add'),
+                    onPressed: () async {
+                      final count = await showDialog<int>(
+                        context: context, barrierDismissible: false,
+                        builder: (_) => BulkBottles(unit: resolvedBusinessUnitId, sw: sw,
+                          stations: _snapshot.stations.where((s) => s.businessUnitId == resolvedBusinessUnitId).toList()),
+                      );
+                      if (count == null || !mounted) return;
+                      _notify(sw ? 'Bidhaa $count zimeongezwa' : 'Added $count products');
+                      await _loadWorkspace();
+                    },
+                  ),
               if (_isManagerOrStore && resolvedBusinessUnitId != null)
                 ElevatedButton.icon(
                   onPressed: () => AddBarProductDialog.show(
