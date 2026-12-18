@@ -1853,6 +1853,17 @@ class ApiService {
 
   // --- Multi-Counter Bar Hospitality OS Endpoints ---
 
+  static Future<String?> importBottles(String unit, String station, List<Map<String,dynamic>> items, String pin) async {
+    try {
+      final res=await _authenticatedRequest(()=>http.post(Uri.parse('$baseUrl/api/v1/bar/products/bulk'),
+        headers:_headers(),body:jsonEncode({'businessUnitId':unit,'stationId':station,'items':items,'pin':pin}))
+        .timeout(const Duration(seconds:60)));
+      return res.statusCode==200 ? null : _extractError(res,'Check PIN and permissions');
+    } catch (_) {
+      return 'Hakiki orodha kabla ya kurudia. Refresh the list before retrying.';
+    }
+  }
+
   static Future<Map<String, dynamic>> createBarProduct({
     required String businessUnitId,
     required String code,
