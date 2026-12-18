@@ -16,10 +16,10 @@ class CounterDesk extends StatefulWidget {
       required this.sw,
       required this.refresh});
   @override
-  State<CounterDesk> createState() => _CounterDeskState();
+  State<CounterDesk> createState() => CounterDeskState();
 }
 
-class _CounterDeskState extends State<CounterDesk> {
+class CounterDeskState extends State<CounterDesk> {
   String? station, printer, error;
   String get venue => widget.snapshot.businessUnitId!;
   bool get sw => widget.sw;
@@ -33,6 +33,17 @@ class _CounterDeskState extends State<CounterDesk> {
     super.initState();
     init();
     timer = Timer.periodic(const Duration(seconds: 3), (_) => poll());
+  }
+
+  @override
+  void didUpdateWidget(CounterDesk oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.snapshot.businessUnitId!=widget.snapshot.businessUnitId){
+      station=null;
+      printer=null;
+      pending=[];
+      init();
+    }
   }
 
   Future<void> init() async {
@@ -124,10 +135,11 @@ class _CounterDeskState extends State<CounterDesk> {
             context: context,
             builder: (c) =>
                 SimpleDialog(title: const Text('Printer · 80 mm'), children: [
+                  if(devices.isEmpty) Padding(padding:const EdgeInsets.all(16),child:Text(sw?'Ongeza printa kwenye Windows kisha ujaribu tena.':'Add a printer in Windows and try again.')),
                   for (int i = 0; i < devices.length; i++)
                     SimpleDialogOption(
                         onPressed: () => Navigator.pop(c, i),
-                        child: Text(devices[i].name)),
+                        child: Row(children:[Icon(printer==devices[i].name?Icons.check_circle:Icons.print_outlined),const SizedBox(width:10),Expanded(child:Text(devices[i].name+(devices[i].isAvailable?'':' (offline)')))])),
                   SimpleDialogOption(
                       onPressed: () => Navigator.pop(c, -1),
                       child: Text(sw ? 'Bila printa' : 'No printing'))

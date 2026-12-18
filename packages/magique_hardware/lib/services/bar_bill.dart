@@ -32,7 +32,7 @@ class BarBill {
       .toStringAsFixed(n % 1 == 0 ? 0 : 2)
       .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
 
-  static Future<Uint8List> pdf(Map<String, dynamic> b, int copy) async {
+  static Future<Uint8List> pdf(Map<String, dynamic> b, int copy, {void Function(PdfPageFormat)? measured}) async {
     final doc = pw.Document();
     final items = b['items'] as List;
     final logo = b['magical'] == true
@@ -95,7 +95,12 @@ class BarBill {
                 label('THE LOUNGE EXPERIENCE', bold: true, size: 8),
               ],
             ])));
-    return doc.save();
+    final result=await doc.save();
+    final pageHeight=doc.document.pdfPageList.pages.single.pageFormat.height;
+    if(!pageHeight.isFinite)throw StateError('Invalid paper height');
+    // Windows drivers rotate pages wider than they are tall.
+    measured?.call(PdfPageFormat(80*PdfPageFormat.mm,pageHeight.clamp(81*PdfPageFormat.mm,double.infinity).toDouble()));
+    return result;
   }
 
   static final Set<String> _busy = {};
@@ -128,11 +133,12 @@ class BarBill {
         b['venue'] = job['venue'];
         b['magical'] =
             job['venue'].toString().trim().toLowerCase() == 'magical lounge';
-        final bytes = await pdf(b, job['copy']);
+        late PdfPageFormat paper;
+        final bytes = await pdf(b, job['copy'],measured:(f)=>paper=f);
         final sent = await Printing.directPrintPdf(
             printer: printer,
             name: b['number'],
-            format: PdfPageFormat.roll80,
+            format: paper,
             dynamicLayout: false,
             onLayout: (_) => bytes);
         if (!sent) throw StateError('Check printer / Kagua printa');

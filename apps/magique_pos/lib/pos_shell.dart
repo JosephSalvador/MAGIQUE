@@ -248,7 +248,12 @@ class _PosShellState extends State<PosShell> {
     }
   }
 
+  final _desk = GlobalKey<CounterDeskState>();
   void _showPrinterStatus() {
+    if(_desk.currentState!=null){
+      _desk.currentState!.setup();
+      return;
+    }
     final sw = widget.state.isSwahili;
     final hw = WorkstationHardwareStore.instance.config.value;
     final printer = hw.receiptPrinterName.isNotEmpty
@@ -781,7 +786,7 @@ class _PosShellState extends State<PosShell> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
-            CounterDesk(key:ValueKey(_snapshot.businessUnitId),snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
+            CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
           AppUpdateBanner(
             appId: 'magique-pos',
             isSwahili: sw,
