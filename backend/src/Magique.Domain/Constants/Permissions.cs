@@ -31,6 +31,7 @@ public static class Permissions
     public const string BarDispense = "bar:dispense";
     public const string BarGrnManage = "bar:grn-manage";
     public const string BarAudit = "bar:audit";
+    public const string BarShiftOperate = "bar:shift-operate";
 
     // Invoicing & Billing
     public const string InvoicesRead = "invoices:read";

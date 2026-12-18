@@ -786,349 +786,112 @@ class _DutyState extends State<_DutyPage> {
                                 ],
                                 if (data['manage'] == true) ...[
                                   Builder(builder: (context) {
-                                    final q = _searchCtrl.text.trim().toLowerCase();
                                     final allStaff = rows('staff');
+                                    final q = _searchCtrl.text.trim().toLowerCase();
                                     final filtered = q.isEmpty
                                         ? allStaff
-                                        : allStaff.where((s) {
-                                            final n = (s['fullName'] ?? '').toString().toLowerCase();
-                                            final c = (s['employeeCode'] ?? '').toString().toLowerCase();
-                                            final r = _friendlyRole((s['role'] ?? '').toString()).toLowerCase();
-                                            return n.contains(q) || c.contains(q) || r.contains(q);
+                                        : allStaff.where((staff) {
+                                            final name = (staff['fullName'] ?? '').toString().toLowerCase();
+                                            final code = (staff['employeeCode'] ?? '').toString().toLowerCase();
+                                            final role = _friendlyRole((staff['role'] ?? '').toString()).toLowerCase();
+                                            return name.contains(q) || code.contains(q) || role.contains(q);
                                           }).toList();
-                                    return Container(
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                                      ),
+                                    final source = _StaffRosterSource(
+                                      staff: filtered,
+                                      selectedIds: _checkedStaff,
+                                      isSwahili: sw,
+                                      onSelected: (id, selected) => setState(() {
+                                        if (selected) {
+                                          _checkedStaff.add(id);
+                                        } else {
+                                          _checkedStaff.remove(id);
+                                        }
+                                      }),
+                                      onSelectAll: (selected) => setState(() {
+                                        if (selected) {
+                                          _checkedStaff.addAll(filtered.map((s) => s['id'].toString()));
+                                        } else {
+                                          _checkedStaff.removeAll(filtered.map((s) => s['id'].toString()));
+                                        }
+                                      }),
+                                      onDutyChanged: (staff, onDuty) => _toggleStaffDuty(staff, onDuty),
+                                    );
+                                    return Card(
                                       clipBehavior: Clip.antiAlias,
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
                                           Padding(
-                                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                                             child: Wrap(
                                               spacing: 12,
                                               runSpacing: 10,
                                               alignment: WrapAlignment.spaceBetween,
                                               crossAxisAlignment: WrapCrossAlignment.center,
                                               children: [
-                                                Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Text(
-                                                      t('Wafanyakazi Kwenye Zamu', 'Staff Duty Roster'),
-                                                      style: const TextStyle(
-                                                        fontSize: 16,
-                                                        fontWeight: FontWeight.w800,
-                                                        color: Color(0xFF0F172A),
-                                                      ),
+                                                Row(mainAxisSize: MainAxisSize.min, children: [
+                                                  Text(t('Roster ya Wafanyakazi', 'Staff Duty Roster'),
+                                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                                                  const SizedBox(width: 8),
+                                                  Chip(label: Text('${filtered.length}/${allStaff.length}')),
+                                                ]),
+                                                SizedBox(
+                                                  width: 250,
+                                                  child: TextField(
+                                                    controller: _searchCtrl,
+                                                    onChanged: (_) => setState(() {}),
+                                                    decoration: InputDecoration(
+                                                      hintText: t('Tafuta jina au cheo...', 'Search name or role...'),
+                                                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                                                      isDense: true,
                                                     ),
-                                                    const SizedBox(width: 8),
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                      decoration: BoxDecoration(
-                                                        color: const Color(0xFFF1F5F9),
-                                                        borderRadius: BorderRadius.circular(12),
-                                                      ),
-                                                      child: Text(
-                                                        '${allStaff.length}',
-                                                        style: const TextStyle(
-                                                          fontSize: 12,
-                                                          fontWeight: FontWeight.w700,
-                                                          color: Color(0xFF475569),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
+                                                  ),
                                                 ),
-                                                Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    SizedBox(
-                                                      width: 210,
-                                                      height: 36,
-                                                      child: TextField(
-                                                        controller: _searchCtrl,
-                                                        onChanged: (_) => setState(() {}),
-                                                        style: const TextStyle(fontSize: 13),
-                                                        decoration: InputDecoration(
-                                                          hintText: t('Tafuta jina...', 'Search staff...'),
-                                                          prefixIcon: const Icon(Icons.search, size: 17),
-                                                          isDense: true,
-                                                          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                                                          border: OutlineInputBorder(
-                                                            borderRadius: BorderRadius.circular(8),
-                                                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    FilledButton.icon(
-                                                      onPressed: stations.isEmpty ? null : () => _openShiftRulesDialog(stations),
-                                                      icon: const Icon(Icons.tune_rounded, size: 16),
-                                                      label: Text(
-                                                        t('Panga Zamu / Malipo', 'Shift & Rules'),
-                                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                                      ),
-                                                      style: FilledButton.styleFrom(
-                                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                                      ),
-                                                    ),
-                                                  ],
+                                                OutlinedButton.icon(
+                                                  onPressed: stations.isEmpty ? null : () => _openShiftRulesDialog(stations),
+                                                  icon: const Icon(Icons.schedule_rounded, size: 17),
+                                                  label: Text(t('Ratiba / Malipo', 'Schedules / Rules')),
                                                 ),
                                               ],
                                             ),
                                           ),
                                           if (_checkedStaff.isNotEmpty)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                                              decoration: const BoxDecoration(
-                                                color: Color(0xFFEFF6FF),
-                                                border: Border(top: BorderSide(color: Color(0xFFBFDBFE))),
-                                              ),
-                                              child: Wrap(
-                                                spacing: 8,
-                                                runSpacing: 8,
-                                                crossAxisAlignment: WrapCrossAlignment.center,
-                                                children: [
-                                                  Text(
-                                                    t('Wamechaguliwa ${_checkedStaff.length}', '${_checkedStaff.length} selected'),
-                                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  FilledButton.tonal(
-                                                    onPressed: busy ? null : () => _runBulkShift('Morning'),
-                                                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                                                    child: Text(t('Asubuhi (8h)', 'Morning (8h)')),
-                                                  ),
-                                                  FilledButton.tonal(
-                                                    onPressed: busy ? null : () => _runBulkShift('Evening'),
-                                                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                                                    child: Text(t('Jioni (8h)', 'Evening (8h)')),
-                                                  ),
-                                                  FilledButton.tonal(
-                                                    onPressed: busy ? null : () => _runBulkShift('Night'),
-                                                    style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                                                    child: Text(t('Usiku (8h)', 'Night (8h)')),
-                                                  ),
-                                                  OutlinedButton(
-                                                    onPressed: busy ? null : () => _runBulkDuty(true),
-                                                    style: OutlinedButton.styleFrom(
-                                                      visualDensity: VisualDensity.compact,
-                                                      foregroundColor: const Color(0xFF047857),
-                                                    ),
-                                                    child: Text(t('Ruhusu', 'Allow')),
-                                                  ),
-                                                  OutlinedButton(
-                                                    onPressed: busy ? null : () => _runBulkDuty(false),
-                                                    style: OutlinedButton.styleFrom(
-                                                      visualDensity: VisualDensity.compact,
-                                                      foregroundColor: const Color(0xFFB91C1C),
-                                                    ),
-                                                    child: Text(t('Zuia', 'Block')),
-                                                  ),
-                                                ],
-                                              ),
+                                            Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                              child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                                Text(t('Wamechaguliwa ${_checkedStaff.length}', '${_checkedStaff.length} selected'),
+                                                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                                                FilledButton.tonal(onPressed: busy ? null : () => _runBulkDuty(true), child: Text(t('Ruhusu', 'Allow'))),
+                                                OutlinedButton(onPressed: busy ? null : () => _runBulkDuty(false), child: Text(t('Zuia', 'Block'))),
+                                                FilledButton.tonal(onPressed: busy ? null : () => _runBulkShift('Morning'), child: Text(t('Panga asubuhi', 'Schedule morning'))),
+                                                FilledButton.tonal(onPressed: busy ? null : () => _runBulkShift('Evening'), child: Text(t('Panga jioni', 'Schedule evening'))),
+                                                FilledButton.tonal(onPressed: busy ? null : () => _runBulkShift('Night'), child: Text(t('Panga usiku', 'Schedule night'))),
+                                              ]),
                                             ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                                            decoration: const BoxDecoration(
-                                              color: Color(0xFFF8FAFC),
-                                              border: Border(
-                                                top: BorderSide(color: Color(0xFFE2E8F0)),
-                                                bottom: BorderSide(color: Color(0xFFE2E8F0)),
-                                              ),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                SizedBox(
-                                                  width: 34,
-                                                  child: Checkbox(
-                                                    visualDensity: VisualDensity.compact,
-                                                    value: filtered.isNotEmpty &&
-                                                        filtered.every((s) => _checkedStaff.contains(s['id'].toString())),
-                                                    onChanged: (v) => setState(() {
-                                                      if (v == true) {
-                                                        for (final s in filtered) {
-                                                          _checkedStaff.add(s['id'].toString());
-                                                        }
-                                                      } else {
-                                                        _checkedStaff.clear();
-                                                      }
-                                                    }),
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  flex: 4,
-                                                  child: Text(
-                                                    t('MFANYAKAZI', 'STAFF'),
-                                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  flex: 3,
-                                                  child: Text(
-                                                    t('CHEO', 'ROLE'),
-                                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  flex: 2,
-                                                  child: Text(
-                                                    t('HALI', 'STATUS'),
-                                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  flex: 2,
-                                                  child: Align(
-                                                    alignment: Alignment.centerRight,
-                                                    child: Text(
-                                                      t('ZAMU / ZUIA', 'ON / BLOCK'),
-                                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B), letterSpacing: 0.5),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
+                                          if (busy) const LinearProgressIndicator(minHeight: 2),
                                           if (filtered.isEmpty)
                                             Padding(
-                                              padding: const EdgeInsets.all(24),
-                                              child: Center(
-                                                child: Text(
-                                                  t('Hakuna wafanyakazi waliopatikana.', 'No staff found.'),
-                                                  style: const TextStyle(color: Color(0xFF64748B)),
-                                                ),
-                                              ),
+                                              padding: const EdgeInsets.all(28),
+                                              child: Center(child: Text(t('Hakuna wafanyakazi waliopatikana.', 'No staff found.'))),
                                             )
                                           else
-                                            for (int i = 0; i < filtered.length; i++)
-                                              Builder(builder: (_) {
-                                                final s = filtered[i];
-                                                final onDuty = s['isOnDuty'] != false;
-                                                final name = (s['fullName'] ?? '').toString();
-                                                final code = (s['employeeCode'] ?? '').toString();
-                                                final roleLabel = _friendlyRole((s['role'] ?? '').toString());
-                                                return Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                                                  decoration: BoxDecoration(
-                                                    border: i > 0 ? const Border(top: BorderSide(color: Color(0xFFF1F5F9))) : null,
-                                                  ),
-                                                  child: Row(
-                                                    children: [
-                                                      SizedBox(
-                                                        width: 34,
-                                                        child: Checkbox(
-                                                          visualDensity: VisualDensity.compact,
-                                                          value: _checkedStaff.contains(s['id'].toString()),
-                                                          onChanged: (v) => setState(() {
-                                                            final sid = s['id'].toString();
-                                                            if (v == true) {
-                                                              _checkedStaff.add(sid);
-                                                            } else {
-                                                              _checkedStaff.remove(sid);
-                                                            }
-                                                          }),
-                                                        ),
-                                                      ),
-                                                      Expanded(
-                                                        flex: 4,
-                                                        child: Row(
-                                                          children: [
-                                                            CircleAvatar(
-                                                              radius: 17,
-                                                              backgroundColor: onDuty ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
-                                                              child: Text(
-                                                                _initials(name),
-                                                                style: TextStyle(
-                                                                  fontSize: 11.5,
-                                                                  fontWeight: FontWeight.w800,
-                                                                  color: onDuty ? const Color(0xFF166534) : const Color(0xFF991B1B),
-                                                                ),
-                                                              ),
-                                                            ),
-                                                            const SizedBox(width: 12),
-                                                            Expanded(
-                                                              child: Column(
-                                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                                children: [
-                                                                  Text(
-                                                                    name,
-                                                                    overflow: TextOverflow.ellipsis,
-                                                                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                                                  ),
-                                                                  if (code.isNotEmpty)
-                                                                    Text(
-                                                                      code,
-                                                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
-                                                                    ),
-                                                                ],
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      Expanded(
-                                                        flex: 3,
-                                                        child: Align(
-                                                          alignment: Alignment.centerLeft,
-                                                          child: Container(
-                                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                            decoration: BoxDecoration(
-                                                              color: const Color(0xFFEFF6FF),
-                                                              borderRadius: BorderRadius.circular(14),
-                                                              border: Border.all(color: const Color(0xFFBFDBFE)),
-                                                            ),
-                                                            child: Text(
-                                                              roleLabel,
-                                                              overflow: TextOverflow.ellipsis,
-                                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8)),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      Expanded(
-                                                        flex: 2,
-                                                        child: Align(
-                                                          alignment: Alignment.centerLeft,
-                                                          child: Container(
-                                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                            decoration: BoxDecoration(
-                                                              color: onDuty ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
-                                                              borderRadius: BorderRadius.circular(14),
-                                                              border: Border.all(color: onDuty ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA)),
-                                                            ),
-                                                            child: Text(
-                                                              onDuty ? t('Zamu Hai', 'On Duty') : s['hasShift']==false ? t('Panga zamu','Assign shift') : t('Amezuiwa', 'Blocked'),
-                                                              style: TextStyle(
-                                                                fontSize: 11.5,
-                                                                fontWeight: FontWeight.w700,
-                                                                color: onDuty ? const Color(0xFF047857) : const Color(0xFFB91C1C),
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      Expanded(
-                                                        flex: 2,
-                                                        child: Align(
-                                                          alignment: Alignment.centerRight,
-                                                          child: Switch(
-                                                            value: onDuty,
-                                                            activeThumbColor: const Color(0xFF15803D),
-                                                            onChanged: busy ? null : (val) => _toggleStaffDuty(s, val),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                );
-                                              }),
+                                            SingleChildScrollView(
+                                              scrollDirection: Axis.horizontal,
+                                              child: PaginatedDataTable(
+                                                header: Text(t('Wafanyakazi wote wako zamu kwa default', 'Active staff are on duty by default')),
+                                                rowsPerPage: 10,
+                                                availableRowsPerPage: const [10, 25, 50],
+                                                showFirstLastButtons: true,
+                                                onSelectAll: source.selectAll,
+                                                columns: [
+                                                  DataColumn(label: Text(t('MFANYAKAZI', 'STAFF'))),
+                                                  DataColumn(label: Text(t('CHEO', 'ROLE'))),
+                                                  DataColumn(label: Text(t('HALI', 'STATUS'))),
+                                                  DataColumn(label: Text(t('ZAMU', 'DUTY'))),
+                                                ],
+                                                source: source,
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     );
@@ -1297,4 +1060,98 @@ class _DutyState extends State<_DutyPage> {
                               ]))))),
         ])));
   }
+}
+
+class _StaffRosterSource extends DataTableSource {
+  final List<_Row> staff;
+  final Set<String> selectedIds;
+  final bool isSwahili;
+  final void Function(String id, bool selected) onSelected;
+  final void Function(bool selected) onSelectAll;
+  final Future<void> Function(_Row staff, bool onDuty) onDutyChanged;
+
+  _StaffRosterSource({
+    required this.staff,
+    required this.selectedIds,
+    required this.isSwahili,
+    required this.onSelected,
+    required this.onSelectAll,
+    required this.onDutyChanged,
+  });
+
+  String _role(String raw) {
+    final value = raw.toLowerCase();
+    if (value.contains('bartender')) return isSwahili ? 'Mhudumu Baa' : 'Bartender';
+    if (value.contains('waiter') || value.contains('floor')) return isSwahili ? 'Mhudumu' : 'Waiter';
+    if (value.contains('cashier')) return isSwahili ? 'Keshia' : 'Cashier';
+    if (value.contains('kitchen') || value.contains('chef')) return isSwahili ? 'Mpishi / Jikoni' : 'Kitchen / Chef';
+    if (value.contains('store')) return isSwahili ? 'Msimamizi wa Stoo' : 'Storekeeper';
+    if (value.contains('supervisor')) return isSwahili ? 'Msimamizi Baa' : 'Bar Supervisor';
+    if (value.contains('baroperations')) return isSwahili ? 'Meneja Baa' : 'Bar Manager';
+    return raw;
+  }
+
+  @override
+  DataRow? getRow(int index) {
+    if (index < 0 || index >= staff.length) return null;
+    final row = staff[index];
+    final id = row['id'].toString();
+    final name = (row['fullName'] ?? '').toString();
+    final code = (row['employeeCode'] ?? '').toString();
+    final onDuty = row['isOnDuty'] != false;
+    return DataRow.byIndex(
+      index: index,
+      selected: selectedIds.contains(id),
+      onSelectChanged: (value) => onSelected(id, value == true),
+      cells: [
+        DataCell(SizedBox(
+          width: 230,
+          child: ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              radius: 17,
+              backgroundColor: onDuty ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
+              child: Text(_initials(name), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800,
+                  color: onDuty ? const Color(0xFF166534) : const Color(0xFF991B1B))),
+            ),
+            title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: code.isEmpty ? null : Text(code),
+          ),
+        )),
+        DataCell(Text(_role((row['role'] ?? '').toString()))),
+        DataCell(Chip(
+          label: Text(onDuty
+              ? (isSwahili ? 'Zamu Hai' : 'On Duty')
+              : (isSwahili ? 'Amezuiwa' : 'Blocked')),
+          backgroundColor: onDuty ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+          side: BorderSide(color: onDuty ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA)),
+          labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+              color: onDuty ? const Color(0xFF047857) : const Color(0xFFB91C1C)),
+        )),
+        DataCell(Switch.adaptive(
+          value: onDuty,
+          onChanged: (value) => onDutyChanged(row, value),
+        )),
+      ],
+    );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.substring(0, parts.first.length > 1 ? 2 : 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  void selectAll(bool? selected) => onSelectAll(selected == true);
+
+  @override
+  bool get isRowCountApproximate => false;
+
+  @override
+  int get rowCount => staff.length;
+
+  @override
+  int get selectedRowCount => staff.where((row) => selectedIds.contains(row['id'].toString())).length;
 }

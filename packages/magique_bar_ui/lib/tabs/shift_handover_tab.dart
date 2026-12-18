@@ -73,13 +73,18 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
   }
 
   void _initStation() {
-    final stockStations = widget.snapshot.stations.where((s) => s.tracksStock).toList();
-    if (_selectedStationId == null && stockStations.isNotEmpty) {
-      _selectedStationId = stockStations.first.id;
+    final barStations = widget.snapshot.stations.where(_isBarCounter).toList();
+    if ((_selectedStationId == null || !barStations.any((s) => s.id == _selectedStationId)) && barStations.isNotEmpty) {
+      _selectedStationId = barStations.first.id;
     }
     for (final p in widget.snapshot.products) {
       _inputs.putIfAbsent(p.id, () => _BlindLineState());
     }
+  }
+
+  bool _isBarCounter(BarStationModel station) {
+    final type = station.stationType.toLowerCase();
+    return type != 'kitchen' && type != 'chipsi' && type != 'shisha';
   }
 
   @override
@@ -405,7 +410,7 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
     final isOpening = widget.mode == ShiftAuditMode.open;
-    final stockStations = widget.snapshot.stations.where((s) => s.tracksStock).toList();
+    final stockStations = widget.snapshot.stations.where(_isBarCounter).toList();
     final selectedStation = stockStations.where((s) => s.id == _selectedStationId).firstOrNull;
     final stationItems = widget.snapshot.products
         .where((p) => p.defaultStationId == _selectedStationId && !p.isPortion)
@@ -439,7 +444,9 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
                   Expanded(
                     child: stockStations.isEmpty
                         ? Text(
-                            sw ? 'Hakuna kaunta' : 'No counters',
+                            sw
+                                ? 'Hakuna kaunta ya baa iliyo hai. Meneja aongeze kaunta kwenye Mipangilio ya Ukumbi.'
+                                : 'No active bar counter. Ask a manager to add one in Venue Setup.',
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
                           )
                         : InkWell(

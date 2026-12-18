@@ -37,17 +37,8 @@ public partial class BarController
     private async Task RequireDuty(Guid unit, Guid? station = null)
     {
         var actor = await Staff(unit);
-        var roles = actor.GetAllAssignedRoles();
-        if (!roles.Any(r => r is UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ExecutiveOwner
-            or UserRole.GroupBarManager or UserRole.DirectorOfOperations or UserRole.ManagingDirector) &&
-            roles.Any(r => r is UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.WaiterFloorStaff or UserRole.KitchenChef))
-        {
-            var now = DateTime.UtcNow;
-            if (!await _db.BarDuties.AnyAsync(d => d.EmployeeId == actor.Id && d.BusinessUnitId == unit &&
-                (!station.HasValue || d.StationId == station.Value) && d.AcceptedAt != null && d.FromUtc <= now &&
-                (d.ExtendedUntilUtc ?? d.UntilUtc) > now))
-                throw new InvalidOperationException("Hakuna zamu hai hapa. Kubali zamu au wasiliana na meneja. / Active shift required.");
-        }
+        // Shift schedules are optional planning records. All active staff are
+        // on duty unless a manager explicitly blocks them below.
         if (actor.IsBarDutyBlocked)
         {
             var reasonText = string.IsNullOrWhiteSpace(actor.BarDutyBlockReason)
@@ -75,9 +66,6 @@ public partial class BarController
             d.EmployeeId == actor.Id && (d.ExtendedUntilUtc ?? d.UntilUtc) > now)
             .OrderBy(d => d.FromUtc).ToListAsync();
 
-        var activeIds = manage ? await _db.BarDuties.AsNoTracking().Where(d => d.BusinessUnitId == unit &&
-            d.AcceptedAt != null && d.FromUtc <= now && (d.ExtendedUntilUtc ?? d.UntilUtc) > now)
-            .Select(d => d.EmployeeId).Distinct().ToListAsync() : new List<Guid>();
         var staff = manage ? (await _db.Users.AsNoTracking().Where(x => x.AccountStatus == AccountStatus.Active &&
             !x.IsLocked && x.Id != actor.Id && (x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
             .Where(x => x.GetAllBusinessUnitIds().Contains(unit))
@@ -88,8 +76,9 @@ public partial class BarController
                 x.FullName,
                 x.EmployeeCode,
                 role = x.Role.ToString(),
-                isOnDuty = !x.IsBarDutyBlocked && activeIds.Contains(x.Id),
-                hasShift = activeIds.Contains(x.Id),
+                // Active staff are on duty by default. Shift schedules are optional
+                // planning records and must not gate their ability to work.
+                isOnDuty = !x.IsBarDutyBlocked,
                 blockReason = x.BarDutyBlockReason
             }).ToList() : null;
 

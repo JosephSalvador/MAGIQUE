@@ -153,7 +153,7 @@ public static class RolePermissionMatrix
             Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersReject, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
             Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate, Permissions.AssetsRequest, Permissions.AssetsApprove, Permissions.AssetsCheckout, Permissions.AssetsCheckin, Permissions.AssetsTransfer,
-            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit, Permissions.BarShiftOperate,
             Permissions.InvoicesRead, Permissions.InvoicesCreate, Permissions.InvoicesApprove,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveFinal, Permissions.FinanceJournalRead, Permissions.FinancePeriodClose,
@@ -214,7 +214,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveDept, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal, Permissions.HardwareRegistryManage
@@ -231,7 +231,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal
         },
@@ -261,7 +261,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarOrderCreate,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal
         },
@@ -277,7 +277,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarAudit,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarAudit, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveDept, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal
@@ -287,7 +287,7 @@ public static class RolePermissionMatrix
             Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersReject, Permissions.UsersDeactivate, Permissions.UsersUnlock, Permissions.UsersManageRoles,
             Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsCreate, Permissions.AssetsRequest, Permissions.AssetsApprove, Permissions.AssetsCheckout, Permissions.AssetsCheckin, Permissions.AssetsTransfer,
-            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.BarRead, Permissions.BarOrderCreate, Permissions.BarDispense, Permissions.BarGrnManage, Permissions.BarAudit, Permissions.BarShiftOperate,
             Permissions.InvoicesRead, Permissions.InvoicesCreate, Permissions.InvoicesApprove,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveFinal, Permissions.FinanceJournalRead, Permissions.FinancePeriodClose,
@@ -303,7 +303,7 @@ public static class RolePermissionMatrix
             Permissions.UsersRead, Permissions.UsersActivate, Permissions.UsersUnlock,
             Permissions.BusinessUnitsRead, Permissions.BusinessUnitsManage,
             Permissions.AssetsRead, Permissions.AssetsReadAll, Permissions.AssetsApprove, Permissions.AssetsTransfer,
-            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarAudit, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveDept, Permissions.FinanceReportsRead, Permissions.FinanceBudgetsManage,
             Permissions.AuditRead,
@@ -313,7 +313,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarAudit,
+            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarAudit, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceRequestReadDept,
             Permissions.FinanceRequestApproveDept, Permissions.FinanceReportsRead,
             Permissions.AuditRead,

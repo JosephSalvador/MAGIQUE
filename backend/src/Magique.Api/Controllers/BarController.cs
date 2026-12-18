@@ -706,7 +706,7 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("shifts/open")]
-    [HasPermission(Permissions.BarAudit)]
+    [HasPermission(Permissions.BarShiftOperate)]
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> OpenShift([FromBody] OpenShiftRequest request)
     {
@@ -716,7 +716,7 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("shifts/handover")]
-    [HasPermission(Permissions.BarAudit)]
+    [HasPermission(Permissions.BarShiftOperate)]
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteShiftHandover([FromBody] CompleteShiftHandoverRequest request)
     {

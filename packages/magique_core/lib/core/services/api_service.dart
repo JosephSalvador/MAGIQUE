@@ -2467,7 +2467,14 @@ class ApiService {
           : http.post(url, headers: _headers(), body: jsonEncode(body)))
           .timeout(const Duration(seconds: 12)));
       if (result.statusCode == 200) return jsonDecode(result.body) as Map<String,dynamic>;
-      return {'error': _extractError(result, 'Check your role, shift and PIN.')};
+      return {
+        'error': _extractError(
+          result,
+          action == null
+              ? 'Could not load duty information. Check venue access or sign in again.'
+              : 'Could not save the duty change. Check manager PIN and permissions.',
+        ),
+      };
     } catch (_) {
       return {'error': 'Angalia mtandao na pakia tena. Refresh before retrying.'};
     }
