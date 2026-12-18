@@ -13,6 +13,7 @@ class BarGuestsOffersTab extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final String? fallbackBusinessUnitId;
   final bool isSwahili;
+  final bool canManageGuestsAndOffers;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
 
@@ -21,6 +22,7 @@ class BarGuestsOffersTab extends StatefulWidget {
     required this.snapshot,
     this.fallbackBusinessUnitId,
     required this.isSwahili,
+    this.canManageGuestsAndOffers = false,
     required this.onRefresh,
     required this.onNotify,
   });
@@ -599,11 +601,12 @@ class _BarGuestsOffersTabState extends State<BarGuestsOffersTab> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: _openGuestConfigDialog,
-                    icon: const Icon(Icons.settings_outlined, size: 16),
-                    label: Text(sw ? 'Mipangilio' : 'Settings'),
-                  ),
+                  if (widget.canManageGuestsAndOffers)
+                    OutlinedButton.icon(
+                      onPressed: _openGuestConfigDialog,
+                      icon: const Icon(Icons.settings_outlined, size: 16),
+                      label: Text(sw ? 'Mipangilio' : 'Settings'),
+                    ),
                   OutlinedButton.icon(
                     onPressed: () => BarQrPdfPrinter.printTableQrPack(snapshot: widget.snapshot, isSwahili: sw),
                     icon: const Icon(Icons.qr_code_2_rounded, size: 16),
@@ -641,18 +644,20 @@ class _BarGuestsOffersTabState extends State<BarGuestsOffersTab> {
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: BarClassic.ink),
                     ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _createOfferForAudience(),
-                    icon: const Icon(Icons.local_offer_outlined, size: 16),
-                    label: Text(sw ? 'Ofa Mpya' : 'New Offer'),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: _openAddGuestDialog,
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-                    style: ElevatedButton.styleFrom(backgroundColor: BarClassic.ink, foregroundColor: Colors.white),
-                    label: Text(sw ? '+ Mgeni' : '+ Guest'),
-                  ),
+                  if (widget.canManageGuestsAndOffers) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => _createOfferForAudience(),
+                      icon: const Icon(Icons.local_offer_outlined, size: 16),
+                      label: Text(sw ? 'Ofa Mpya' : 'New Offer'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      onPressed: _openAddGuestDialog,
+                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                      style: ElevatedButton.styleFrom(backgroundColor: BarClassic.ink, foregroundColor: Colors.white),
+                      label: Text(sw ? '+ Mgeni' : '+ Guest'),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 12),

@@ -17,6 +17,7 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
   final bool isSwahili;
   final bool darkMode;
   final bool canManageCatalog;
+  final bool canCloseOrder;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
   final VoidCallback? onOrderSubmitted;
@@ -28,6 +29,7 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
     required this.isSwahili,
     this.darkMode = false,
     this.canManageCatalog = false,
+    this.canCloseOrder = true,
     required this.onRefresh,
     required this.onNotify,
     this.onOrderSubmitted,
@@ -1058,40 +1060,40 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton(
-                  onPressed: activeOrder == null
-                      ? null
-                      : () => PosCashierPaymentDialog.show(
-                            context: context,
-                            order: activeOrder,
-                            businessUnitId: buId,
-                            isSwahili: sw,
-                            onSuccess: () {
-                              widget.onRefresh();
-                            },
-                            onNotify: widget.onNotify,
-                          ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryBlue,
-                    side: const BorderSide(
-                        color: AppColors.primaryBlue, width: 1.4),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: Text(
-                    sw ? 'FUNGA / LIPA BILI' : 'CLOSE ORDER',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
+              if (widget.canCloseOrder && activeOrder != null) ...[
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: () => PosCashierPaymentDialog.show(
+                          context: context,
+                          order: activeOrder,
+                          businessUnitId: buId,
+                          isSwahili: sw,
+                          onSuccess: () {
+                            widget.onRefresh();
+                          },
+                          onNotify: widget.onNotify,
+                        ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryBlue,
+                      side: const BorderSide(
+                          color: AppColors.primaryBlue, width: 1.4),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: Text(
+                      sw ? 'FUNGA / LIPA BILI' : 'CLOSE ORDER',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

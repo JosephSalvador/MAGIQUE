@@ -172,7 +172,12 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             title: _activeTitle(s),
             trailing: _buildSyncStatusPill(sw),
             actions: [
-              BarDutyButton(snapshot: _snapshot, venue: resolvedBusinessUnitId, sw: sw, refresh: _loadWorkspace),
+              if (_isManagerOrStore ||
+                  widget.state.currentRole == UserRole.waiterFloorStaff ||
+                  widget.state.currentRole == UserRole.frontBarBartender ||
+                  widget.state.currentRole == UserRole.barCashier ||
+                  widget.state.currentRole == UserRole.barSupervisor)
+                BarDutyButton(snapshot: _snapshot, venue: resolvedBusinessUnitId, sw: sw, refresh: _loadWorkspace),
               OutlinedButton.icon(
                 onPressed: _loading ? null : _loadWorkspace,
                 icon: _loading
@@ -256,6 +261,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
               canManageCatalog: _isManagerOrStore,
+              canCloseOrder: _isManagerOrStore ||
+                  widget.state.currentRole == UserRole.barCashier ||
+                  widget.state.currentRole == UserRole.barSupervisor,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
@@ -351,6 +359,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
+              canManageGuestsAndOffers: _isManagerOrStore,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
@@ -359,6 +368,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
+              canManageSetup: _isManagerOrStore,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             ),

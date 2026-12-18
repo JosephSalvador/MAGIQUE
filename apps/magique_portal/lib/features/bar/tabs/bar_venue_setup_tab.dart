@@ -15,6 +15,7 @@ class BarVenueSetupTab extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final String? fallbackBusinessUnitId;
   final bool isSwahili;
+  final bool canManageSetup;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
 
@@ -23,6 +24,7 @@ class BarVenueSetupTab extends StatefulWidget {
     required this.snapshot,
     this.fallbackBusinessUnitId,
     required this.isSwahili,
+    this.canManageSetup = false,
     required this.onRefresh,
     required this.onNotify,
   });
@@ -177,11 +179,12 @@ class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
                         style: const TextStyle(
                             fontSize: 12.5, fontWeight: FontWeight.w800),
                       ),
-                      Switch.adaptive(
-                        value: qrOrderingOn,
-                        onChanged:
-                            _togglingQr ? null : _toggleUniversalQrOrdering,
-                      ),
+                      if (widget.canManageSetup)
+                        Switch.adaptive(
+                          value: qrOrderingOn,
+                          onChanged:
+                              _togglingQr ? null : _toggleUniversalQrOrdering,
+                        ),
                     ],
                   ),
                   OutlinedButton.icon(
@@ -259,7 +262,7 @@ class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
               selected: {_section},
               onSelectionChanged: (sel) => setState(() => _section = sel.first),
             ),
-            if (buId != null)
+            if (buId != null && widget.canManageSetup)
               ElevatedButton.icon(
                 onPressed: () => BarSetupStationTableDialog.show(
                   context: context,

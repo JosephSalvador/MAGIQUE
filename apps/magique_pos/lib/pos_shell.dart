@@ -563,22 +563,26 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
-          IconButton(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            tooltip: sw ? 'Kaunta offline' : 'Offline till',
-            icon: const Icon(Icons.offline_pin_outlined, size: 19),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => BarOfflineTillScreen(sw: sw),
-            )),
-          ),
-          BarDutyButton(
-            snapshot: _snapshot,
-            venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
-            sw: sw,
-            refresh: _loadWorkspace,
-            compact: true,
-          ),
+          if (_canManageShift ||
+              widget.state.currentRole == UserRole.barCashier ||
+              widget.state.currentRole == UserRole.frontBarBartender)
+            IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              tooltip: sw ? 'Kaunta offline' : 'Offline till',
+              icon: const Icon(Icons.offline_pin_outlined, size: 19),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => BarOfflineTillScreen(sw: sw),
+              )),
+            ),
+          if (widget.state.currentRole != UserRole.kitchenChef)
+            BarDutyButton(
+              snapshot: _snapshot,
+              venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
+              sw: sw,
+              refresh: _loadWorkspace,
+              compact: true,
+            ),
           if (_canManageShift)
             IconButton(
               tooltip: sw ? 'Ulinzi wa Mapato & Muhtasari' : 'Revenue Protection & Oversight',
