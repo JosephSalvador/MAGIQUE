@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_hardware/services/bar_bill.dart';
 import 'package:magique_ui/magique_ui.dart';
 import '../bar_ui_kit.dart';
 
