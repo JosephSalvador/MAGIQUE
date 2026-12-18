@@ -199,6 +199,9 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""BillRequested"" BOOLEAN NOT NULL DEFAULT FALSE;
                 ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""ServiceRequestedAtUtc"" TIMESTAMP;
                 ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""QrToken"" VARCHAR(32) NOT NULL DEFAULT '';
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LockedByUserId"" UUID;
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LockedByName"" VARCHAR(120);
+                ALTER TABLE hospitality.venue_tables ADD COLUMN IF NOT EXISTS ""LockedUntilUtc"" TIMESTAMP;
                 UPDATE hospitality.venue_tables SET ""QrToken"" = UPPER(SUBSTR(MD5(random()::text || clock_timestamp()::text || ""Id""::text), 1, 12)) WHERE ""QrToken"" IS NULL OR ""QrToken"" = '';
                 ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""BarGuestProfileId"" UUID;
                 ALTER TABLE hospitality.bar_orders ADD COLUMN IF NOT EXISTS ""AppliedVoucherCode"" VARCHAR(40);

@@ -1703,6 +1703,36 @@ class ApiService {
     }
   }
 
+  /// Atomically claims a short-lived (90s) lease on a table so two waiters cannot open the same table simultaneously.
+  static Future<Map<String, dynamic>> claimBarTable(String tableId) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/tables/$tableId/claim'),
+            headers: _headers(),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {
+        'success': false,
+        'conflict': response.statusCode == 409,
+        'error': _extractError(response, 'Table is currently being served by another waiter.'),
+      };
+    } catch (e) {
+      return {'success': false, 'networkError': true, 'error': 'Network error: $e'};
+    }
+  }
+
+  /// Releases the current waiter's claim lease on a table when backing out without placing an order.
+  static Future<void> releaseBarTableClaim(String tableId) async {
+    try {
+      await _authenticatedRequest(() => http.delete(
+            Uri.parse('$baseUrl/api/v1/bar/tables/$tableId/claim'),
+            headers: _headers(),
+          ).timeout(const Duration(seconds: 6)));
+    } catch (_) {}
+  }
+
   static Future<List<Map<String, dynamic>>?> fetchBarProducts({String? businessUnitId}) async {
     try {
       final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';

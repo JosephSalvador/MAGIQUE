@@ -114,6 +114,9 @@ class VenueTableModel {
   final DateTime? serviceRequestedAtUtc;
   final String qrToken;
   final List<ActiveTabSummaryModel> activeTabs;
+  final String? lockedByUserId;
+  final String? lockedByName;
+  final DateTime? lockedUntilUtc;
 
   const VenueTableModel({
     required this.id,
@@ -131,7 +134,15 @@ class VenueTableModel {
     this.serviceRequestedAtUtc,
     this.qrToken = '',
     this.activeTabs = const [],
+    this.lockedByUserId,
+    this.lockedByName,
+    this.lockedUntilUtc,
   });
+
+  bool get isCurrentlyLocked =>
+      lockedByUserId != null &&
+      lockedUntilUtc != null &&
+      lockedUntilUtc!.toUtc().isAfter(DateTime.now().toUtc());
 
   factory VenueTableModel.fromJson(Map<String, dynamic> j) => VenueTableModel(
         id: (j['id'] ?? '').toString(),
@@ -151,6 +162,9 @@ class VenueTableModel {
         activeTabs: ((j['activeTabs'] as List<dynamic>?) ?? [])
             .map((e) => ActiveTabSummaryModel.fromJson(e as Map<String, dynamic>))
             .toList(),
+        lockedByUserId: j['lockedByUserId']?.toString(),
+        lockedByName: j['lockedByName']?.toString(),
+        lockedUntilUtc: j['lockedUntilUtc'] != null ? DateTime.tryParse(j['lockedUntilUtc'].toString()) : null,
       );
 }
 

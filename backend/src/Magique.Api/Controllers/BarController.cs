@@ -104,6 +104,92 @@ public partial class BarController : ControllerBase
         return Ok(new { id = product.Id, name = product.Name, isActive = product.IsActive });
     }
 
+    /// <summary>
+    /// Atomically claims a short-lived (90s) concurrency lease on a table when a waiter clicks it,
+    /// preventing multiple waiters from opening the same table simultaneously.
+    /// </summary>
+    [HttpPost("tables/{id:guid}/claim")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    public async Task<IActionResult> ClaimTable(Guid id, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        var table = await _db.VenueTables.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id && t.IsActive, ct);
+        if (table == null) return NotFound(new { message = "Meza haijapatikana. / Table not found." });
+
+        await ScopeAsync(table.BusinessUnitId);
+
+        // Reject if another waiter already owns an open unpaid tab on this table
+        var existingOtherOrder = await _db.BarOrders.AsNoTracking()
+            .Where(o => o.VenueTableId == id && o.Status == BarOrderStatus.Open &&
+                        o.PaymentStatus != BarPaymentStatus.Paid && o.WaiterUserId != userId)
+            .Select(o => new { o.WaiterName })
+            .FirstOrDefaultAsync(ct);
+        if (existingOtherOrder != null)
+        {
+            var holder = string.IsNullOrWhiteSpace(existingOtherOrder.WaiterName) ? "mhudumu mwingine" : existingOtherOrder.WaiterName;
+            return Conflict(new
+            {
+                message = $"Meza {table.Label} tayari inahudumiwa na {holder}. / Table {table.Label} is already served by {holder}.",
+                lockedByName = holder
+            });
+        }
+
+        var actor = await _db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+        var waiterName = string.IsNullOrWhiteSpace(actor) ? "Staff" : actor;
+        var nowUtc = DateTime.UtcNow;
+        var untilUtc = nowUtc.AddSeconds(90);
+
+        // Atomic row-level conditional UPDATE: strictly one concurrent caller wins
+        var affected = await _db.VenueTables
+            .Where(t => t.Id == id && t.IsActive &&
+                        (t.LockedByUserId == null || t.LockedByUserId == userId || t.LockedUntilUtc == null || t.LockedUntilUtc <= nowUtc))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.LockedByUserId, userId)
+                .SetProperty(t => t.LockedByName, waiterName)
+                .SetProperty(t => t.LockedUntilUtc, untilUtc), ct);
+
+        if (affected == 0)
+        {
+            var current = await _db.VenueTables.AsNoTracking()
+                .Where(t => t.Id == id)
+                .Select(t => new { t.Label, t.LockedByName })
+                .FirstOrDefaultAsync(ct);
+            var holder = string.IsNullOrWhiteSpace(current?.LockedByName) ? "mhudumu mwingine" : current!.LockedByName;
+            return Conflict(new
+            {
+                message = $"Meza {table.Label} imeshikwa na {holder}. / Table {table.Label} is currently held by {holder}.",
+                lockedByName = holder
+            });
+        }
+
+        return Ok(new
+        {
+            claimed = true,
+            tableId = id,
+            label = table.Label,
+            lockedByUserId = userId,
+            lockedByName = waiterName,
+            lockedUntilUtc = untilUtc
+        });
+    }
+
+    /// <summary>
+    /// Releases the caller's concurrency lease on a table when backing out without submitting an order.
+    /// </summary>
+    [HttpDelete("tables/{id:guid}/claim")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    public async Task<IActionResult> ReleaseTableClaim(Guid id, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        await _db.VenueTables
+            .Where(t => t.Id == id && t.LockedByUserId == userId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.LockedByUserId, (Guid?)null)
+                .SetProperty(t => t.LockedByName, (string?)null)
+                .SetProperty(t => t.LockedUntilUtc, (DateTime?)null), ct);
+        return Ok(new { released = true, tableId = id });
+    }
+
     [HttpPost("stations")]
     [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(BarStationDto), StatusCodes.Status201Created)]

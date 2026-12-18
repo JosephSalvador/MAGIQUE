@@ -266,8 +266,29 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
     }
   }
 
-  void _onTableTapped(VenueZoneModel zone, VenueTableModel table) {
+  Future<void> _onTableTapped(VenueZoneModel zone, VenueTableModel table) async {
+    if (_busy) return;
     final sw = widget.isSwahili;
+
+    // Atomic server-side table claim so two waiters cannot grab the same table simultaneously
+    if (ApiService.hasActiveSession) {
+      setState(() => _busy = true);
+      final claim = await ApiService.claimBarTable(table.id);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (claim['success'] != true && claim['networkError'] != true) {
+        widget.onNotify?.call(
+          claim['error']?.toString() ??
+              (sw
+                  ? 'Meza ${table.label} inahudumiwa na mhudumu mwingine.'
+                  : 'Table ${table.label} is currently held by another waiter.'),
+          isError: true,
+        );
+        await widget.onRefresh?.call();
+        return;
+      }
+    }
+
     if (table.activeTabs.isEmpty) {
       widget.onPicked(table.id, table.label, zone.paymentMode, null);
       return;
@@ -579,7 +600,8 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                     final isSelected = widget.selectedTableId == t.id;
                     final hasAlert = t.waiterCallRequested || t.billRequested;
                     final needsClean = t.floorStatus == 'NeedsClearing' && t.activeTabs.isEmpty;
-                    final occupied = t.activeTabs.isNotEmpty || t.floorStatus == 'Occupied';
+                    final locked = t.isCurrentlyLocked && t.activeTabs.isEmpty;
+                    final occupied = t.activeTabs.isNotEmpty || t.floorStatus == 'Occupied' || locked;
 
                     final TrafficLightTone tone = (needsClean || hasAlert || occupied)
                         ? TrafficLightTone.amber
@@ -623,6 +645,13 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                               Text(
                                 t.billRequested ? (sw ? '🧾 BILI' : '🧾 BILL') : (sw ? '🔔 ANAITA' : '🔔 CALL'),
                                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: tone.foreground),
+                              )
+                            else if (locked)
+                              Text(
+                                '🔒 ${t.lockedByName ?? (sw ? 'Inahudumiwa' : 'In use')}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: tone.foreground),
                               )
                             else if (needsClean)
                               InkWell(

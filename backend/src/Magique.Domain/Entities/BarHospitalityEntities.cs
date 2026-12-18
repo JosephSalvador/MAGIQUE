@@ -65,6 +65,9 @@ public class VenueTable
     public bool BillRequested { get; set; } = false;
     public DateTime? ServiceRequestedAtUtc { get; set; }
     public string QrToken { get; set; } = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+    public Guid? LockedByUserId { get; set; }
+    public string? LockedByName { get; set; }
+    public DateTime? LockedUntilUtc { get; set; }
 }
 
 /// <summary>

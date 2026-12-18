@@ -48,7 +48,10 @@ public record VenueTableDto(
     bool BillRequested = false,
     DateTime? ServiceRequestedAtUtc = null,
     string QrToken = "",
-    List<ActiveTabSummaryDto>? ActiveTabs = null
+    List<ActiveTabSummaryDto>? ActiveTabs = null,
+    Guid? LockedByUserId = null,
+    string? LockedByName = null,
+    DateTime? LockedUntilUtc = null
 );
 
 public record VenueZoneDto(
@@ -418,13 +421,19 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                     ? VenueTableFloorStatus.Occupied.ToString()
                     : t.FloorStatus.ToString();
 
+                var nowUtc = DateTime.UtcNow;
+                var lockActive = t.LockedByUserId.HasValue && t.LockedUntilUtc.HasValue && t.LockedUntilUtc.Value > nowUtc;
+
                 return new VenueTableDto(
                     t.Id, t.VenueZoneId, t.Label, t.Capacity,
                     tableOpenOrders.Count > 0, primaryOrder?.Id,
                     tableOpenOrders.Sum(o => Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs)),
                     floorStatus, t.SeatedAtUtc, t.LastOrderAtUtc,
                     t.WaiterCallRequested, t.BillRequested, t.ServiceRequestedAtUtc, t.QrToken,
-                    activeTabs);
+                    activeTabs,
+                    lockActive ? t.LockedByUserId : null,
+                    lockActive ? t.LockedByName : null,
+                    lockActive ? t.LockedUntilUtc : null);
             }).ToList(),
             z.ZoneMode.ToString(),
             z.AllowGuestSelfOrder
@@ -1156,6 +1165,16 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             o.VenueTableId == table.Id && o.Status == BarOrderStatus.Open &&
             o.PaymentStatus != BarPaymentStatus.Paid && o.WaiterUserId != request.WaiterUserId, ct)))
             throw new InvalidOperationException("Meza haipatikani. Chagua meza nyingine. / Table unavailable.");
+        if (table != null && table.LockedByUserId.HasValue && table.LockedByUserId != request.WaiterUserId &&
+            table.LockedUntilUtc.HasValue && table.LockedUntilUtc.Value > DateTime.UtcNow)
+            throw new InvalidOperationException(
+                $"Meza {table.Label} inahudumiwa na {table.LockedByName ?? "mhudumu mwingine"}. / Table {table.Label} is currently held by {table.LockedByName ?? "another waiter"}.");
+        if (table != null && table.LockedByUserId.HasValue)
+        {
+            table.LockedByUserId = null;
+            table.LockedByName = null;
+            table.LockedUntilUtc = null;
+        }
         // Clients can request stricter payment only. Never downgrade the counter or zone.
         var paymentMode = existingOrder?.PaymentMode ?? table?.VenueZone?.PaymentMode ?? BarPaymentMode.OpenTab;
         if (existingOrder == null && string.Equals(request.PaymentModeOverride, "PayFirst", StringComparison.OrdinalIgnoreCase))

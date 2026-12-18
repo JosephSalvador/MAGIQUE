@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -41,7 +40,6 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
 
 class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   bool _showCockpit = false;
-  String? _filterZoneId;
   String? _selectedTableId;
   late String _selectedTableLabel;
   String _paymentMode = 'OpenTab';
@@ -55,16 +53,6 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   void initState() {
     super.initState();
     _selectedTableLabel = widget.isSwahili ? 'Kaunta' : 'Bar Counter';
-  }
-
-  List<VenueTableModel> get _allTables {
-    final list = <VenueTableModel>[];
-    for (final z in widget.snapshot.zones) {
-      if (_filterZoneId == null || z.id == _filterZoneId) {
-        list.addAll(z.tables);
-      }
-    }
-    return list;
   }
 
   BarOrderModel? get _activeTableOrder {
@@ -83,7 +71,30 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         .firstOrNull;
   }
 
-  void _openTableInCockpit(VenueTableModel table, VenueZoneModel? zone) {
+  bool _claimingTable = false;
+
+  Future<void> _openTableInCockpit(VenueTableModel table, VenueZoneModel? zone) async {
+    if (_claimingTable) return;
+    final sw = widget.isSwahili;
+
+    if (ApiService.hasActiveSession) {
+      setState(() => _claimingTable = true);
+      final claim = await ApiService.claimBarTable(table.id);
+      if (!mounted) return;
+      setState(() => _claimingTable = false);
+      if (claim['success'] != true && claim['networkError'] != true) {
+        widget.onNotify(
+          claim['error']?.toString() ??
+              (sw
+                  ? 'Meza ${table.label} inahudumiwa na mhudumu mwingine.'
+                  : 'Table ${table.label} is currently held by another waiter.'),
+          isError: true,
+        );
+        widget.onRefresh();
+        return;
+      }
+    }
+
     setState(() {
       _selectedTableId = table.id;
       _selectedTableLabel = table.label;
@@ -92,6 +103,22 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       _localReservations.remove(table.id); // Guest seated
       _showCockpit = true;
     });
+
+    // Fast 1-tap order creation: jump straight to adding drinks/items when opening a fresh table
+    if (!table.hasOpenTab && _cart.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openAddDishPanel();
+      });
+    }
+  }
+
+  Future<void> _backToFloorMap() async {
+    final tableId = _selectedTableId;
+    final hadNoOrder = _activeTableOrder == null && _cart.isEmpty;
+    setState(() => _showCockpit = false);
+    if (tableId != null && hadNoOrder && ApiService.hasActiveSession) {
+      await ApiService.releaseBarTableClaim(tableId);
+    }
   }
 
   void _openBarCounterInCockpit({bool takeaway = false}) {
@@ -607,125 +634,6 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       }
     }
 
-    // COLUMN 1: TABLE LIST (Image 1 Left Column)
-    final col1TableList = Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderCol),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => setState(() => _showCockpit = false),
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.arrow_back_rounded,
-                          size: 16, color: AppColors.primaryBlue),
-                      const SizedBox(width: 4),
-                      Text(
-                        sw ? 'Ramani' : 'Floor Map',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryBlue,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Text(
-                sw ? 'MEZA' : 'TABLE LIST',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
-                  color: textMuted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String?>(
-            initialValue: _filterZoneId,
-            isExpanded: true,
-            decoration: InputDecoration(
-              isDense: true,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              border:
-                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            items: [
-              DropdownMenuItem<String?>(
-                value: null,
-                child: Text(sw ? 'Meza Zote' : 'All tables',
-                    style: const TextStyle(fontSize: 12.5)),
-              ),
-              for (final z in widget.snapshot.zones)
-                DropdownMenuItem<String?>(
-                  value: z.id,
-                  child: Text(z.name, style: const TextStyle(fontSize: 12.5)),
-                ),
-            ],
-            onChanged: (v) => setState(() => _filterZoneId = v),
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (ctx, box) {
-              final tileW = ((box.maxWidth - 10) / 2).clamp(64.0, 140.0);
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final t in _allTables)
-                    _CockpitTableTile(
-                      width: tileW,
-                      label: t.label,
-                      isSelected: _selectedTableId == t.id,
-                      isOccupied: t.hasOpenTab || t.floorStatus == 'Occupied',
-                      needsAttention:
-                          t.waiterCallRequested || t.billRequested,
-                      minutesText: t.seatedAtUtc != null
-                          ? '${DateTime.now().toUtc().difference(t.seatedAtUtc!.toUtc()).inMinutes.clamp(1, 999)} dk'
-                          : (t.hasOpenTab ? (sw ? 'Hai' : 'Active') : null),
-                      darkMode: widget.darkMode,
-                      onTap: () {
-                        final zone = widget.snapshot.zones
-                            .where((z) => z.id == t.venueZoneId)
-                            .firstOrNull;
-                        _openTableInCockpit(t, zone);
-                      },
-                    ),
-                  _CockpitTableTile(
-                    width: tileW,
-                    label: sw ? 'KAUNTA' : 'BAR',
-                    isSelected: _selectedTableId == null && !_isTakeaway,
-                    isOccupied: false,
-                    needsAttention: false,
-                    minutesText: sw ? 'Walk-In' : 'Counter',
-                    darkMode: widget.darkMode,
-                    onTap: () => _openBarCounterInCockpit(takeaway: false),
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-
     // COLUMN 2: LIVE TABLE CHECK (Image 1 Center Column)
     final col2LiveCheck = Container(
       padding: const EdgeInsets.all(20),
@@ -746,6 +654,17 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: _backToFloorMap,
+                    icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                    label: Text(sw ? 'Meza' : 'Tables', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Text(
                     _selectedTableLabel,
                     style: TextStyle(
@@ -1264,32 +1183,14 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       ),
       child: LayoutBuilder(
         builder: (ctx, box) {
-          if (box.maxWidth >= 980) {
+          // Clicking a table goes straight into creating/managing its order — never show the table list again
+          if (box.maxWidth >= 820) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 225, child: col1TableList),
-                const SizedBox(width: 16),
                 Expanded(child: col2LiveCheck),
                 const SizedBox(width: 16),
-                SizedBox(width: 270, child: col3RightFeed),
-              ],
-            );
-          }
-          if (box.maxWidth >= 680) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 205, child: col1TableList),
-                    const SizedBox(width: 14),
-                    Expanded(child: col2LiveCheck),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                col3RightFeed,
+                SizedBox(width: 280, child: col3RightFeed),
               ],
             );
           }
@@ -1299,143 +1200,10 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
               col2LiveCheck,
               const SizedBox(height: 12),
               col3RightFeed,
-              const SizedBox(height: 12),
-              col1TableList,
             ],
           );
         },
       ),
     );
   }
-}
-
-class _CockpitTableTile extends StatelessWidget {
-  final double width;
-  final String label;
-  final bool isSelected;
-  final bool isOccupied;
-  final bool needsAttention;
-  final String? minutesText;
-  final bool darkMode;
-  final VoidCallback onTap;
-
-  const _CockpitTableTile({
-    required this.width,
-    required this.label,
-    required this.isSelected,
-    required this.isOccupied,
-    required this.needsAttention,
-    this.minutesText,
-    required this.darkMode,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final Color bg = isSelected
-        ? AppColors.primaryBlue
-        : (darkMode ? const Color(0xFF0F172A) : Colors.white);
-    final Color fg = isSelected
-        ? Colors.white
-        : (needsAttention
-            ? const Color(0xFFEF4444)
-            : (darkMode ? Colors.white : const Color(0xFF1E293B)));
-    final Color borderColor = isSelected
-        ? AppColors.primaryBlue
-        : (needsAttention
-            ? const Color(0xFFEF4444)
-            : (isOccupied
-                ? const Color(0xFF93C5FD)
-                : const Color(0xFFCBD5E1)));
-
-    final tileBody = Container(
-      width: width,
-      height: 68,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: (!isOccupied && !isSelected && !needsAttention)
-            ? null
-            : Border.all(color: borderColor, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.tabularStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              color: fg,
-            ),
-          ),
-          if (minutesText != null)
-            Text(
-              minutesText!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: isSelected
-                    ? Colors.white70
-                    : (needsAttention
-                        ? const Color(0xFFEF4444)
-                        : const Color(0xFF94A3B8)),
-              ),
-            ),
-        ],
-      ),
-    );
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: (!isOccupied && !isSelected && !needsAttention)
-          ? CustomPaint(
-              painter: _DashedRRectPainter(
-                color: const Color(0xFFCBD5E1),
-                radius: 12,
-              ),
-              child: tileBody,
-            )
-          : tileBody,
-    );
-  }
-}
-
-class _DashedRRectPainter extends CustomPainter {
-  final Color color;
-  final double radius;
-
-  const _DashedRRectPainter({required this.color, required this.radius});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3;
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(radius),
-    );
-    final path = Path()..addRRect(rrect);
-    for (final metric in path.computeMetrics()) {
-      double dist = 0;
-      while (dist < metric.length) {
-        final next = math.min(dist + 5, metric.length);
-        canvas.drawPath(metric.extractPath(dist, next), paint);
-        dist += 9;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedRRectPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.radius != radius;
 }
