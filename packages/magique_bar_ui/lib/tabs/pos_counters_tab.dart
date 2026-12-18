@@ -199,6 +199,49 @@ class _PosCountersTabState extends State<PosCountersTab> {
     return total;
   }
 
+  bool _canSell(String? productId, String saleMode, int additionalQuantity) {
+    if (productId == null) return true; // Recipes are validated by the server.
+    final product = widget.snapshot.products
+        .where((item) => item.id == productId)
+        .firstOrNull;
+    if (product == null || product.isPortion) return product != null;
+
+    final requested = _inCartQuantityFor(productId) + additionalQuantity;
+    if (saleMode == 'SingleTot' || saleMode == 'DoubleTot') {
+      if (!product.allowTotSale || product.totsPerBottle <= 0) return false;
+      final availableTots = product.counterSealedUnits * product.totsPerBottle +
+          (product.counterOpenFraction * product.totsPerBottle).floor();
+      final requestedTots = _cart.values
+              .where((line) => line.productId == productId &&
+                  (line.saleMode == 'SingleTot' || line.saleMode == 'DoubleTot'))
+              .fold<int>(0, (sum, line) => sum + line.quantity *
+                  (line.saleMode == 'DoubleTot' ? 2 : 1)) +
+          additionalQuantity * (saleMode == 'DoubleTot' ? 2 : 1);
+      return requestedTots <= availableTots;
+    }
+    return requested <= product.counterSealedUnits;
+  }
+
+  bool _cartExceedsStock() {
+    final productIds = _cart.values
+        .map((line) => line.productId)
+        .whereType<String>()
+        .toSet();
+    for (final id in productIds) {
+      final lines = _cart.values.where((line) => line.productId == id);
+      final wholeUnits = lines
+          .where((line) => line.saleMode != 'SingleTot' && line.saleMode != 'DoubleTot')
+          .fold<int>(0, (sum, line) => sum + line.quantity);
+      if (wholeUnits > 0 && !_canSell(id, 'WholeUnit', 0)) return true;
+      final tots = lines
+          .where((line) => line.saleMode == 'SingleTot' || line.saleMode == 'DoubleTot')
+          .fold<int>(0, (sum, line) => sum + line.quantity *
+              (line.saleMode == 'DoubleTot' ? 2 : 1));
+      if (tots > 0 && !_canSell(id, 'SingleTot', 0)) return true;
+    }
+    return false;
+  }
+
   void _repeatLastRound() {
     final tab = _selectedActiveTab;
     if (tab == null || tab.lastRoundItems.isEmpty) return;

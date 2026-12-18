@@ -872,9 +872,6 @@ class _PosShellState extends State<PosShell> {
                   ),
               ],
             ),
-          ],
-        ),
-      ),
     );
   }
 
