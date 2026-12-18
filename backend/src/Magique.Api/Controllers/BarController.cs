@@ -285,19 +285,51 @@ public partial class BarController : ControllerBase
     [HttpPost("tables")]
     [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(VenueTableDto), StatusCodes.Status201Created)]
-    public async Task<IActionResult> AddSingleTable([FromBody] AddSingleVenueTableRequest request)
+    public async Task<IActionResult> AddSingleTable([FromBody] AddSingleVenueTableRequest request, CancellationToken ct)
     {
+        var zone = await _db.VenueZones.AsNoTracking().SingleOrDefaultAsync(z => z.Id == request.VenueZoneId && z.IsActive, ct);
+        if (zone == null) return NotFound(new { message = "Venue zone not found." });
+        await ScopeAsync(zone.BusinessUnitId);
         var table = await _mediator.Send(new AddSingleVenueTableCommand(
-            request.VenueZoneId, request.Label, request.Capacity, GetCurrentUserId()));
+            request.VenueZoneId, request.Label, request.Capacity, GetCurrentUserId()), ct);
         return StatusCode(StatusCodes.Status201Created, table);
+    }
+
+    [HttpPost("tables/batch")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(List<VenueTableDto>), StatusCodes.Status201Created)]
+    public async Task<IActionResult> AddTablesBatch([FromBody] AddBatchVenueTablesRequest request, CancellationToken ct)
+    {
+        var zone = await _db.VenueZones.AsNoTracking().SingleOrDefaultAsync(z => z.Id == request.VenueZoneId && z.IsActive, ct);
+        if (zone == null) return NotFound(new { message = "Venue zone not found." });
+        await ScopeAsync(zone.BusinessUnitId);
+        var tables = await _mediator.Send(new AddBatchVenueTablesCommand(
+            request.VenueZoneId, request.Count, request.Prefix, request.Capacity, GetCurrentUserId()), ct);
+        return StatusCode(StatusCodes.Status201Created, tables);
+    }
+
+    [HttpPost("tables/reduce")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(ReduceVenueTablesResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReduceTables([FromBody] ReduceVenueTablesRequest request, CancellationToken ct)
+    {
+        var zone = await _db.VenueZones.AsNoTracking().SingleOrDefaultAsync(z => z.Id == request.VenueZoneId && z.IsActive, ct);
+        if (zone == null) return NotFound(new { message = "Venue zone not found." });
+        await ScopeAsync(zone.BusinessUnitId);
+        var result = await _mediator.Send(new ReduceVenueTablesCommand(
+            request.VenueZoneId, request.RemoveCount, request.TableIds, GetCurrentUserId()), ct);
+        return Ok(result);
     }
 
     [HttpPatch("tables/{id:guid}")]
     [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(VenueTableDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> UpdateTable(Guid id, [FromBody] UpdateVenueTableRequest request)
+    public async Task<IActionResult> UpdateTable(Guid id, [FromBody] UpdateVenueTableRequest request, CancellationToken ct)
     {
-        var table = await _mediator.Send(new UpdateVenueTableCommand(id, request.Label, request.Capacity, request.IsActive));
+        var existing = await _db.VenueTables.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct);
+        if (existing == null) return NotFound(new { message = "Table not found." });
+        await ScopeAsync(existing.BusinessUnitId);
+        var table = await _mediator.Send(new UpdateVenueTableCommand(id, request.Label, request.Capacity, request.IsActive), ct);
         return Ok(table);
     }
 
@@ -579,6 +611,52 @@ public partial class BarController : ControllerBase
         return Ok(order);
     }
 
+    [HttpPost("orders/{orderId:guid}/items/{itemId:guid}/replace")]
+    [HasPermission(Permissions.BarAudit)]
+    [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReplaceOrderItem(
+        Guid orderId, Guid itemId, [FromBody] ReplaceBarOrderItemRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Replacement == null)
+            return BadRequest(new { error = "Choose a replacement and provide a short reason." });
+
+        var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orderId, ct);
+        if (bill == null) return NotFound();
+        if (bill.Status is not (BarOrderStatus.Open or BarOrderStatus.Completed) || bill.PaymentStatus == BarPaymentStatus.Paid)
+            return Conflict(new { error = "A settled or voided order needs a manager adjustment. This order was not changed." });
+
+        var approver = await Staff(bill.BusinessUnitId);
+        if (!approver.GetAllAssignedRoles().Any(r => r is UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
+            return Forbid();
+        await RequireDuty(bill.BusinessUnitId);
+
+        var db = _db as DbContext;
+        if (db?.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Safe order amendment is unavailable." });
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_orders WHERE \"Id\" = {orderId} FOR UPDATE");
+
+        var orderToAmend = await _db.BarOrders.FirstAsync(o => o.Id == orderId, ct);
+        orderToAmend.Status = BarOrderStatus.Open;
+        await db.SaveChangesAsync(ct);
+
+        await _mediator.Send(new VoidBarOrderItemCommand(
+            orderId, itemId, request.Reason, request.ManagerPin, GetCurrentUserId(), PreserveOrderOpen: true), ct);
+        var order = await _mediator.Send(new CreateBarOrderCommand(
+            bill.BusinessUnitId, bill.VenueTableId, bill.TableOrTabLabel, null,
+            new List<CreateBarOrderItemInput> { request.Replacement }, GetCurrentUserId(),
+            ActiveOrderId: orderId, ManagerAmendment: true), ct);
+
+        var oldItem = await _db.BarOrderItems.FirstAsync(i => i.Id == itemId, ct);
+        var replacement = order.Items.LastOrDefault(i => !i.IsVoided);
+        if (replacement == null) throw new InvalidOperationException("Replacement item was not created.");
+        oldItem.ReplacedByItemId = replacement.Id;
+        oldItem.AmendmentReason = request.Reason.Trim();
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(order);
+    }
+
     [HttpPost("tickets/{id:guid}/issue")]
     [HasPermission(Permissions.BarDispense)]
     [ProducesResponseType(typeof(BarStationTicketDto), StatusCodes.Status200OK)]
@@ -797,6 +875,8 @@ public record CreateVenueZoneRequest(
 );
 
 public record AddSingleVenueTableRequest(Guid VenueZoneId, string? Label = null, int Capacity = 4);
+public record AddBatchVenueTablesRequest(Guid VenueZoneId, int Count = 1, string? Prefix = null, int Capacity = 4);
+public record ReduceVenueTablesRequest(Guid VenueZoneId, int? RemoveCount = null, List<Guid>? TableIds = null);
 public record UpdateVenueZoneRequest(bool? AllowGuestSelfOrder = null);
 public record UpdateVenueTableRequest(string? Label = null, int? Capacity = null, bool? IsActive = null);
 public record ClearTableStatusRequest(string Action = "MarkClean");
@@ -844,6 +924,7 @@ public record QuickCounterSaleRequest(
 );
 public record RecordBarOrderPaymentRequest(decimal AmountTzs, string PaymentMethod, string? ReferenceCode = null, string? Pin = null, string? ClientRequestId = null);
 public record VoidBarOrderItemRequest(string Reason, string? ManagerPin = null);
+public record ReplaceBarOrderItemRequest(CreateBarOrderItemInput Replacement, string Reason, string? ManagerPin = null);
 public record ReportBarBreakageRequest(Guid BarStationId, Guid BarProductId, int Quantity, string Reason, string? PhotoUrl = null);
 public record ReviewBarBreakageRequest(bool Approve, string? Pin = null);
 public record OpenShiftRequest(

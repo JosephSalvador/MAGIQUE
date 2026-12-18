@@ -36,12 +36,20 @@ public partial class BarController
             var venue = await Venue();
             var items = order.Items.Where(i => !i.IsVoided && i.BarStationTicketId.HasValue && issued.Contains(i.BarStationTicketId.Value))
                 .GroupBy(i => i.ItemName).Select(g => new { qty = g.Sum(i => i.Quantity), name = g.Key, amount = g.Sum(i => i.LineTotalTzs) });
+            var amendments = order.Items.Where(i => i.IsVoided && i.AmendedAtUtc.HasValue)
+                .Select(i => new
+                {
+                    from = i.ItemName,
+                    to = order.Items.FirstOrDefault(r => r.Id == i.ReplacedByItemId)?.ItemName,
+                    reason = i.AmendmentReason,
+                    disposition = i.AmendmentDisposition
+                }).ToList();
             return Ok(new { venue, copy = 0, billSnapshot = System.Text.Json.JsonSerializer.Serialize(new {
                 number = order.ReceiptNumber ?? order.OrderNumber, table = order.TableOrTabLabel, waiter = order.WaiterName, time = DateTime.UtcNow,
                 sequence = 1, paid = order.PaymentStatus == BarPaymentStatus.Paid, receipt = true, total = delivered,
                 balance = Math.Max(0m, delivered - order.PaidAmountTzs), paidAmount = order.PaidAmountTzs,
                 payments = payments.Select(p => new { paymentMethod = p.PaymentMethod, amountTzs = p.AmountTzs, p.ReferenceCode, p.PaidAt }),
-                items
+                items, amended = amendments.Count > 0, amendments
             }) });
         }
         var query = _db.BarStationTickets.Where(t => t.BusinessUnitId == unit && t.BarStationId == input.StationId);

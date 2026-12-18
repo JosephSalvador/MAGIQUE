@@ -87,4 +87,9 @@ public class BarOrderItem
     public bool IsVoided { get; set; } = false;
     public Guid? VoidApprovedByUserId { get; set; }
     public string? VoidReason { get; set; }
+    public Guid? ReplacedByItemId { get; set; }
+    public string? AmendmentReason { get; set; }
+    public Guid? AmendmentApprovedByUserId { get; set; }
+    public DateTime? AmendedAtUtc { get; set; }
+    public string? AmendmentDisposition { get; set; }
 }

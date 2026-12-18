@@ -72,6 +72,8 @@ class BarBill {
               if (copy > 0) label('COPY #$copy', bold: true, size: 12),
               label(b['receipt'] == true ? (b['paid'] == true ? 'PAID / IMELIPWA' : 'PAYMENT RECEIVED / MALIPO YAMEPOKELEWA') : (b['paid'] == true ? 'PAID / IMELIPWA' : "CUSTOMER'S BILL"),
                   bold: true, size: 11),
+              if (b['amended'] == true)
+                label('ADJUSTED ORDER / ODA IMEREKEBISHWA', bold: true, size: 9),
               if (b['sequence'] > 1)
                 label('NYONGEZA / ADDITION #${b['sequence']}', bold: true),
               row(b['number'], b['table'] ?? '', bold: true),
@@ -81,6 +83,11 @@ class BarBill {
               line(),
               for (final i in items)
                 row("${i['qty']}    ${i['name']}", money(i['amount'])),
+              if (b['amended'] == true) ...[
+                line(),
+                for (final a in (b['amendments'] as List? ?? const []))
+                  label('${a['from']} -> ${a['to'] ?? 'Removed'}: ${a['reason'] ?? ''}', size: 8),
+              ],
               line(),
               row('SUBTOTAL', money(b['total'])),
               if (b['receipt'] == true) ...[

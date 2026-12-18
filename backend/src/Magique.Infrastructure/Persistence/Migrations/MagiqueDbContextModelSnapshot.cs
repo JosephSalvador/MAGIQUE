@@ -1635,7 +1635,22 @@ namespace Magique.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("BarStationTicketId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AmendedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AmendmentApprovedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AmendmentDisposition")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AmendmentReason")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("DrinkRecipeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReplacedByItemId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsVoided")

@@ -148,7 +148,12 @@ public record BarOrderItemDto(
     int Quantity,
     decimal UnitPriceTzs,
     decimal LineTotalTzs,
-    bool IsVoided
+    bool IsVoided,
+    Guid? ReplacedByItemId = null,
+    string? AmendmentReason = null,
+    Guid? AmendmentApprovedByUserId = null,
+    DateTime? AmendedAtUtc = null,
+    string? AmendmentDisposition = null
 );
 
 public record BarStationTicketDto(
@@ -405,7 +410,7 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
 
         var zoneDtos = zones.Select(z => new VenueZoneDto(
             z.Id, z.Code, z.Name, z.PaymentMode.ToString(), z.MaxTabLimitTzs,
-            z.Tables.Where(t => t.IsActive).OrderBy(t => t.Label).Select(t =>
+            z.Tables.Where(t => t.IsActive).OrderBy(t => VenueTableLabelHelper.NaturalSortKey(t.Label)).Select(t =>
             {
                 var tableOpenOrders = openOrders.Where(o =>
                     o.VenueTableId == t.Id && o.Status == BarOrderStatus.Open && o.PaymentStatus != BarPaymentStatus.Paid).ToList();
@@ -1112,7 +1117,8 @@ public record CreateBarOrderCommand(
     List<CreateBarOrderItemInput> Items,
     Guid WaiterUserId,
     Guid? ActiveOrderId = null,
-    Guid? BarGuestProfileId = null
+    Guid? BarGuestProfileId = null,
+    bool ManagerAmendment = false
 ) : IRequest<BarOrderDto>;
 
 public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderCommand, BarOrderDto>
@@ -1139,8 +1145,9 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
                 .FirstOrDefaultAsync(o => o.Id == request.ActiveOrderId.Value, ct)
                 ?? throw new KeyNotFoundException("Active tab order not found.");
 
-            if (existingOrder.WaiterUserId != request.WaiterUserId) throw new UnauthorizedAccessException("Only the bill owner can append items.");
-            if (existingOrder.Status != BarOrderStatus.Open || existingOrder.PaymentStatus == BarPaymentStatus.Paid)
+            if (!request.ManagerAmendment && existingOrder.WaiterUserId != request.WaiterUserId) throw new UnauthorizedAccessException("Only the bill owner can append items.");
+            if (existingOrder.Status != BarOrderStatus.Open ||
+                (!request.ManagerAmendment && existingOrder.PaymentStatus == BarPaymentStatus.Paid))
                 throw new InvalidOperationException("Cannot append items to a closed or paid order.");
         }
 
@@ -1341,6 +1348,13 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
         }
 
         order.TotalAmountTzs = projectedTotal;
+        if (existingOrder != null && request.ManagerAmendment)
+        {
+            var adjustedDue = Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs);
+            order.PaymentStatus = adjustedDue == 0m
+                ? BarPaymentStatus.Paid
+                : order.PaidAmountTzs > 0m ? BarPaymentStatus.PartiallyPaid : BarPaymentStatus.Unpaid;
+        }
 
         // AUTO-SPLIT: Generate one BarStationTicket per unique station in this round!
         BarTicketStatus initialTicketStatus = paymentMode is BarPaymentMode.PayFirst or BarPaymentMode.DepositFirst
@@ -1413,7 +1427,8 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             i.Id, i.BarStationId,
             i.BarStationId.HasValue && stationMap.TryGetValue(i.BarStationId.Value, out var st) ? st.Name : "Counter",
             i.BarStationTicketId, i.SaleMode.ToString(), i.ItemName, i.Quantity,
-            i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
+            i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided, i.ReplacedByItemId, i.AmendmentReason,
+            i.AmendmentApprovedByUserId, i.AmendedAtUtc, i.AmendmentDisposition)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
             t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
@@ -1580,7 +1595,8 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
             i.Id, i.BarStationId,
             order.Tickets.FirstOrDefault(t => t.Id == i.BarStationTicketId)?.BarStation?.Name ?? "Counter",
             i.BarStationTicketId, i.SaleMode.ToString(), i.ItemName, i.Quantity,
-            i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
+            i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided, i.ReplacedByItemId, i.AmendmentReason,
+            i.AmendmentApprovedByUserId, i.AmendedAtUtc, i.AmendmentDisposition)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
             t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
@@ -1849,7 +1865,7 @@ internal static class BarStationStockHelper
 
 // ─── 7. MANAGER OVERRIDE VOID ITEM ───────────────────────────────────────────
 
-public record VoidBarOrderItemCommand(Guid BarOrderId, Guid BarOrderItemId, string Reason, string? ManagerPin, Guid ManagerUserId) : IRequest<BarOrderDto>;
+public record VoidBarOrderItemCommand(Guid BarOrderId, Guid BarOrderItemId, string Reason, string? ManagerPin, Guid ManagerUserId, bool PreserveOrderOpen = false) : IRequest<BarOrderDto>;
 
 public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCommand, BarOrderDto>
 {
@@ -1875,10 +1891,8 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
             .FirstOrDefaultAsync(o => o.Id == request.BarOrderId, ct)
             ?? throw new KeyNotFoundException("Bar order not found.");
 
-        if (order.CashInTransitTzs > 0 || order.PaidAmountTzs > 0 ||
-            order.Tickets.Any(t => t.Status == BarTicketStatus.Issued && t.Id == order.Items
-                .FirstOrDefault(i => i.Id == request.BarOrderItemId)?.BarStationTicketId))
-            throw new InvalidOperationException("Reconcile cash and issued drinks before making adjustments.");
+        if (order.CashInTransitTzs > 0)
+            throw new InvalidOperationException("Reconcile cash in transit before making adjustments.");
         var item = order.Items.FirstOrDefault(i => i.Id == request.BarOrderItemId)
             ?? throw new KeyNotFoundException("Order item not found.");
         if (item.IsVoided)
@@ -1900,23 +1914,32 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
         item.IsVoided = true;
         item.VoidApprovedByUserId = request.ManagerUserId;
         item.VoidReason = request.Reason.Trim();
+        item.AmendmentReason = request.Reason.Trim();
+        item.AmendmentApprovedByUserId = request.ManagerUserId;
+        item.AmendedAtUtc = DateTime.UtcNow;
+        item.AmendmentDisposition = order.Tickets.FirstOrDefault(t =>
+            t.Id == item.BarStationTicketId)?.Status == BarTicketStatus.Issued
+            ? "ConsumedAfterIssue"
+            : "RemovedBeforeIssue";
         order.ManagerOverrideUserId = request.ManagerUserId;
         order.TotalAmountTzs = order.Items.Where(i => !i.IsVoided).Sum(i => i.LineTotalTzs);
+        order.PaymentStatus = request.PreserveOrderOpen
+            ? BarPaymentStatus.Unpaid
+            : order.PaidAmountTzs >= order.TotalAmountTzs
+            ? BarPaymentStatus.Paid
+            : order.PaidAmountTzs > 0 ? BarPaymentStatus.PartiallyPaid : BarPaymentStatus.Unpaid;
 
         var ticket = order.Tickets.FirstOrDefault(t => t.Id == item.BarStationTicketId);
         if (ticket != null)
         {
-            if (ticket.Status == BarTicketStatus.Issued && ticket.BarStation?.TracksStock == true)
-            {
-                await BarStationStockHelper.RestoreOrderItemAsync(_db, ticket.BarStationId, item, order.OrderNumber, order.Id, request.ManagerUserId, ct);
-            }
             if (order.Items.Where(i => i.BarStationTicketId == ticket.Id).All(i => i.IsVoided))
             {
-                ticket.Status = BarTicketStatus.Voided;
+                if (ticket.Status != BarTicketStatus.Issued)
+                    ticket.Status = BarTicketStatus.Voided;
             }
         }
 
-        if (order.Items.All(i => i.IsVoided))
+        if (order.Items.All(i => i.IsVoided) && !request.PreserveOrderOpen)
         {
             order.Status = BarOrderStatus.Voided;
             foreach (var t in order.Tickets) t.Status = BarTicketStatus.Voided;
@@ -1931,7 +1954,8 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
             i.Id, i.BarStationId,
             order.Tickets.FirstOrDefault(t => t.Id == i.BarStationTicketId)?.BarStation?.Name ?? "Counter",
             i.BarStationTicketId, i.SaleMode.ToString(), i.ItemName, i.Quantity,
-            i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
+            i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided, i.ReplacedByItemId, i.AmendmentReason,
+            i.AmendmentApprovedByUserId, i.AmendedAtUtc, i.AmendmentDisposition)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
             t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",

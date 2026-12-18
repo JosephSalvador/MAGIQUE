@@ -2082,17 +2082,18 @@ class ApiService {
   static Future<Map<String, dynamic>> addBarTables({
     required String venueZoneId,
     required int count,
-    required String prefix,
+    String? prefix,
     int capacity = 4,
   }) async {
     try {
+      final cleanPrefix = prefix?.trim() ?? '';
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/tables/batch'),
             headers: _headers(),
             body: jsonEncode({
               'venueZoneId': venueZoneId,
               'count': count,
-              'prefix': prefix.trim(),
+              if (cleanPrefix.isNotEmpty) 'prefix': cleanPrefix,
               'capacity': capacity,
             }),
           ).timeout(const Duration(seconds: 12)));
@@ -2105,6 +2106,33 @@ class ApiService {
       };
     } catch (_) {
       return {'success': false, 'error': 'Network error adding tables.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> reduceBarTables({
+    required String venueZoneId,
+    int? removeCount,
+    List<String>? tableIds,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/tables/reduce'),
+            headers: _headers(),
+            body: jsonEncode({
+              'venueZoneId': venueZoneId,
+              if (removeCount != null) 'removeCount': removeCount,
+              if (tableIds != null && tableIds.isNotEmpty) 'tableIds': tableIds,
+            }),
+          ).timeout(const Duration(seconds: 12)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {
+        'success': false,
+        'error': _extractError(response, 'Failed to reduce tables in this zone')
+      };
+    } catch (_) {
+      return {'success': false, 'error': 'Network error reducing tables.'};
     }
   }
 
@@ -2495,6 +2523,38 @@ class ApiService {
       return {'success': false, 'error': _extractError(response, 'Void failed')};
     } catch (_) {
       return {'success': false, 'error': 'Network error voiding item.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> replaceBarOrderItem({
+    required String orderId,
+    required String itemId,
+    required String replacementProductId,
+    required String saleMode,
+    required int quantity,
+    required String reason,
+    required String managerPin,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/items/$itemId/replace'),
+            headers: _headers(),
+            body: jsonEncode({
+              'replacement': {
+                'barProductId': replacementProductId,
+                'saleMode': saleMode,
+                'quantity': quantity,
+              },
+              'reason': reason.trim(),
+              'managerPin': managerPin.trim(),
+            }),
+          ).timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Item change failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error changing order item.'};
     }
   }
 

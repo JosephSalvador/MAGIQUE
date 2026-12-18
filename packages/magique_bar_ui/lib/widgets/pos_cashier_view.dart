@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
@@ -30,6 +31,61 @@ class PosCashierView extends StatefulWidget {
 
 class _PosCashierViewState extends State<PosCashierView> {
   String _statusFilter = 'ALL';
+
+  Future<void> _amendLine(BarOrderModel order, BarOrderLineModel line, bool sw, {bool remove = false}) async {
+    final available = widget.snapshot.products.where((p) => !p.isOutOfStock).toList();
+    if (!remove && available.isEmpty) {
+      widget.onNotify(sw ? 'Hakuna bidhaa mbadala yenye stokoo.' : 'No in-stock replacement products.', isError: true);
+      return;
+    }
+    final reason = TextEditingController();
+    final pin = TextEditingController();
+    String? productId = remove ? null : available.first.id;
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, refresh) => AlertDialog(
+        title: Text(remove ? (sw ? 'Ondoa bidhaa' : 'Remove item') : (sw ? 'Badilisha bidhaa' : 'Replace item')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (!remove) DropdownButtonFormField<String>(
+            value: productId,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: sw ? 'Bidhaa mbadala' : 'Replacement item'),
+            items: [for (final product in available)
+              DropdownMenuItem(value: product.id, child: Text('${product.name} · ${BarClassic.tzs(product.priceTzs)}', overflow: TextOverflow.ellipsis))],
+            onChanged: (value) => refresh(() => productId = value),
+          ),
+          TextField(controller: reason, autofocus: true, maxLength: 100,
+            decoration: InputDecoration(labelText: sw ? 'Sababu fupi' : 'Short reason', hintText: sw ? 'Mteja amebadili mawazo' : 'Customer changed mind')),
+          TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: sw ? 'PIN ya msimamizi' : 'Manager PIN')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(sw ? 'Rudi' : 'Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, reason.text.trim().isNotEmpty && pin.text.trim().isNotEmpty),
+            child: Text(remove ? (sw ? 'Ondoa' : 'Remove') : (sw ? 'Badilisha' : 'Replace'))),
+        ],
+      )),
+    );
+    if (choice != true || !mounted) return;
+    final result = remove
+        ? await ApiService.voidBarOrderItem(orderId: order.id, itemId: line.id, reason: reason.text, managerPin: pin.text)
+        : await ApiService.replaceBarOrderItem(orderId: order.id, itemId: line.id,
+            replacementProductId: productId!,
+            saleMode: (line.saleMode == 'SingleTot' || line.saleMode == 'DoubleTot') &&
+                    available.firstWhere((p) => p.id == productId).allowTotSale
+                ? line.saleMode
+                : 'WholeUnit',
+            quantity: line.quantity, reason: reason.text, managerPin: pin.text);
+    reason.dispose();
+    pin.dispose();
+    if (result['success'] == true) {
+      widget.onNotify(sw ? (remove ? 'Bidhaa imeondolewa kwenye bili.' : 'Bidhaa imebadilishwa kwenye bili ileile.')
+          : (remove ? 'Item removed from this bill.' : 'Item replaced on the same bill.'));
+      widget.onRefresh();
+    } else {
+      widget.onNotify((result['error'] ?? 'Change failed').toString(), isError: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -268,11 +324,19 @@ class _PosCashierViewState extends State<PosCashierView> {
             title: '${sw ? 'Vinywaji' : 'Items'} (${order.items.length})',
             children: [
               for (final line in order.items)
-                MagiqueDetailKeyValueRow(
-                  label: '${line.quantity}x ${line.itemName}',
-                  value: BarClassic.tzs(line.lineTotalTzs),
-                  isTabular: true,
-                ),
+                Row(children: [
+                  Expanded(child: MagiqueDetailKeyValueRow(
+                    label: '${line.quantity}x ${line.itemName}${line.isVoided ? (sw ? ' · Imeondolewa' : ' · Removed') : ''}',
+                    value: BarClassic.tzs(line.lineTotalTzs),
+                    isTabular: true,
+                  )),
+                  if (widget.canConfirmPayments && (order.status == 'Open' || (order.status == 'Completed' && order.paymentStatus != 'Paid')) && !line.isVoided) ...[
+                    IconButton(tooltip: sw ? 'Badilisha' : 'Replace', onPressed: () => _amendLine(order, line, sw),
+                      icon: const Icon(Icons.swap_horiz_rounded, color: AppColors.primaryBlue, size: 20)),
+                    IconButton(tooltip: sw ? 'Ondoa bidhaa' : 'Remove item', onPressed: () => _amendLine(order, line, sw, remove: true),
+                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.dangerRed, size: 20)),
+                  ],
+                ]),
             ],
           ),
         ],
