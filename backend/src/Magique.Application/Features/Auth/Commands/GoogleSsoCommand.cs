@@ -18,7 +18,10 @@ public record GoogleSsoCommand(
     string? IdToken = null,
     string? GoogleSubjectId = null,
     string? DeviceName = null,
-    string? ClientIp = null
+    string? ClientIp = null,
+    bool RequestAccessIfUnregistered = false,
+    string? PhoneOrNote = null,
+    string? FullName = null
 ) : IRequest<GoogleSsoResponse>;
 
 public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleSsoResponse>
@@ -47,6 +50,7 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
     {
         string targetEmail = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
         string? googleSubjectId = request.GoogleSubjectId;
+        string? googleFullName = string.IsNullOrWhiteSpace(request.FullName) ? null : request.FullName.Trim();
 
         // 1. Cryptographic Validation of Google Token (OIDC ID Token JWT or OAuth 2.0 Access Token)
         if (!string.IsNullOrWhiteSpace(request.IdToken) &&
@@ -73,6 +77,7 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
                     {
                         targetEmail = payload.Email.Trim().ToLowerInvariant();
                         googleSubjectId = payload.Subject;
+                        if (!string.IsNullOrWhiteSpace(payload.Name)) googleFullName = payload.Name.Trim();
                         tokenVerified = true;
                     }
                 }
@@ -106,6 +111,21 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
                             targetEmail = email.Trim().ToLowerInvariant();
                             googleSubjectId = sub;
                             tokenVerified = true;
+                            // Best-effort Google profile name lookup
+                            try
+                            {
+                                using var userInfoReq = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
+                                userInfoReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", request.IdToken);
+                                var uiRes = await httpClient.SendAsync(userInfoReq, cancellationToken);
+                                if (uiRes.IsSuccessStatusCode)
+                                {
+                                    var uiJson = await uiRes.Content.ReadAsStringAsync(cancellationToken);
+                                    using var uiDoc = System.Text.Json.JsonDocument.Parse(uiJson);
+                                    if (uiDoc.RootElement.TryGetProperty("name", out var nameProp) && !string.IsNullOrWhiteSpace(nameProp.GetString()))
+                                        googleFullName = nameProp.GetString()!.Trim();
+                                }
+                            }
+                            catch { /* non-fatal */ }
                         }
                     }
                 }
@@ -147,19 +167,94 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
 
         if (user == null)
         {
+            if (!request.RequestAccessIfUnregistered)
+            {
+                await _auditService.LogAsync(
+                    action: "GOOGLE_SSO_UNREGISTERED_DENIED",
+                    category: "AUTH_GATE",
+                    resource: "User",
+                    resourceId: null,
+                    isSuccess: false,
+                    failureReason: $"Unregistered Google account '{normalizedEmail}' attempted sign-in. Access denied at perimeter.",
+                    metadataJson: JsonSerializer.Serialize(new { Email = normalizedEmail, Device = request.DeviceName ?? "Unknown", Ip = request.ClientIp ?? "Unknown" }),
+                    cancellationToken: cancellationToken
+                );
+
+                var deniedEx = new UnauthorizedAccessException(
+                    $"Account '{normalizedEmail}' is not registered on Magique Group staff registry. Please contact your Department Head or HR to activate your access.");
+                deniedEx.Data["canRequestAccess"] = true;
+                deniedEx.Data["googleEmail"] = normalizedEmail;
+                deniedEx.Data["googleName"] = googleFullName ?? string.Empty;
+                throw deniedEx;
+            }
+
+            // 1-Click Self-Request into Zero-Trust Holding Queue (0 operational modules until Admin activates)
+            var displayName = !string.IsNullOrWhiteSpace(googleFullName)
+                ? googleFullName!
+                : normalizedEmail.Split('@')[0].Replace('.', ' ').Replace('_', ' ');
+            var parts = displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var initials = parts.Length >= 2
+                ? $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}"
+                : displayName[..Math.Min(2, displayName.Length)].ToUpperInvariant();
+            var pendingCount = await _dbContext.Users.CountAsync(cancellationToken);
+            var regCode = $"REG-{DateTime.UtcNow:yyyy}-{pendingCount + 1:D3}";
+
+            user = new EmployeeUser
+            {
+                EmployeeCode = regCode,
+                FullName = displayName,
+                Initials = initials,
+                Email = normalizedEmail,
+                PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneOrNote) ? null : request.PhoneOrNote.Trim(),
+                Department = "Holding Queue",
+                Role = UserRole.EmployeeRequester,
+                Scope = UserScope.BusinessUnit,
+                AccountStatus = AccountStatus.PendingActivation,
+                GoogleSubjectId = googleSubjectId,
+                IsLocked = false,
+                PinResetDue = true,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            await _dbContext.Users.AddAsync(user, cancellationToken);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
             await _auditService.LogAsync(
-                action: "GOOGLE_SSO_UNREGISTERED_DENIED",
-                category: "AUTH_GATE",
+                action: "GOOGLE_ACCESS_REQUESTED",
+                category: "IAM_ONBOARDING",
                 resource: "User",
-                resourceId: null,
-                isSuccess: false,
-                failureReason: $"Unregistered Google account '{normalizedEmail}' attempted sign-in. Access denied at perimeter.",
-                metadataJson: JsonSerializer.Serialize(new { Email = normalizedEmail, Device = request.DeviceName ?? "Unknown", Ip = request.ClientIp ?? "Unknown" }),
+                resourceId: user.Id.ToString(),
+                actorUserId: user.Id,
+                actorEmployeeCode: user.EmployeeCode,
+                actorName: user.FullName,
+                isSuccess: true,
+                metadataJson: JsonSerializer.Serialize(new
+                {
+                    Email = normalizedEmail,
+                    PhoneOrNote = request.PhoneOrNote,
+                    Ip = request.ClientIp ?? "Unknown",
+                    Device = request.DeviceName ?? "Web"
+                }),
                 cancellationToken: cancellationToken
             );
 
-            throw new UnauthorizedAccessException(
-                $"Account '{normalizedEmail}' is not registered on Magique Group staff registry. Please contact your Department Head or HR to activate your access.");
+            if (_notificationService != null)
+            {
+                await _notificationService.NotifyRolesAsync(
+                    roles: new[] { UserRole.ExecutiveOwner, UserRole.ManagingDirector, UserRole.SystemAdministrator, UserRole.BarOperationsManager },
+                    businessUnitId: null,
+                    type: "STAFF_ACCESS_REQUESTED",
+                    severity: NotificationSeverity.Warning,
+                    title: $"Access Request: {user.FullName}",
+                    message: $"{user.Email}{(string.IsNullOrWhiteSpace(request.PhoneOrNote) ? "" : $" · {request.PhoneOrNote.Trim()}")} requested staff access via Google Sign-In.",
+                    targetModule: AppModule.UsersAccess,
+                    targetTab: "holding_queue",
+                    entityId: user.Id.ToString(),
+                    dedupeKey: $"GOOGLE_REQ:{user.Id}",
+                    cancellationToken: cancellationToken
+                );
+            }
         }
 
         // 2. Status Enforcement

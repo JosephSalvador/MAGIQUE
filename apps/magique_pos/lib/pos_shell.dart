@@ -237,6 +237,27 @@ class _PosShellState extends State<PosShell> {
     );
   }
 
+  Future<void> _triggerDirectForceUpdate() async {
+    final sw = widget.state.isSwahili;
+    final status = await platformForceUpdateDesktopPos();
+    if (!mounted) return;
+    if (status == 'LAUNCHED') {
+      AppToast.success(
+        context,
+        sw ? 'Inaanzisha sasisho la POS... Programu itafunguka upya.' : 'Updating POS... App will restart automatically.',
+      );
+      return;
+    }
+    if (status == 'RESET_ONLY') {
+      AppToast.info(
+        context,
+        sw ? 'Funga na ufungue tena Magique Bar POS kupata sasisho.' : 'Close and reopen Magique Bar POS to pull the latest update.',
+      );
+      return;
+    }
+    PosTerminalSettingsDialog.show(context, widget.state);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sw = widget.state.isSwahili;
@@ -622,6 +643,8 @@ class _PosShellState extends State<PosShell> {
                 QuickStaffRegisterDialog.show(context, widget.state);
               } else if (val == 'terminal_settings') {
                 PosTerminalSettingsDialog.show(context, widget.state);
+              } else if (val == 'force_update') {
+                _triggerDirectForceUpdate();
               } else if (val == 'table_qr') {
                 PosTableQrHubDialog.show(context, snapshot: _snapshot, isSwahili: sw, isDark: isDark);
               } else if (val == 'logout') {
@@ -649,10 +672,20 @@ class _PosShellState extends State<PosShell> {
                     children: [
                       const Icon(Icons.timer_outlined, size: 18, color: AppColors.primaryBlue),
                       const SizedBox(width: 10),
-                      Text(sw ? 'Muda wa Kufunga POS' : 'Auto-Lock Timeout'),
+                      Text(sw ? 'Mipangilio ya POS & Sasisho' : 'POS Settings & Timeout'),
                     ],
                   ),
                 ),
+              PopupMenuItem(
+                value: 'force_update',
+                child: Row(
+                  children: [
+                    const Icon(Icons.system_update_alt_rounded, size: 18, color: AppColors.primaryBlue),
+                    const SizedBox(width: 10),
+                    Text(sw ? 'Sasisha POS Sasa' : 'Force Update POS'),
+                  ],
+                ),
+              ),
               PopupMenuItem(
                 value: 'table_qr',
                 child: Row(

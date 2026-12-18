@@ -67,12 +67,25 @@ public class AuthController : ControllerBase
                 request.IdToken,
                 request.GoogleSubjectId,
                 request.DeviceName,
-                clientIp
+                clientIp,
+                request.RequestAccessIfUnregistered,
+                request.PhoneOrNote,
+                request.FullName
             ));
             return Ok(response);
         }
         catch (UnauthorizedAccessException ex)
         {
+            if (ex.Data["canRequestAccess"] is true)
+            {
+                return Unauthorized(new
+                {
+                    message = ex.Message,
+                    canRequestAccess = true,
+                    googleEmail = ex.Data["googleEmail"]?.ToString(),
+                    googleName = ex.Data["googleName"]?.ToString()
+                });
+            }
             return Unauthorized(new { message = ex.Message });
         }
         catch (ArgumentException ex)

@@ -86,7 +86,7 @@ class ApiService {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        return (decoded['message'] ?? decoded['error'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
+        return (decoded['message'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
       }
     } catch (_) {}
     return '$fallback (${response.statusCode})';
@@ -217,6 +217,9 @@ class ApiService {
     String? idToken,
     String? googleSubjectId,
     String? deviceName,
+    bool requestAccessIfUnregistered = false,
+    String? phoneOrNote,
+    String? fullName,
   }) async {
     try {
       final response = await http.post(
@@ -227,6 +230,9 @@ class ApiService {
           if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
           if (googleSubjectId != null && googleSubjectId.isNotEmpty) 'googleSubjectId': googleSubjectId,
           'deviceName': deviceName ?? 'Magique Workstation Client',
+          if (requestAccessIfUnregistered) 'requestAccessIfUnregistered': true,
+          if (phoneOrNote != null && phoneOrNote.trim().isNotEmpty) 'phoneOrNote': phoneOrNote.trim(),
+          if (fullName != null && fullName.trim().isNotEmpty) 'fullName': fullName.trim(),
         }),
       ).timeout(const Duration(seconds: 12));
 
@@ -245,7 +251,18 @@ class ApiService {
           'requiresPinSetup': data['requiresPinSetup'] == true,
         };
       } else {
-        return {'success': false, 'error': _extractError(response, 'Google Sign-In failed')};
+        Map<String, dynamic>? errBody;
+        try {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map<String, dynamic>) errBody = parsed;
+        } catch (_) {}
+        return {
+          'success': false,
+          'error': _extractError(response, 'Google Sign-In failed'),
+          if (errBody?['canRequestAccess'] == true) 'canRequestAccess': true,
+          if (errBody?['googleEmail'] != null) 'googleEmail': errBody!['googleEmail'].toString(),
+          if (errBody?['googleName'] != null) 'googleName': errBody!['googleName'].toString(),
+        };
       }
     } catch (_) {
       return {
@@ -477,7 +494,6 @@ class ApiService {
   /// Server strictly derives actor from JWT sub claim.
   static Future<Map<String, dynamic>> changePin({
     String? oldPin,
-    String? currentPassword,
     required String newPin,
   }) async {
     try {
@@ -487,7 +503,6 @@ class ApiService {
             body: jsonEncode({
               'userId': _currentUserId ?? '00000000-0000-0000-0000-000000000000',
               'oldPin': oldPin?.trim(),
-              if (currentPassword != null) 'currentPassword': currentPassword,
               'newPin': newPin.trim(),
             }),
           ).timeout(const Duration(seconds: 8)));
@@ -1912,14 +1927,13 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> addSingleBarTable({
-    int? number,
     required String venueZoneId,
     String? label,
     int capacity = 4,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
-            Uri.parse(number == null ? '$baseUrl/api/v1/bar/tables' : '$baseUrl/api/v1/bar/zones/$venueZoneId/number/$number'),
+            Uri.parse('$baseUrl/api/v1/bar/tables'),
             headers: _headers(),
             body: jsonEncode({
               'venueZoneId': venueZoneId,
@@ -3071,14 +3085,6 @@ class ApiService {
     } catch (_) {
       return null;
     }
-  }
-
-  static Future<String> companyAction(String id,String action,String pin) async {
-    final response = await _authenticatedRequest(()=>http.post(
-      Uri.parse('$baseUrl/api/v1/business-units/$id/lifecycle'),headers:_headers(),
-      body:jsonEncode({'action':action,'pin':pin})).timeout(const Duration(seconds:25)));
-    if(response.statusCode!=200) throw Exception(_extractError(response,'Check PIN and permissions'));
-    return jsonDecode(response.body)['action'] as String;
   }
 
   static Future<Map<String, dynamic>> updateBusinessUnit({

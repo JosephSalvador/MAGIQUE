@@ -852,7 +852,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
         if (user != null) {
           final isSw = widget.state.isSwahili;
-          if (requiresPinSetup) {
+          final acctStatus = (user['accountStatusName'] ?? user['accountStatus'] ?? '').toString().toLowerCase();
+          final isPending = acctStatus == 'pendingactivation' || acctStatus == '0';
+          if (isPending) {
+            widget.state.loginWithUserData(user);
+            AppToast.info(
+              context,
+              isSw
+                  ? 'Ombi lako limetumwa kwa Admin kwa uthibitisho.'
+                  : 'Access request sent — waiting for Admin approval.',
+            );
+          } else if (requiresPinSetup) {
             final pinEnrolled = await _showInitialPinSetupModal(user['fullName']?.toString() ?? 'Staff');
             if (pinEnrolled == true && mounted) {
               widget.state.loginWithUserData(user);
@@ -870,6 +880,92 @@ class _LoginScreenState extends State<LoginScreen> {
               isSw
                   ? 'Karibu kwenye mfumo, ${user['fullName'] ?? 'SuperAdmin'}!'
                   : 'Welcome, ${user['fullName'] ?? 'SuperAdmin'}!',
+            );
+          }
+        }
+      } else if (mounted && res['canRequestAccess'] == true) {
+        final isSw = widget.state.isSwahili;
+        final gEmail = res['googleEmail']?.toString() ?? email ?? '';
+        final gName = res['googleName']?.toString() ?? gEmail.split('@').first;
+        final noteCtrl = TextEditingController();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(isSw ? 'Omba Ruhusa ya Kuingia' : 'Request Staff Access'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isSw
+                      ? 'Akaunti yako ya Google haijasajiliwa bado. Bonyeza hapa chini kutuma ombi kwa Admin mara moja.'
+                      : 'Your Google account is not registered yet. Tap below to send an instant access request to Admin.',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.subtleSurface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(gName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                      Text(gEmail, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: InputDecoration(
+                    labelText: isSw ? 'Namba ya Simu / Eneo (Hiari)' : 'Phone / Venue Note (Optional)',
+                    hintText: isSw ? 'mf. 0712... - Bar ya Masaki' : 'e.g. 0712... - Masaki Bar',
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(isSw ? 'Ghairi' : 'Cancel'),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => Navigator.pop(ctx, true),
+                icon: const Icon(Icons.send_rounded, size: 16),
+                label: Text(isSw ? 'Tuma Ombi' : 'Request Access'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && mounted) {
+          final reqRes = await ApiService.googleSsoLogin(
+            email: email ?? gEmail,
+            idToken: idToken,
+            deviceName: 'Magique Workstation Client',
+            requestAccessIfUnregistered: true,
+            phoneOrNote: noteCtrl.text.trim(),
+            fullName: gName,
+          );
+          if (!mounted) return;
+          if (reqRes['success'] == true && reqRes['data'] is Map<String, dynamic>) {
+            final reqUser = (reqRes['data'] as Map<String, dynamic>)['user'] as Map<String, dynamic>?;
+            if (reqUser != null) {
+              widget.state.loginWithUserData(reqUser);
+              AppToast.success(
+                context,
+                isSw ? 'Ombi limetumwa! Subiri Admin akubali.' : 'Request sent! Waiting for Admin approval.',
+              );
+            }
+          } else {
+            AppToast.error(
+              context,
+              reqRes['error']?.toString() ?? (isSw ? 'Imeshindwa kutuma ombi.' : 'Failed to send request.'),
             );
           }
         }
@@ -1045,14 +1141,14 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.download_rounded, size: 19, color: AppColors.primaryBlue),
+              const Icon(Icons.android_rounded, size: 19, color: AppColors.primaryBlue),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isSwahili ? 'Pakua Programu' : 'Download Apps',
+                      isSwahili ? 'Programu za Simu' : 'Mobile Apps',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1060,7 +1156,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const Text(
-                      'Windows POS · Android',
+                      'POS · Ops · Client',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textSecondary,
@@ -1069,7 +1165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, size: 19, color: AppColors.primaryBlue),
+              const Icon(Icons.qr_code_2_rounded, size: 19, color: AppColors.primaryBlue),
             ],
           ),
         ),

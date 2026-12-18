@@ -132,7 +132,10 @@ public record GoogleSsoRequest(
     string? IdToken = null,
     string? GoogleSubjectId = null,
     string? DeviceName = null,
-    string? ClientIp = null
+    string? ClientIp = null,
+    bool RequestAccessIfUnregistered = false,
+    string? PhoneOrNote = null,
+    string? FullName = null
 );
 
 public record GoogleSsoResponse(
