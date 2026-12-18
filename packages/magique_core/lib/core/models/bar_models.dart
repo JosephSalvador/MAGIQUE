@@ -1,5 +1,11 @@
 // Multi-Counter Bar & Lounge Hospitality OS — Typed Frontend Models
 
+String shortOrder(Object? value) {
+  final raw = value?.toString() ?? '';
+  final match = RegExp(r'^MG-[0-9]{6}-([0-9]+)$').firstMatch(raw);
+  return match == null ? raw : '#${match[1]}';
+}
+
 class BarStationModel {
   final String id;
   final String businessUnitId;
@@ -994,6 +1000,7 @@ class BarStaffSummary {
 }
 
 class BarReportsModel {
+  final List<Map<String, dynamic>> receipts;
   final List<BarStaffSummary> staffSummary;
   final double totalSalesTzs;
   final double totalCollectedTzs;
@@ -1007,6 +1014,7 @@ class BarReportsModel {
   final List<BarStationSlaModel> stationSlaStats;
 
   const BarReportsModel({
+    this.receipts = const [],
     this.staffSummary = const [],
     required this.totalSalesTzs,
     required this.totalCollectedTzs,
@@ -1021,6 +1029,7 @@ class BarReportsModel {
   });
 
   factory BarReportsModel.fromJson(Map<String, dynamic> j) => BarReportsModel(
+        receipts: (j['receipts'] as List? ?? const []).whereType<Map<String, dynamic>>().toList(),
         staffSummary: ((j['staffSummary'] as List?) ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(BarStaffSummary.fromJson)

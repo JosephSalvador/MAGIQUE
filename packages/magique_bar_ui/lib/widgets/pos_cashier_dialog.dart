@@ -184,8 +184,8 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
       widget.onSuccess();
       widget.onNotify(
         sw
-            ? (guestPhone.length >= 9 ? 'Malipo sawa ($_method) · Mgeni ameongezwa CRM' : 'Malipo sawa ($_method)')
-            : (guestPhone.length >= 9 ? 'Paid ($_method) · Guest saved to CRM' : 'Paid ($_method)'),
+            ? (guestPhone.length >= 9 ? 'Malipo sawa ($_method) · ${widget.order.orderNumber} · Mgeni ameongezwa CRM' : 'Malipo sawa ($_method) · ${widget.order.orderNumber}')
+            : (guestPhone.length >= 9 ? 'Paid ($_method) · ${widget.order.orderNumber} · Guest saved to CRM' : 'Paid ($_method) · ${widget.order.orderNumber}'),
       );
     } else {
       setState(() {
@@ -200,7 +200,7 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     final order = widget.order;
 
     return MagiqueStepFormScaffold(
-      title: sw ? 'Pokea Malipo · ${order.orderNumber}' : 'Collect Payment · ${order.orderNumber}',
+      title: sw ? 'Pokea Malipo · ${shortOrder(order.orderNumber)}' : 'Collect Payment · ${shortOrder(order.orderNumber)}',
       subtitle: '${order.tableOrTabLabel} · ${BarClassic.tzs(_balanceDue)}',
       icon: Icons.payments_rounded,
       iconColor: AppColors.successGreen,

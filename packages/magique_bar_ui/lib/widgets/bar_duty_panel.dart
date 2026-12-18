@@ -762,7 +762,7 @@ class _DutyState extends State<_DutyPage> {
                                   ),
                                   for (final bill in rows('creditOrders'))
                                     ListTile(
-                                      title: Text(bill['orderNumber'].toString()),
+                                      title: Text(shortOrder(bill['orderNumber'])),
                                       subtitle: Text(bill['barGuestProfileId'] == null
                                           ? t('Mteja hajajulikana', 'Guest identification required')
                                           : t('Mteja ametambuliwa', 'Identified guest')),
@@ -1231,7 +1231,7 @@ class _DutyState extends State<_DutyPage> {
                                       x['batchId'] == null))
                                     CheckboxListTile(
                                         value: selected.contains(line['id']),
-                                        title: Text(line['orderNumber']),
+                                        title: Text(shortOrder(line['orderNumber'])),
                                         subtitle: Text(money(line['amount'])),
                                         onChanged: (v) => setState(() {
                                               if (v == true) {

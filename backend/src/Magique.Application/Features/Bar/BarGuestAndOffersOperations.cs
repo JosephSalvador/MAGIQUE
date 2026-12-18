@@ -73,7 +73,8 @@ public record GuestBillDto(
     decimal PaidAmountTzs,
     decimal BalanceDueTzs,
     DateTime CreatedAt,
-    List<GuestBillItemDto> Items
+    List<GuestBillItemDto> Items,
+    string? ReceiptNumber = null
 );
 
 public record GuestAvailableTableDto(
@@ -513,14 +514,14 @@ public class RedeemBarOfferVoucherCommandHandler : IRequestHandler<RedeemBarOffe
             i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
-            t.Id, t.TicketNumber, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "",
+            t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
             order.WaiterName ?? "", order.PaymentMode.ToString(), order.PaymentStatus.ToString(),
             t.BarStationId, t.BarStation?.Name ?? "Counter", t.Status.ToString(),
             t.IssuedByName, t.CreatedAt, t.IssuedAt,
             itemDtos.Where(i => i.BarStationTicketId == t.Id).ToList())).ToList();
 
         return new BarOrderDto(
-            order.Id, order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
+            order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
             order.PaymentMode.ToString(), order.PaymentStatus.ToString(), order.Status.ToString(),
             order.TotalAmountTzs, order.PaidAmountTzs,
             Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs),
@@ -605,7 +606,7 @@ public class GetGuestHubQueryHandler : IRequestHandler<GetGuestHubQuery, GuestHu
                 o.TotalAmountTzs, o.DiscountTzs, o.PaidAmountTzs,
                 Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs),
                 o.CreatedAt,
-                o.Items.Where(i => !i.IsVoided).Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList()
+                o.Items.Where(i => !i.IsVoided).Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList(), o.ReceiptNumber
             )).ToList();
         }
 
@@ -691,7 +692,7 @@ public class LookupGuestBillQueryHandler : IRequestHandler<LookupGuestBillQuery,
             o.TotalAmountTzs, o.DiscountTzs, o.PaidAmountTzs,
             Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs),
             o.CreatedAt,
-            o.Items.Where(i => !i.IsVoided).Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList()
+            o.Items.Where(i => !i.IsVoided).Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList(), o.ReceiptNumber
         )).ToList();
     }
 }
@@ -896,10 +897,10 @@ public class SubmitGuestOrderCommandHandler : IRequestHandler<SubmitGuestOrderCo
             request.ActiveOrderId), ct);
 
         return new GuestBillDto(
-            orderDto.Id, orderDto.OrderNumber, orderDto.TableOrTabLabel,
+            orderDto.Id, await _db.BarOrders.Where(o => o.Id == orderDto.Id).Select(o => o.OrderNumber).SingleAsync(ct), orderDto.TableOrTabLabel,
             orderDto.PaymentMode, orderDto.PaymentStatus,
             orderDto.TotalAmountTzs, orderDto.DiscountTzs, orderDto.PaidAmountTzs, orderDto.BalanceDueTzs,
             orderDto.CreatedAt,
-            orderDto.Items.Where(i => !i.IsVoided).Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList());
+            orderDto.Items.Where(i => !i.IsVoided).Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList(), orderDto.OrderNumber);
     }
 }

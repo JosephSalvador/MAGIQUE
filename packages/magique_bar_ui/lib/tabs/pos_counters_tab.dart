@@ -127,7 +127,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
 
     if (res['success'] == true) {
       final data = res['data'] as Map<String, dynamic>?;
-      final ordNum = data?['orderNumber'] ?? '';
+      final ordNum = shortOrder(data?['orderNumber']);
       setState(() {
         _cart.clear();
         _attachedGuest = null;
@@ -579,7 +579,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
     final cartTape = PosCartTape(
       tableLabel: _selectedTableLabel,
       paymentMode: _paymentMode,
-      activeTabOrderNumber: _selectedActiveTab?.orderNumber,
+      activeTabOrderNumber: _selectedActiveTab == null ? null : shortOrder(_selectedActiveTab?.orderNumber),
       attachedGuestName: _attachedGuest?.fullName,
       cart: _cart,
       isSwahili: sw,

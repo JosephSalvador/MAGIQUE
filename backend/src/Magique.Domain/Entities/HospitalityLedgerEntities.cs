@@ -36,6 +36,7 @@ public class BarOrder
 {
     public decimal CashInTransitTzs { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
+    public string? ReceiptNumber { get; private set; }
     public string OrderNumber { get; set; } = string.Empty; // e.g. BAR-20261123-0001
     public Guid BusinessUnitId { get; set; }
     public Guid? LocationId { get; set; }

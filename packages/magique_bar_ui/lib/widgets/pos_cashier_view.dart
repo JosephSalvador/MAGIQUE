@@ -106,7 +106,7 @@ class _PosCashierViewState extends State<PosCashierView> {
           showDensityToggle: true,
           searchHint: sw ? 'Tafuta oda au meza...' : 'Search order or table...',
           searchMatcher: (o, q) =>
-              o.orderNumber.toLowerCase().contains(q) ||
+              shortOrder(o.orderNumber).contains(q) || o.orderNumber.toLowerCase().contains(q) ||
               o.tableOrTabLabel.toLowerCase().contains(q) ||
               o.waiterName.toLowerCase().contains(q),
           filterBar: SingleChildScrollView(
@@ -149,7 +149,7 @@ class _PosCashierViewState extends State<PosCashierView> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(o.orderNumber, style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  Text(shortOrder(o.orderNumber), style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                   Text('${o.items.length} · ${o.waiterName}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                 ],
               ),
@@ -234,8 +234,8 @@ class _PosCashierViewState extends State<PosCashierView> {
     final isPaid = order.paymentStatus == 'Paid';
     MagiqueDetailDrawer.show(
       context,
-      title: order.orderNumber,
-      subtitle: '${order.tableOrTabLabel} · ${order.waiterName}',
+      title: shortOrder(order.orderNumber),
+      subtitle: '${order.orderNumber} · ${order.tableOrTabLabel} · ${order.waiterName}',
       icon: Icons.receipt_long_rounded,
       iconColor: AppColors.primaryBlue,
       badge: MagiqueStatusBadge.trafficLight(

@@ -313,6 +313,7 @@ public class BarOrderConfiguration : IEntityTypeConfiguration<BarOrder>
         builder.ToTable("bar_orders", DbSchemas.Hospitality);
 
         builder.HasKey(o => o.Id);
+        builder.Property(o => o.ReceiptNumber).ValueGeneratedOnAdd();
         builder.Property(o => o.OrderNumber).IsRequired().HasMaxLength(64);
         builder.Property(o => o.TableOrTabLabel).HasMaxLength(80);
         builder.Property(o => o.AppliedVoucherCode).HasMaxLength(40);

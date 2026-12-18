@@ -492,7 +492,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     setState(() => _submitting = false);
 
     if (res['success'] == true) {
-      final ordNum = res['data']?['orderNumber'] ?? '';
+      final ordNum = shortOrder(res['data']?['orderNumber']);
       setState(() => _cart.clear());
       await widget.onRefresh();
       widget.onNotify(widget.isSwahili
@@ -751,7 +751,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
               ),
               if (activeOrder != null) ...[
                 Text(
-                  '${sw ? "Oda" : "Order"}: ${activeOrder.orderNumber}',
+                  '${sw ? "Oda" : "Order"}: ${shortOrder(activeOrder.orderNumber)}',
                   style: TextStyle(fontSize: 12.5, color: textMuted),
                 ),
                 Text(

@@ -304,6 +304,8 @@ public record BarGuestFeedbackDto(
 public record BarStaffSummaryDto(Guid? UserId, string Name, decimal CashTzs,
     decimal OtherTzs, decimal OutstandingTzs);
 
+public record BarReceiptRow(string Reference, string Venue, string Label, decimal AmountTzs, string PaymentStatus, decimal Paid, decimal Discount, List<GuestBillItemDto> Items);
+
 public record BarReportsDto(
     DateTime FromUtc,
     DateTime ToUtc,
@@ -317,7 +319,8 @@ public record BarReportsDto(
     List<BarShiftSummaryDto> RecentShifts,
     List<BarHourlyBreakdownDto>? HourlyBreakdown = null,
     List<BarStationSlaDto>? StationSlaStats = null,
-    List<BarStaffSummaryDto>? StaffSummary = null
+    List<BarStaffSummaryDto>? StaffSummary = null,
+    List<BarReceiptRow>? Receipts = null
 );
 
 public record BarWorkspaceSnapshotDto(
@@ -412,7 +415,7 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                         .Select(i => new CreateBarOrderItemInput(i.BarProductId, i.DrinkRecipeId, i.SaleMode.ToString(), i.Quantity))
                         .ToList();
                     return new ActiveTabSummaryDto(
-                        o.Id, o.OrderNumber, o.TableOrTabLabel ?? t.Label,
+                        o.Id, o.ReceiptNumber ?? o.OrderNumber, o.TableOrTabLabel ?? t.Label,
                         o.TotalAmountTzs, Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs),
                         o.CreatedAt, o.UpdatedAt, roundItems, o.WaiterName);
                 }).ToList();
@@ -571,7 +574,7 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                 var stName = stationMap.TryGetValue(t.BarStationId, out var st) ? st.Name : "Counter";
                 var tItems = MapOrderItems(o.Items.Where(i => i.BarStationTicketId == t.Id));
                 var dto = new BarStationTicketDto(
-                    t.Id, t.TicketNumber, o.Id, o.OrderNumber, o.TableOrTabLabel ?? "Walk-in",
+                    t.Id, t.TicketNumber, o.Id, o.ReceiptNumber ?? o.OrderNumber, o.TableOrTabLabel ?? "Walk-in",
                     o.WaiterName ?? "Staff", o.PaymentMode.ToString(), o.PaymentStatus.ToString(),
                     t.BarStationId, stName, t.Status.ToString(), t.IssuedByName, t.CreatedAt, t.IssuedAt, tItems);
                 if (t.Status == BarTicketStatus.AwaitingPayment || t.Status == BarTicketStatus.Queued || t.CreatedAt >= DateTime.UtcNow.AddHours(-12))
@@ -582,7 +585,7 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             }).ToList();
 
             return new BarOrderDto(
-                o.Id, o.OrderNumber, o.TableOrTabLabel ?? "Walk-in", o.WaiterName ?? "Staff",
+                o.Id, o.ReceiptNumber ?? o.OrderNumber, o.TableOrTabLabel ?? "Walk-in", o.WaiterName ?? "Staff",
                 o.PaymentMode.ToString(), o.PaymentStatus.ToString(), o.Status.ToString(),
                 o.TotalAmountTzs, o.PaidAmountTzs, Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs),
                 o.CreatedAt, MapOrderItems(o.Items), ticketDtos,
@@ -1380,7 +1383,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
         bool hasBar = order.Tickets.Any(t =>
             !stationMap.TryGetValue(t.BarStationId, out var st) || st.StationType != BarStationType.Kitchen);
         await BarNotificationEmitter.NotifyNewOrderAsync(
-            _notifications, buId, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "Counter",
+            _notifications, buId, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "Counter",
             hasBar, hasKitchen, request.WaiterUserId, ct);
 
         var itemDtos = order.Items.Select(i => new BarOrderItemDto(
@@ -1390,14 +1393,14 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
-            t.Id, t.TicketNumber, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "",
+            t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
             order.WaiterName ?? "", order.PaymentMode.ToString(), order.PaymentStatus.ToString(),
             t.BarStationId, stationMap.TryGetValue(t.BarStationId, out var st) ? st.Name : "Counter",
             t.Status.ToString(), t.IssuedByName, t.CreatedAt, t.IssuedAt,
             itemDtos.Where(i => i.BarStationTicketId == t.Id).ToList())).ToList();
 
         return new BarOrderDto(
-            order.Id, order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
+            order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
             order.PaymentMode.ToString(), order.PaymentStatus.ToString(), order.Status.ToString(),
             order.TotalAmountTzs, order.PaidAmountTzs,
             Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs),
@@ -1557,14 +1560,14 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
             i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
-            t.Id, t.TicketNumber, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "",
+            t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
             order.WaiterName ?? "", order.PaymentMode.ToString(), order.PaymentStatus.ToString(),
             t.BarStationId, t.BarStation?.Name ?? "Counter", t.Status.ToString(),
             t.IssuedByName, t.CreatedAt, t.IssuedAt,
             itemDtos.Where(i => i.BarStationTicketId == t.Id).ToList())).ToList();
 
         return new BarOrderDto(
-            order.Id, order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
+            order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
             order.PaymentMode.ToString(), order.PaymentStatus.ToString(), order.Status.ToString(),
             order.TotalAmountTzs, order.PaidAmountTzs,
             Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs),
@@ -1634,7 +1637,7 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
         if (order.WaiterUserId.HasValue && order.WaiterUserId.Value != Guid.Empty && order.WaiterUserId.Value != request.ActorUserId)
         {
             await BarNotificationEmitter.NotifyTicketIssuedAsync(
-                _notifications, order.WaiterUserId.Value, order.BusinessUnitId, order.Id, order.OrderNumber, station.Name, ct);
+                _notifications, order.WaiterUserId.Value, order.BusinessUnitId, order.Id, order.ReceiptNumber ?? order.OrderNumber, station.Name, ct);
         }
 
         var itemDtos = items.Select(i => new BarOrderItemDto(
@@ -1642,7 +1645,7 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
             i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
 
         return new BarStationTicketDto(
-            ticket.Id, ticket.TicketNumber, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "",
+            ticket.Id, ticket.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
             order.WaiterName ?? "", order.PaymentMode.ToString(), order.PaymentStatus.ToString(),
             ticket.BarStationId, station.Name, ticket.Status.ToString(),
             ticket.IssuedByName, ticket.CreatedAt, ticket.IssuedAt, itemDtos);
@@ -1895,14 +1898,14 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
             i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
-            t.Id, t.TicketNumber, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "",
+            t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
             order.WaiterName ?? "", order.PaymentMode.ToString(), order.PaymentStatus.ToString(),
             t.BarStationId, t.BarStation?.Name ?? "Counter", t.Status.ToString(),
             t.IssuedByName, t.CreatedAt, t.IssuedAt,
             itemDtos.Where(i => i.BarStationTicketId == t.Id).ToList())).ToList();
 
         return new BarOrderDto(
-            order.Id, order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
+            order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
             order.PaymentMode.ToString(), order.PaymentStatus.ToString(), order.Status.ToString(),
             order.TotalAmountTzs, order.PaidAmountTzs, Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs),
             order.CreatedAt, itemDtos, ticketDtos);
@@ -2750,7 +2753,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
             cancellationToken: ct);
 
         return new BarOrderDto(
-            order.Id, order.OrderNumber, order.TableOrTabLabel, order.WaiterName,
+            order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel, order.WaiterName,
             order.PaymentMode.ToString(), order.PaymentStatus.ToString(), order.Status.ToString(),
             order.TotalAmountTzs, order.PaidAmountTzs, 0m, order.CreatedAt,
             order.Items.Select(i => new BarOrderItemDto(
@@ -2760,7 +2763,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
             new List<BarStationTicketDto>
             {
                 new BarStationTicketDto(
-                    ticket.Id, ticket.TicketNumber, order.Id, order.OrderNumber,
+                    ticket.Id, ticket.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber,
                     order.TableOrTabLabel, order.WaiterName, order.PaymentMode.ToString(),
                     order.PaymentStatus.ToString(), station.Id, station.Name,
                     ticket.Status.ToString(), ticket.IssuedByName, ticket.CreatedAt, ticket.IssuedAt,
@@ -2930,10 +2933,20 @@ public class GetBarReportsQueryHandler : IRequestHandler<GetBarReportsQuery, Bar
                 g.Sum(x => x.OtherTzs), g.Sum(x => x.OutstandingTzs)))
             .OrderByDescending(x => x.OutstandingTzs).ThenBy(x => x.Name).ToList();
 
+        var venueIds = orders.Select(o => o.BusinessUnitId).Distinct().ToList();
+        var venues = await _db.BusinessUnits.AsNoTracking().Where(b => venueIds.Contains(b.Id))
+            .ToDictionaryAsync(b => b.Id, b => b.Name, ct);
+        var receipts = orders.OrderByDescending(o => o.CreatedAt)
+            .Select(o => new BarReceiptRow(o.ReceiptNumber ?? o.OrderNumber,
+                venues.GetValueOrDefault(o.BusinessUnitId, o.BusinessUnitId.ToString()), o.TableOrTabLabel ?? "",
+                o.TotalAmountTzs - o.DiscountTzs, o.PaymentStatus.ToString(),
+                o.PaidAmountTzs, o.DiscountTzs, o.Items.Where(i => !i.IsVoided)
+                    .Select(i => new GuestBillItemDto(i.ItemName, i.Quantity, i.UnitPriceTzs, i.LineTotalTzs)).ToList())).ToList();
+
         return new BarReportsDto(
             fromUtc, toUtc, totalSales, totalCollected, openTabsBalance,
             breakageCost, shrinkageCost, paymentBreakdown, settlements, shiftDtos,
-            hourlyBreakdown, stationSlaStats, staff);
+            hourlyBreakdown, stationSlaStats, staff, receipts);
     }
 }
 

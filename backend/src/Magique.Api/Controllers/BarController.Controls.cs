@@ -86,14 +86,14 @@ public partial class BarController
         var bills = collect ? await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
             o.WaiterUserId == actor.Id && o.Status == BarOrderStatus.Open &&
             o.TotalAmountTzs > o.DiscountTzs + o.PaidAmountTzs + o.CashInTransitTzs)
-            .Select(o => new { o.Id, o.OrderNumber, o.TableOrTabLabel,
+            .Select(o => new { o.Id, OrderNumber = o.ReceiptNumber ?? o.OrderNumber, o.TableOrTabLabel,
                 amount = o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs - o.CashInTransitTzs }).ToListAsync() : null;
 
         var held = await (from line in _db.BarCashCustodies.AsNoTracking()
             join bill in _db.BarOrders on line.OrderId equals bill.Id
             where line.BusinessUnitId == unit && line.Received < line.Amount && line.Status != BarCashCustodyStatus.Reversed &&
                 (manage || line.CollectorId == actor.Id || (cashier && line.BatchId != null))
-            select new { line.Id, line.BatchId, bill.OrderNumber, bill.WaiterName, line.CollectedAt,
+            select new { line.Id, line.BatchId, OrderNumber = bill.ReceiptNumber ?? bill.OrderNumber, bill.WaiterName, line.CollectedAt,
                 line.PaymentMethod, line.ReferenceCode, status = line.Status.ToString(),
                 mine = line.CollectorId == actor.Id, disputed = line.ReceivedAt != null,
                 amount = line.Amount - line.Received }).ToListAsync();
@@ -133,7 +133,7 @@ public partial class BarController
         var creditOrders = manage || roles.Contains(UserRole.BarSupervisor)
             ? await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
                 o.Tickets.Any(t => t.RequiresCreditApproval && t.Status == BarTicketStatus.AwaitingPayment))
-                .Select(o => new { o.Id, o.OrderNumber, o.BarGuestProfileId }).ToListAsync()
+                .Select(o => new { o.Id, OrderNumber = o.ReceiptNumber ?? o.OrderNumber, o.BarGuestProfileId }).ToListAsync()
             : null;
         return Ok(new
         {

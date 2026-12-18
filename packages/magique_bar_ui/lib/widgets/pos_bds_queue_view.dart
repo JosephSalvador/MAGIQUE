@@ -113,7 +113,7 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     final pin = await BarClassic.promptPin(
       context,
       title: widget.isSwahili ? 'Thibitisha kutoa bidhaa' : 'Confirm item issue',
-      subtitle: ticket.ticketNumber,
+      subtitle: ticket.orderNumber,
       isSwahili: widget.isSwahili,
     );
     if (pin == null || !mounted) return;
@@ -121,7 +121,7 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     if (res['success'] == true) {
       await widget.onRefresh();
       widget.onNotify(
-        widget.isSwahili ? '${ticket.ticketNumber} tayari' : '${ticket.ticketNumber} ready',
+        widget.isSwahili ? '${shortOrder(ticket.orderNumber)} tayari' : '${shortOrder(ticket.orderNumber)} ready',
       );
     } else {
       widget.onNotify(
@@ -458,7 +458,7 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
               t.ticketNumber.toLowerCase().contains(q) ||
               t.tableOrTabLabel.toLowerCase().contains(q) ||
               t.stationName.toLowerCase().contains(q) ||
-              t.orderNumber.toLowerCase().contains(q),
+              shortOrder(t.orderNumber).contains(q) || t.orderNumber.toLowerCase().contains(q),
           filterBar: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -546,12 +546,12 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
               id: 'ticket',
               label: sw ? 'TIKETI' : 'TICKET',
               sortable: true,
-              comparator: (a, b) => a.ticketNumber.compareTo(b.ticketNumber),
+              comparator: (a, b) => a.orderNumber.compareTo(b.orderNumber),
               cellBuilder: (ctx, t) => Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t.ticketNumber, style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  Text(shortOrder(t.orderNumber), style: AppTypography.tabularStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
                   Text('${t.orderNumber} · ${t.stationName}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                 ],
               ),
