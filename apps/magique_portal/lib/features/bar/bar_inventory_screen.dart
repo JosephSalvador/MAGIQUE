@@ -75,6 +75,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   }
 
   int _activeScreen = 0;
+  int _reportSection = 0;
   ShiftAuditMode _shiftMode = ShiftAuditMode.open;
   bool _loading = true;
   bool _isOfflineFallback = false;
@@ -89,7 +90,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   }
 
   bool get _canAuditOrReport =>
-      _isManagerOrStore ||
+      widget.state.currentRole == UserRole.managingDirector ||
+      widget.state.currentRole == UserRole.barOperationsManager ||
+      widget.state.currentRole == UserRole.barSupervisor ||
       widget.state.currentRole == UserRole.inventoryAuditor;
 
   int _resolveAuthorizedScreen(int requested) {
@@ -532,17 +535,37 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ReportsSettlementTab(
-                  reports: _reports,
-                  fallbackShifts: _snapshot.recentShifts,
-                  isSwahili: sw,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ChoiceChip(
+                      avatar: const Icon(Icons.storefront_outlined, size: 16),
+                      label: Text(sw ? 'Muhtasari wa venue' : 'Venue overview'),
+                      selected: _reportSection == 0,
+                      onSelected: (_) => setState(() => _reportSection = 0),
+                    ),
+                    ChoiceChip(
+                      avatar: const Icon(Icons.analytics_outlined, size: 16),
+                      label: Text(sw ? 'Kundi na uchambuzi' : 'Group & analytics'),
+                      selected: _reportSection == 1,
+                      onSelected: (_) => setState(() => _reportSection = 1),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                BarEnterpriseOversightTab(
-                  businessUnitId: resolvedBusinessUnitId,
-                  isSwahili: sw,
-                  onNotify: _notify,
-                ),
+                const SizedBox(height: 12),
+                if (_reportSection == 0)
+                  ReportsSettlementTab(
+                    reports: _reports,
+                    fallbackShifts: _snapshot.recentShifts,
+                    isSwahili: sw,
+                  )
+                else
+                  BarEnterpriseOversightTab(
+                    businessUnitId: resolvedBusinessUnitId,
+                    isSwahili: sw,
+                    onNotify: _notify,
+                  ),
               ],
             )
           else if (_activeScreen == 7)
