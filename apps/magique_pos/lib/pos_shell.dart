@@ -50,13 +50,6 @@ class _PosShellState extends State<PosShell> {
         widget.state.currentPersona.isGroupOwner;
   }
 
-  bool get _canQuickRegisterStaff {
-    final role = widget.state.currentRole;
-    return role == UserRole.managingDirector ||
-        role == UserRole.barOperationsManager ||
-        widget.state.currentPersona.isGroupOwner;
-  }
-
   bool get _canVoidItems {
     final role = widget.state.currentRole;
     return role == UserRole.barOperationsManager ||
@@ -313,9 +306,9 @@ class _PosShellState extends State<PosShell> {
     final canAccessOrder = isManagerOrSupervisor ||
         isBartender ||
         (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen);
-    final canAccessCashier = isManagerOrSupervisor || isCashier;
-    final canAccessQueue = isManagerOrSupervisor || isBartender || isKitchen;
-    final canAccessStock = isManagerOrSupervisor || isBartender;
+    final canAccessCashier = !isManagerOrSupervisor && isCashier;
+    final canAccessQueue = !isManagerOrSupervisor && (isBartender || isKitchen);
+    final canAccessStock = !isManagerOrSupervisor && isBartender;
 
     final queuedCount = _snapshot.stationTickets.where((t) => t.status == 'Queued').length;
     final incomingRestockCount = _snapshot.restockTransfers.where((r) => r.status == 'Dispatched').length;
@@ -593,8 +586,7 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
-          if (_canManageShift ||
-              widget.state.currentRole == UserRole.barCashier ||
+          if (widget.state.currentRole == UserRole.barCashier ||
               widget.state.currentRole == UserRole.frontBarBartender)
             IconButton(
               padding: EdgeInsets.zero,
@@ -614,53 +606,6 @@ class _PosShellState extends State<PosShell> {
               refresh: _loadWorkspace,
               compact: true,
             ),
-          if (_canManageShift)
-            IconButton(
-              tooltip: sw ? 'Ulinzi wa Mapato & Muhtasari' : 'Revenue Protection & Oversight',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              icon: const Icon(Icons.shield_outlined, size: 19, color: Colors.amberAccent),
-              onPressed: () {
-                final unitId = _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId;
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => Scaffold(
-                      backgroundColor: isDark ? PosBrandTheme.logoNavy : null,
-                      appBar: AppBar(
-                        backgroundColor: PosBrandTheme.logoNavy,
-                        foregroundColor: Colors.white,
-                        title: Text(sw ? 'Ulinzi wa Mapato & Muhtasari' : 'Revenue Protection & Oversight'),
-                      ),
-                      body: SafeArea(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: BarEnterpriseOversightTab(
-                            businessUnitId: unitId,
-                            isSwahili: sw,
-                            darkMode: isDark,
-                            onNotify: _notify,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          if (isWide) IconButton(
-            tooltip: isDark
-                ? (sw ? 'Mwanga' : 'Light Mode')
-                : (sw ? 'Usiku' : 'Dark Mode'),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            icon: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              size: 19,
-              color: isDark ? PosBrandTheme.logoCyan : Colors.white,
-            ),
-            onPressed: widget.state.togglePosDarkMode,
-          ),
           IconButton(
             tooltip: s.refreshLabel,
             padding: EdgeInsets.zero,
@@ -675,20 +620,14 @@ class _PosShellState extends State<PosShell> {
             icon: Icon(Icons.lock_person_rounded, size: 19, color: PosBrandTheme.logoSky),
             onPressed: widget.state.lockToTerminalGrid,
           ),
-          if (isWide)
-            IconButton(
-              tooltip: s.loginTerminalBtn,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              icon: const Icon(Icons.dialpad_rounded, size: 19),
-              onPressed: _switchCashier,
-            ),
           PopupMenuButton<String>(
             tooltip: s.moreOptions,
             icon: const Icon(Icons.more_vert_rounded, size: 20),
             onSelected: (val) {
               if (val == 'theme') {
                 widget.state.togglePosDarkMode();
+              } else if (val == 'cashier_terminal') {
+                _switchCashier();
               } else if (val == 'printer') {
                 _showPrinterStatus();
               } else if (val == 'lang') {
@@ -706,27 +645,16 @@ class _PosShellState extends State<PosShell> {
               }
             },
             itemBuilder: (ctx) => [
-              if (!isWide) PopupMenuItem(value: 'theme', child: Text(isDark
+              PopupMenuItem(value: 'theme', child: Text(isDark
                   ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'))),
-              if (_canQuickRegisterStaff)
+              if (canAccessCashier)
                 PopupMenuItem(
-                  value: 'quick_staff',
+                  value: 'cashier_terminal',
                   child: Row(
                     children: [
-                      const Icon(Icons.person_add_alt_1_rounded, size: 18, color: AppColors.tealAccent),
+                      const Icon(Icons.dialpad_rounded, size: 18, color: AppColors.textPrimary),
                       const SizedBox(width: 10),
-                      Text(sw ? 'Sajili Mhudumu Haraka' : 'Quick Add Staff'),
-                    ],
-                  ),
-                ),
-              if (_canQuickRegisterStaff)
-                PopupMenuItem(
-                  value: 'terminal_settings',
-                  child: Row(
-                    children: [
-                      const Icon(Icons.timer_outlined, size: 18, color: AppColors.primaryBlue),
-                      const SizedBox(width: 10),
-                      Text(sw ? 'Mipangilio ya POS & Sasisho' : 'POS Settings & Timeout'),
+                      Text(s.loginTerminalBtn),
                     ],
                   ),
                 ),
@@ -760,40 +688,6 @@ class _PosShellState extends State<PosShell> {
                   ],
                 ),
               ),
-              if (!isWide)
-                PopupMenuItem(
-                  value: 'refresh',
-                  child: Row(
-                    children: [
-                      const Icon(Icons.refresh_rounded, size: 18, color: AppColors.textPrimary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          s.refreshLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (!isWide)
-                PopupMenuItem(
-                  value: 'lock',
-                  child: Row(
-                    children: [
-                      Icon(Icons.lock_person_rounded, size: 18, color: PosBrandTheme.logoSky),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          sw ? 'Funga / Badili Mhudumu' : 'Lock / Switch Staff',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               PopupMenuItem(
                 value: 'lang',
                 child: Row(

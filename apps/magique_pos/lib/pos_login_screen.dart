@@ -383,7 +383,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         norm.contains('mainstore') ||
         norm.contains('accountant') ||
         norm.contains('auditor') ||
-        norm.contains('cashier') ||
         norm.contains('keshia') ||
         norm.contains('departmenthead') ||
         norm.contains('assetstore') ||
@@ -400,8 +399,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
 
   bool _isBarEligible(EmployeeAccount emp) {
     // The shared terminal grid is for waiters, bartenders, and kitchen staff.
-    // Cashier and portal/management roles use the separate gateway, even when
-    // the same account also has a frontline role.
+    // Frontline staff can remain selectable when they also have cashier access.
     if (emp.status.toLowerCase() != 'active') return false;
     final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
     if (roles.any(_isPortalOrHighRole)) return false;

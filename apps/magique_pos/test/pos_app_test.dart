@@ -76,7 +76,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('BarOperationsManager sees Shift tab and switches to Cashier & Queue on Tablet (En & Sw)', (tester) async {
+    testWidgets('BarOperationsManager sees only focused Orders and Shift tabs', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -88,23 +88,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PosShell), findsOneWidget);
+      expect(find.byIcon(Icons.point_of_sale_rounded), findsOneWidget);
       expect(find.text('Shift'), findsOneWidget);
+      expect(find.text('Cashier'), findsNothing);
+      expect(find.text('Queue'), findsNothing);
+      expect(find.text('Stock'), findsNothing);
 
-      await tester.tap(find.text('Cashier'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PosCashierView), findsOneWidget);
-
-      await tester.tap(find.text('Queue'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PosBdsQueueView), findsOneWidget);
-
-      // Verify Swahili 1-word tab labels
+      // Reports and detailed cashier, kitchen, and stock workflows remain in the Portal.
       state.setLanguage(AppLanguage.swahili);
       await tester.pumpAndSettle();
       expect(find.text('Oda'), findsOneWidget);
-      expect(find.text('Keshia'), findsOneWidget);
-      expect(find.text('Jikoni'), findsOneWidget);
       expect(find.text('Zamu'), findsOneWidget);
+      expect(find.text('Keshia'), findsNothing);
+      expect(find.text('Jikoni'), findsNothing);
+      expect(find.text('Stoo'), findsNothing);
 
       expect(tester.takeException(), isNull);
     });
