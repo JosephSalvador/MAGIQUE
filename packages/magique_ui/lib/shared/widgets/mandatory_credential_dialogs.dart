@@ -9,7 +9,11 @@ import '../../core/utils/responsive.dart';
 class MandatoryCredentialDialogs {
   static bool _isDialogOpen = false;
 
-  static void checkAndPrompt(BuildContext context, AppState state) {
+  static void checkAndPrompt(
+    BuildContext context,
+    AppState state, {
+    bool pinOnly = false,
+  }) {
     if (_isDialogOpen || !context.mounted) return;
     if (!state.isLoggedIn ||
         state.currentPersona.accountStatus != AccountStatus.active ||
@@ -17,7 +21,7 @@ class MandatoryCredentialDialogs {
       return;
     }
 
-    if (state.requiresPasswordChange) {
+    if (!pinOnly && state.requiresPasswordChange) {
       _isDialogOpen = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) {

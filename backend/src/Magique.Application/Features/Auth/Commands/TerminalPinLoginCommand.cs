@@ -312,7 +312,9 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             HasPin: true,
             SecondaryRoles: secondaryRoleNames,
             AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
-            MustChangePassword: user.MustChangePassword
+            // POS terminal logins authenticate via 4-digit PIN only: never force a temporary password
+            // dialog on POS; first-time / admin-reset PIN rotation is enforced via PinResetDue.
+            MustChangePassword: false
         );
 
         return new LoginResponse(token, personaDto);

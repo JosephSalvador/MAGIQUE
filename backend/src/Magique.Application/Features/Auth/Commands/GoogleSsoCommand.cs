@@ -412,14 +412,16 @@ public class GoogleSsoCommandHandler : IRequestHandler<GoogleSsoCommand, GoogleS
             HasPin: user.HasPin,
             SecondaryRoles: user.GetAllAssignedRoles().Skip(1).Select(r => r.ToString()).ToList(),
             AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
-            MustChangePassword: user.MustChangePassword
+            // Google SSO delegates password authentication to Google: never prompt for a temporary
+            // password change on SSO sign-in (only PIN setup/rotation applies if needed).
+            MustChangePassword: false
         );
 
         return new GoogleSsoResponse(
             Token: token,
             User: personaDto,
             RefreshToken: plainRefreshToken,
-            RequiresPinSetup: !user.HasPin
+            RequiresPinSetup: !user.HasPin || user.PinResetDue
         );
     }
 }

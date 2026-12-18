@@ -102,7 +102,7 @@ class _PosShellState extends State<PosShell> {
     _loadWorkspace();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        MandatoryCredentialDialogs.checkAndPrompt(context, widget.state);
+        MandatoryCredentialDialogs.checkAndPrompt(context, widget.state, pinOnly: true);
       }
     });
   }
@@ -171,7 +171,7 @@ class _PosShellState extends State<PosShell> {
       _lastActiveUserId = widget.state.currentUserId;
       _selectedIndex = _resolveDefaultTabIndex();
       _resetIdleTimer();
-      MandatoryCredentialDialogs.checkAndPrompt(context, widget.state);
+      MandatoryCredentialDialogs.checkAndPrompt(context, widget.state, pinOnly: true);
     }
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

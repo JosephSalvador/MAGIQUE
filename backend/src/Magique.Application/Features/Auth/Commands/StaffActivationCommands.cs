@@ -189,7 +189,47 @@ public class ActivateStaffCommandHandler : IRequestHandler<ActivateStaffCommand,
         }
         else
         {
-            throw new ArgumentException("Department selection is required.");
+            // Auto-resolve department from the company's active departments based on the assigned role
+            var companyDepts = await _dbContext.Departments
+                .AsNoTracking()
+                .Where(d => d.BusinessUnitId == business.Id && d.IsActive)
+                .OrderBy(d => d.Name)
+                .ToListAsync(cancellationToken);
+
+            var preferredKeywords = request.AssignedRole switch
+            {
+                UserRole.BarOperationsManager or UserRole.FrontBarBartender or UserRole.WaiterFloorStaff
+                    => new[] { "bar", "hospitality", "floor", "service", "operations" },
+                UserRole.AccountantBilling or UserRole.InventoryAuditor
+                    => new[] { "finance", "account", "audit", "billing" },
+                UserRole.AssetStoreKeeper or UserRole.MainStoreManager
+                    => new[] { "store", "inventory", "logistics", "warehouse", "asset" },
+                UserRole.ManagingDirector or UserRole.SystemAdministrator or UserRole.DepartmentHead
+                    => new[] { "management", "executive", "admin", "operations" },
+                _ => new[] { "operations", "general" }
+            };
+
+            var autoDept = companyDepts.FirstOrDefault(d =>
+                preferredKeywords.Any(k => d.Name.Contains(k, StringComparison.OrdinalIgnoreCase)))
+                ?? companyDepts.FirstOrDefault();
+
+            if (autoDept != null)
+            {
+                resolvedDeptId = autoDept.Id;
+                resolvedDeptName = autoDept.Name;
+            }
+            else
+            {
+                resolvedDeptId = null;
+                resolvedDeptName = request.AssignedRole switch
+                {
+                    UserRole.BarOperationsManager or UserRole.FrontBarBartender or UserRole.WaiterFloorStaff => "Bar Operations",
+                    UserRole.AccountantBilling => "Finance",
+                    UserRole.AssetStoreKeeper or UserRole.MainStoreManager => "Store & Inventory",
+                    UserRole.ManagingDirector or UserRole.SystemAdministrator or UserRole.DepartmentHead => "Management",
+                    _ => "Operations"
+                };
+            }
         }
 
         // Automatic atomic official code generation (0001-1000 reserved; auto-assigned starts at 1001)

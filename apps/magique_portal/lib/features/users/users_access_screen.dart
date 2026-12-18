@@ -1520,11 +1520,10 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
     String selectedBusinessUnitId = widget.state.businessUnits.first.id;
     String selectedUserTypeKey = 'Employee';
-    String? selectedDepartmentId;
-    String? selectedDepartmentName;
     String? selectedRoleKey;
     String? selectedRoleDisplay;
     String autoCodePreview = 'EMP-1001';
+    final String empEmail = (emp.email ?? '').trim();
     bool isLoadingOptions = ApiService.hasActiveSession;
     String? dialogError;
 
@@ -1546,8 +1545,6 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
               : _fallbackDepartmentsByBusinessType['default']!);
 
       departments = deptList.map((name) => {'id': '', 'name': name, 'code': name.substring(0, 3).toUpperCase()}).toList();
-      selectedDepartmentId = null;
-      selectedDepartmentName = departments.first['name'].toString();
 
       assignableRoles = _roleDisplayToApiEnum.entries
           .map((e) => {'roleKey': e.value, 'displayName': e.key, 'defaultScope': 'BusinessUnit'})
@@ -1570,17 +1567,14 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
 
         setDialogState(() {
           departments = rawDepts;
-          assignableRoles = rawRoles;
+          // Guard against empty assignableRoles so the Role dropdown is never blank
+          assignableRoles = rawRoles.isNotEmpty
+              ? rawRoles
+              : _roleDisplayToApiEnum.entries
+                  .map((e) => {'roleKey': e.value, 'displayName': e.key, 'defaultScope': 'BusinessUnit'})
+                  .toList();
           if (rawTypes.isNotEmpty) {
             userTypes = rawTypes;
-          }
-
-          if (departments.isNotEmpty) {
-            selectedDepartmentId = departments.first['id']?.toString();
-            selectedDepartmentName = departments.first['name']?.toString();
-          } else {
-            selectedDepartmentId = null;
-            selectedDepartmentName = null;
           }
 
           if (assignableRoles.isNotEmpty) {
@@ -1604,6 +1598,51 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
       }
     }
 
+    /// Auto-derives the matching company department from the selected role so the admin
+    /// doesn't have to pick a redundant Department field during approval.
+    Map<String, String?> resolveDepartmentForRole(String? roleKey) {
+      final r = (roleKey ?? '').toLowerCase();
+      final keywords = (r.contains('bar') || r.contains('waiter'))
+          ? const ['bar', 'hospitality', 'floor', 'service', 'operations']
+          : (r.contains('account') || r.contains('audit'))
+              ? const ['finance', 'account', 'audit', 'billing']
+              : (r.contains('store') || r.contains('asset'))
+                  ? const ['store', 'inventory', 'logistics', 'warehouse']
+                  : (r.contains('director') || r.contains('admin') || r.contains('head'))
+                      ? const ['management', 'executive', 'admin', 'operations']
+                      : const ['operations', 'general'];
+
+      for (final d in departments) {
+        final name = (d['name'] ?? '').toString();
+        final lower = name.toLowerCase();
+        if (keywords.any((k) => lower.contains(k))) {
+          final rawId = d['id']?.toString();
+          return {'id': (rawId != null && rawId.isNotEmpty) ? rawId : null, 'name': name};
+        }
+      }
+      if (departments.isNotEmpty) {
+        final rawId = departments.first['id']?.toString();
+        return {
+          'id': (rawId != null && rawId.isNotEmpty) ? rawId : null,
+          'name': departments.first['name'].toString(),
+        };
+      }
+      return {
+        'id': null,
+        'name': (r.contains('bar') || r.contains('waiter'))
+            ? 'Bar Operations'
+            : (r.contains('account') ? 'Finance' : 'Operations'),
+      };
+    }
+
+    bool isPosPinRole(String? roleKey) {
+      final r = (roleKey ?? '').toLowerCase();
+      return r.contains('waiter') ||
+          r.contains('bartender') ||
+          r.contains('baroperations') ||
+          r.contains('mainstore');
+    }
+
     bool didInitialLoad = false;
 
     showDialog(
@@ -1622,21 +1661,16 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
             final selectedBu = widget.state.businessUnits
                 .where((b) => b.id == selectedBusinessUnitId)
                 .firstOrNull;
+            final currentRoleObj = assignableRoles
+                .where((r) => r['roleKey'].toString() == selectedRoleKey)
+                .firstOrNull;
+            final roleIsGlobal = (currentRoleObj?['defaultScope']?.toString() ?? '') == 'Global';
+            final roleUsesPosPin = isPosPinRole(selectedRoleKey);
 
-            String shortTypeLabel(String typeKey) {
-              switch (typeKey) {
-                case 'Contractor':
-                  return sw ? 'Mkataba' : 'Contractor';
-                case 'ExternalAuditor':
-                  return sw ? 'Mkaguzi' : 'Auditor';
-                default:
-                  return sw ? 'Mfanyakazi' : 'Staff';
-              }
-            }
-
-            InputDecoration cleanFieldDecoration() => InputDecoration(
+            InputDecoration cleanFieldDecoration({String? hintText}) => InputDecoration(
                   isDense: true,
                   filled: true,
+                  hintText: hintText,
                   fillColor: AppColors.subtleSurface,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   border: OutlineInputBorder(
@@ -1678,89 +1712,52 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                sw ? 'Kubali: ${emp.name}' : 'Approve: ${emp.name}',
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                  letterSpacing: -0.3,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryBlueTint,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                autoCodePreview,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primaryBlue,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: AppColors.subtleSurface,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.borderLight),
+                        Text(
+                          sw ? 'Kubali Ombi la Ufikiaji' : 'Approve Access Request',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryBlue,
+                            letterSpacing: 0.3,
                           ),
-                          child: Row(
-                            children: userTypes.map((t) {
-                              final key = t['typeKey'].toString();
-                              final isSelected = key == selectedUserTypeKey;
-                              return Expanded(
-                                child: GestureDetector(
-                                  onTap: isLoadingOptions
-                                      ? null
-                                      : () {
-                                          setDialogState(() {
-                                            selectedUserTypeKey = key;
-                                            autoCodePreview = (t['nextCodePreview'] ?? 'EMP-1001').toString();
-                                          });
-                                        },
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 140),
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    decoration: BoxDecoration(
-                                      color: isSelected ? Colors.white : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      shortTypeLabel(key),
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                        color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
-                                      ),
-                                    ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          emp.name,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.3,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (empEmail.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              const Icon(Icons.mail_outline_rounded, size: 14, color: AppColors.textMuted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  empEmail,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
                                   ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              );
-                            }).toList(),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 14),
+                        ],
+                        const SizedBox(height: 16),
 
                         fieldLabel(sw ? 'Kampuni' : 'Company'),
                         DropdownButtonFormField<String>(
+                          key: ValueKey('bu_$selectedBusinessUnitId'),
                           initialValue: selectedBusinessUnitId,
                           isExpanded: true,
                           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
@@ -1784,7 +1781,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                   }
                                 },
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
 
                         if (isLoadingOptions)
                           const Padding(
@@ -1794,41 +1791,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                             ),
                           )
                         else ...[
-                          fieldLabel(sw ? 'Idara' : 'Team'),
-                          DropdownButtonFormField<String>(
-                            initialValue: selectedDepartmentName,
-                            isExpanded: true,
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
-                            decoration: cleanFieldDecoration(),
-                            items: departments
-                                .map((d) => DropdownMenuItem(
-                                      value: d['name'].toString(),
-                                      child: Text(
-                                        d['name'].toString(),
-                                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ))
-                                .toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                final deptObj = departments.where((d) => d['name'].toString() == val).firstOrNull;
-                                setDialogState(() {
-                                  selectedDepartmentName = val;
-                                  final rawId = deptObj?['id']?.toString();
-                                  selectedDepartmentId = (rawId != null && rawId.isNotEmpty) ? rawId : null;
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 12),
-
                           fieldLabel(sw ? 'Cheo' : 'Role'),
                           DropdownButtonFormField<String>(
-                            initialValue: selectedRoleKey,
+                            key: ValueKey('role_${selectedBusinessUnitId}_$selectedRoleKey'),
+                            initialValue: assignableRoles.any((r) => r['roleKey'].toString() == selectedRoleKey)
+                                ? selectedRoleKey
+                                : null,
                             isExpanded: true,
                             icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textMuted),
-                            decoration: cleanFieldDecoration(),
+                            decoration: cleanFieldDecoration(
+                              hintText: sw ? 'Chagua cheo...' : 'Select role...',
+                            ),
                             items: assignableRoles
                                 .map((r) => DropdownMenuItem(
                                       value: r['roleKey'].toString(),
@@ -1845,10 +1818,54 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                 setDialogState(() {
                                   selectedRoleKey = val;
                                   selectedRoleDisplay = roleObj?['displayName']?.toString() ?? val;
+                                  dialogError = null;
                                 });
                               }
                             },
                           ),
+                          if (selectedRoleKey != null) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlueTint.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.18)),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    roleUsesPosPin ? Icons.point_of_sale_rounded : Icons.verified_user_outlined,
+                                    size: 16,
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      roleUsesPosPin
+                                          ? (sw
+                                              ? 'Ufikiaji wa POS (${selectedBu?.name ?? ''}) • PIN itatengenezwa na kubadilishwa akianza kuingia.'
+                                              : 'POS access (${selectedBu?.name ?? ''}) • PIN is auto-generated and changed on first PIN login.')
+                                          : roleIsGlobal
+                                              ? (sw
+                                                  ? 'Ufikiaji wa Kampuni Zote (Group) • Portal'
+                                                  : 'All Companies (Group) access • Portal')
+                                              : (sw
+                                                  ? 'Ufikiaji wa Portal (${selectedBu?.name ?? ''}) • Idara itapangwa kiotomatiki.'
+                                                  : 'Portal access (${selectedBu?.name ?? ''}) • Department auto-assigned from role.'),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textPrimary,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
 
                         if (dialogError != null) ...[
@@ -1873,13 +1890,17 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                               onPressed: isLoadingOptions
                                   ? null
                                   : () async {
-                                      if (selectedDepartmentName == null || selectedRoleKey == null) {
-                                        setDialogState(() => dialogError = sw ? 'Chagua idara na cheo' : 'Select team and role');
+                                      if (selectedRoleKey == null) {
+                                        setDialogState(() => dialogError = sw ? 'Chagua cheo kwanza' : 'Select a role first');
                                         return;
                                       }
 
+                                      final resolvedDept = resolveDepartmentForRole(selectedRoleKey);
+                                      final effectiveDeptName = resolvedDept['name'] ?? 'Operations';
+                                      final effectiveDeptId = resolvedDept['id'];
                                       final roleObj = assignableRoles.where((r) => r['roleKey'].toString() == selectedRoleKey).firstOrNull;
                                       final scope = (roleObj?['defaultScope'] ?? 'BusinessUnit').toString();
+                                      final effectiveUserType = selectedRoleKey == 'InventoryAuditor' ? 'ExternalAuditor' : 'Employee';
 
                                       Navigator.pop(ctx);
 
@@ -1892,7 +1913,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                         authorizerLabel: widget.state.currentPersona.name,
                                         summaryReceipt: {
                                           sw ? 'Mfanyakazi' : 'Staff': emp.name,
-                                          sw ? 'Namba' : 'Code': autoCodePreview,
+                                          if (empEmail.isNotEmpty) 'Email': empEmail,
                                           sw ? 'Kampuni' : 'Company': selectedBu?.name ?? selectedBusinessUnitId,
                                           sw ? 'Cheo' : 'Role': _friendlyRoleLabel(selectedRoleDisplay ?? selectedRoleKey!, sw),
                                         },
@@ -1901,13 +1922,13 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                             userId: emp.id,
                                             officialEmployeeCode: null,
                                             assignedRole: selectedRoleKey!,
-                                            department: selectedDepartmentName!,
-                                            departmentId: selectedDepartmentId,
+                                            department: effectiveDeptName,
+                                            departmentId: effectiveDeptId,
                                             businessUnitId: selectedBusinessUnitId,
                                             scope: scope,
                                             officeLocation: selectedBu?.officeLocation ?? emp.officeLocation ?? 'Masaki',
                                             adminPin: pin,
-                                            userType: selectedUserTypeKey,
+                                            userType: effectiveUserType,
                                           );
 
                                           if (result['success'] == true) {

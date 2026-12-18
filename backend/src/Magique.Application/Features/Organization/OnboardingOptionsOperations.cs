@@ -198,6 +198,17 @@ public class GetCompanyOnboardingOptionsQueryHandler
             // Anti-privilege-escalation: SystemAdministrator cannot grant ManagingDirector or promote to SystemAdministrator
             return targetRole != UserRole.ManagingDirector && targetRole != UserRole.SystemAdministrator;
         }
+        if (adminRole == UserRole.BarOperationsManager)
+        {
+            return targetRole is UserRole.WaiterFloorStaff
+                or UserRole.FrontBarBartender
+                or UserRole.MainStoreManager
+                or UserRole.EmployeeRequester;
+        }
+        if (adminRole == UserRole.DepartmentHead)
+        {
+            return targetRole == UserRole.EmployeeRequester;
+        }
         return false;
     }
 
