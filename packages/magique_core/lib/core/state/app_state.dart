@@ -332,7 +332,8 @@ class AppState extends ChangeNotifier {
           ),
         ];
 
-  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits);
+  List<BusinessUnit> get managedCompanies => List.unmodifiable(_businessUnits);
+  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits.where((b) => b.isActive));
 
   /// Generates a unique uppercase company code (e.g. `MQ-CATER`, `MQ-EVENTS-ARU`,
   /// or `MQ-EVENTS-2`) from [name] and optional [location], avoiding collisions

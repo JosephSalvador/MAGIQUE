@@ -11,12 +11,14 @@ class BarDutyButton extends StatelessWidget {
   final String? venue;
   final bool sw;
   final Future<void> Function() refresh;
+  final bool compact;
   const BarDutyButton(
       {super.key,
       required this.snapshot,
       required this.venue,
       required this.sw,
-      required this.refresh});
+      required this.refresh,
+      this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +26,40 @@ class BarDutyButton extends StatelessWidget {
         (snapshot.stations.length == 1
             ? snapshot.stations.first.businessUnitId
             : null);
+    final isCompact = compact || MediaQuery.sizeOf(context).width < 600;
+    Future<void> openDuty() async {
+      final units = snapshot.stations.map((e) => e.businessUnitId).toSet();
+      final selected = unit ??
+          await showDialog<String>(
+              context: context,
+              builder: (ctx) => SimpleDialog(
+                    title: Text(sw ? 'Chagua eneo' : 'Select venue'),
+                    children: [
+                      for (final id in units)
+                        SimpleDialogOption(
+                            onPressed: () => Navigator.pop(ctx, id),
+                            child: Text(snapshot.stations
+                                .where((s) => s.businessUnitId == id)
+                                .map((s) => s.name)
+                                .join(', ')))
+                    ],
+                  ));
+      if (selected == null || !context.mounted) return;
+      await Navigator.push(context,
+          MaterialPageRoute<void>(builder: (_) => _DutyPage(this, selected)));
+      if (context.mounted) await refresh();
+    }
+
+    if (isCompact) {
+      return IconButton(
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        icon: const Icon(Icons.badge_outlined, size: 19),
+        tooltip: sw ? 'Zamu & Pesa' : 'Shift & Duty',
+        onPressed: openDuty,
+      );
+    }
+
     return OutlinedButton.icon(
       icon: const Icon(Icons.badge_outlined, size: 16),
       label: Text(
@@ -34,28 +70,7 @@ class BarDutyButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         visualDensity: VisualDensity.compact,
       ),
-      onPressed: () async {
-        final units = snapshot.stations.map((e) => e.businessUnitId).toSet();
-        final selected = unit ??
-            await showDialog<String>(
-                context: context,
-                builder: (ctx) => SimpleDialog(
-                      title: Text(sw ? 'Chagua eneo' : 'Select venue'),
-                      children: [
-                        for (final id in units)
-                          SimpleDialogOption(
-                              onPressed: () => Navigator.pop(ctx, id),
-                              child: Text(snapshot.stations
-                                  .where((s) => s.businessUnitId == id)
-                                  .map((s) => s.name)
-                                  .join(', ')))
-                      ],
-                    ));
-        if (selected == null || !context.mounted) return;
-        await Navigator.push(context,
-            MaterialPageRoute<void>(builder: (_) => _DutyPage(this, selected)));
-        if (context.mounted) await refresh();
-      },
+      onPressed: openDuty,
     );
   }
 }
