@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_core/core/models/bar_models.dart';
-import '../bar_ui_kit.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 
-/// Modal dialog for logging spillage / broken bottle incidents
+/// Step-by-step Right Panel form for logging spillage / broken bottle incidents.
 class BreakageReportDialog extends StatefulWidget {
   final List<BarCatalogItem> stationItems;
   final String stationId;
@@ -30,9 +30,10 @@ class BreakageReportDialog extends StatefulWidget {
     required Future<void> Function() onRefresh,
     required void Function(String message, {bool isError}) onNotify,
   }) {
-    return showDialog(
+    return MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => BreakageReportDialog(
+      width: 500,
+      builder: (_) => BreakageReportDialog(
         stationItems: stationItems,
         stationId: stationId,
         isSwahili: isSwahili,
@@ -47,32 +48,64 @@ class BreakageReportDialog extends StatefulWidget {
 }
 
 class _BreakageReportDialogState extends State<BreakageReportDialog> {
+  int _step = 0;
+  String? _error;
   late String _selectedProductId;
-  final TextEditingController _qtyCtrl = TextEditingController(text: '1');
+  int _quantity = 1;
   final TextEditingController _reasonCtrl = TextEditingController();
   bool _submitting = false;
 
   @override
   void initState() {
     super.initState();
-    _selectedProductId = widget.stationItems.first.id;
+    _selectedProductId =
+        widget.stationItems.isNotEmpty ? widget.stationItems.first.id : '';
   }
 
   @override
   void dispose() {
-    _qtyCtrl.dispose();
     _reasonCtrl.dispose();
     super.dispose();
   }
 
+  String get _selectedItemName {
+    final found = widget.stationItems
+        .where((p) => p.id == _selectedProductId)
+        .firstOrNull;
+    return found?.name ?? '—';
+  }
+
+  void _handleNext() {
+    final sw = widget.isSwahili;
+    if (_selectedProductId.isEmpty) {
+      setState(() =>
+          _error = sw ? 'Chagua bidhaa kwanza.' : 'Select a product first.');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _step = 1;
+    });
+  }
+
   Future<void> _submit() async {
-    if (_reasonCtrl.text.trim().isEmpty || _submitting) return;
-    setState(() => _submitting = true);
+    if (_submitting) return;
+    final sw = widget.isSwahili;
+    if (_reasonCtrl.text.trim().isEmpty) {
+      setState(() => _error = sw
+          ? 'Weka sababu ya kuvunjika / kumwagika.'
+          : 'Please enter a breakage reason.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
 
     final res = await ApiService.reportBarBreakage(
       barStationId: widget.stationId,
       barProductId: _selectedProductId,
-      quantity: int.tryParse(_qtyCtrl.text.trim()) ?? 1,
+      quantity: _quantity,
       reason: _reasonCtrl.text.trim(),
     );
 
@@ -80,13 +113,15 @@ class _BreakageReportDialogState extends State<BreakageReportDialog> {
     setState(() => _submitting = false);
 
     if (res['success'] == true) {
-      Navigator.pop(context);
       await widget.onRefresh();
-      widget.onNotify(
-        widget.isSwahili ? 'Ripoti ya kuvunjika imetumwa kwa Meneja.' : 'Breakage logged — awaiting Manager PIN approval.',
-      );
+      if (!mounted) return;
+      setState(() => _step = 2);
+      widget.onNotify(sw ? 'Ripoti imetumwa' : 'Breakage logged');
     } else {
-      widget.onNotify(res['error']?.toString() ?? 'Breakage failed', isError: true);
+      setState(() {
+        _error = res['error']?.toString() ??
+            (sw ? 'Imeshindwa kutuma ripoti.' : 'Failed to submit report.');
+      });
     }
   }
 
@@ -94,62 +129,95 @@ class _BreakageReportDialogState extends State<BreakageReportDialog> {
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
 
-    return AlertDialog(
-      backgroundColor: BarClassic.surface,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd, side: const BorderSide(color: BarClassic.border)),
-      title: Text(
-        sw ? 'Ripoti Chupa Iliyovunjika / Kumwagika' : 'Report Breakage / Spillage',
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-      ),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              value: _selectedProductId,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: sw ? 'Bidhaa' : 'Product',
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-              ),
-              items: widget.stationItems
-                  .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name, style: const TextStyle(fontSize: 12.5))))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _selectedProductId = v);
-              },
+    return MagiqueStepFormScaffold(
+      title: sw ? 'Ripoti Kuvunjika / Hasara' : 'Log Breakage',
+      subtitle: sw
+          ? 'Rekodi chupa iliyovunjika au kinywaji kilichomwagika'
+          : 'Record damaged or spilled stock',
+      icon: Icons.broken_image_outlined,
+      iconColor: AppColors.dangerRed,
+      steps: sw
+          ? const ['Bidhaa & Idadi', 'Sababu', 'Tayari']
+          : const ['Item & Qty', 'Reason', 'Done'],
+      currentStep: _step,
+      errorMessage: _error,
+      isSubmitting: _submitting,
+      submitLabel: sw ? 'Tuma Ripoti' : 'Submit Report',
+      onClose: () => Navigator.of(context).pop(),
+      onBack: () => setState(() {
+        _error = null;
+        _step = (_step - 1).clamp(0, 2);
+      }),
+      onStepTap: (idx) => setState(() {
+        _error = null;
+        _step = idx;
+      }),
+      onNext: _handleNext,
+      onSubmit: _submit,
+      child: _buildStepBody(sw),
+    );
+  }
+
+  Widget _buildStepBody(bool sw) {
+    if (_step == 0) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            value: _selectedProductId.isEmpty ? null : _selectedProductId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: sw ? 'Bidhaa *' : 'Item *',
+              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _qtyCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: sw ? 'Idadi ya Chupa' : 'Quantity',
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-              ),
+            items: widget.stationItems
+                .map((p) => DropdownMenuItem(
+                    value: p.id,
+                    child: Text(p.name, style: const TextStyle(fontSize: 13))))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _selectedProductId = v);
+            },
+          ),
+          const SizedBox(height: 16),
+          MagiqueQuickStepper(
+            value: _quantity,
+            min: 1,
+            presets: const [1, 2, 5],
+            label: sw ? 'Idadi Iliyoharibika' : 'Damaged Quantity',
+            onChanged: (v) => setState(() => _quantity = v),
+          ),
+        ],
+      );
+    }
+
+    if (_step == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _reasonCtrl,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: sw ? 'Sababu *' : 'Reason *',
+              hintText:
+                  sw ? 'mf. Chupa imeanguka wakati wa huduma' : 'e.g. Dropped bottle during service',
+              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _reasonCtrl,
-              decoration: InputDecoration(
-                labelText: sw ? 'Sababu (Lazima)' : 'Reason / Circumstance',
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(sw ? 'Ghairi' : 'Cancel')),
-        ElevatedButton(
-          onPressed: _submitting ? null : _submit,
-          style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerRed, foregroundColor: Colors.white, elevation: 0),
-          child: Text(sw ? 'Tuma Ripoti' : 'Submit Claim'),
-        ),
+          ),
+        ],
+      );
+    }
+
+    return MagiqueStepDoneView(
+      title: sw ? 'Ripoti Imetumwa!' : 'Breakage Logged!',
+      subtitle: sw
+          ? 'Taarifa imewekwa kwenye kumbukumbu za ukaguzi.'
+          : 'Recorded in the shift audit log.',
+      summaryItems: [
+        MapEntry(sw ? 'Bidhaa' : 'Item', _selectedItemName),
+        MapEntry(sw ? 'Idadi' : 'Quantity', '$_quantity'),
+        MapEntry(sw ? 'Sababu' : 'Reason', _reasonCtrl.text.trim()),
       ],
     );
   }

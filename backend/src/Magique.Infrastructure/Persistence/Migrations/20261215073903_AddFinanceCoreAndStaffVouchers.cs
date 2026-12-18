@@ -11,85 +11,19 @@ namespace Magique.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "AdditionalBusinessUnitIdsCsv",
-                schema: "iam",
-                table: "users",
-                type: "text",
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "SecondaryRolesCsv",
-                schema: "iam",
-                table: "users",
-                type: "text",
-                nullable: true);
-
-            migrationBuilder.AddColumn<Guid>(
-                name: "FinancialAccountId",
-                schema: "finance",
-                table: "payments",
-                type: "uuid",
-                nullable: true);
-
-            migrationBuilder.AddColumn<Guid>(
-                name: "JournalEntryId",
-                schema: "finance",
-                table: "payments",
-                type: "uuid",
-                nullable: true);
-
-            migrationBuilder.AddColumn<decimal>(
-                name: "WithholdingTaxTzs",
-                schema: "finance",
-                table: "payments",
-                type: "numeric",
-                nullable: false,
-                defaultValue: 0m);
-
-            migrationBuilder.AddColumn<Guid>(
-                name: "JournalEntryId",
-                schema: "finance",
-                table: "invoices",
-                type: "uuid",
-                nullable: true);
-
-            migrationBuilder.AddColumn<DateTime>(
-                name: "CurrentDueReturnAtUtc",
-                schema: "assets",
-                table: "asset_items",
-                type: "timestamp without time zone",
-                nullable: true);
-
-            migrationBuilder.AddColumn<bool>(
-                name: "IsLongTermCustody",
-                schema: "assets",
-                table: "asset_items",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false);
-
-            migrationBuilder.AddColumn<string>(
-                name: "DurationLabel",
-                schema: "assets",
-                table: "asset_checkout_logs",
-                type: "text",
-                nullable: true);
-
-            migrationBuilder.AddColumn<DateTime>(
-                name: "ExpectedReturnAtUtc",
-                schema: "assets",
-                table: "asset_checkout_logs",
-                type: "timestamp without time zone",
-                nullable: true);
-
-            migrationBuilder.AddColumn<bool>(
-                name: "IsLongTermCustody",
-                schema: "assets",
-                table: "asset_checkout_logs",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false);
+            migrationBuilder.Sql(@"
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""AdditionalBusinessUnitIdsCsv"" text;
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""SecondaryRolesCsv"" text;
+                ALTER TABLE finance.payments ADD COLUMN IF NOT EXISTS ""FinancialAccountId"" uuid;
+                ALTER TABLE finance.payments ADD COLUMN IF NOT EXISTS ""JournalEntryId"" uuid;
+                ALTER TABLE finance.payments ADD COLUMN IF NOT EXISTS ""WithholdingTaxTzs"" numeric NOT NULL DEFAULT 0;
+                ALTER TABLE finance.invoices ADD COLUMN IF NOT EXISTS ""JournalEntryId"" uuid;
+                ALTER TABLE assets.asset_items ADD COLUMN IF NOT EXISTS ""CurrentDueReturnAtUtc"" timestamp without time zone;
+                ALTER TABLE assets.asset_items ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" boolean NOT NULL DEFAULT FALSE;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""DurationLabel"" text;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""ExpectedReturnAtUtc"" timestamp without time zone;
+                ALTER TABLE assets.asset_checkout_logs ADD COLUMN IF NOT EXISTS ""IsLongTermCustody"" boolean NOT NULL DEFAULT FALSE;
+            ");
 
             migrationBuilder.CreateTable(
                 name: "chart_of_accounts",

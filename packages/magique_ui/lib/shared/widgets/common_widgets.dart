@@ -27,11 +27,7 @@ class MagiqueLogo extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF0F2038), Color(0xFF1E3A8A)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(size * 0.28),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.18),
@@ -51,9 +47,10 @@ class MagiqueLogo extends StatelessWidget {
             ],
           ),
           padding: EdgeInsets.all(size * 0.18),
-          child: CustomPaint(
-            size: Size(size * 0.64, size * 0.64),
-            painter: _MagiqueNetworkMarkPainter(),
+          child: Image.asset(
+            'assets/images/magique-mark.png',
+            package: 'magique_ui',
+            fit: BoxFit.contain,
           ),
         ),
         if (showText) ...[
@@ -90,63 +87,6 @@ class MagiqueLogo extends StatelessWidget {
   }
 }
 
-/// Crisp vector emblem for Magique Group: Interconnected 5-node network forming the iconic 'M'
-class _MagiqueNetworkMarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // 5 Key Nodes of the 'M'
-    final p1 = Offset(w * 0.12, h * 0.76); // bottom-left
-    final p2 = Offset(w * 0.26, h * 0.22); // top-left peak
-    final p3 = Offset(w * 0.50, h * 0.58); // center valley
-    final p4 = Offset(w * 0.74, h * 0.22); // top-right peak
-    final p5 = Offset(w * 0.88, h * 0.76); // bottom-right
-
-    // Connecting Bridge Lines with vibrant cyan-to-sapphire gradient
-    final strokePaint = Paint()
-      ..shader = const LinearGradient(
-        colors: [Color(0xFF00E5FF), Color(0xFF3B82F6), Color(0xFF60A5FA)],
-        begin: Alignment.bottomLeft,
-        end: Alignment.topRight,
-      ).createShader(Rect.fromLTWH(0, 0, w, h))
-      ..strokeWidth = w * 0.15
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = Path()
-      ..moveTo(p1.dx, p1.dy)
-      ..lineTo(p2.dx, p2.dy)
-      ..lineTo(p3.dx, p3.dy)
-      ..lineTo(p4.dx, p4.dy)
-      ..lineTo(p5.dx, p5.dy);
-
-    canvas.drawPath(path, strokePaint);
-
-    // Node circles with white center accents
-    final nodePaint = Paint()
-      ..color = const Color(0xFF00E5FF)
-      ..style = PaintingStyle.fill;
-
-    final innerDotPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-
-    final radius = w * 0.13;
-    final innerRadius = w * 0.05;
-
-    for (final p in [p1, p2, p3, p4, p5]) {
-      canvas.drawCircle(p, radius, nodePaint);
-      canvas.drawCircle(p, innerRadius, innerDotPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
 /// Logo badge alias for legacy usages
 typedef MagiqueLogoBadge = MagiqueLogo;
 
@@ -154,15 +94,17 @@ class ModulePageHeader extends StatelessWidget {
   final String eyebrow;
   final String title;
   final String subtitle;
+  final bool showEyebrow;
   final Widget? trailing;
   final List<Widget>? actions;
   final Color? accentColor;
 
   const ModulePageHeader({
     super.key,
-    required this.eyebrow,
+    this.eyebrow = '',
     required this.title,
-    required this.subtitle,
+    this.subtitle = '',
+    this.showEyebrow = false,
     this.trailing,
     this.actions,
     this.accentColor,
@@ -172,47 +114,51 @@ class ModulePageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = accentColor ?? AppColors.primaryBlue;
     final isMobile = Responsive.isMobile(context);
+    final hasEyebrow = showEyebrow && eyebrow.trim().isNotEmpty;
+    final hasSubtitle = subtitle.trim().isNotEmpty;
 
     final titleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.1),
-            borderRadius: AppRadius.radiusPill,
-            border: Border.all(color: accent.withValues(alpha: 0.22)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  eyebrow.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+        if (hasEyebrow) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.1),
+              borderRadius: AppRadius.radiusPill,
+              border: Border.all(color: accent.withValues(alpha: 0.22)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
                     color: accent,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.1,
+                    shape: BoxShape.circle,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    eyebrow.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ],
         Text(
           title,
           style: TextStyle(
@@ -223,15 +169,17 @@ class ModulePageHeader extends StatelessWidget {
             height: 1.2,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: isMobile ? 12.5 : 13.5,
-            height: 1.35,
+        if (hasSubtitle) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: isMobile ? 12.5 : 13.5,
+              height: 1.35,
+            ),
           ),
-        ),
+        ],
       ],
     );
 
@@ -428,20 +376,31 @@ class StatusBadge extends StatelessWidget {
 
   static String formatStatusText(String raw) {
     final lower = raw.trim().toLowerCase();
-    if (lower == 'atworkshoprepair' || lower == 'workshoprepair' || lower == 'workshop repair' || lower == 'inrepair') {
-      return 'Workshop Repair';
+    if (lower == 'atworkshoprepair' ||
+        lower == 'workshoprepair' ||
+        lower == 'workshop repair' ||
+        lower == 'inrepair' ||
+        lower == 'in repair') {
+      return 'In Repair';
     }
-    if (lower == 'personalcustody' || lower == 'personal custody') {
-      return 'Personal Custody';
+    if (lower == 'personalcustody' ||
+        lower == 'personal custody' ||
+        lower == 'withstaff' ||
+        lower == 'with staff') {
+      return 'With Staff';
     }
     if (lower == 'inuse' || lower == 'in use') {
       return 'In Use';
     }
-    if (lower == 'onlocation' || lower == 'on location (gig)' || lower == 'onlocationgig') {
-      return 'On Location (Gig)';
+    if (lower == 'onlocation' ||
+        lower == 'on location (gig)' ||
+        lower == 'onlocationgig' ||
+        lower == 'atevent' ||
+        lower == 'at event') {
+      return 'At Event';
     }
     if (lower == 'maintenance') {
-      return 'Maintenance';
+      return 'In Repair';
     }
     if (lower == 'damaged') {
       return 'Damaged';
@@ -449,11 +408,26 @@ class StatusBadge extends StatelessWidget {
     if (lower == 'reserved' || lower == 'booked') {
       return 'Reserved';
     }
-    if (lower == 'available') {
-      return 'Available';
+    if (lower == 'available' || lower == 'instore' || lower == 'in store') {
+      return 'In Store';
     }
     if (lower == 'retired') {
       return 'Retired';
+    }
+    if (lower == 'pendingactivation' || lower == 'pending activation') {
+      return 'Pending';
+    }
+    if (lower == 'outstanding' || lower == 'unpaid') {
+      return 'Unpaid';
+    }
+    if (lower == 'paid') {
+      return 'Paid';
+    }
+    if (lower == 'overdue') {
+      return 'Overdue';
+    }
+    if (lower == 'partial' || lower == 'partiallypaid' || lower == 'partially paid') {
+      return 'Partial';
     }
     // Clean up generic PascalCase
     return raw.replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (m) => ' ');
@@ -470,18 +444,54 @@ class StatusBadge extends StatelessWidget {
     if (color != null) {
       textColor = color!;
       bgColor = backgroundColor ?? color!.withValues(alpha: 0.12);
-    } else if (lower.contains('reserved') || lower.contains('booked')) {
-      textColor = const Color(0xFFD97706); // Amber/Orange
-      bgColor = const Color(0xFFFEF3C7);
-    } else if (lower.contains('active') || lower.contains('available') || lower.contains('paid') || lower.contains('verified')) {
-      textColor = AppColors.successGreen;
-      bgColor = AppColors.successGreen.withValues(alpha: 0.12);
-    } else if (lower.contains('pending') || lower.contains('sent') || lower.contains('transit') || lower.contains('custody') || lower.contains('maintenance')) {
-      textColor = AppColors.warningAmber;
-      bgColor = AppColors.warningAmber.withValues(alpha: 0.12);
-    } else if (lower.contains('locked') || lower.contains('overdue') || lower.contains('repair') || lower.contains('rejected') || lower.contains('damaged')) {
+    } else if (lower.contains('locked') ||
+        lower.contains('overdue') ||
+        lower.contains('unpaid') ||
+        lower.contains('outstanding') ||
+        lower.contains('repair') ||
+        lower.contains('maintenance') ||
+        lower.contains('out of stock') ||
+        lower.contains('rejected') ||
+        lower.contains('damaged') ||
+        lower.contains('retired') ||
+        lower.contains('cancelled')) {
       textColor = AppColors.dangerRed;
-      bgColor = AppColors.dangerRed.withValues(alpha: 0.12);
+      bgColor = AppColors.dangerRedBg;
+    } else if (lower.contains('active') ||
+        lower.contains('available') ||
+        lower.contains('in store') ||
+        lower.contains('instore') ||
+        lower.contains('paid') && !lower.contains('unpaid') && !lower.contains('partial') ||
+        lower.contains('verified') ||
+        lower.contains('approved') ||
+        lower.contains('ready') ||
+        lower.contains('clean') ||
+        lower.contains('served') ||
+        lower.contains('completed') ||
+        lower.contains('returned')) {
+      textColor = AppColors.successGreen;
+      bgColor = AppColors.successGreenBg;
+    } else if (lower.contains('reserved') ||
+        lower.contains('booked') ||
+        lower.contains('pending') ||
+        lower.contains('sent') ||
+        lower.contains('transit') ||
+        lower.contains('custody') ||
+        lower.contains('with staff') ||
+        lower.contains('withstaff') ||
+        lower.contains('in use') ||
+        lower.contains('inuse') ||
+        lower.contains('on location') ||
+        lower.contains('onlocation') ||
+        lower.contains('at event') ||
+        lower.contains('atevent') ||
+        lower.contains('partial') ||
+        lower.contains('waiting') ||
+        lower.contains('draft') ||
+        lower.contains('proforma') ||
+        lower.contains('pro-forma')) {
+      textColor = AppColors.warningAmber;
+      bgColor = AppColors.warningAmberBg;
     } else {
       textColor = AppColors.textSecondary;
       bgColor = AppColors.subtleSurface;

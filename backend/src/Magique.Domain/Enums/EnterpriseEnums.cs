@@ -37,7 +37,10 @@ public enum BarStockMovementType
     RecipeDepletion = 4,
     DirectSale = 5,
     WastageOrBreakage = 6,
-    BlindAuditVariance = 7
+    BlindAuditVariance = 7,
+    StockAdjustment = 8,
+    InterVenueTransferOut = 9,
+    InterVenueTransferIn = 10
 }
 
 public enum BarOrderStatus
@@ -61,7 +64,9 @@ public enum BarStationType
 public enum BarPaymentMode
 {
     PayFirst = 1,
-    OpenTab = 2
+    OpenTab = 2,
+    DepositFirst = 3,
+    AuthorizedCreditOnly = 4
 }
 
 public enum BarPaymentStatus
@@ -156,4 +161,72 @@ public enum HardwareProtocol
     Zpl = 3,
     Pdf = 4,
     HidKeyboard = 5
+}
+
+public enum VenueZoneMode
+{
+    TableFree = 1,
+    TableTracked = 2
+}
+
+public enum VenueTableFloorStatus
+{
+    Free = 1,
+    Occupied = 2,
+    NeedsClearing = 3
+}
+
+public enum BarDiscountType
+{
+    FreeDrink = 1,
+    PercentOff = 2,
+    FixedTzs = 3
+}
+
+public enum BarCashCustodyStatus
+{
+    Unpaid = 0,
+    Collected = 1,
+    Submitted = 2,
+    Confirmed = 3,
+    PartiallyConfirmed = 4,
+    Disputed = 5,
+    Settled = 6,
+    Reversed = 7
+}
+
+public enum BarShiftScheduleType
+{
+    Morning = 1,
+    Afternoon = 2,
+    Evening = 3,
+    Night = 4,
+    Overnight = 5,
+    Weekend = 6,
+    SpecialEvent = 7,
+    Emergency = 8
+}
+
+public enum BarPolicyScope
+{
+    CounterTemporary = 1,
+    CounterPermanent = 2,
+    VenueZone = 3,
+    VenueDefault = 4,
+    GroupMandatory = 5
+}
+
+public enum BarAlertSeverity
+{
+    Info = 1,
+    Warning = 2,
+    Critical = 3
+}
+
+public enum BarInvestigationStatus
+{
+    Open = 1,
+    UnderReview = 2,
+    Resolved = 3,
+    Dismissed = 4
 }

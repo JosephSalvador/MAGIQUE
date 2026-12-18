@@ -13,7 +13,9 @@ on:
 
 jobs:
   build-and-deploy-web:
-    name: Build & Deploy Flutter Web (magique.joberthix.xyz)
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    name: Build & Deploy Flutter Web (app.magiquegroup.com)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -41,15 +43,22 @@ jobs:
         working-directory: apps/magique_portal
         run: |
           flutter build web --release --no-tree-shake-icons \
-            --dart-define=API_URL=${{ vars.API_URL || 'https://magique-api.joberthix.xyz' }}
+            --dart-define=API_URL=https://api.magiquegroup.com
 
-      - name: Deploy to Cloudflare Pages
+      - name: Wait for production API
+        run: curl -fsS --retry 60 --retry-delay 10 --retry-all-errors --max-time 15 https://api.magiquegroup.com/health >/dev/null
+      - name: Ensure staff production project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash .github/scripts/ensure-pages-project.sh magique-group-production
+      - name: Publish staff production project
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/magique_portal/build/web --project-name=magique-business-os --branch=main
+          command: pages deploy apps/magique_portal/build/web --project-name=magique-group-production --branch=main
 
       - name: Verify live Flutter Web deployment
         run: |
-          curl -fsSI --retry 4 --retry-delay 5 https://magique.joberthix.xyz | head -n 5
+          echo "Connect app.magiquegroup.com in the new Pages project after the first deployment."

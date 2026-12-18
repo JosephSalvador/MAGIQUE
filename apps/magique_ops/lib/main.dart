@@ -87,6 +87,9 @@ class _MagiqueOpsAppState extends State<MagiqueOpsApp> {
     return MaterialApp(
       title: 'Magique Field & Asset Ops',
       debugShowCheckedModeBanner: false,
+      locale: _appState.currentLocale,
+      supportedLocales: MagiqueL10n.supportedLocales,
+      localizationsDelegates: MagiqueL10n.localizationsDelegates,
       scrollBehavior: const _OpsScrollBehavior(),
       theme: AppTheme.lightTheme,
       home: home,
@@ -127,27 +130,30 @@ class _OpsRoleBlockedView extends StatelessWidget {
                   const Icon(Icons.lock_person_outlined, size: 44, color: AppColors.warningAmber),
                   const SizedBox(height: 14),
                   Text(
-                    isSwahili ? 'Akaunti Hii Si ya Field Ops' : 'Field Ops Access Not Permitted',
+                    isSwahili ? 'Huruhusiwi Hapa' : 'Access Restricted',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     isSwahili
-                        ? 'Cheo chako (${persona.title}) hakitumii App ya Stoo & Vifaa. Tafadhali tumia Bar POS App au Web Portal.'
-                        : 'Your role (${persona.title}) does not operate Field & Asset Ops. Please sign in on Bar POS or Web Portal.',
+                        ? '${persona.title} · Tumia POS au Portal'
+                        : '${persona.title} · Use POS or Portal',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.45),
                   ),
                   const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    onPressed: onSignOut,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
+                  SizedBox(
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: onSignOut,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      label: Text(isSwahili ? 'Ondoka' : 'Sign Out'),
                     ),
-                    icon: const Icon(Icons.logout_rounded, size: 18),
-                    label: Text(isSwahili ? 'Ondoka & Badili Akaunti' : 'Sign Out & Switch Account'),
                   ),
                 ],
               ),

@@ -74,8 +74,10 @@ public static class Permissions
     public const string FinanceBudgetsManage = "finance:budgets-manage";
     public const string FinanceApRead = "finance:ap-read";
     public const string FinanceApManage = "finance:ap-manage";
+    public const string FinanceApApprove = "finance:ap-approve";
     public const string FinanceApPay = "finance:ap-pay";
     public const string FinanceTreasuryManage = "finance:treasury-manage";
+    public const string FinancePayrollRead = "finance:payroll-read";
     public const string FinancePayrollRun = "finance:payroll-run";
     public const string FinancePayrollApprove = "finance:payroll-approve";
 }

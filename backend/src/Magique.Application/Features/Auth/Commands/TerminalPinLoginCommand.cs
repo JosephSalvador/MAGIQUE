@@ -15,7 +15,10 @@ public record TerminalPinLoginCommand(
     string EmployeeCodeOrEmail,
     string Pin,
     string? TerminalCode = null,
-    string? ClientIp = null
+    string? ClientIp = null,
+    string? SelectedRole = null,
+    Guid? TerminalBusinessUnitId = null,
+    string? TerminalDeviceToken = null
 ) : IRequest<LoginResponse>;
 
 public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCommand, LoginResponse>
@@ -89,6 +92,58 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
         if (user.AccountStatus != AccountStatus.Active)
         {
             throw new UnauthorizedAccessException($"Account is not active (Status: {user.AccountStatus}). Terminal access denied.");
+        }
+
+        // 1B. Strict POS Venue / Terminal Binding Verification
+        Guid? resolvedVenueId = request.TerminalBusinessUnitId;
+        if (!string.IsNullOrWhiteSpace(request.TerminalDeviceToken))
+        {
+            var deviceToken = request.TerminalDeviceToken.Trim();
+            var terminal = await _dbContext.PosTerminals
+                .FirstOrDefaultAsync(t => t.DeviceToken == deviceToken, cancellationToken);
+            if (terminal == null || !terminal.IsActive || !terminal.IsPaired)
+            {
+                throw new UnauthorizedAccessException("This POS terminal has been revoked or is not paired. Contact your Bar Manager to re-pair.");
+            }
+            resolvedVenueId = terminal.BusinessUnitId;
+            terminal.LastSeenAt = DateTime.UtcNow;
+        }
+
+        if (resolvedVenueId.HasValue && resolvedVenueId.Value != Guid.Empty)
+        {
+            var venue = await _dbContext.BusinessUnits
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == resolvedVenueId.Value && b.IsActive && !b.IsDeleted, cancellationToken);
+
+            if (venue == null || !venue.HasModule(AppModule.BarInventory))
+            {
+                throw new UnauthorizedAccessException("This venue does not have the Bar & POS module enabled.");
+            }
+
+            bool venueAuthorized =
+                user.Scope == UserScope.Global ||
+                (user.Scope == UserScope.Category && string.Equals(user.AssignedCategory, venue.Category, StringComparison.OrdinalIgnoreCase)) ||
+                user.GetAllBusinessUnitIds().Contains(venue.Id);
+
+            if (!venueAuthorized)
+            {
+                await _auditService.LogAsync(
+                    action: "TERMINAL_CROSS_VENUE_DENIED",
+                    category: "TERMINAL_SECURITY",
+                    resource: "WorkstationTerminal",
+                    resourceId: request.TerminalCode ?? venue.Code,
+                    actorUserId: user.Id,
+                    actorEmployeeCode: user.EmployeeCode,
+                    actorName: user.FullName,
+                    businessUnitId: venue.Id,
+                    businessUnitName: venue.Name,
+                    isSuccess: false,
+                    failureReason: $"User '{user.FullName}' (assigned to '{user.BusinessUnitName ?? "other"}') attempted POS login at '{venue.Name}'.",
+                    cancellationToken: cancellationToken
+                );
+
+                throw new UnauthorizedAccessException($"Access denied: you are not assigned to '{venue.Name}'. Only staff and managers of this exact bar/venue can sign in on this terminal.");
+            }
         }
 
         // 2. Lockout Check
@@ -178,7 +233,25 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             throw new UnauthorizedAccessException($"Invalid Security PIN. {remaining} attempt(s) remaining before account lockout.");
         }
 
-        // 4. Successful Verification
+        // 4. Resolve active role for this shift (multi-role support: strictly scoped to SelectedRole)
+        var assignedRoles = user.GetAllAssignedRoles();
+        var activeRole = user.Role;
+        if (!string.IsNullOrWhiteSpace(request.SelectedRole))
+        {
+            var normalizedSelected = request.SelectedRole
+                .Replace(" ", string.Empty)
+                .Replace("_", string.Empty)
+                .Replace("-", string.Empty)
+                .Trim();
+            if (!Enum.TryParse<UserRole>(normalizedSelected, true, out var requestedRole) ||
+                !assignedRoles.Contains(requestedRole))
+            {
+                throw new UnauthorizedAccessException($"Role '{request.SelectedRole}' is not assigned to this staff account.");
+            }
+            activeRole = requestedRole;
+        }
+
+        // 5. Successful Verification
         user.RecordSuccessfulPinVerification();
         user.LastLoginAt = DateTime.UtcNow;
         if (!string.IsNullOrEmpty(request.ClientIp))
@@ -187,9 +260,9 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
         }
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // 5. Generate Session Token
-        var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus);
-        var token = _jwtTokenGenerator.GenerateToken(user, authorizedModules);
+        // 6. Generate Session Token scoped strictly to activeRole
+        var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(activeRole, user.AccountStatus);
+        var token = _jwtTokenGenerator.GenerateToken(user, authorizedModules, activeRole);
 
         await _auditService.LogAsync(
             action: "TERMINAL_LOGIN_SUCCESS",
@@ -205,11 +278,14 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             metadataJson: JsonSerializer.Serialize(new
             {
                 Terminal = request.TerminalCode ?? "POS-SHARED",
+                ActiveRole = activeRole.ToString(),
                 Ip = request.ClientIp ?? "127.0.0.1",
                 Timestamp = DateTime.UtcNow
             }),
             cancellationToken: cancellationToken
         );
+
+        var secondaryRoleNames = assignedRoles.Where(r => r != user.Role).Select(r => r.ToString()).ToList();
 
         var personaDto = new UserPersonaDto(
             user.Id,
@@ -219,8 +295,8 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             user.Email,
             user.PhoneNumber,
             user.Department,
-            user.Role,
-            user.Role.ToString(),
+            activeRole,
+            activeRole.ToString(),
             user.Scope,
             user.Scope.ToString(),
             user.BusinessUnitId,
@@ -233,7 +309,10 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             user.PinResetDue,
             user.LastLoginAt,
             user.CreatedAt,
-            HasPin: true
+            HasPin: true,
+            SecondaryRoles: secondaryRoleNames,
+            AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
+            MustChangePassword: user.MustChangePassword
         );
 
         return new LoginResponse(token, personaDto);

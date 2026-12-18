@@ -6,11 +6,7 @@ import 'package:magique_core/core/models/paged_response.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/state/invoice_state.dart';
 import 'package:magique_core/core/state/server_paged_controller.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/core/utils/responsive.dart';
-import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
+import 'package:magique_ui/magique_ui.dart';
 import 'invoice_detail_drawer.dart';
 
 class ClientDatabaseView extends StatefulWidget {
@@ -77,14 +73,16 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
 
   @override
   Widget build(BuildContext context) {
+    final sw = widget.state.appState.isSwahili;
     final clients = widget.state.clients;
     final useServer = _hasLiveAuth && _pagedController.hasServerData;
 
     return MagiqueDataTable<ClientProfile>(
       items: useServer ? _pagedController.items : clients,
       itemId: (c) => c.id,
-      title: 'Corporate Clients',
+      title: sw ? 'Wateja' : 'Clients',
       subtitle: null,
+      isSwahili: sw,
       isLoading: _pagedController.isLoading,
       serverPagination: useServer
           ? MagiqueServerPaginationConfig.fromController(_pagedController)
@@ -93,7 +91,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
       initialPageSize: 10,
       initialSortColumnIndex: 0,
       initialSortAscending: true,
-      searchHint: 'Search client name, TIN, address...',
+      searchHint: sw ? 'Tafuta mteja...' : 'Search client...',
       searchMatcher: (c, q) {
         return c.name.toLowerCase().contains(q) ||
             (c.tinNumber != null && c.tinNumber!.toLowerCase().contains(q)) ||
@@ -107,11 +105,14 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primaryBlue,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            visualDensity: VisualDensity.compact,
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           ),
-          icon: const Icon(Icons.add_rounded, size: 16),
-          label: const Text('Add Client', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          icon: const Icon(Icons.add_rounded, size: 17),
+          label: Text(
+            sw ? 'Ongeza Mteja' : 'Add Client',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+          ),
         ),
       ],
       mobileCardBuilder: (context, client) => Container(
@@ -137,7 +138,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                 OutlinedButton.icon(
                   onPressed: () => _showClientStatement(client),
                   icon: const Icon(Icons.picture_as_pdf, size: 13),
-                  label: const Text('Statement', style: TextStyle(fontSize: 11)),
+                  label: Text(sw ? 'Taarifa' : 'Statement', style: const TextStyle(fontSize: 11)),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     visualDensity: VisualDensity.compact,
@@ -147,7 +148,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
             ),
             const SizedBox(height: 6),
             Text(
-              'TIN: ${client.tinNumber ?? "N/A"} · ${client.contactPerson ?? "General Contact"}',
+              '${client.tinNumber ?? "—"} · ${client.contactPerson ?? client.phone ?? "—"}',
               style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
             ),
             const SizedBox(height: 2),
@@ -161,7 +162,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
       columns: [
         MagiqueTableColumn<ClientProfile>(
           id: 'name',
-          label: 'CLIENT NAME',
+          label: sw ? 'JINA' : 'NAME',
           sortable: true,
           comparator: (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           cellBuilder: (context, client) => Column(
@@ -182,7 +183,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
         ),
         MagiqueTableColumn<ClientProfile>(
           id: 'tin',
-          label: 'TIN NUMBER',
+          label: 'TIN',
           sortable: true,
           comparator: (a, b) => (a.tinNumber ?? '').compareTo(b.tinNumber ?? ''),
           cellBuilder: (context, client) => Container(
@@ -193,7 +194,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
               border: Border.all(color: AppColors.borderLight),
             ),
             child: Text(
-              client.tinNumber ?? 'N/A',
+              client.tinNumber ?? '—',
               style: AppTypography.tabularStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -204,7 +205,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
         ),
         MagiqueTableColumn<ClientProfile>(
           id: 'address',
-          label: 'ADDRESS',
+          label: sw ? 'ANWANI' : 'ADDRESS',
           sortable: true,
           comparator: (a, b) => a.billingAddress.compareTo(b.billingAddress),
           cellBuilder: (context, client) => Text(
@@ -214,22 +215,22 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
         ),
         MagiqueTableColumn<ClientProfile>(
           id: 'email',
-          label: 'CONTACT / EMAIL',
+          label: sw ? 'MAWASILIANO' : 'CONTACT',
           cellBuilder: (context, client) => Text(
-            client.email ?? client.contactPerson ?? '—',
+            client.phone ?? client.email ?? client.contactPerson ?? '—',
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ),
         MagiqueTableColumn<ClientProfile>(
           id: 'actions',
-          label: 'ACTIONS',
+          label: sw ? 'VITENDO' : 'ACTIONS',
           isActionColumn: true,
           cellBuilder: (context, client) => MagiqueRowActionMenu<ClientProfile>(
             item: client,
             primaryAction: OutlinedButton.icon(
               onPressed: () => _showClientStatement(client),
               icon: const Icon(Icons.picture_as_pdf, size: 13),
-              label: const Text('Statement', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              label: Text(sw ? 'Taarifa' : 'Statement', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 visualDensity: VisualDensity.compact,
@@ -238,30 +239,30 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
             actions: [
               if (widget.onCreateInvoiceForClient != null)
                 MagiqueRowAction<ClientProfile>(
-                  label: 'New Invoice for Client',
+                  label: sw ? 'Ankara Mpya' : 'New Invoice',
                   icon: Icons.add_circle_outline_rounded,
                   color: AppColors.primaryBlue,
                   onTap: (c) => widget.onCreateInvoiceForClient!(c),
                 ),
               MagiqueRowAction<ClientProfile>(
-                label: 'Inspect Client 360° Profile',
+                label: sw ? 'Angalia' : 'View',
                 icon: Icons.visibility_outlined,
                 color: AppColors.primaryBlue,
                 onTap: (c) => _showClientDetailDrawer(context, c),
               ),
               MagiqueRowAction<ClientProfile>(
-                label: 'Edit Client KYC',
+                label: sw ? 'Hariri' : 'Edit',
                 icon: Icons.edit_outlined,
                 onTap: (c) => _showAddClientDialog(context, clientToEdit: c),
               ),
               MagiqueRowAction<ClientProfile>(
-                label: 'Generate Statement PDF',
+                label: sw ? 'Pakua PDF' : 'Print Statement',
                 icon: Icons.picture_as_pdf_outlined,
                 color: AppColors.primaryBlue,
                 onTap: (c) => _showClientStatement(c),
               ),
               MagiqueRowAction<ClientProfile>(
-                label: 'Enable Client Portal Access',
+                label: sw ? 'Ufikiaji Portal' : 'Portal Access',
                 icon: Icons.vpn_key_outlined,
                 color: AppColors.tealAccent,
                 onTap: (c) => _showEnablePortalAccessDialog(context, c),
@@ -298,34 +299,37 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
     MagiqueDetailDrawer.show(
       context,
       title: client.name,
-      subtitle: 'TIN: ${client.tinNumber ?? "N/A"} · ${client.contactPerson ?? (sw ? "Mteja wa Kampuni" : "Corporate Account")}',
+      subtitle: client.phone ?? client.tinNumber ?? client.billingAddress,
       icon: Icons.domain_rounded,
       iconColor: AppColors.primaryBlue,
-      badge: StatusBadge(status: balanceDue > 0 ? 'OUTSTANDING' : 'PAID'),
+      badge: MagiqueStatusBadge.trafficLight(
+        status: balanceDue > 0 ? (sw ? 'Anadaiwa' : 'Unpaid') : (sw ? 'Amelipa' : 'Paid'),
+        tone: balanceDue > 0 ? TrafficLightTone.red : TrafficLightTone.green,
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Corporate KYC Details
           MagiqueDetailSection(
-            title: sw ? 'Taarifa za Usajili wa Mteja (KYC)' : 'Corporate Client KYC Profile',
+            title: sw ? 'Taarifa za Mteja' : 'Client Info',
             children: [
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Jina la Kampuni' : 'Company Name',
+                label: sw ? 'Jina' : 'Name',
                 value: client.name,
               ),
-              MagiqueDetailKeyValueRow(
-                label: 'TIN Number',
-                value: client.tinNumber ?? 'N/A',
-                isTabular: true,
-              ),
+              if (client.tinNumber != null && client.tinNumber!.isNotEmpty)
+                MagiqueDetailKeyValueRow(
+                  label: 'TIN',
+                  value: client.tinNumber!,
+                  isTabular: true,
+                ),
               if (client.vrnNumber != null && client.vrnNumber!.isNotEmpty)
                 MagiqueDetailKeyValueRow(
-                  label: 'VRN Number',
+                  label: 'VRN',
                   value: client.vrnNumber!,
                   isTabular: true,
                 ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Anwani ya Malipo' : 'Billing Address',
+                label: sw ? 'Anwani' : 'Address',
                 value: client.billingAddress,
               ),
               if (client.phone != null && client.phone!.isNotEmpty)
@@ -336,18 +340,18 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                 ),
               if (client.contactPerson != null)
                 MagiqueDetailKeyValueRow(
-                  label: sw ? 'Msimamizi / Mhusika' : 'Contact Person',
+                  label: sw ? 'Mhusika' : 'Contact',
                   value: client.contactPerson!,
                 ),
               if (client.email != null)
                 MagiqueDetailKeyValueRow(
-                  label: sw ? 'Barua Pepe' : 'Billing Email',
+                  label: sw ? 'Barua Pepe' : 'Email',
                   value: client.email!,
                   showDivider: client.maxCreditLimit != null,
                 ),
               if (client.maxCreditLimit != null)
                 MagiqueDetailKeyValueRow(
-                  label: sw ? 'Kikomo cha Mkopo' : 'Credit Limit',
+                  label: sw ? 'Kikomo' : 'Credit Limit',
                   value: formatTzs(client.maxCreditLimit!),
                   isTabular: true,
                   showDivider: false,
@@ -356,23 +360,22 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // 2. Client Financial Summary
           MagiqueDetailSection(
-            title: sw ? 'Muhtasari wa Akaunti (TZS)' : 'Account Balance Summary',
+            title: sw ? 'Muhtasari' : 'Account Totals',
             children: [
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Jumla ya Ankara (${billableInvoices.length})' : 'Total Billed (${billableInvoices.length} Invoices)',
+                label: sw ? 'Jumla (${billableInvoices.length})' : 'Total Billed (${billableInvoices.length})',
                 value: formatTzs(totalBilled),
                 isTabular: true,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Jumla Iliyolipwa' : 'Total Collected',
+                label: sw ? 'Imelipwa' : 'Paid',
                 value: formatTzs(totalPaid),
                 isTabular: true,
                 valueColor: AppColors.successGreen,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Salio Linalodaiwa' : 'Outstanding Balance Due',
+                label: sw ? 'Salio' : 'Balance Due',
                 value: formatTzs(balanceDue),
                 isTabular: true,
                 valueColor: balanceDue > 0 ? AppColors.dangerRed : AppColors.successGreen,
@@ -388,7 +391,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            sw ? 'Matumizi ya Kikomo cha Mkopo' : 'Credit Limit Utilization',
+                            sw ? 'Mkopo Uliotumika' : 'Credit Used',
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMuted),
                           ),
                           Text(
@@ -396,7 +399,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                             style: AppTypography.tabularStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: balanceDue > client.maxCreditLimit! ? AppColors.dangerRed : AppColors.primaryBlue,
+                              color: balanceDue > client.maxCreditLimit! ? AppColors.dangerRed : AppColors.warningAmber,
                             ),
                           ),
                         ],
@@ -409,7 +412,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                           minHeight: 6,
                           backgroundColor: AppColors.subtleSurface,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            balanceDue > client.maxCreditLimit! ? AppColors.dangerRed : AppColors.primaryBlue,
+                            balanceDue > client.maxCreditLimit! ? AppColors.dangerRed : AppColors.warningAmber,
                           ),
                         ),
                       ),
@@ -420,11 +423,10 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
             ],
           ),
 
-          // 3. Recent Invoices for this Client
           if (clientInvoices.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             MagiqueDetailSection(
-              title: sw ? 'Historia ya Ankara za Mteja' : 'Client Invoice Ledger',
+              title: sw ? 'Ankara za Mteja' : 'Recent Bills',
               children: [
                 for (final inv in clientInvoices.take(8))
                   InkWell(
@@ -455,7 +457,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                                   ),
                                 ),
                                 Text(
-                                  'Due: ${inv.dueDate.toString().split(" ")[0]}',
+                                  '${sw ? "Mwisho" : "Due"}: ${inv.dueDate.toString().split(" ")[0]}',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: AppColors.textMuted,
@@ -464,7 +466,20 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
                               ],
                             ),
                           ),
-                          StatusBadge(status: inv.formattedStatus),
+                          MagiqueStatusBadge.trafficLight(
+                            status: inv.status == InvoiceStatus.paid
+                                ? (sw ? 'Imelipwa' : 'Paid')
+                                : (inv.isOverdue || inv.status == InvoiceStatus.cancelled
+                                    ? (inv.status == InvoiceStatus.cancelled
+                                        ? (sw ? 'Imefutwa' : 'Void')
+                                        : (sw ? 'Imechelewa' : 'Overdue'))
+                                    : (sw ? 'Inasubiri' : 'Waiting')),
+                            tone: inv.status == InvoiceStatus.paid
+                                ? TrafficLightTone.green
+                                : (inv.isOverdue || inv.status == InvoiceStatus.cancelled
+                                    ? TrafficLightTone.red
+                                    : TrafficLightTone.amber),
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             formatTzs(inv.grandTotal),
@@ -492,6 +507,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: AppColors.primaryBlue.withValues(alpha: 0.45)),
               foregroundColor: AppColors.primaryBlue,
+              minimumSize: const Size(0, 48),
             ),
             icon: const Icon(Icons.add_rounded, size: 15),
             label: Text(sw ? 'Ankara Mpya' : 'New Invoice', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
@@ -504,9 +520,10 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: AppColors.borderMedium),
             foregroundColor: AppColors.textPrimary,
+            minimumSize: const Size(0, 48),
           ),
           icon: const Icon(Icons.edit_outlined, size: 14, color: AppColors.primaryBlue),
-          label: Text(sw ? 'Hariri Mteja' : 'Edit Client', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          label: Text(sw ? 'Hariri' : 'Edit', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
         ),
         ElevatedButton.icon(
           onPressed: () {
@@ -516,15 +533,17 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primaryBlue,
             foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
           ),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
-          label: Text(sw ? 'Chapa Taarifa ya Siku 90 (PDF)' : 'Print 90-Day Statement PDF'),
+          label: Text(sw ? 'Pakua Taarifa' : 'Statement PDF'),
         ),
       ],
     );
   }
 
   void _showClientStatement(ClientProfile client) async {
+    final sw = widget.state.appState.isSwahili;
     try {
       final pdfBytes = await PdfInvoiceService.generateClientStatementPdf(
         client,
@@ -536,7 +555,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error generating statement: $e')),
+          SnackBar(content: Text(sw ? 'Hitilafu ya PDF: $e' : 'PDF Error: $e')),
         );
       }
     }
@@ -555,146 +574,164 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
     final creditLimitCtrl = TextEditingController(
       text: clientToEdit?.maxCreditLimit != null ? clientToEdit!.maxCreditLimit!.toStringAsFixed(0) : '',
     );
+    int step = 0;
+    String? errorMsg;
 
-    showDialog(
+    MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        insetPadding: Responsive.dialogInsetPadding(ctx),
-        title: Text(
-          isEditing ? (sw ? 'Hariri Mteja' : 'Edit Client') : (sw ? 'Sajili Mteja' : 'Add Client'),
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+      width: 540,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => MagiqueStepFormScaffold(
+          title: isEditing ? (sw ? 'Hariri Mteja' : 'Edit Client') : (sw ? 'Ongeza Mteja Mpya' : 'Add Client'),
+          subtitle: sw ? 'Sajili taarifa za mteja na kodi hatua kwa hatua' : 'Register client & tax details step by step',
+          icon: Icons.business_rounded,
+          steps: sw ? const ['Taarifa za Mteja', 'TIN & Mawasiliano', 'Tayari'] : const ['Client Info', 'Tax & Contact', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          submitLabel: sw ? 'Hifadhi Mteja' : 'Save Client',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlgState(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlgState(() {
+            errorMsg = null;
+            step = i;
+          }),
+          onNext: () {
+            if (nameCtrl.text.trim().isEmpty) {
+              setDlgState(() => errorMsg = sw ? 'Weka jina la mteja.' : 'Enter client name.');
+              return;
+            }
+            setDlgState(() {
+              errorMsg = null;
+              step = 1;
+            });
+          },
+          onSubmit: () {
+            final parsedCredit = double.tryParse(creditLimitCtrl.text.trim().replaceAll(',', ''));
+            final client = ClientProfile(
+              id: clientToEdit?.id ?? 'client-${DateTime.now().millisecondsSinceEpoch}',
+              name: nameCtrl.text.trim(),
+              tinNumber: tinCtrl.text.trim().isEmpty ? null : tinCtrl.text.trim(),
+              vrnNumber: vrnCtrl.text.trim().isEmpty ? null : vrnCtrl.text.trim(),
+              billingAddress: addrCtrl.text.trim().isEmpty ? 'Dar es Salaam' : addrCtrl.text.trim(),
+              contactPerson: contactCtrl.text.trim().isEmpty ? null : contactCtrl.text.trim(),
+              email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
+              phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+              maxCreditLimit: (parsedCredit != null && parsedCredit > 0) ? parsedCredit : null,
+            );
+            if (isEditing) {
+              widget.state.updateClient(client);
+            } else {
+              widget.state.addClient(client);
+            }
+            setState(() {});
+            setDlgState(() => step = 2);
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    EnterpriseField(
+                      label: sw ? 'Jina la Mteja / Kampuni' : 'Client Name',
+                      required: true,
+                      child: TextField(
+                        controller: nameCtrl,
+                        decoration: enterpriseInputDecoration(hintText: 'e.g. Serengeti Breweries'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    EnterpriseField(
+                      label: sw ? 'Simu' : 'Phone',
+                      child: TextField(
+                        controller: phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        decoration: enterpriseInputDecoration(hintText: '+255 7XX XXX XXX'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    EnterpriseField(
+                      label: sw ? 'Anwani' : 'Address',
+                      child: TextField(
+                        controller: addrCtrl,
+                        decoration: enterpriseInputDecoration(hintText: 'Dar es Salaam'),
+                      ),
+                    ),
+                  ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: EnterpriseField(
+                                label: 'TIN',
+                                child: TextField(
+                                  controller: tinCtrl,
+                                  decoration: enterpriseInputDecoration(hintText: '100-234-567'),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: EnterpriseField(
+                                label: 'VRN',
+                                child: TextField(
+                                  controller: vrnCtrl,
+                                  decoration: enterpriseInputDecoration(hintText: '40-001234-X'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: EnterpriseField(
+                                label: sw ? 'Mhusika' : 'Contact Person',
+                                child: TextField(
+                                  controller: contactCtrl,
+                                  decoration: enterpriseInputDecoration(hintText: 'Name'),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: EnterpriseField(
+                                label: sw ? 'Barua Pepe' : 'Email',
+                                child: TextField(
+                                  controller: emailCtrl,
+                                  keyboardType: TextInputType.emailAddress,
+                                  decoration: enterpriseInputDecoration(hintText: 'billing@client.com'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        EnterpriseField(
+                          label: sw ? 'Kikomo cha Mkopo (TZS)' : 'Credit Limit (TZS)',
+                          child: TextField(
+                            controller: creditLimitCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: enterpriseInputDecoration(hintText: '10000000'),
+                          ),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: isEditing ? (sw ? 'Mteja Amesasishwa!' : 'Client Updated!') : (sw ? 'Mteja Ameongezwa!' : 'Client Added!'),
+                      summaryItems: [
+                        MapEntry(sw ? 'Mteja' : 'Client', nameCtrl.text.trim()),
+                        if (phoneCtrl.text.trim().isNotEmpty) MapEntry(sw ? 'Simu' : 'Phone', phoneCtrl.text.trim()),
+                        if (tinCtrl.text.trim().isNotEmpty) MapEntry('TIN', tinCtrl.text.trim()),
+                      ],
+                    ),
         ),
-        content: SizedBox(
-          width: Responsive.dialogWidth(ctx, maxWidth: 460),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                EnterpriseField(
-                  label: sw ? 'Jina la Kampuni / Mteja' : 'Client Company Name',
-                  required: true,
-                  child: TextField(
-                    controller: nameCtrl,
-                    decoration: enterpriseInputDecoration(hintText: 'e.g. Serengeti Breweries Ltd'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: EnterpriseField(
-                        label: 'TIN / Registration',
-                        child: TextField(
-                          controller: tinCtrl,
-                          decoration: enterpriseInputDecoration(hintText: 'e.g. 100-234-567'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: EnterpriseField(
-                        label: 'VRN Number',
-                        child: TextField(
-                          controller: vrnCtrl,
-                          decoration: enterpriseInputDecoration(hintText: 'e.g. 40-001234-X'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                EnterpriseField(
-                  label: sw ? 'Anwani ya Malipo' : 'Billing Address',
-                  required: true,
-                  child: TextField(
-                    controller: addrCtrl,
-                    decoration: enterpriseInputDecoration(hintText: 'e.g. Plot 14, Masaki, Dar es Salaam'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: EnterpriseField(
-                        label: sw ? 'Mhusika' : 'Contact Person',
-                        child: TextField(
-                          controller: contactCtrl,
-                          decoration: enterpriseInputDecoration(hintText: 'e.g. Finance Director'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: EnterpriseField(
-                        label: sw ? 'Namba ya Simu' : 'Phone Number',
-                        child: TextField(
-                          controller: phoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          decoration: enterpriseInputDecoration(hintText: '+255 7XX XXX XXX'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: EnterpriseField(
-                        label: sw ? 'Barua Pepe' : 'Billing Email',
-                        child: TextField(
-                          controller: emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: enterpriseInputDecoration(hintText: 'billing@client.com'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: EnterpriseField(
-                        label: sw ? 'Kikomo cha Mkopo (TZS)' : 'Credit Limit (TZS)',
-                        child: TextField(
-                          controller: creditLimitCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: enterpriseInputDecoration(hintText: 'Optional e.g. 10000000'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Ghairi' : 'Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              if (nameCtrl.text.trim().isNotEmpty) {
-                final parsedCredit = double.tryParse(creditLimitCtrl.text.trim().replaceAll(',', ''));
-                final client = ClientProfile(
-                  id: clientToEdit?.id ?? 'client-${DateTime.now().millisecondsSinceEpoch}',
-                  name: nameCtrl.text.trim(),
-                  tinNumber: tinCtrl.text.trim().isEmpty ? null : tinCtrl.text.trim(),
-                  vrnNumber: vrnCtrl.text.trim().isEmpty ? null : vrnCtrl.text.trim(),
-                  billingAddress: addrCtrl.text.trim().isEmpty ? 'Dar es Salaam' : addrCtrl.text.trim(),
-                  contactPerson: contactCtrl.text.trim().isEmpty ? null : contactCtrl.text.trim(),
-                  email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                  maxCreditLimit: (parsedCredit != null && parsedCredit > 0) ? parsedCredit : null,
-                );
-                if (isEditing) {
-                  widget.state.updateClient(client);
-                } else {
-                  widget.state.addClient(client);
-                }
-                Navigator.pop(ctx);
-                setState(() {});
-              }
-            },
-            child: Text(isEditing ? (sw ? 'Hifadhi Mabadiliko' : 'Save Changes') : (sw ? 'Hifadhi Mteja' : 'Save Client')),
-          ),
-        ],
       ),
     );
   }
@@ -709,7 +746,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          sw ? 'Wezesha Client Portal: ${client.name}' : 'Enable Client Portal: ${client.name}',
+          sw ? 'Ufikiaji Portal: ${client.name}' : 'Portal Access: ${client.name}',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
         ),
         content: SizedBox(
@@ -718,7 +755,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               EnterpriseField(
-                label: sw ? 'Barua Pepe ya Kuingia' : 'Client Login Email',
+                label: sw ? 'Barua Pepe' : 'Login Email',
                 required: true,
                 child: TextField(
                   controller: emailCtrl,
@@ -728,7 +765,7 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
               ),
               const SizedBox(height: 10),
               EnterpriseField(
-                label: sw ? 'Jina la Mhusika' : 'Contact Name',
+                label: sw ? 'Jina' : 'Contact Name',
                 child: TextField(
                   controller: nameCtrl,
                   decoration: enterpriseInputDecoration(hintText: client.name),
@@ -736,22 +773,27 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
               ),
               const SizedBox(height: 10),
               EnterpriseField(
-                label: sw ? 'Nenosiri la Awali' : 'Initial Portal Password',
+                label: sw ? 'Nywila' : 'Password',
                 required: true,
                 child: TextField(
                   controller: passCtrl,
                   obscureText: true,
-                  decoration: enterpriseInputDecoration(hintText: 'Min 8 chars, upper/lower/digit/symbol'),
+                  decoration: enterpriseInputDecoration(hintText: '8+ chars'),
                 ),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(sw ? 'Ghairi' : 'Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+            child: Text(sw ? 'Ghairi' : 'Cancel'),
+          ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(sw ? 'Endelea na PIN' : 'Continue with PIN'),
+            child: Text(sw ? 'Endelea' : 'Continue'),
           ),
         ],
       ),
@@ -760,13 +802,12 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
     if (confirmed != true || !context.mounted) return;
     final outcome = await MagiqueStepUpPinDialog.show<Map<String, dynamic>>(
       context: context,
-      title: sw ? 'Idhinisha Ufikiaji wa Client Portal' : 'Authorize Client Portal Access',
-      subtitle: sw
-          ? 'Weka PIN yako kuruhusu ${client.name} kuona ankara zao.'
-          : 'Enter your Step-Up PIN to grant ${client.name} isolated portal access.',
+      title: sw ? 'Idhinisha Ufikiaji' : 'Allow Portal Access',
+      subtitle: client.name,
+      isSwahili: sw,
       summaryReceipt: {
-        'Client': client.name,
-        'Portal Email': emailCtrl.text.trim(),
+        sw ? 'Mteja' : 'Client': client.name,
+        sw ? 'Barua Pepe' : 'Email': emailCtrl.text.trim(),
       },
       authorizerLabel: widget.state.appState.currentPersona.name,
       onAuthorize: (pin) async {
@@ -788,12 +829,12 @@ class _ClientDatabaseViewState extends State<ClientDatabaseView> {
     if (outcome['success'] == true) {
       AppToast.success(
         context,
-        sw ? 'Client Portal imewashwa kwa ${emailCtrl.text.trim()}' : 'Client Portal enabled for ${emailCtrl.text.trim()}',
+        sw ? 'Ufikiaji Umewashwa' : 'Portal Enabled',
       );
     } else {
       AppToast.error(
         context,
-        outcome['error']?.toString() ?? (sw ? 'Imeshindwa kuwasha access' : 'Failed to enable access'),
+        outcome['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'),
       );
     }
   }

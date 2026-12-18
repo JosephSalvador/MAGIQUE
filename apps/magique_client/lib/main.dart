@@ -27,8 +27,13 @@ class _ClientScrollBehavior extends MaterialScrollBehavior {
 /// Magique External Client Portal & Mobile App.
 class MagiqueClientApp extends StatefulWidget {
   final ClientPortalSlice? initialSlice;
+  final bool initialSwahili;
 
-  const MagiqueClientApp({super.key, this.initialSlice});
+  const MagiqueClientApp({
+    super.key,
+    this.initialSlice,
+    this.initialSwahili = true,
+  });
 
   @override
   State<MagiqueClientApp> createState() => _MagiqueClientAppState();
@@ -36,7 +41,7 @@ class MagiqueClientApp extends StatefulWidget {
 
 class _MagiqueClientAppState extends State<MagiqueClientApp> {
   late final ClientPortalSlice _clientSlice = widget.initialSlice ?? ClientPortalSlice();
-  bool _isSwahili = false;
+  late bool _isSwahili = widget.initialSwahili;
 
   @override
   void initState() {
@@ -82,6 +87,9 @@ class _MagiqueClientAppState extends State<MagiqueClientApp> {
     return MaterialApp(
       title: 'Magique Client Portal',
       debugShowCheckedModeBanner: false,
+      locale: Locale(_isSwahili ? 'sw' : 'en'),
+      supportedLocales: MagiqueL10n.supportedLocales,
+      localizationsDelegates: MagiqueL10n.localizationsDelegates,
       scrollBehavior: const _ClientScrollBehavior(),
       theme: AppTheme.lightTheme,
       home: home,
@@ -100,13 +108,15 @@ class _ClientRoleBlockedView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(isSwahili ? AppLanguage.swahili : AppLanguage.english);
+
     return Scaffold(
       backgroundColor: AppColors.workspaceBg,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+            constraints: const BoxConstraints(maxWidth: 380),
             child: Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -117,30 +127,57 @@ class _ClientRoleBlockedView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.lock_person_outlined, size: 44, color: AppColors.warningAmber),
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: TrafficLightTone.red.background,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.lock_person_rounded,
+                      size: 30,
+                      color: TrafficLightTone.red.foreground,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   Text(
-                    isSwahili ? 'Akaunti Hii Si ya Wateja' : 'Internal Staff Account Detected',
+                    isSwahili ? 'Akaunti ya Wafanyakazi' : 'Staff Account',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
-                    isSwahili
-                        ? 'Portal hii ni kwa wateja wa nje pekee. Tafadhali tumia Management Portal au Staff App.'
-                        : 'This portal is strictly for external corporate clients. Please sign in at the internal Management Portal.',
+                    isSwahili ? 'Tumia Mfumo wa Wafanyakazi' : 'Use Staff Portal',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.45),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    onPressed: onSignOut,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: onSignOut,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
+                      ),
+                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      label: Text(
+                        s.signOutTooltip,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                    icon: const Icon(Icons.logout_rounded, size: 18),
-                    label: Text(isSwahili ? 'Ondoka' : 'Sign Out'),
                   ),
                 ],
               ),

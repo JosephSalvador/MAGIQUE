@@ -4,6 +4,22 @@ import 'package:http/http.dart' as http;
 import '../models/app_release_models.dart';
 
 class ApiService {
+  static Future<Map<String, dynamic>> barOfflinePost(
+    String path, Object body,
+  ) async {
+    if (!RegExp(r'^offline-(grant|journal)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
+      throw ArgumentError('Invalid offline endpoint');
+    }
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/$path'), headers: _headers(), body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 20)));
+      if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
+      return {'error': _extractError(response, 'Offline authorization or sync failed.')};
+    } catch (_) {
+      return {'error': 'Network unavailable. Keep the journal and retry.'};
+    }
+  }
   // Configurable Backend API Base URL
   // Override at build time: flutter build web --dart-define=API_URL=https://magique-api.joberthix.xyz
   // Local dev default: http://localhost:5206 (Android Emulator: http://10.0.2.2:5206)
@@ -13,7 +29,10 @@ class ApiService {
   );
 
   // Google OAuth 2.0 Web Client ID
-  static const String googleClientId = '95174260227-cir1e8b0rqe2ulvvi20lcluhme55gsrv.apps.googleusercontent.com';
+  static const String googleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+    defaultValue: '95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com',
+  );
 
   static String? _authToken;
   static String? _refreshToken;
@@ -67,7 +86,7 @@ class ApiService {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
-        return (decoded['message'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
+        return (decoded['message'] ?? decoded['error'] ?? decoded['detail'] ?? decoded['title'] ?? fallback).toString();
       }
     } catch (_) {}
     return '$fallback (${response.statusCode})';
@@ -198,6 +217,9 @@ class ApiService {
     String? idToken,
     String? googleSubjectId,
     String? deviceName,
+    bool requestAccessIfUnregistered = false,
+    String? phoneOrNote,
+    String? fullName,
   }) async {
     try {
       final response = await http.post(
@@ -208,6 +230,9 @@ class ApiService {
           if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
           if (googleSubjectId != null && googleSubjectId.isNotEmpty) 'googleSubjectId': googleSubjectId,
           'deviceName': deviceName ?? 'Magique Workstation Client',
+          if (requestAccessIfUnregistered) 'requestAccessIfUnregistered': true,
+          if (phoneOrNote != null && phoneOrNote.trim().isNotEmpty) 'phoneOrNote': phoneOrNote.trim(),
+          if (fullName != null && fullName.trim().isNotEmpty) 'fullName': fullName.trim(),
         }),
       ).timeout(const Duration(seconds: 12));
 
@@ -226,7 +251,18 @@ class ApiService {
           'requiresPinSetup': data['requiresPinSetup'] == true,
         };
       } else {
-        return {'success': false, 'error': _extractError(response, 'Google Sign-In failed')};
+        Map<String, dynamic>? errBody;
+        try {
+          final parsed = jsonDecode(response.body);
+          if (parsed is Map<String, dynamic>) errBody = parsed;
+        } catch (_) {}
+        return {
+          'success': false,
+          'error': _extractError(response, 'Google Sign-In failed'),
+          if (errBody?['canRequestAccess'] == true) 'canRequestAccess': true,
+          if (errBody?['googleEmail'] != null) 'googleEmail': errBody!['googleEmail'].toString(),
+          if (errBody?['googleName'] != null) 'googleName': errBody!['googleName'].toString(),
+        };
       }
     } catch (_) {
       return {
@@ -242,6 +278,8 @@ class ApiService {
     required String pin,
     String? terminalCode,
     String? selectedRole,
+    String? terminalBusinessUnitId,
+    String? terminalDeviceToken,
   }) async {
     try {
       final payload = <String, dynamic>{
@@ -251,6 +289,12 @@ class ApiService {
       };
       if (selectedRole != null && selectedRole.trim().isNotEmpty) {
         payload['selectedRole'] = selectedRole.trim();
+      }
+      if (terminalBusinessUnitId != null && terminalBusinessUnitId.trim().isNotEmpty) {
+        payload['terminalBusinessUnitId'] = terminalBusinessUnitId.trim();
+      }
+      if (terminalDeviceToken != null && terminalDeviceToken.trim().isNotEmpty) {
+        payload['terminalDeviceToken'] = terminalDeviceToken.trim();
       }
       final response = await http.post(
         Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
@@ -653,6 +697,77 @@ class ApiService {
     }
   }
 
+  /// Auto-generates new one-time Password and/or 4-digit PIN for a staff member who forgot theirs.
+  static Future<Map<String, dynamic>> adminResetStaffCredentials({
+    required String userId,
+    bool resetPassword = false,
+    bool resetPin = false,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/users/$userId/reset-credentials'),
+            headers: _headers(),
+            body: jsonEncode({
+              'resetPassword': resetPassword,
+              'resetPin': resetPin,
+            }),
+          )
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Credential reset failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error while resetting credentials.'};
+    }
+  }
+
+  /// Fetches one-time initial credentials for staff who have not yet logged in/changed them.
+  static Future<Map<String, dynamic>> getInitialCredentials({
+    required String userId,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .get(
+            Uri.parse('$baseUrl/api/v1/users/$userId/initial-credentials'),
+            headers: _headers(),
+          )
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {
+        'success': false,
+        'error': _extractError(response, 'Initial credentials no longer available'),
+      };
+    } catch (_) {
+      return {'success': false, 'error': 'Network error while fetching initial credentials.'};
+    }
+  }
+
+  /// Changes the currently signed-in employee's password (clears initial password on first login).
+  static Future<Map<String, dynamic>> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/auth/change-password'),
+            headers: _headers(),
+            body: jsonEncode({'oldPassword': oldPassword, 'newPassword': newPassword}),
+          )
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true};
+      }
+      return {'success': false, 'error': _extractError(response, 'Password update failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error while updating password.'};
+    }
+  }
+
   // --- Business Units, Onboarding Options & Audit Endpoints ---
 
   static Future<List<Map<String, dynamic>>?> fetchBusinessUnits() async {
@@ -666,6 +781,101 @@ class ApiService {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Registers a new subsidiary / venue in PostgreSQL with category, enabled modules,
+  /// default departments, primary location, optional starter bar setup, and optional venue manager.
+  static Future<Map<String, dynamic>> createBusinessUnit({
+    required String code,
+    required String name,
+    required String businessType,
+    required String officeLocation,
+    String? taxIdentificationNumber,
+    String? vrnNumber,
+    String currency = 'TZS',
+    String category = 'Corporate',
+    List<String>? enabledModules,
+    List<String>? departments,
+    bool autoCreateStarterBarSetup = true,
+    String? managerFullName,
+    String? managerEmail,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/business-units'),
+            headers: _headers(),
+            body: jsonEncode({
+              'code': code.trim().toUpperCase(),
+              'name': name.trim(),
+              'businessType': businessType.trim(),
+              'officeLocation': officeLocation.trim(),
+              if (taxIdentificationNumber != null && taxIdentificationNumber.trim().isNotEmpty)
+                'taxIdentificationNumber': taxIdentificationNumber.trim(),
+              if (vrnNumber != null && vrnNumber.trim().isNotEmpty)
+                'vrnNumber': vrnNumber.trim(),
+              'currency': currency.trim().toUpperCase(),
+              'category': category,
+              if (enabledModules != null) 'enabledModules': enabledModules,
+              if (departments != null && departments.isNotEmpty) 'departments': departments,
+              'autoCreateStarterBarSetup': autoCreateStarterBarSetup,
+              if (managerFullName != null && managerFullName.trim().isNotEmpty)
+                'managerFullName': managerFullName.trim(),
+              if (managerEmail != null && managerEmail.trim().isNotEmpty)
+                'managerEmail': managerEmail.trim().toLowerCase(),
+            }),
+          )
+          .timeout(const Duration(seconds: 12)));
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return {'success': true, 'data': jsonDecode(response.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to register company')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
+    }
+  }
+
+  /// Pairs a POS desktop/tablet to a specific Bar/Venue using a one-time 6-digit code.
+  static Future<Map<String, dynamic>> pairPosTerminal(String pairingCode) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/bar/terminals/pair'),
+        headers: _headers(requiresAuth: false),
+        body: jsonEncode({'pairingCode': pairingCode.trim()}),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(response, 'Invalid pairing code')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
+    }
+  }
+
+  /// Registers a POS terminal directly on manager first-login provisioning.
+  static Future<Map<String, dynamic>> registerPosTerminal({
+    required String businessUnitId,
+    String? name,
+    String? barStationId,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/terminals/register'),
+            headers: _headers(),
+            body: jsonEncode({
+              'businessUnitId': businessUnitId,
+              if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+              if (barStationId != null && barStationId.trim().isNotEmpty) 'barStationId': barStationId.trim(),
+            }),
+          ).timeout(const Duration(seconds: 10)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(response, 'Terminal registration failed')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
     }
   }
 
@@ -1628,7 +1838,7 @@ class ApiService {
     required String code,
     required String name,
     String stationType = 'LocalBeerAndSoda',
-    String defaultPaymentMode = 'PayFirst',
+    String defaultPaymentMode = 'OpenTab',
     bool isIndependentSettlement = false,
     String? operatorOrVendorName,
     bool tracksStock = true,
@@ -1662,7 +1872,7 @@ class ApiService {
     required String businessUnitId,
     required String code,
     required String name,
-    String paymentMode = 'PayFirst',
+    String paymentMode = 'OpenTab',
     double? maxTabLimitTzs,
     int tableCount = 4,
     String? tablePrefix,
@@ -1694,6 +1904,28 @@ class ApiService {
     }
   }
 
+  /// Turns QR guest self-ordering ON/OFF for an entire venue zone.
+  static Future<Map<String, dynamic>> updateBarZoneGuestOrdering({
+    required String zoneId,
+    required bool allowGuestSelfOrder,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http
+          .patch(
+            Uri.parse('$baseUrl/api/v1/bar/zones/$zoneId'),
+            headers: _headers(),
+            body: jsonEncode({'allowGuestSelfOrder': allowGuestSelfOrder}),
+          )
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to update QR ordering')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error updating QR ordering.'};
+    }
+  }
+
   static Future<Map<String, dynamic>> addSingleBarTable({
     required String venueZoneId,
     String? label,
@@ -1715,6 +1947,35 @@ class ApiService {
       return {'success': false, 'error': _extractError(response, 'Failed to add table')};
     } catch (_) {
       return {'success': false, 'error': 'Network error adding table.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> addBarTables({
+    required String venueZoneId,
+    required int count,
+    required String prefix,
+    int capacity = 4,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/tables/batch'),
+            headers: _headers(),
+            body: jsonEncode({
+              'venueZoneId': venueZoneId,
+              'count': count,
+              'prefix': prefix.trim(),
+              'capacity': capacity,
+            }),
+          ).timeout(const Duration(seconds: 12)));
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {
+        'success': false,
+        'error': _extractError(response, 'Failed to add tables to this zone')
+      };
+    } catch (_) {
+      return {'success': false, 'error': 'Network error adding tables.'};
     }
   }
 
@@ -1808,6 +2069,8 @@ class ApiService {
     required int looseUnitsReceived,
     double unitCostTzs = 0,
     String? notes,
+    String? invoiceAttachmentName,
+    String? invoiceAttachmentDataUrl,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -1821,6 +2084,8 @@ class ApiService {
               'looseUnitsReceived': looseUnitsReceived,
               'unitCostTzs': unitCostTzs,
               'notes': notes,
+              if (invoiceAttachmentName != null) 'invoiceAttachmentName': invoiceAttachmentName,
+              if (invoiceAttachmentDataUrl != null) 'invoiceAttachmentDataUrl': invoiceAttachmentDataUrl,
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 201 || response.statusCode == 200) {
@@ -1849,6 +2114,20 @@ class ApiService {
       return {'success': false, 'error': _extractError(response, 'Failed to review GRN')};
     } catch (_) {
       return {'success': false, 'error': 'Network error reviewing GRN.'};
+    }
+  }
+
+  static Future<Map<String,dynamic>> stockSheet(String unit, {String action='', Map<String,dynamic>? body}) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/bar/stock-sheet$action');
+      final response = await _authenticatedRequest(() => (body == null
+        ? http.get(url.replace(queryParameters:{'businessUnitId':unit}), headers:_headers())
+        : http.post(url, headers:_headers(), body:jsonEncode({...body,'businessUnitId':unit})))
+        .timeout(const Duration(seconds:30)));
+      if(response.statusCode == 200) return jsonDecode(response.body);
+      return {'error':_extractError(response,'Could not update stock. Refresh and try again.')};
+    } catch (_) {
+      return {'error':'Connection interrupted. Refresh and check stock before retrying.'};
     }
   }
 
@@ -2023,8 +2302,24 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> barControls(String venue, {String? action, Map<String,dynamic>? body}) async {
+    final url = Uri.parse('$baseUrl/api/v1/bar/controls/$venue${action == null ? '' : '/$action'}');
+    try {
+      final result = await _authenticatedRequest(() => (action == null
+          ? http.get(url, headers: _headers())
+          : http.post(url, headers: _headers(), body: jsonEncode(body)))
+          .timeout(const Duration(seconds: 12)));
+      if (result.statusCode == 200) return jsonDecode(result.body) as Map<String,dynamic>;
+      return {'error': _extractError(result, 'Check your role, shift and PIN.')};
+    } catch (_) {
+      return {'error': 'Angalia mtandao na pakia tena. Refresh before retrying.'};
+    }
+  }
+
   static Future<Map<String, dynamic>> recordBarOrderPayment({
     required String orderId,
+    required String pin,
+    String? clientRequestId,
     required double amountTzs,
     required String paymentMethod,
     String? referenceCode,
@@ -2034,6 +2329,8 @@ class ApiService {
             Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/payments'),
             headers: _headers(),
             body: jsonEncode({
+              'pin': pin,
+              if (clientRequestId != null) 'clientRequestId': clientRequestId,
               'amountTzs': amountTzs,
               'paymentMethod': paymentMethod,
               'referenceCode': referenceCode,
@@ -2072,11 +2369,12 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> issueBarStationTicket({required String ticketId}) async {
+  static Future<Map<String, dynamic>> issueBarStationTicket({required String pin, required String ticketId}) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/tickets/$ticketId/issue'),
             headers: _headers(),
+            body: jsonEncode({'pin': pin}),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200) {
         return {'success': true, 'data': jsonDecode(response.body)};
@@ -2832,6 +3130,16 @@ class ApiService {
     }
   }
 
+  static Future<String> companyAction(String id, String action, String pin) async {
+    final response = await _authenticatedRequest(() => http.post(
+      Uri.parse('$baseUrl/api/v1/business-units/$id/lifecycle'),
+      headers: _headers(),
+      body: jsonEncode({'action': action, 'pin': pin}),
+    ).timeout(const Duration(seconds: 25)));
+    if (response.statusCode != 200) throw Exception(_extractError(response, 'Check PIN and permissions'));
+    return jsonDecode(response.body)['action'] as String;
+  }
+
   static Future<Map<String, dynamic>> updateBusinessUnit({
     required String id,
     required String name,
@@ -3253,6 +3561,202 @@ class ApiService {
       if (decoded is List) return decoded.whereType<Map<String, dynamic>>().toList();
     }
     return [];
+  }
+
+  /// Fetches registered Suppliers/Vendors from the Finance module (`finance.vendors`),
+  /// always guaranteeing a universal "Msambazaji wa Jumla (General Supplier)" option.
+  static Future<List<Map<String, dynamic>>> fetchFinanceVendors({
+    String? businessUnitId,
+    String? category,
+  }) async {
+    const fallbackGeneral = <String, dynamic>{
+      'id': 'general-supplier',
+      'vendorCode': 'VND-GENERAL',
+      'name': 'Msambazaji wa Jumla (General Supplier)',
+      'category': 'BeverageSupplier',
+      'isGeneralDefault': true,
+    };
+    try {
+      final params = <String, String>{};
+      if (businessUnitId != null && businessUnitId.isNotEmpty) {
+        params['businessUnitId'] = businessUnitId;
+      }
+      if (category != null && category.isNotEmpty) {
+        params['category'] = category;
+      }
+      final rows = await fetchFinanceList('/api/v1/finance/vendors', params: params);
+      if (rows.isNotEmpty) return rows;
+    } catch (_) {}
+    return [fallbackGeneral];
+  }
+
+  static Future<Map<String, dynamic>> createFinanceVendor({
+    required String name,
+    String category = 'BeverageSupplier',
+    String? phone,
+    String? contactPerson,
+    String? tinNumber,
+    String? vrnNumber,
+    String? email,
+    String? address,
+    String? businessUnitId,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/finance/vendors'),
+            headers: _headers(),
+            body: jsonEncode({
+              'name': name,
+              'category': category,
+              'phone': phone,
+              'contactPerson': contactPerson,
+              'tinNumber': tinNumber,
+              'vrnNumber': vrnNumber,
+              'email': email,
+              'address': address,
+              'businessUnitId': businessUnitId,
+            }),
+          )
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final decoded = jsonDecode(res.body);
+        return {'success': true, 'data': decoded};
+      }
+      String msg = 'Failed to save supplier';
+      try {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map && decoded['error'] != null) {
+          msg = decoded['error'].toString();
+        } else if (decoded is Map && decoded['message'] != null) {
+          msg = decoded['message'].toString();
+        }
+      } catch (_) {}
+      return {'success': false, 'error': msg};
+    } catch (e) {
+      return {'success': false, 'error': e.toString()};
+    }
+  }
+
+  // --- Enterprise Bar Revenue Protection, Trends, Executive Overview & Offline Sync ---
+
+  static Future<Map<String, dynamic>> getBarRevenueProtection(String unitId) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/revenue-protection/$unitId'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+      return {'error': _extractError(res, 'Failed to load revenue protection')};
+    } catch (_) {
+      return {'error': 'Network error loading revenue protection.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> runBarRevenueProtectionScan(String unitId) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(Uri.parse('$baseUrl/api/v1/bar/revenue-protection/$unitId/scan'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      return {'success': false, 'error': _extractError(res, 'Scan failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error running scan.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> resolveBarInvestigation(
+    String investigationId, {
+    required String pin,
+    String? notes,
+    bool dismiss = false,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/revenue-protection/investigations/$investigationId/resolve'),
+            headers: _headers(),
+            body: jsonEncode({'pin': pin, 'notes': notes, 'dismiss': dismiss}),
+          )
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) return {'success': true, 'data': jsonDecode(res.body)};
+      return {'success': false, 'error': _extractError(res, 'Could not resolve investigation')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error resolving investigation.'};
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> getBarProductTrends(String unitId) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/analytics/trends/$unitId'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is List) return decoded.cast<Map<String, dynamic>>();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<Map<String, dynamic>> getHospitalityExecutiveOverview({DateTime? reportDateUtc}) async {
+    try {
+      final qs = reportDateUtc != null ? '?reportDateUtc=${Uri.encodeComponent(reportDateUtc.toUtc().toIso8601String())}' : '';
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/executive-overview$qs'), headers: _headers())
+          .timeout(const Duration(seconds: 12)));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+      return {'error': _extractError(res, 'Failed to load executive overview')};
+    } catch (_) {
+      return {'error': 'Network error loading executive overview.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> signOffDailyBarReport(
+    String unitId, {
+    required String pin,
+    DateTime? reportDateUtc,
+    String? notes,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/daily-signoff/$unitId'),
+            headers: _headers(),
+            body: jsonEncode({
+              'pin': pin,
+              if (reportDateUtc != null) 'reportDateUtc': reportDateUtc.toUtc().toIso8601String(),
+              if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(res.body)};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not sign off daily report')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error signing off daily report.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> syncOfflineBarTransactions(
+    String unitId,
+    List<Map<String, dynamic>> transactions,
+  ) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/offline-sync/$unitId'),
+            headers: _headers(),
+            body: jsonEncode({'transactions': transactions}),
+          )
+          .timeout(const Duration(seconds: 15)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Offline sync failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error syncing offline bar transactions.'};
+    }
   }
 
   /// Fetches the direct APK release catalog for the connected environment (Staging or Production).

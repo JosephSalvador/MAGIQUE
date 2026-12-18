@@ -1,0 +1,339 @@
+﻿source_row,code,name,category,unit,price_tzs,initial_main_store_units,initial_counter_units,station_mapping_required,review_note
+1,MAG-001,CAMAPARI 1LTR,APPERITIFS,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+2,MAG-002,CAMPARI 200MLS,APPERITIFS,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+3,MAG-003,CAMPARI 750MLS,APPERITIFS,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+4,MAG-004,OLMECA SILVER TIQULA,APPERITIFS,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+5,MAG-005,TEQUILLA ROSE,APPERITIFS,BTL,120000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+6,MAG-006,BRUTAL FRUIT,BEERS IMPORTED,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+7,MAG-007,BUDWEISER,BEERS IMPORTED,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+8,MAG-008,CASTLEMILLK,BEERS IMPORTED,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+9,MAG-009,CORONA,BEERS IMPORTED,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+10,MAG-010,DESPERADO,BEERS IMPORTED,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+11,MAG-011,FLYING FISH,BEERS IMPORTED,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+12,MAG-012,HEINEKEN,BEERS IMPORTED,Bottle,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+13,MAG-013,HUNTERS GOLD,BEERS IMPORTED,BTL,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+14,MAG-014,ROCK SHAW,BEERS IMPORTED,CAN,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+15,MAG-015,SAVANNA,BEERS IMPORTED,Bottle,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+16,MAG-016,SHAKA MIX,BEERS IMPORTED,BTL,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+17,MAG-017,SMIRNOFF ICE,BEERS IMPORTED,Bottle,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+18,MAG-018,WINDHOEK LAGER,BEERS IMPORTED,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+19,MAG-019,BALIMI,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+20,MAG-020,BALIMI KUBWA,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+21,MAG-021,BEER TAWA,BEERS LOCAL,Unit,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+22,MAG-022,CASTLE CAN,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+23,MAG-023,CASTLE LITE 350 ML,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+24,MAG-024,FLYING FISH BOTLE,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+25,MAG-025,GUINESS SMOOTH/STOUT,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+26,MAG-026,KIBO GOLD,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+27,MAG-027,KILIMANJARO KUBWA,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+28,MAG-028,KILIMANJARO LAGER 350ML,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+29,MAG-029,KILIMANJARO LITE,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+30,MAG-030,KONYAGI LAGER,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+31,MAG-031,PLISNER,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+32,MAG-032,REDDS BOTTLE,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+33,MAG-033,REDDS CAN,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+34,MAG-034,SAFARI KUBWA,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+35,MAG-035,SAFARI LAGER 350ML,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+36,MAG-036,SAFARI LAGER TIN,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+37,MAG-037,SENATOR,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+38,MAG-038,SERENGETI LAGER 350 ML,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+39,MAG-039,SERENGETI LAGER KUBWA,BEERS LOCAL,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+40,MAG-040,SERENGETI LEMON 350 ML,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+41,MAG-041,SERENGETI LITE 350 ML,BEERS LOCAL,Unit,2500.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+42,MAG-042,COURVOISIER VS,BRANDY & COGNACS,Unit,145000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+43,MAG-043,COURVOSIER VSOP,BRANDY & COGNACS,Unit,250000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+44,MAG-044,HANSON CHOICE 200MLS,BRANDY & COGNACS,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+45,MAG-045,HANSON CHOICE 750MLS,BRANDY & COGNACS,BTL,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+46,MAG-046,HENNESSY TOT,BRANDY & COGNACS,tot,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+47,MAG-047,HENNESSY VS 350MLS,BRANDY & COGNACS,BTL,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+48,MAG-048,HENNESSY VS 700MLS,BRANDY & COGNACS,Unit,200000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+49,MAG-049,HENNESSY VSOP 700MLS,BRANDY & COGNACS,Unit,270000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+50,MAG-050,HENNESSY XO 700MLS,BRANDY & COGNACS,Unit,1500000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+51,MAG-051,MARTEL BLUE SWIFT  700MLS,BRANDY & COGNACS,BTL,380000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+52,MAG-052,MARTEL VS  700MLS,BRANDY & COGNACS,BTL,220000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+53,MAG-053,MARTEL VSOP  700MLS,BRANDY & COGNACS,BTL,300000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+54,MAG-054,REMMY MARTIN VSOP  700MLS,BRANDY & COGNACS,BTL,220000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+55,MAG-055,ST REMY VSOP,BRANDY & COGNACS,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+56,MAG-056,ST REMY XO,BRANDY & COGNACS,BTL,130000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+57,MAG-057,VALUER 200MLS,BRANDY & COGNACS,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+58,MAG-058,VALUER 750MLS,BRANDY & COGNACS,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+59,MAG-059,CAMEL LIGHT,CIGARRETES,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+60,MAG-060,DOUBLE CLICK,CIGARRETES,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+61,MAG-061,EMBASSY KINGS,CIGARRETES,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+62,MAG-062,EMBASSY LIGHT,CIGARRETES,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+63,MAG-063,MARBORO,CIGARRETES,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+64,MAG-064,SM,CIGARRETES,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+65,MAG-065,AMERICANO,COFFEE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+66,MAG-066,CAPPUCINO,COFFEE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+67,MAG-067,CAPPUCINO (INSTANT),COFFEE,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+68,MAG-068,COFFEE (LATTE) MILK,COFFEE,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+69,MAG-069,CORTADO,COFFEE,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+70,MAG-070,DOUBLE ESPRESSO,COFFEE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+71,MAG-071,ESPRESSO,COFFEE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+72,MAG-072,FLAT WHITE,COFFEE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+73,MAG-073,ICED LATTE,COFFEE,Unit,,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+74,MAG-074,IRISH COFFEE 1/3,COFFEE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+75,MAG-075,MOCHA,COFFEE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+76,MAG-076,THE MACCHITO CAFE PINTADO,COFFEE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+77,MAG-077,"""JACK-O""""-LANTERN""",COGNAC ZONE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+78,MAG-078,HENNESSY 44,COGNAC ZONE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+79,MAG-079,HENNESSY MARGARITA,COGNAC ZONE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+80,MAG-080,"""""""MIDNIGHT""""""""S CRUSH""""""",GIN,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+81,MAG-081,BEEFETERGIN,GIN,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+82,MAG-082,BOMBAY SUPHIRE,GIN,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+83,MAG-083,BONGO DON 200MLS,GIN,BTL,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+84,MAG-084,BONGO DON 750MLS,GIN,BTL,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+85,MAG-085,CHROME,GIN,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+86,MAG-086,DAWA,GIN,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+87,MAG-087,GILBEYS GIN 750MLS,GIN,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+88,MAG-088,GORDONS 200MLS,GIN,BTL,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+89,MAG-089,GORDONS 750MLS,GIN,BTL,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+90,MAG-090,HENDRICKGIN,GIN,BTL,150000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+91,MAG-091,JOHARI GIN 750MLS,GIN,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+92,MAG-092,K-VANT 200MLS,GIN,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+93,MAG-093,K-VANT 750MLS,GIN,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+94,MAG-094,KONYAGI 200MLS,GIN,Bottle,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+95,MAG-095,KONYAGI 500MLS,GIN,Unit,12000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+96,MAG-096,KONYAGI 750MLS,GIN,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+97,MAG-097,LOVE AT THE CABIN,GIN,Unit,9000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+98,MAG-098,ROCKU GIN,GIN,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+99,MAG-099,SHIVERS,GIN,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+100,MAG-100,SMIRNOF ORANGE,GIN,Unit,7000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+101,MAG-101,TANGURAY GIN,GIN,BTL,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+102,MAG-102,THE ALCHEMIST,GIN,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+103,MAG-103,BANANA CRISPS,JUICE ZONE,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+104,MAG-104,CARROT PINEAPPLE ORANGE JUICE,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+105,MAG-105,CARROT PINNEAPPLE AND GINGER JUICE,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+106,MAG-106,CASSAVA CRISPS,JUICE ZONE,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+107,MAG-107,CELERY JUICE/HERBAL,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+108,MAG-108,IMMUNE BOOSTING KICK START JUICE,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+109,MAG-109,KARANGA,JUICE ZONE,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+110,MAG-110,KOROSHO,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+111,MAG-111,MIXED BAR SNACKES,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+112,MAG-112,MIXED FRUIT JUICE,JUICE ZONE,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+113,MAG-113,ORANGE WELLNESS SHOTS,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+114,MAG-114,PASSION,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+115,MAG-115,PINK JUICE,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+116,MAG-116,POPCORN,JUICE ZONE,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+117,MAG-117,POTATO CRISPS,JUICE ZONE,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+118,MAG-118,SIMPLE GREEN JUICE,JUICE ZONE,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+119,MAG-119,VITAMIN BOOST JUICE,JUICE ZONE,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+120,MAG-120,WATERMELON JUICE,JUICE ZONE,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+121,MAG-121,AMARULA 200MLS,LIQUEURS,BTL,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+122,MAG-122,AMARULA 350MLS,LIQUEURS,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+123,MAG-123,AMARULA 750MLS,LIQUEURS,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+124,MAG-124,BAILEYS 750MLS,LIQUEURS,BTL,65000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+125,MAG-125,FOUR COUSIN MARULA,LIQUEURS,BTL,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+126,MAG-126,JAGEMASTER 200MLS,LIQUEURS,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+127,MAG-127,JAGEMASTER 350MLS,LIQUEURS,Unit,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+128,MAG-128,JAGEMASTER 700MLS,LIQUEURS,Unit,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+129,MAG-129,JAGERMASTER 1.LT,LIQUEURS,Unit,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+130,MAG-130,JAGERMASTER 750MLS,LIQUEURS,Unit,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+131,MAG-131,MALIBU,LIQUEURS,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+132,MAG-132,MILKY GALAXY,LIQUEURS,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+133,MAG-133,UNIVERSAL BLINDNESS,LIQUEURS,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+134,MAG-134,ZAPPA 750MLS,LIQUEURS,BTL,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+135,MAG-135,POOL TABLE,POOL TABLE,Unit,1000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+136,MAG-136,BACARD WHITE 1000MLS,RUM,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+137,MAG-137,CAPTAIN MORGAN DARK,RUM,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+138,MAG-138,CAPTAIN MORGAN GOLD,RUM,Unit,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+139,MAG-139,CAPTAIN MORGAN SPICE,RUM,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+140,MAG-140,CAPTAN MORGAN GOLD 200MLS,RUM,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+141,MAG-141,AMARULA,SHOTS,TOT,4000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+142,MAG-142,CAMINO,SHOTS,TOT,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+143,MAG-143,CAMPARI,SHOTS,TOT,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+144,MAG-144,GLENDFIDISH,SHOTS,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+145,MAG-145,HENESSY,SHOTS,Unit,7000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+146,MAG-146,JACK DANIELS,SHOTS,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+147,MAG-147,JAGERMASTER,SHOTS,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+148,MAG-148,PERPERMINT,SHOTS,TOT,4000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+149,MAG-149,TEQUILA GOLD,SHOTS,TOT,4000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+150,MAG-150,TEQUILA GOLD BTL,SHOTS,TOT,120000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+151,MAG-151,TEQUILA GOLD SHOT,SHOTS,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+152,MAG-152,ALKALINE -ELECTRIC ICE CREAM,SMOOTHIE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+153,MAG-153,BANAANA AND AVOCADO SMOOTHIE,SMOOTHIE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+154,MAG-154,DETOX SMOOTHIE,SMOOTHIE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+155,MAG-155,GREEN MANGO SMOOTHIE,SMOOTHIE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+156,MAG-156,PINEAPPLE-BANANA AND SPINACH SMOOTHIE,SMOOTHIE,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+157,MAG-157,APPLE PUNCH,SOFT DRINKS,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+158,MAG-158,ASSORTED SODA,SOFT DRINKS,Unit,1000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+159,MAG-159,BALTIKA,SOFT DRINKS,Unit,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+160,MAG-160,BAVARIA,SOFT DRINKS,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+161,MAG-161,CERES JUICE,SOFT DRINKS,BOX,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+162,MAG-162,COCA-COLA TAK AWAY,SOFT DRINKS,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+163,MAG-163,COCACOLA CAN,SOFT DRINKS,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+164,MAG-164,CRANBERRYS JUICE,SOFT DRINKS,BOX,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+165,MAG-165,ENERGY DRINK AZAM,SOFT DRINKS,Unit,2000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+166,MAG-166,GRAND MALT,SOFT DRINKS,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+167,MAG-167,HILL WATER SPACKLIN,SOFT DRINKS,BTL,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+168,MAG-168,MALI JUICE,SOFT DRINKS,Unit,3000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+169,MAG-169,REDBULL,SOFT DRINKS,Bottle,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+170,MAG-170,SMALL WATER (DEW)/DASANI,SOFT DRINKS,Unit,1000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+171,MAG-171,THE SWITCH,SOFT DRINKS,CAN,6000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+172,MAG-172,TROPICAL JUICE,SOFT DRINKS,Unit,7000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+173,MAG-173,BERRY PUNCH,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+174,MAG-174,G.O.A.T,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+175,MAG-175,HONEY GINGER STRINGER,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+176,MAG-176,LYNCHBURG LEMONADE,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+177,MAG-177,MAGICAL BOYS/MULEBA BOYS,SPECIALS,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+178,MAG-178,MAGICAL MADNESS,SPECIALS,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+179,MAG-179,MOJITOS,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+180,MAG-180,PASSION FRUIT MARTIN,SPECIALS,Unit,9000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+181,MAG-181,RONGO,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+182,MAG-182,WATER MELON PUNCH,SPECIALS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+183,MAG-183,CLASE AZUL,TEQUILA ZONE,Unit,2400000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+184,MAG-184,DON-JULIO,TEQUILA ZONE,Unit,2500000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+185,MAG-185,EL-DIABRO,TEQUILA ZONE,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+186,MAG-186,EL-DIABRO/TOMMYS,TEQUILA ZONE,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+187,MAG-187,MARGARITA,TEQUILA ZONE,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+188,MAG-188,TEQUILA MOCKINGBIRD,TEQUILA ZONE,Unit,9000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+189,MAG-189,TEQUILA SUNRISE,TEQUILA ZONE,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+190,MAG-190,JAGER BULL,TRIGGERS,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+191,MAG-191,MAVUNO,TRIGGERS,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+192,MAG-192,WINTER FIELD,TRIGGERS,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+193,MAG-193,ABSOLUT 1LT,VODKA,Unit,150000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+194,MAG-194,ABSOLUTE BLUE 750MLS,VODKA,BTL,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+195,MAG-195,ABSOLUTE BLUE SMALL 375MLS,VODKA,BTL,45000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+196,MAG-196,ABSOLUTE VANILA,VODKA,BTL,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+197,MAG-197,ASOLUTE VODKA 200MLS,VODKA,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+198,MAG-198,CIROC VODKA,VODKA,BTL,260000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+199,MAG-199,GREY GOOSE 1000MLS,VODKA,BTL,150000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+200,MAG-200,GREY GOOSE 750MLS,VODKA,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+201,MAG-201,MAGIC MOMENT 200MLS,VODKA,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+202,MAG-202,MAGIC MOMENT 750MLS,VODKA,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+203,MAG-203,SKY VODKA,VODKA,BTL,55000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+204,MAG-204,SMIRNIF VODKA 200MLS,VODKA,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+205,MAG-205,SMIRNOFF ORANGE 750MLS,VODKA,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+206,MAG-206,SMIRNOFF VODKA 200MLS,VODKA,BTL,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+207,MAG-207,SMIRNOFF VODKA 750MLS,VODKA,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+208,MAG-208,SMIRNOFF VODKA SMOOTH,VODKA,BTL,45000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+209,MAG-209,BLINDING LIGHTS,VODKA FIELD,Unit,9000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+210,MAG-210,COSMOPOLITAN,VODKA FIELD,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+211,MAG-211,GAZED PALMS,VODKA FIELD,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+212,MAG-212,INFAMOUS DRIVER,VODKA FIELD,Unit,9000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+213,MAG-213,SCREW DRIVER,VODKA FIELD,Unit,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+214,MAG-214,VODKA MARTIN,VODKA FIELD,Unit,9000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+215,MAG-215,BALLANTINE 200MLS,WHISKY,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+216,MAG-216,BALLANTINE 750MLS,WHISKY,BTL,65000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+217,MAG-217,BLACK &WHITE 200MLS,WHISKY,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+218,MAG-218,BLACK &WHITE 750MLS,WHISKY,Unit,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+219,MAG-219,CHIVAS LEGAL,WHISKY,BTL,160000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+220,MAG-220,CIASS VODIK,WHISKY,Unit,555000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+221,MAG-221,CORNAL GODET VSOP,WHISKY,Unit,300000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+222,MAG-222,CUVEE SPECIAL,WHISKY,Unit,75000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+223,MAG-223,DEMANDIS,WHISKY,Unit,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+224,MAG-224,FAMOUS GROOSE 750ML,WHISKY,BTL,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+225,MAG-225,GENTLEMAN JACK,WHISKY,BTL,170000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+226,MAG-226,GLENDIFIDICH  12YRS,WHISKY,BTL,160000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+227,MAG-227,GLENDIFIDICH  15YRS,WHISKY,BTL,250000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+228,MAG-228,GLENDIFIDICH 18YRS,WHISKY,BTL,350000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+229,MAG-229,GLENMORANGE 10YRS,WHISKY,BTL,170000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+230,MAG-230,GLENMORANGE 12YRS,WHISKY,BTL,250000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+231,MAG-231,GODET VS,WHISKY,Unit,250000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+232,MAG-232,GRANTS 200MLS,WHISKY,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+233,MAG-233,GRANTS 350MLS,WHISKY,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+234,MAG-234,GRANTS 750MLS,WHISKY,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+235,MAG-235,HUNTING LODGE,WHISKY,BTL,35000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+236,MAG-236,J&B RARE 200MLS,WHISKY,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+237,MAG-237,J&B RARE 750MLS,WHISKY,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+238,MAG-238,J/W BLACKLABEL 350MLS,WHISKY,BTL,55000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+239,MAG-239,J/W BLACKLABEL 750MLS,WHISKY,BTL,130000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+240,MAG-240,J/W DOUBLE BLACK,WHISKY,BTL,190000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+241,MAG-241,J/W RED LABEL 200MLS,WHISKY,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+242,MAG-242,J/W RED LABEL 750MLS,WHISKY,Unit,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+243,MAG-243,JACK DANIEL,WHISKY,Unit,,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+244,MAG-244,JACK DANIEL 1L,WHISKY,Unit,150000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+245,MAG-245,JACK DANIEL 350MLS,WHISKY,Unit,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+246,MAG-246,JACK DANIEL 700MLS,WHISKY,Unit,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+247,MAG-247,JACK DANIEL FIRE,WHISKY,BTL,120000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+248,MAG-248,JACK DANIEL HONEY 350MLS,WHISKY,Unit,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+249,MAG-249,JACK DANIEL HONEY 700MLS,WHISKY,BTL,120000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+250,MAG-250,JACK DANIEL MLS 750,WHISKY,Unit,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+251,MAG-251,JACK DANIEL SINGLE BARREL,WHISKY,BTL,220000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+252,MAG-252,JAMESON 350MLS,WHISKY,Unit,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+253,MAG-253,JAMESON 750MLS,WHISKY,Unit,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+254,MAG-254,JAMESON BLACK BARREL,WHISKY,Unit,130000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+255,MAG-255,JAMESON STOUT 750MLS,WHISKY,Unit,110000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+256,MAG-256,JOHNNIE WALKER BLONDE,WHISKY,Unit,,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+257,MAG-257,LEADING WARANGI,WHISKY,Unit,45000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+258,MAG-258,MAC ALLAN 15 YRS,WHISKY,BTL,640000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+259,MAG-259,MACALLAN 12YRS,WHISKY,BTL,420000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+260,MAG-260,MONKEY SHOULDER,WHISKY,BTL,130000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+261,MAG-261,ROODE BERG,WHISKY,Unit,55000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+262,MAG-262,SINGLETON 12YRS,WHISKY,BTL,125000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+263,MAG-263,SINGLETON 15YRS,WHISKY,BTL,200000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+264,MAG-264,TANZANET,WHISKY,Unit,5000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+265,MAG-265,TULAMODEW 350MLS,WHISKY,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+266,MAG-266,TULAMODEW 750MLS,WHISKY,BTL,75000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+267,MAG-267,TZEE 200ML,WHISKY,Unit,7000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+268,MAG-268,TZEE 750ML,WHISKY,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+269,MAG-269,WARWICK JACOB CREEK,WHISKY,Unit,170000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+270,MAG-270,YUSHAN,WHISKY,BTL,180000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+271,MAG-271,ALTA WINE,WINES,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+272,MAG-272,ALTA WINE NDOGO,WINES,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+273,MAG-273,APOTHIC WINE,WINES,BTL,55000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+274,MAG-274,B&G WINE,WINES,BTL,65000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+275,MAG-275,BELLINGHAM,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+276,MAG-276,BORNE ESPERANCE,WINES,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+277,MAG-277,CALVET WINE,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+278,MAG-278,CHRISTIANA BARRELS,WINES,BTL,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+279,MAG-279,DODOMA WINE,WINES,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+280,MAG-280,DOMPO BIG,WINES,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+281,MAG-281,DOMPO SMALL,WINES,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+282,MAG-282,DON PUETRO,WINES,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+283,MAG-283,DROSTDY HOF BIG,WINES,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+284,MAG-284,DROSTDY HOF SMALL,WINES,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+285,MAG-285,FALSE BAY,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+286,MAG-286,FAT BASTARD,WINES,BTL,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+287,MAG-287,FESTIVAL WINE,WINES,Unit,15000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+288,MAG-288,FOUR COUSIN 1.5 LTR,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+289,MAG-289,FOUR COUSIN 750MLS,WINES,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+290,MAG-290,FRANCOS WINE,WINES,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+291,MAG-291,IMAGE MEDIUM,WINES,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+292,MAG-292,IMAGE WINE LARGE,WINES,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+293,MAG-293,IMAGI WINE,WINES,BTL,8000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+294,MAG-294,JACOB CREEK,WINES,BTL,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+295,MAG-295,JACOB CREEK DOUBLE BARREL,WINES,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+296,MAG-296,KWV WINE RED,WINES,Unit,55000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+297,MAG-297,KWV WINE WHITE,WINES,BTL,45000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+298,MAG-298,LIONS HILL,WINES,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+299,MAG-299,MARTIN BIANCO,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+300,MAG-300,MARTIN ROSSO,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+301,MAG-301,MOHANS WINE,WINES,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+302,MAG-302,MOUNT CADET,WINES,BTL,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+303,MAG-303,NEDERBURG,WINES,BTL,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+304,MAG-304,PEARLY WINE,WINES,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+305,MAG-305,POPCUPINE,WINES,BTL,45000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+306,MAG-306,PRESIDENTIAL NOBE WINE,WINES,BTL,90000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+307,MAG-307,RAWSON WINE,WINES,BTL,50000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+308,MAG-308,ROBERTSON WINE,WINES,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+309,MAG-309,ROODEBERG WINE,WINES,BTL,55000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+310,MAG-310,SAINT ANNA,WINES,Unit,20000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+311,MAG-311,SERENGETI WINE,WINES,BTL,30000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+312,MAG-312,SHANNON WINE,WINES,BTL,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+313,MAG-313,SOLAR VIEJO RIOJA,WINES,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+314,MAG-314,SPIER CHARDONAY,WINES,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+315,MAG-315,SPIER MERLOT AND SHIRAZ,WINES,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+316,MAG-316,TALL HORSE,WINES,BTL,35000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+317,MAG-317,THE CHOCOLATE BLOCK,WINES,BTL,110000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+318,MAG-318,THE MENTORS,WINES,BTL,110000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+319,MAG-319,VIENTO CUR MALBERG,WINES,BTL,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+320,MAG-320,ZANZI,WINES,Unit,10000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+321,MAG-321,BELLAIRE IMPERIAL GOLD,WINES - CHAMPAGNE,BTL,150000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+322,MAG-322,BELLAIRE LUX ROSE,WINES - CHAMPAGNE,BTL,150000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+323,MAG-323,CHAMDOR,WINES - CHAMPAGNE,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+324,MAG-324,FLEIXNET 0.0,WINES - CHAMPAGNE,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+325,MAG-325,FLEXNET BRUT,WINES - CHAMPAGNE,BTL,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+326,MAG-326,FLEXNET PROSECO ROSE,WINES - CHAMPAGNE,BTL,80000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+327,MAG-327,FOUR COUSIN CHAMPEGNE,WINES - CHAMPAGNE,BTL,45000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+328,MAG-328,HARVEYS WINE,WINES - CHAMPAGNE,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+329,MAG-329,JP CHANET,WINES - CHAMPAGNE,BTL,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+330,MAG-330,MARENGO,WINES - CHAMPAGNE,BTL,70000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+331,MAG-331,MARTINI  CHAMPAIGNE,WINES - CHAMPAGNE,BTL,100000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+332,MAG-332,MOET NECTA IMPERIAL,WINES - CHAMPAGNE,BTL,320000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+333,MAG-333,MOET ROSE,WINES - CHAMPAGNE,BTL,350000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+334,MAG-334,MOHAN'S CHAMPAIGNE,WINES - CHAMPAGNE,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+335,MAG-335,MOHANS CHAMPEGNE,WINES - CHAMPAGNE,Unit,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+336,MAG-336,PROVETTO,WINES - CHAMPAGNE,BTL,60000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+337,MAG-337,RAINBOW CHAMPEGNE,WINES - CHAMPAGNE,BTL,25000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.
+338,MAG-338,ROBERTSON CHAMPEGNE,WINES - CHAMPAGNE,BTL,40000.0,0,0,YES,Map to venue counter before importing; source opening/closing quantities intentionally ignored.

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_core/core/state/app_state.dart';
+import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 
 /// Toast/Square-inspired adaptive Night Bar (High-Contrast Dark) & Day Classic palette.
 class BarPosPalette {
@@ -123,13 +126,32 @@ class BarClassic {
     );
   }
 
+  static AppStrings strings(bool isSwahili) =>
+      AppStrings.of(isSwahili ? AppLanguage.swahili : AppLanguage.english);
+
+  /// Visual icon & accent color for bar product categories.
+  static ({Color accent, Color tint, IconData icon}) categoryStyle(String cat) {
+    final c = cat.toLowerCase();
+    if (c.contains('whisky') || c.contains('cognac') || c.contains('spirit') || c.contains('wine')) {
+      return (accent: AppColors.purpleAccent, tint: AppColors.purpleTint, icon: Icons.wine_bar_rounded);
+    }
+    if (c.contains('soft') || c.contains('soda') || c.contains('juice') || c.contains('water')) {
+      return (accent: AppColors.tealAccent, tint: AppColors.tealTint, icon: Icons.local_drink_rounded);
+    }
+    if (c.contains('food') || c.contains('chips') || c.contains('shisha') || c.contains('grill')) {
+      return (accent: AppColors.warningAmber, tint: AppColors.warningBg, icon: Icons.restaurant_rounded);
+    }
+    return (accent: AppColors.primaryBlue, tint: AppColors.primaryBlueTint, icon: Icons.sports_bar_rounded);
+  }
+
   /// Minimalist 4-digit Step-Up PIN dialog.
   static Future<String?> promptPin(
     BuildContext context, {
     required String title,
-    required String subtitle,
+    String subtitle = '',
     bool isSwahili = false,
   }) async {
+    final s = strings(isSwahili);
     final ctrl = TextEditingController();
     final result = await showDialog<String>(
       context: context,
@@ -139,15 +161,17 @@ class BarClassic {
           borderRadius: AppRadius.radiusMd,
           side: const BorderSide(color: border),
         ),
-        title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: ink)),
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink)),
         content: SizedBox(
-          width: 340,
+          width: 320,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(subtitle, style: const TextStyle(fontSize: 12.5, color: muted)),
-              const SizedBox(height: 14),
+              if (subtitle.trim().isNotEmpty) ...[
+                Text(subtitle, style: const TextStyle(fontSize: 12.5, color: muted)),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 controller: ctrl,
                 obscureText: true,
@@ -155,7 +179,7 @@ class BarClassic {
                 maxLength: 4,
                 autofocus: true,
                 textAlign: TextAlign.center,
-                style: AppTypography.tabularStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 10),
+                style: AppTypography.tabularStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 10),
                 decoration: InputDecoration(
                   hintText: '••••',
                   counterText: '',
@@ -174,22 +198,28 @@ class BarClassic {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(isSwahili ? 'Ghairi' : 'Cancel', style: const TextStyle(color: muted)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final pin = ctrl.text.trim();
-              if (pin.length == 4) Navigator.pop(ctx, pin);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: ink,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+          SizedBox(
+            height: 48,
+            child: TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.cancelLabel, style: const TextStyle(color: muted, fontWeight: FontWeight.w700)),
             ),
-            child: Text(isSwahili ? 'Thibitisha' : 'Confirm'),
+          ),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton(
+              onPressed: () {
+                final pin = ctrl.text.trim();
+                if (pin.length == 4) Navigator.pop(ctx, pin);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: ink,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+              ),
+              child: Text(s.confirmLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ),
         ],
       ),
@@ -213,5 +243,58 @@ class BarClassic {
       breakages: [],
       recentShifts: [],
     );
+  }
+}
+
+/// Pure stock math shared by both POS ordering screens.
+///
+/// POS sells from counter stock. Main-store units are replenishment stock and
+/// must not be offered for immediate sale. Portion/service items are made to
+/// order, so they are never blocked by this guard.
+class PosStockGuard {
+  const PosStockGuard._();
+
+  static double availableUnits(BarCatalogItem product) {
+    if (product.isPortion) return double.infinity;
+    return product.counterSealedUnits + product.counterOpenFraction;
+  }
+
+  /// Converts a POS sale line into equivalent whole units/bottles consumed.
+  static double unitsForSale(
+    BarCatalogItem product,
+    String saleMode,
+    int quantity,
+  ) {
+    if (quantity <= 0 || product.isPortion) return 0;
+    final totsPerBottle = product.totsPerBottle > 0 ? product.totsPerBottle : 25;
+    switch (saleMode) {
+      case 'SingleTot':
+        return quantity / totsPerBottle;
+      case 'DoubleTot':
+        return quantity * 2 / totsPerBottle;
+      default:
+        return quantity.toDouble();
+    }
+  }
+
+  static bool canAdd({
+    required BarCatalogItem product,
+    required String saleMode,
+    required int quantity,
+    required double alreadyCommitted,
+  }) {
+    if (product.isPortion) return true;
+    final needed = alreadyCommitted + unitsForSale(product, saleMode, quantity);
+    return needed <= availableUnits(product) + 0.0001;
+  }
+
+  static bool exceedsAvailable({
+    required BarCatalogItem product,
+    required String saleMode,
+    required int quantity,
+  }) {
+    if (product.isPortion) return false;
+    return unitsForSale(product, saleMode, quantity) >
+        availableUnits(product) + 0.0001;
   }
 }

@@ -110,7 +110,14 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
   }
 
   Future<void> _issueTicket(BarStationTicketModel ticket) async {
-    final res = await ApiService.issueBarStationTicket(ticketId: ticket.id);
+    final pin = await BarClassic.promptPin(
+      context,
+      title: widget.isSwahili ? 'Thibitisha kutoa bidhaa' : 'Confirm item issue',
+      subtitle: ticket.ticketNumber,
+      isSwahili: widget.isSwahili,
+    );
+    if (pin == null || !mounted) return;
+    final res = await ApiService.issueBarStationTicket(ticketId: ticket.id, pin: pin);
     if (res['success'] == true) {
       await widget.onRefresh();
       widget.onNotify(
@@ -461,11 +468,50 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                   child: ChoiceChip(
                     showCheckmark: false,
                     label: Text(sw ? 'Zote' : 'All', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                    selected: _selectedStationId == null,
-                    onSelected: (_) => setState(() => _selectedStationId = null),
+                    selected: _selectedStationId == null && _stationFilterMode == 'ALL',
+                    onSelected: (_) => setState(() {
+                      _selectedStationId = null;
+                      _stationFilterMode = 'ALL';
+                    }),
                     selectedColor: AppColors.primaryBlue,
                     labelStyle: TextStyle(
-                      color: _selectedStationId == null
+                      color: (_selectedStationId == null && _stationFilterMode == 'ALL')
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(sw ? 'Baa / Vinywaji' : 'Bar / Drinks', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    selected: _selectedStationId == null && _stationFilterMode == 'BAR',
+                    onSelected: (_) => setState(() {
+                      _selectedStationId = null;
+                      _stationFilterMode = 'BAR';
+                    }),
+                    selectedColor: AppColors.primaryBlue,
+                    labelStyle: TextStyle(
+                      color: (_selectedStationId == null && _stationFilterMode == 'BAR')
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(sw ? 'Jikoni / Chakula' : 'Jikoni / Kitchen', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    selected: _selectedStationId == null && _stationFilterMode == 'KITCHEN',
+                    onSelected: (_) => setState(() {
+                      _selectedStationId = null;
+                      _stationFilterMode = 'KITCHEN';
+                    }),
+                    selectedColor: AppColors.primaryBlue,
+                    labelStyle: TextStyle(
+                      color: (_selectedStationId == null && _stationFilterMode == 'KITCHEN')
                           ? Colors.white
                           : Theme.of(context).colorScheme.onSurface,
                     ),

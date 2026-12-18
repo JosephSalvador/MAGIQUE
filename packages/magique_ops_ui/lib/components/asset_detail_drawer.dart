@@ -5,7 +5,6 @@ import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
 import 'audit_timeline_dialog.dart';
 
 /// Ultra-Minimalist, Essential-Only Equipment Inspector.
@@ -48,8 +47,6 @@ class AssetDetailDrawer {
             AppModule.systemHub,
             AppModule.executiveDashboard,
             AppModule.assetManagement,
-            AppModule.barInventory,
-            AppModule.invoiceManagement,
             AppModule.usersAccess,
             AppModule.settings,
           ],
@@ -73,13 +70,18 @@ class AssetDetailDrawer {
 
     final accessories = _getKitAccessories(asset, isSwahili);
 
+    final localizedStatus = _localizedStatus(asset.normalizedStatus, s);
+
     return MagiqueDetailDrawer.show(
       context,
       title: asset.name,
       subtitle: '${asset.displayTag} · ${asset.category}',
       icon: _getAssetClassIcon(asset.assetClass),
       iconColor: AppColors.primaryBlue,
-      badge: StatusBadge(status: asset.normalizedStatus),
+      badge: MagiqueStatusBadge.trafficLight(
+        status: localizedStatus,
+        tone: MagiqueStatusBadge.toneForStatus(asset.normalizedStatus),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -108,9 +110,9 @@ class AssetDetailDrawer {
                       Flexible(
                         child: Text(
                           isRequester
-                              ? (isSwahili ? 'Staff Requester View' : 'Staff Requester View')
+                              ? (isSwahili ? 'Mfanyakazi' : 'Staff Requester View')
                               : (isGroupOwner
-                                  ? (isSwahili ? 'Group Holding Executive Authority' : 'Group Holding Executive Authority')
+                                  ? (isSwahili ? 'Mkurugenzi' : 'Group Holding Executive Authority')
                                   : effectivePersona.title),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -182,7 +184,7 @@ class AssetDetailDrawer {
                 Expanded(
                   child: _MetricTile(
                     label: isSwahili ? 'HADHI YA KIFAA' : 'CURRENT STATUS',
-                    value: asset.normalizedStatus,
+                    value: localizedStatus,
                     valueColor: asset.computedAvailableQuantity > 0 ? AppColors.successGreen : AppColors.warningAmber,
                   ),
                 ),
@@ -214,13 +216,13 @@ class AssetDetailDrawer {
             children: [
               // Barcode & Tag with 1-click copy
               MagiqueDetailKeyValueRow(
-                label: 'Barcode & Tag',
+                label: isSwahili ? 'Msimbo na Stika' : 'Barcode & Tag',
                 value: '${asset.displayTag} · ${asset.code}',
                 isTabular: true,
                 valueColor: AppColors.primaryBlue,
               ),
               MagiqueDetailKeyValueRow(
-                label: 'Serial Number',
+                label: isSwahili ? 'Namba ya Serial' : 'Serial Number',
                 value: asset.isBulk ? s.bulkItemBadge : asset.serialNumber,
                 isTabular: !asset.isBulk,
               ),
@@ -283,7 +285,11 @@ class AssetDetailDrawer {
           const SizedBox(height: AppSpacing.md),
 
           // 5. Amazon/Odoo Custody & Condition Timeline
-          _AssetCustodyTimelineCard(asset: asset, isSwahili: isSwahili),
+          _AssetCustodyTimelineCard(
+            asset: asset,
+            isSwahili: isSwahili,
+            localizedStatus: localizedStatus,
+          ),
         ],
       ),
       footerActions: _buildFooterActions(
@@ -424,7 +430,7 @@ class AssetDetailDrawer {
           ),
           icon: const Icon(Icons.input_rounded, size: 14),
           label: Text(
-            isSwahili ? 'Pokea Stoo' : 'Fast Return',
+            s.quickReturnLabel,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
         ),
@@ -470,10 +476,30 @@ class AssetDetailDrawer {
     return actions;
   }
 
+  static String _localizedStatus(String normalized, AppStrings s) {
+    final lower = normalized.trim().toLowerCase();
+    if (lower == 'in store' || lower == 'available') return s.statusInStore;
+    if (lower == 'at event' || lower == 'on location (gig)' || lower == 'in use') return s.statusAtEvent;
+    if (lower == 'with staff' || lower == 'personal custody') return s.statusWithStaff;
+    if (lower == 'in repair' ||
+        lower == 'workshop repair' ||
+        lower == 'maintenance' ||
+        lower == 'damaged') {
+      return s.statusInRepair;
+    }
+    if (lower == 'reserved' || lower == 'booked') {
+      return s.isSwahili ? 'Imehifadhiwa' : 'Reserved';
+    }
+    if (lower == 'retired') {
+      return s.isSwahili ? 'Imestaafu' : 'Retired';
+    }
+    return normalized;
+  }
+
   static IconData _getAssetClassIcon(AssetClass assetClass) {
     switch (assetClass) {
       case AssetClass.mediaAndProduction:
-        return Icons.videocam_rounded;
+        return Icons.movie_creation_outlined;
       case AssetClass.hospitalityAndMachinery:
         return Icons.bolt_rounded;
       case AssetClass.itAndOffice:
@@ -597,10 +623,12 @@ class _MetricTile extends StatelessWidget {
 class _AssetCustodyTimelineCard extends StatelessWidget {
   final AssetItem asset;
   final bool isSwahili;
+  final String localizedStatus;
 
   const _AssetCustodyTimelineCard({
     required this.asset,
     required this.isSwahili,
+    required this.localizedStatus,
   });
 
   @override
@@ -610,35 +638,35 @@ class _AssetCustodyTimelineCard extends StatelessWidget {
 
     final steps = [
       (
-        title: isSwahili ? 'Imesajiliwa Stoo' : 'Registered in Vault',
+        title: isSwahili ? 'Imesajiliwa' : 'Registered',
         detail: '${asset.businessUnitName} · ${asset.displayTag}',
-        color: AppColors.successGreen,
+        color: TrafficLightTone.green.foreground,
         done: true,
       ),
       (
         title: isAssigned
-            ? (isSwahili ? 'Imekabidhiwa Mhudumu' : 'Active Field Custody')
-            : (isSwahili ? 'Ipo Stoo (Tayari)' : 'In Storage (Ready)'),
+            ? (isSwahili ? 'Kwa Mfanyakazi' : 'With Staff')
+            : (isSwahili ? 'Kipo Stoo' : 'In Store'),
         detail: isAssigned
             ? '${asset.assignedTo}${asset.currentProjectName != null ? " · ${asset.currentProjectName}" : ""}'
             : asset.officeLocation,
-        color: isAssigned ? AppColors.primaryBlue : AppColors.tealAccent,
+        color: isAssigned ? TrafficLightTone.amber.foreground : TrafficLightTone.green.foreground,
         done: true,
       ),
       (
         title: hasRepairAlert
-            ? (isSwahili ? 'Tahadhari ya Matengenezo' : 'Condition / Repair Flag')
-            : (isSwahili ? 'Hali ya Kifaa: Sawa' : 'Inspection Health: Good'),
+            ? (isSwahili ? 'Matengenezo' : 'In Repair')
+            : (isSwahili ? 'Hali Sawa' : 'Good'),
         detail: hasRepairAlert
-            ? (asset.conditionNotes?.isNotEmpty == true ? asset.conditionNotes! : 'Requires workshop verification')
-            : (asset.conditionNotes?.isNotEmpty == true ? asset.conditionNotes! : asset.normalizedStatus),
-        color: hasRepairAlert ? AppColors.dangerRed : AppColors.successGreen,
+            ? (asset.conditionNotes?.isNotEmpty == true ? asset.conditionNotes! : (isSwahili ? 'Inahitaji fundi' : 'Needs repair'))
+            : (asset.conditionNotes?.isNotEmpty == true ? asset.conditionNotes! : localizedStatus),
+        color: hasRepairAlert ? TrafficLightTone.red.foreground : TrafficLightTone.green.foreground,
         done: !hasRepairAlert,
       ),
     ];
 
     return MagiqueDetailSection(
-      title: isSwahili ? 'Historia ya Umiliki & Hali' : 'Custody & Condition Timeline',
+      title: isSwahili ? 'Historia' : 'Timeline',
       children: [
         for (int i = 0; i < steps.length; i++)
           Padding(

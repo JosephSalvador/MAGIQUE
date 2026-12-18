@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
+import 'package:magique_core/core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 
 class StepUpAuthOutcome<T> {
@@ -14,9 +16,8 @@ class StepUpAuthOutcome<T> {
   });
 }
 
-/// Reusable Enterprise Step-Up Digital Signature Confirmation Modal ("Auto-Sign").
-/// Displays a clear summary receipt of the privileged action and automatically signs & submits
-/// as soon as the 4th PIN digit is entered.
+/// Reusable Step-Up 4-Digit PIN Confirmation Modal ("Auto-Sign").
+/// Displays a concise summary receipt and automatically submits on the 4th PIN digit.
 class MagiqueStepUpPinDialog<T> extends StatefulWidget {
   final String title;
   final String? subtitle;
@@ -24,6 +25,7 @@ class MagiqueStepUpPinDialog<T> extends StatefulWidget {
   final String authorizerLabel;
   final Color accentColor;
   final IconData icon;
+  final bool isSwahili;
   final Future<StepUpAuthOutcome<T>> Function(String pin) onAuthorize;
 
   const MagiqueStepUpPinDialog({
@@ -35,6 +37,7 @@ class MagiqueStepUpPinDialog<T> extends StatefulWidget {
     required this.onAuthorize,
     this.accentColor = AppColors.primaryBlue,
     this.icon = Icons.verified_user_rounded,
+    this.isSwahili = false,
   });
 
   static Future<T?> show<T>({
@@ -46,6 +49,7 @@ class MagiqueStepUpPinDialog<T> extends StatefulWidget {
     required Future<StepUpAuthOutcome<T>> Function(String pin) onAuthorize,
     Color accentColor = AppColors.primaryBlue,
     IconData icon = Icons.verified_user_rounded,
+    bool isSwahili = false,
   }) {
     return showDialog<T>(
       context: context,
@@ -58,6 +62,7 @@ class MagiqueStepUpPinDialog<T> extends StatefulWidget {
         onAuthorize: onAuthorize,
         accentColor: accentColor,
         icon: icon,
+        isSwahili: isSwahili,
       ),
     );
   }
@@ -72,6 +77,10 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
   bool _isVerifying = false;
   String? _errorMessage;
 
+  AppStrings get _s => AppStrings.of(
+        widget.isSwahili ? AppLanguage.swahili : AppLanguage.english,
+      );
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +94,41 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
     _pinController.dispose();
     _pinFocusNode.dispose();
     super.dispose();
+  }
+
+  void _appendDigit(String digit) {
+    if (_isVerifying) return;
+    final current = _pinController.text;
+    if (current.length >= 4) return;
+    final next = '$current$digit';
+    _pinController.text = next;
+    _pinController.selection = TextSelection.collapsed(offset: next.length);
+    setState(() {
+      if (_errorMessage != null) _errorMessage = null;
+    });
+    if (next.length == 4) {
+      _submitPin(next);
+    }
+  }
+
+  void _backspace() {
+    if (_isVerifying) return;
+    final current = _pinController.text;
+    if (current.isEmpty) return;
+    final next = current.substring(0, current.length - 1);
+    _pinController.text = next;
+    _pinController.selection = TextSelection.collapsed(offset: next.length);
+    setState(() {
+      if (_errorMessage != null) _errorMessage = null;
+    });
+  }
+
+  void _clearPin() {
+    if (_isVerifying) return;
+    _pinController.clear();
+    setState(() {
+      _errorMessage = null;
+    });
   }
 
   Future<void> _submitPin(String pin) async {
@@ -104,7 +148,7 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
       _pinController.clear();
       setState(() {
         _isVerifying = false;
-        _errorMessage = outcome.error ?? 'Invalid Security PIN. Please try again.';
+        _errorMessage = outcome.error ?? (widget.isSwahili ? 'PIN si sahihi' : 'Wrong PIN');
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _pinFocusNode.requestFocus();
@@ -114,6 +158,7 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
 
   @override
   Widget build(BuildContext context) {
+    final s = _s;
     final pinText = _pinController.text;
 
     return Dialog(
@@ -121,15 +166,14 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
+        constraints: const BoxConstraints(maxWidth: 380),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Minimal Header
                 Text(
                   widget.title,
                   style: const TextStyle(
@@ -139,18 +183,18 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                     letterSpacing: -0.3,
                   ),
                 ),
-                if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
+                if (widget.subtitle != null && widget.subtitle!.trim().isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
                     widget.subtitle!,
                     style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Compact Summary Receipt
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: AppColors.subtleSurface,
                     borderRadius: BorderRadius.circular(12),
@@ -159,19 +203,19 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'AUTHORIZATION SUMMARY',
-                        style: TextStyle(
+                      Text(
+                        s.pinSummaryLabel,
+                        style: const TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
                           color: AppColors.textMuted,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       ...widget.summaryReceipt.entries.map(
                         (entry) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3.5),
+                          padding: const EdgeInsets.symmetric(vertical: 3),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -186,7 +230,11 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                                 child: Text(
                                   entry.value,
                                   textAlign: TextAlign.right,
-                                  style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],
@@ -196,9 +244,9 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
-                // 4-Box Auto-Sign PIN Input
+                // 4-Box Auto-Sign PIN Input (52x52 targets)
                 GestureDetector(
                   onTap: () => _pinFocusNode.requestFocus(),
                   child: Stack(
@@ -211,17 +259,21 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                           final isActive = index == pinText.length && !_isVerifying;
                           return AnimatedContainer(
                             duration: const Duration(milliseconds: 120),
-                            width: 48,
+                            width: 52,
                             height: 52,
                             margin: const EdgeInsets.symmetric(horizontal: 6),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: isFilled ? widget.accentColor.withValues(alpha: 0.06) : AppColors.subtleSurface,
+                              color: isFilled
+                                  ? widget.accentColor.withValues(alpha: 0.06)
+                                  : AppColors.subtleSurface,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: _errorMessage != null
                                     ? AppColors.dangerRed
-                                    : (isActive || isFilled ? widget.accentColor : AppColors.borderLight),
+                                    : (isActive || isFilled
+                                        ? widget.accentColor
+                                        : AppColors.borderLight),
                                 width: isActive ? 1.8 : 1.2,
                               ),
                             ),
@@ -267,7 +319,7 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                   ),
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
                 if (_isVerifying)
                   Row(
@@ -280,7 +332,7 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Verifying PIN...',
+                        s.verifyingPin,
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: widget.accentColor),
                       ),
                     ],
@@ -289,27 +341,140 @@ class _MagiqueStepUpPinDialogState<T> extends State<MagiqueStepUpPinDialog<T>> {
                   Text(
                     _errorMessage!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      color: AppColors.dangerRed,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   )
                 else
                   Text(
-                    'Signing as ${widget.authorizerLabel} · Auto-submits on 4th digit',
+                    '${s.enterPin} · ${widget.authorizerLabel}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                   ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+
+                // Touch-friendly 52x52 numeric keypad
+                _buildKeypadRow(['1', '2', '3']),
+                const SizedBox(height: 6),
+                _buildKeypadRow(['4', '5', '6']),
+                const SizedBox(height: 6),
+                _buildKeypadRow(['7', '8', '9']),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StepUpKey(
+                        label: 'C',
+                        textColor: AppColors.dangerRed,
+                        backgroundColor: AppColors.dangerRedBg,
+                        onTap: _isVerifying ? null : _clearPin,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _StepUpKey(
+                        label: '0',
+                        onTap: _isVerifying ? null : () => _appendDigit('0'),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _StepUpKey(
+                        icon: Icons.backspace_outlined,
+                        textColor: AppColors.textSecondary,
+                        backgroundColor: AppColors.subtleSurface,
+                        onTap: _isVerifying ? null : _backspace,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 10),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: _isVerifying ? null : () => Navigator.of(context).pop(null),
-                    style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                    child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                      minimumSize: const Size(52, 48),
+                    ),
+                    child: Text(s.cancelLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKeypadRow(List<String> digits) {
+    return Row(
+      children: [
+        for (int i = 0; i < digits.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: _StepUpKey(
+              label: digits[i],
+              onTap: _isVerifying ? null : () => _appendDigit(digits[i]),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StepUpKey extends StatelessWidget {
+  final String? label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final Color? backgroundColor;
+  final Color? textColor;
+
+  const _StepUpKey({
+    this.label,
+    this.icon,
+    required this.onTap,
+    this.backgroundColor,
+    this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: backgroundColor ?? AppColors.subtleSurface,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onTap!();
+              },
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+          height: 52,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.borderLight),
+          ),
+          child: icon != null
+              ? Icon(icon, size: 20, color: textColor ?? AppColors.textPrimary)
+              : Text(
+                  label!,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: textColor ?? AppColors.textPrimary,
+                  ),
+                ),
         ),
       ),
     );

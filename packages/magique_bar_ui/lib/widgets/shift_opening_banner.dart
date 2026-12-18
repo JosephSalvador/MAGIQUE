@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import '../bar_ui_kit.dart';
 
-/// Banner notifying of Overnight Leakage or clean opening reconciliation
+/// Concise traffic-light banner for shift opening check.
 class ShiftOpeningBanner extends StatelessWidget {
   final Map<String, dynamic> data;
   final bool isSwahili;
@@ -19,16 +19,16 @@ class ShiftOpeningBanner extends StatelessWidget {
     final leakageUnits = (data['overnightVarianceUnits'] as num?)?.toDouble() ?? 0;
     final leakageCost = (data['overnightVarianceCostTzs'] as num?)?.toDouble() ?? 0;
     final hasLeakage = leakageCost > 0;
+    final tone = hasLeakage ? TrafficLightTone.red : TrafficLightTone.green;
 
     return BarClassic.card(
-      padding: const EdgeInsets.all(16),
-      color: hasLeakage ? AppColors.dangerBg : AppColors.successBg,
+      padding: const EdgeInsets.all(14),
+      color: tone.background,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            hasLeakage ? Icons.warning_amber_rounded : Icons.check_circle_outline_rounded,
-            color: hasLeakage ? AppColors.dangerRed : AppColors.successGreen,
+            hasLeakage ? Icons.warning_amber_rounded : Icons.check_circle_rounded,
+            color: tone.foreground,
             size: 24,
           ),
           const SizedBox(width: 12),
@@ -38,27 +38,27 @@ class ShiftOpeningBanner extends StatelessWidget {
               children: [
                 Text(
                   hasLeakage
-                      ? (sw ? 'TAHADHARI YA LEAKAGE: PENGO LA MZIGO USIKU' : 'OVERNIGHT SHORTAGE / LEAKAGE DETECTED')
-                      : (sw ? 'SHIFT IMEFUNGULIWA SALAMA' : 'SHIFT OPENED CLEAN'),
+                      ? (sw ? 'Upungufu wa Stoo' : 'Stock Shortage')
+                      : (sw ? 'Zamu Salama' : 'Shift Ready'),
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: hasLeakage ? AppColors.dangerRed : AppColors.successGreen,
+                    color: tone.foreground,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   hasLeakage
-                      ? (sw
-                          ? 'Kuna upotevu wa chupa ${leakageUnits.abs().toStringAsFixed(1)} (Gharama: ${BarClassic.tzs(leakageCost)}) uliotokea usiku wakati bar imefungwa. Taarifa hii imerekodiwa kwa mmiliki na mkaguzi kabla ya kuanza kuhudumia.'
-                          : 'Overnight variance of ${leakageUnits.abs().toStringAsFixed(1)} unit(s) (${BarClassic.tzs(leakageCost)}) occurred while bar was closed. This audit trail is logged to Group Owner & Auditor before sales start.')
-                      : (sw
-                          ? 'Hesabu ya asubuhi inalingana 100% na chupa zilizofungwa jana usiku. Chenji ya drooni imethibitishwa.'
-                          : 'Morning physical count matches previous shift closing snapshot. Cash float confirmed.'),
-                  style: const TextStyle(fontSize: 12, color: BarClassic.ink),
+                      ? '-${leakageUnits.abs().toStringAsFixed(1)} · ${BarClassic.tzs(leakageCost)}'
+                      : (sw ? 'Hesabu sawa' : 'Stock & cash match'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: BarClassic.ink),
                 ),
               ],
             ),
+          ),
+          MagiqueStatusBadge.trafficLight(
+            status: hasLeakage ? (sw ? 'Pungufu' : 'Short') : (sw ? 'Sawa' : 'Clean'),
+            tone: tone,
           ),
         ],
       ),

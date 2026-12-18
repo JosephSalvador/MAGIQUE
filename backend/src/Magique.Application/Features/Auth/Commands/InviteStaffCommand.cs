@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Magique.Application.Common.Interfaces;
@@ -12,11 +13,13 @@ public record InviteStaffCommand(
     Guid AdminUserId,
     string FullName,
     string Email,
-    string Department,
+    string? Department,
     Guid BusinessUnitId,
     string? Role = null,
     string? Password = null,
-    string? InitialPin = null
+    string? InitialPin = null,
+    List<string>? SecondaryRoles = null,
+    List<Guid>? AdditionalBusinessUnitIds = null
 ) : IRequest<UserPersonaDto>;
 
 public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, UserPersonaDto>
@@ -66,6 +69,44 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
             targetRole = parsedRole;
         }
 
+        var resolvedDepartment = ResolveDepartment(targetRole, request.Department);
+
+        var parsedSecondaryRoles = new List<UserRole>();
+        if (request.SecondaryRoles != null)
+        {
+            foreach (var rawSec in request.SecondaryRoles)
+            {
+                if (!string.IsNullOrWhiteSpace(rawSec) &&
+                    Enum.TryParse<UserRole>(rawSec.Trim(), true, out var secRole) &&
+                    secRole != targetRole &&
+                    !parsedSecondaryRoles.Contains(secRole))
+                {
+                    parsedSecondaryRoles.Add(secRole);
+                }
+            }
+        }
+
+        // BarOperationsManager can only provision bar floor/counter/cashier/kitchen staff within their own Business Unit.
+        if (admin.Role == UserRole.BarOperationsManager)
+        {
+            bool IsAllowedForBarManager(UserRole r) =>
+                r == UserRole.WaiterFloorStaff ||
+                r == UserRole.FrontBarBartender ||
+                r == UserRole.BarCashier ||
+                r == UserRole.KitchenChef;
+
+            if (!IsAllowedForBarManager(targetRole) || parsedSecondaryRoles.Any(r => !IsAllowedForBarManager(r)))
+            {
+                throw new UnauthorizedAccessException(
+                    "Bar Manager can only register Muhudumu, Bartender, Cashier, or Kitchen staff.");
+            }
+            if (admin.BusinessUnitId.HasValue && admin.BusinessUnitId.Value != business.Id)
+            {
+                throw new UnauthorizedAccessException(
+                    "Bar Manager can only register staff for their assigned bar.");
+            }
+        }
+
         EmployeeUser userToActivate;
 
         if (existingUser != null)
@@ -79,11 +120,13 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
             // If user was in PendingActivation (holding queue), activate them directly!
             userToActivate = existingUser;
             userToActivate.FullName = string.IsNullOrWhiteSpace(request.FullName) ? userToActivate.FullName : request.FullName.Trim();
-            userToActivate.Department = request.Department.Trim();
+            userToActivate.Department = resolvedDepartment;
             userToActivate.BusinessUnitId = business.Id;
             userToActivate.BusinessUnitName = business.Name;
             userToActivate.OfficeLocation = business.OfficeLocation ?? "Masaki Creative Hub";
             userToActivate.Role = targetRole;
+            userToActivate.SetSecondaryRoles(parsedSecondaryRoles);
+            userToActivate.SetAdditionalBusinessUnits(request.AdditionalBusinessUnitIds);
             userToActivate.AccountStatus = AccountStatus.Active;
             userToActivate.Scope = UserScope.BusinessUnit;
             userToActivate.IsLocked = false;
@@ -103,17 +146,17 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
                 ? $"{parts[0][0]}{parts[1][0]}".ToUpper()
                 : parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
 
-            var rawPassword = string.IsNullOrWhiteSpace(request.Password) ? $"Mgq@{Guid.NewGuid():N}!" : request.Password;
+            var rawPassword = string.IsNullOrWhiteSpace(request.Password)
+                ? GenerateInitialPassword()
+                : request.Password.Trim();
             var (passwordHash, passwordSalt) = _passwordHasher.HashPassword(rawPassword);
 
-            var pinHash = string.Empty;
-            var pinSalt = string.Empty;
-            bool pinResetDue = true;
-            if (!string.IsNullOrWhiteSpace(request.InitialPin) && request.InitialPin.Trim().Length == 4)
-            {
-                (pinHash, pinSalt) = _pinHasher.HashPin(request.InitialPin.Trim());
-                pinResetDue = false;
-            }
+            var rawPin = (!string.IsNullOrWhiteSpace(request.InitialPin) &&
+                          request.InitialPin.Trim().Length == 4 &&
+                          request.InitialPin.Trim().All(char.IsDigit))
+                ? request.InitialPin.Trim()
+                : GenerateStrongInitialPin();
+            var (pinHash, pinSalt) = _pinHasher.HashPin(rawPin);
 
             userToActivate = new EmployeeUser
             {
@@ -121,7 +164,7 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
                 FullName = request.FullName.Trim(),
                 Initials = initials,
                 Email = normalizedEmail,
-                Department = request.Department.Trim(),
+                Department = resolvedDepartment,
                 Role = targetRole,
                 AccountStatus = AccountStatus.Active, // Instantly Active!
                 Scope = UserScope.BusinessUnit,
@@ -133,9 +176,14 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
                 PinHash = pinHash,
                 PinSalt = pinSalt,
                 IsLocked = false,
-                PinResetDue = pinResetDue,
+                PinResetDue = true,
+                MustChangePassword = true,
+                PendingInitialPassword = rawPassword,
+                PendingInitialPin = rawPin,
                 CreatedAt = DateTime.UtcNow
             };
+            userToActivate.SetSecondaryRoles(parsedSecondaryRoles);
+            userToActivate.SetAdditionalBusinessUnits(request.AdditionalBusinessUnitIds);
 
             _dbContext.Users.Add(userToActivate);
         }
@@ -158,6 +206,51 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
         );
 
         return CreatePersonaDto(userToActivate);
+    }
+
+    private static string GenerateInitialPassword()
+    {
+        const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        char c1 = letters[RandomNumberGenerator.GetInt32(letters.Length)];
+        char c2 = letters[RandomNumberGenerator.GetInt32(letters.Length)];
+        int digits = RandomNumberGenerator.GetInt32(1000, 10000);
+        return $"Mgq@{c1}{c2}{digits}";
+    }
+
+    private static string GenerateStrongInitialPin()
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            string candidate = RandomNumberGenerator.GetInt32(1000, 10000).ToString();
+            var (valid, _) = PasswordValidator.ValidatePin(candidate);
+            if (valid) return candidate;
+        }
+        return "4829";
+    }
+
+    private static string ResolveDepartment(UserRole role, string? requestedDepartment)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedDepartment))
+        {
+            return requestedDepartment.Trim();
+        }
+        return role switch
+        {
+            UserRole.WaiterFloorStaff => "Floor Service",
+            UserRole.FrontBarBartender => "Bar Dispensing",
+            UserRole.BarCashier => "Cashier",
+            UserRole.KitchenChef => "Kitchen",
+            UserRole.BarSupervisor => "Bar Floor",
+            UserRole.BarOperationsManager => "Hospitality Management",
+            UserRole.MainStoreManager => "Main Store",
+            UserRole.AssetStoreKeeper => "Main Store",
+            UserRole.AccountantBilling => "Finance & Billing",
+            UserRole.InventoryAuditor => "Audit & Compliance",
+            UserRole.DepartmentHead => "Department Management",
+            UserRole.ManagingDirector => "Executive Governance",
+            UserRole.SystemAdministrator => "IT & Security",
+            _ => "Operations",
+        };
     }
 
     private static UserPersonaDto CreatePersonaDto(EmployeeUser user)
@@ -185,7 +278,13 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
             user.PinResetDue,
             user.LastLoginAt,
             user.CreatedAt,
-            !string.IsNullOrEmpty(user.PinHash)
+            HasPin: !string.IsNullOrEmpty(user.PinHash),
+            SecondaryRoles: user.GetAllAssignedRoles().Skip(1).Select(r => r.ToString()).ToList(),
+            AdditionalBusinessUnitIds: user.GetAllBusinessUnitIds().Skip(1).ToList(),
+            MustChangePassword: user.MustChangePassword,
+            HasPendingInitialCredentials: !string.IsNullOrEmpty(user.PendingInitialPassword) || !string.IsNullOrEmpty(user.PendingInitialPin),
+            InitialPassword: user.PendingInitialPassword,
+            InitialPin: user.PendingInitialPin
         );
     }
 }

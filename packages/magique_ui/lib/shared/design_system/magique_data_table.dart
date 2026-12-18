@@ -1382,25 +1382,9 @@ class _MagiqueDataTableState<T> extends State<MagiqueDataTable<T>> {
   }
 
   List<int> _computeDynamicPageSizes(int totalCount) {
-    if (totalCount <= 0) {
-      return [widget.availablePageSizes.first];
-    }
-    final base = {...widget.availablePageSizes, if (totalCount > 100) 100}.toList()..sort();
-    final sizes = <int>[];
-    for (final s in base) {
-      if (s < totalCount) {
-        sizes.add(s);
-      }
-    }
-    if (totalCount <= 200 && !sizes.contains(totalCount)) {
-      sizes.add(totalCount);
-    } else if (totalCount > 200 && !sizes.contains(200)) {
-      sizes.add(200);
-    }
-    if (sizes.isEmpty) {
-      sizes.add(totalCount);
-    }
-    return sizes;
+    final sizes = <int>{...widget.availablePageSizes};
+    if (totalCount > 100) sizes.add(100);
+    return sizes.toList()..sort();
   }
 
   /// Returns 0-based page indexes to display, using `-1` to denote an ellipsis.

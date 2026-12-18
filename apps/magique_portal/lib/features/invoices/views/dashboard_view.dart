@@ -25,12 +25,12 @@ class InvoiceDashboardView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Collection Urgency Alert Bar
+        // Collection Summary Strip
         _buildCollectionUrgencyBanner(context, receivableInvoices, sw),
 
         const SizedBox(height: 16),
 
-        // Collection Performance & Document Mix Summary Card
+        // 4 Summary Cards
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -42,30 +42,28 @@ class InvoiceDashboardView extends StatelessWidget {
               runSpacing: 12,
               children: [
                 _buildKpiMiniCard(
-                  label: sw ? 'KIWANGO CHA UKUSANYAJI' : 'COLLECTION RATE',
+                  label: sw ? 'IMELIPWA' : 'COLLECTED',
                   value: '${collectionRate.toStringAsFixed(1)}%',
-                  sub: sw
-                      ? '${formatTzs(totalCollected)} imekusanywa'
-                      : '${formatTzs(totalCollected)} collected',
-                  color: collectionRate >= 75 ? AppColors.successGreen : AppColors.primaryBlue,
+                  sub: formatTzs(totalCollected),
+                  color: collectionRate >= 75 ? AppColors.successGreen : AppColors.warningAmber,
                 ),
                 _buildKpiMiniCard(
-                  label: sw ? 'JUMLA YA ANKARA HAI' : 'TOTAL BILLED (INV)',
+                  label: sw ? 'JUMLA' : 'TOTAL BILLED',
                   value: formatTzs(totalBilled),
-                  sub: '${receivableInvoices.length} ${sw ? "ankara halisi" : "commercial tax invoices"}',
+                  sub: '${receivableInvoices.length} ${sw ? "ankara" : "bills"}',
                   color: AppColors.textPrimary,
                 ),
                 _buildKpiMiniCard(
-                  label: sw ? 'DENI LINALODAIWA' : 'NET AR OUTSTANDING',
+                  label: sw ? 'MADENI' : 'UNPAID BILLS',
                   value: formatTzs(state.totalOutstandingBalance),
-                  sub: '${unpaidReceivables.length} ${sw ? "zinazosubiri malipo" : "unpaid invoices"}',
+                  sub: '${unpaidReceivables.length} ${sw ? "zinasubiri" : "unpaid"}',
                   color: state.totalOutstandingBalance > 0 ? AppColors.warningAmber : AppColors.successGreen,
                 ),
                 _buildKpiMiniCard(
-                  label: sw ? 'PRO-FORMA & QUOTES' : 'OPEN PIPELINE (PI/QT)',
+                  label: sw ? 'NUKUU' : 'QUOTES',
                   value: '${state.activeInvoices.where((i) => i.status != InvoiceStatus.cancelled && (i.documentType == DocumentType.proForma || i.documentType == DocumentType.quotation)).length}',
-                  sub: sw ? 'Tayari kubadilishwa kuwa Tax Invoice' : 'Ready to convert to Tax Invoice',
-                  color: AppColors.tealAccent,
+                  sub: 'Pro-Forma',
+                  color: AppColors.primaryBlue,
                 ),
               ],
             ),
@@ -74,7 +72,7 @@ class InvoiceDashboardView extends StatelessWidget {
 
         const SizedBox(height: 16),
 
-        // Accounts Receivable Aging & Largest Clients
+        // Bill Age & Top Unpaid
         ResponsiveGrid(
           desktopColumns: 2,
           tabletColumns: 1,
@@ -82,7 +80,6 @@ class InvoiceDashboardView extends StatelessWidget {
           spacing: 16,
           runSpacing: 16,
           children: [
-            // AR Aging Matrix (Dynamic based on real receivable invoices)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(22),
@@ -117,37 +114,30 @@ class InvoiceDashboardView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          sw ? 'Umri wa Madeni (AR Aging)' : 'Accounts Receivable Aging',
+                          sw ? 'Umri wa Madeni' : 'Bill Age',
                           style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          sw ? 'Salio linalodaiwa kulingana na siku za ucheleweshaji' : 'Outstanding balances grouped by age',
-                          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                        ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         if (totalAr <= 0)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 24),
                             child: Center(
                               child: Text(
-                                sw
-                                    ? 'Hakuna madeni yanayosubiri. Salio lote limelipwa.'
-                                    : 'No outstanding receivables. All balances settled.',
-                                style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                sw ? 'Yote yamelipwa' : 'All paid',
+                                style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
                               ),
                             ),
                           )
                         else ...[
-                          _buildAgingBar(sw ? 'Sasa (Current)' : 'Current', formatTzs(currentBal), pct(currentBal), AppColors.successGreen),
+                          _buildAgingBar(sw ? 'Sasa' : 'Current', formatTzs(currentBal), pct(currentBal), AppColors.successGreen),
                           const SizedBox(height: 12),
-                          _buildAgingBar(sw ? 'Siku 1–30' : '1–30 days', formatTzs(days1to30), pct(days1to30), AppColors.primaryBlue),
+                          _buildAgingBar(sw ? 'Siku 1–30' : '1–30d', formatTzs(days1to30), pct(days1to30), AppColors.warningAmber),
                           const SizedBox(height: 12),
-                          _buildAgingBar(sw ? 'Siku 31–60' : '31–60 days', formatTzs(days31to60), pct(days31to60), AppColors.warningAmber),
+                          _buildAgingBar(sw ? 'Siku 31–60' : '31–60d', formatTzs(days31to60), pct(days31to60), AppColors.warningAmber),
                           const SizedBox(height: 12),
-                          _buildAgingBar(sw ? 'Siku 61–90' : '61–90 days', formatTzs(days61to90), pct(days61to90), AppColors.warningAmber),
+                          _buildAgingBar(sw ? 'Siku 61–90' : '61–90d', formatTzs(days61to90), pct(days61to90), AppColors.dangerRed),
                           const SizedBox(height: 12),
-                          _buildAgingBar(sw ? 'Siku 90+' : '90+ days', formatTzs(days90plus), pct(days90plus), AppColors.dangerRed),
+                          _buildAgingBar(sw ? 'Siku 90+' : '90+d', formatTzs(days90plus), pct(days90plus), AppColors.dangerRed),
                         ],
                       ],
                     );
@@ -155,7 +145,6 @@ class InvoiceDashboardView extends StatelessWidget {
                 ),
               ),
             ),
-            // Top Debtor Clients (Sorted by largest balance due)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(22),
@@ -163,23 +152,16 @@ class InvoiceDashboardView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      sw ? 'Wateja Wenye Madeni Makubwa' : 'Largest Outstanding Invoices',
+                      sw ? 'Wadaiwa Wakuu' : 'Top Unpaid',
                       style: const TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      sw
-                          ? 'Bofya ankara yoyote hapa chini kukagua au kurekodi malipo'
-                          : 'Sorted by balance due — click to inspect or record payment',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     if (unpaidReceivables.isEmpty)
                       Center(
                         child: Padding(
                           padding: const EdgeInsets.all(24.0),
                           child: Text(
-                            sw ? 'Hakuna wateja wanaodaiwa' : 'No outstanding clients',
+                            sw ? 'Hakuna madeni' : 'All paid',
                             style: const TextStyle(color: AppColors.textMuted),
                           ),
                         ),
@@ -195,13 +177,14 @@ class InvoiceDashboardView extends StatelessWidget {
                                 onRefresh: () {},
                               ),
                               borderRadius: BorderRadius.circular(8),
-                              child: _buildClientDebtorItem(
-                                name: '${inv.clientDisplayName} (${inv.invoiceNumber})',
-                                subtitle: inv.isOverdue
-                                    ? (sw ? 'Imechelewa · Due ${inv.dueDate.toString().split(" ")[0]}' : 'Overdue · Due ${inv.dueDate.toString().split(" ")[0]}')
-                                    : (sw ? 'Ndani ya muda · Due ${inv.dueDate.toString().split(" ")[0]}' : 'Current · Due ${inv.dueDate.toString().split(" ")[0]}'),
-                                amount: inv.formatAmount(inv.balanceDue),
-                                isOverdue: inv.isOverdue,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 48),
+                                child: _buildClientDebtorItem(
+                                  name: '${inv.clientDisplayName} (${inv.invoiceNumber})',
+                                  subtitle: '${inv.isOverdue ? (sw ? "Imechelewa" : "Overdue") : (sw ? "Inasubiri" : "Waiting")} · ${inv.dueDate.toString().split(" ")[0]}',
+                                  amount: inv.formatAmount(inv.balanceDue),
+                                  isOverdue: inv.isOverdue,
+                                ),
                               ),
                             ),
                           )),
@@ -286,23 +269,12 @@ class InvoiceDashboardView extends StatelessWidget {
           final isNarrow = constraints.maxWidth < 620;
           final header = Row(
             children: [
-              const Icon(Icons.shield_outlined, color: AppColors.primaryBlue, size: 22),
+              const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primaryBlue, size: 22),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sw ? 'Ufuatiliaji wa Haraka wa Madeni' : 'Collection Urgency & AR Risk Monitor',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                    ),
-                    Text(
-                      sw
-                          ? 'Ankara $dueSoonCount zinakaribia mwisho (saa 72) | Ankara $criticalOverdueCount zimechelewa > siku 30'
-                          : '$dueSoonCount invoices due in next 72 hrs | $criticalOverdueCount invoices overdue > 30 days',
-                      style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
-                    ),
-                  ],
+                child: Text(
+                  sw ? 'Madeni' : 'Unpaid Bills',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                 ),
               ),
             ],
@@ -316,7 +288,7 @@ class InvoiceDashboardView extends StatelessWidget {
                 avatar: const Icon(Icons.timer_outlined, size: 14, color: AppColors.warningAmber),
                 label: Text(
                   sw ? '$dueSoonCount Zinakaribia' : '$dueSoonCount Due Soon',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.warningAmber),
                 ),
                 backgroundColor: AppColors.warningBg,
                 side: BorderSide.none,
@@ -324,8 +296,8 @@ class InvoiceDashboardView extends StatelessWidget {
               Chip(
                 avatar: const Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.dangerRed),
                 label: Text(
-                  sw ? '$criticalOverdueCount Hatari' : '$criticalOverdueCount Critical Overdue',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.dangerRed),
+                  sw ? '$criticalOverdueCount Zimechelewa' : '$criticalOverdueCount Overdue',
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.dangerRed),
                 ),
                 backgroundColor: AppColors.dangerBg,
                 side: BorderSide.none,
@@ -390,12 +362,12 @@ class InvoiceDashboardView extends StatelessWidget {
     return Row(
       children: [
         CircleAvatar(
-          radius: 14,
-          backgroundColor: isOverdue ? AppColors.dangerBg : AppColors.primaryBlueTint,
+          radius: 16,
+          backgroundColor: isOverdue ? AppColors.dangerBg : AppColors.warningBg,
           child: Icon(
-            isOverdue ? Icons.warning_amber_rounded : Icons.person_outline,
-            size: 14,
-            color: isOverdue ? AppColors.dangerRed : AppColors.primaryBlue,
+            isOverdue ? Icons.warning_amber_rounded : Icons.schedule_rounded,
+            size: 16,
+            color: isOverdue ? AppColors.dangerRed : AppColors.warningAmber,
           ),
         ),
         const SizedBox(width: 12),
@@ -411,7 +383,7 @@ class InvoiceDashboardView extends StatelessWidget {
         Text(
           amount,
           style: TextStyle(
-            color: isOverdue ? AppColors.dangerRed : AppColors.textPrimary,
+            color: isOverdue ? AppColors.dangerRed : AppColors.warningAmber,
             fontWeight: FontWeight.w800,
             fontSize: 13,
           ),

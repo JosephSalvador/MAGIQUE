@@ -315,14 +315,16 @@ public class BarOrderConfiguration : IEntityTypeConfiguration<BarOrder>
         builder.HasKey(o => o.Id);
         builder.Property(o => o.OrderNumber).IsRequired().HasMaxLength(64);
         builder.Property(o => o.TableOrTabLabel).HasMaxLength(80);
+        builder.Property(o => o.AppliedVoucherCode).HasMaxLength(40);
         builder.Property(o => o.WaiterName).HasMaxLength(160);
         builder.Property(o => o.PaymentMode).IsRequired().HasConversion<string>().HasMaxLength(24);
         builder.Property(o => o.PaymentStatus).IsRequired().HasConversion<string>().HasMaxLength(24);
         builder.Property(o => o.PaymentMethod).IsRequired().HasMaxLength(64);
         builder.Property(o => o.Status).IsRequired().HasConversion<string>().HasMaxLength(32);
-        builder.Property(o => o.TotalAmountTzs).HasColumnType("numeric(18,2)");
-        builder.Property(o => o.PaidAmountTzs).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
-        builder.Property(o => o.DiscountTzs).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
+        builder.Property(o => o.TotalAmountTzs).IsConcurrencyToken().HasColumnType("numeric(18,2)");
+        builder.Property(o => o.CashInTransitTzs).IsConcurrencyToken().HasPrecision(18, 2);
+        builder.Property(o => o.PaidAmountTzs).IsConcurrencyToken().HasColumnType("numeric(18,2)").HasDefaultValue(0m);
+        builder.Property(o => o.DiscountTzs).IsConcurrencyToken().HasColumnType("numeric(18,2)").HasDefaultValue(0m);
         builder.Property(o => o.VoidReason).HasMaxLength(300);
 
         builder.HasIndex(o => o.OrderNumber).IsUnique();

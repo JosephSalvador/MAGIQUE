@@ -5,8 +5,8 @@ import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 
-/// Tab 3: Minimalist Classic Z-Report, Independent Station Settlement (Jiko / Chipsi / Shisha) & Shift Variance Ledger
-class ReportsSettlementTab extends StatelessWidget {
+/// Shift Cash, Station Totals & Shift History — with Summary (Muhtasari) & Detailed (Undani) modes.
+class ReportsSettlementTab extends StatefulWidget {
   final BarReportsModel? reports;
   final List<BarShiftSummaryModel> fallbackShifts;
   final bool isSwahili;
@@ -19,27 +19,162 @@ class ReportsSettlementTab extends StatelessWidget {
   });
 
   @override
+  State<ReportsSettlementTab> createState() => _ReportsSettlementTabState();
+}
+
+class _ReportsSettlementTabState extends State<ReportsSettlementTab> {
+  int _viewMode = 0; // 0 = Muhtasari (Summary), 1 = Undani (Detailed)
+
+  @override
   Widget build(BuildContext context) {
-    final sw = isSwahili;
-    final r = reports;
-    final shifts = r?.recentShifts ?? fallbackShifts;
+    final sw = widget.isSwahili;
+    final r = widget.reports;
+    final shifts = r?.recentShifts ?? widget.fallbackShifts;
+    final openTabs = r?.openTabsBalanceTzs ?? 0;
+    final shortage = r?.totalShiftShrinkageCostTzs ?? 0;
+    final breakage = r?.totalBreakageCostTzs ?? 0;
+    final totalSales = r?.totalSalesTzs ?? 0;
+    final totalCollected = r?.totalCollectedTzs ?? 0;
+
+    final bool hasShortage = shortage > 0;
+    final bool hasAttention = !hasShortage && (openTabs > 0 || breakage > 0);
+    final Color healthBg = hasShortage
+        ? AppColors.dangerBg
+        : hasAttention
+            ? AppColors.warningBg
+            : AppColors.successBg;
+    final Color healthFg = hasShortage
+        ? AppColors.dangerRed
+        : hasAttention
+            ? AppColors.warningAmber
+            : AppColors.successGreen;
+    final IconData healthIcon = hasShortage
+        ? Icons.error_rounded
+        : hasAttention
+            ? Icons.warning_amber_rounded
+            : Icons.verified_rounded;
+    final String healthTitle = hasShortage
+        ? (sw ? '🔴 Kuna Upungufu: ${BarClassic.tzs(shortage)}' : '🔴 Shortage Detected: ${BarClassic.tzs(shortage)}')
+        : hasAttention
+            ? (sw
+                ? '🟡 Angalia Kidogo: Bili Mezani ${BarClassic.tzs(openTabs)}'
+                : '🟡 Attention: Open Tabs ${BarClassic.tzs(openTabs)}')
+            : (sw ? '🟢 Hali ya Siku: SAWA KABISA' : '🟢 Daily Status: ALL CLEAN');
+    final String healthSub = hasShortage
+        ? (sw
+            ? 'Bonyeza "Undani" kukagua zamu na bidhaa zenye tofauti.'
+            : 'Switch to "Detailed" to inspect affected shifts and items.')
+        : hasAttention
+            ? (sw
+                ? 'Kuna bili za meza ambazo bado hazijafungwa au chupa zilizovunjika.'
+                : 'Some table bills are still open or breakage was recorded.')
+            : (sw
+                ? 'Mauzo, fedha na stoo zote zinalingana vizuri.'
+                : 'Sales, cash collections, and stock counts all match.');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Balanced Responsive KPI Strip (100% full width edge-to-edge)
+        // 0. Mode Switcher: Muhtasari (Summary) vs Undani (Detailed)
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SegmentedButton<int>(
+              segments: [
+                ButtonSegment(
+                  value: 0,
+                  icon: const Icon(Icons.dashboard_outlined, size: 16),
+                  label: Text(sw ? 'Muhtasari (Summary)' : 'Summary'),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  icon: const Icon(Icons.table_chart_outlined, size: 16),
+                  label: Text(sw ? 'Undani (Detailed)' : 'Detailed'),
+                ),
+              ],
+              selected: {_viewMode},
+              onSelectionChanged: (sel) => setState(() => _viewMode = sel.first),
+            ),
+            Text(
+              sw
+                  ? '${shifts.length} zamu · ${(r?.stationSettlements.length ?? 0)} kaunta'
+                  : '${shifts.length} shifts · ${(r?.stationSettlements.length ?? 0)} counters',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: BarClassic.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // Traffic-Light Daily Health Banner
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: healthBg,
+            borderRadius: AppRadius.radiusMd,
+            border: Border.all(color: healthFg.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(healthIcon, color: healthFg, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      healthTitle,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: healthFg),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      healthSub,
+                      style: const TextStyle(fontSize: 12, color: BarClassic.ink),
+                    ),
+                  ],
+                ),
+              ),
+              if (_viewMode == 0)
+                TextButton(
+                  onPressed: () => setState(() => _viewMode = 1),
+                  child: Text(
+                    sw ? 'Angalia Undani →' : 'View Detailed →',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: healthFg),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 1. Balanced Responsive KPI Strip
         LayoutBuilder(
           builder: (ctx, box) {
             final metrics = [
-              _metricBox(sw ? 'MAUZO YA LEO' : 'TOTAL SALES', BarClassic.tzs(r?.totalSalesTzs ?? 0)),
-              _metricBox(sw ? 'FEDHA ZILIZOKUSANYWA' : 'COLLECTED', BarClassic.tzs(r?.totalCollectedTzs ?? 0), accent: AppColors.successGreen),
-              _metricBox(sw ? 'OPEN TABS (MADAI)' : 'OPEN TABS DUE', BarClassic.tzs(r?.openTabsBalanceTzs ?? 0)),
+              _metricBox(sw ? 'JUMLA YA MAUZO' : 'TOTAL SALES', BarClassic.tzs(totalSales)),
               _metricBox(
-                sw ? 'UPUNGUFU WA SHIFT' : 'SHIFT SHRINKAGE',
-                BarClassic.tzs(r?.totalShiftShrinkageCostTzs ?? 0),
-                accent: (r?.totalShiftShrinkageCostTzs ?? 0) > 0 ? AppColors.dangerRed : BarClassic.ink,
+                sw ? 'FEDHA ZILIZOPOKELEWA' : 'COLLECTED',
+                BarClassic.tzs(totalCollected),
+                accent: TrafficLightTone.green.foreground,
               ),
-              _metricBox(sw ? 'BREAKAGES' : 'APPROVED BREAKAGES', BarClassic.tzs(r?.totalBreakageCostTzs ?? 0)),
+              _metricBox(
+                sw ? 'BILI MEZANI' : 'OPEN TABS',
+                BarClassic.tzs(openTabs),
+                accent: openTabs > 0 ? TrafficLightTone.amber.foreground : BarClassic.ink,
+              ),
+              _metricBox(
+                sw ? 'UPUNGUFU' : 'SHORTAGE',
+                BarClassic.tzs(shortage),
+                accent: shortage > 0 ? TrafficLightTone.red.foreground : TrafficLightTone.green.foreground,
+              ),
+              if (_viewMode == 1)
+                _metricBox(
+                  sw ? 'ZIMEVUNJIKA' : 'BREAKAGE',
+                  BarClassic.tzs(breakage),
+                  accent: breakage > 0 ? TrafficLightTone.red.foreground : BarClassic.ink,
+                ),
             ];
             if (box.maxWidth >= 700) {
               return Row(
@@ -61,46 +196,180 @@ class ReportsSettlementTab extends StatelessWidget {
         ),
         const SizedBox(height: 16),
 
-        // 2. Payment Method Breakdown (Cash vs Lipa Namba / M-Pesa / Card)
+        if (r != null && r.staffSummary.isNotEmpty) ...[
+          BarClassic.card(
+            padding: const EdgeInsets.all(12),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              leading: const Icon(Icons.people_outline),
+              title: Text(sw ? 'Hesabu za wafanyakazi' : 'Staff balances'),
+              subtitle: Text(sw
+                  ? 'Malipo kwa mpokeaji. Bili za kipindi hiki kwa mhudumu.'
+                  : 'Payments by cashier. Unpaid bills opened this period by waiter.'),
+              children: [
+                for (final row in r.staffSummary)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(row.name),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${sw ? "Taslimu" : "Cash"}  ${BarClassic.tzs(row.cash)}'),
+                        Text('${sw ? "Malipo mengine" : "Other payments"}  ${BarClassic.tzs(row.other)}'),
+                        if (row.outstanding > 0)
+                          Text('${sw ? "Bili wazi" : "Unpaid bills"}  ${BarClassic.tzs(row.outstanding)}',
+                              style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // 2. Shift Cash / Payment Breakdown (with simple progress bars in Summary)
         BarClassic.card(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              BarClassic.sectionLabel(sw ? 'Mgawanyo wa Malipo (Z-Report)' : 'Payment Method Breakdown (Z-Report)'),
+              BarClassic.sectionLabel(sw ? 'Mgawanyo wa Malipo' : 'Payment Breakdown'),
               if (r == null || r.paymentBreakdown.isEmpty)
-                Text(sw ? 'Hakuna malipo yaliyorekodiwa bado.' : 'No settled payments recorded in this period.', style: const TextStyle(fontSize: 12.5, color: BarClassic.muted))
+                Text(
+                  sw ? 'Hakuna malipo bado.' : 'No payments yet.',
+                  style: const TextStyle(fontSize: 12.5, color: BarClassic.muted),
+                )
               else
-                ...r.paymentBreakdown.map((p) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('${p.paymentMethod} (${p.transactionCount} tx)', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: BarClassic.ink)),
-                          Text(BarClassic.tzs(p.totalAmountTzs), style: AppTypography.tabularStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-                        ],
-                      ),
-                    )),
+                ...r.paymentBreakdown.map((p) {
+                  final ratio = totalCollected > 0 ? (p.totalAmountTzs / totalCollected).clamp(0.0, 1.0) : 0.0;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${p.paymentMethod} (${p.transactionCount})',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: BarClassic.ink),
+                            ),
+                            Text(
+                              BarClassic.tzs(p.totalAmountTzs),
+                              style: AppTypography.tabularStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: ratio,
+                            minHeight: 6,
+                            backgroundColor: BarClassic.subtleSurface,
+                            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primaryBlue),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
             ],
           ),
         ),
         const SizedBox(height: 14),
 
-        // 3. Per-Station Settlement Table (Separating Beer, Spirits, Cocktail, Jiko, Chipsi, Shisha)
+        // SUMMARY MODE: Clean Station Cards + Latest Shift Pill
+        if (_viewMode == 0) ...[
+          if (r != null && r.stationSettlements.isNotEmpty) ...[
+            BarClassic.card(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BarClassic.sectionLabel(sw ? 'Muhtasari wa Kaunta' : 'Counter Summary'),
+                  const SizedBox(height: 6),
+                  ...r.stationSettlements.map((st) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.storefront_outlined, size: 17, color: AppColors.primaryBlue),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${st.stationName} (${st.ordersCount} ${sw ? "oda" : "orders"})',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: BarClassic.ink),
+                              ),
+                            ),
+                            Text(
+                              BarClassic.tzs(st.grossRevenueTzs),
+                              style: AppTypography.tabularStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                      )),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (shifts.isNotEmpty)
+            BarClassic.card(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(Icons.history_rounded, size: 18, color: AppColors.primaryBlue),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${sw ? "Zamu ya Mwisho" : "Latest Shift"}: ${shifts.first.shiftCode} · ${shifts.first.stationName}',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: BarClassic.ink),
+                        ),
+                        Text(
+                          '${shifts.first.outgoingUserName} → ${shifts.first.incomingUserName ?? "—"}',
+                          style: const TextStyle(fontSize: 11.5, color: BarClassic.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  MagiqueStatusBadge.trafficLight(
+                    status: shifts.first.status == 'ClosedClean'
+                        ? (sw ? 'SAWA' : 'CLEAN')
+                        : (sw ? 'UPUNGUFU' : 'SHORTAGE'),
+                    tone: shifts.first.status == 'ClosedClean'
+                        ? TrafficLightTone.green
+                        : TrafficLightTone.red,
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => setState(() => _viewMode = 1),
+                    child: Text(sw ? 'Undani' : 'Details'),
+                  ),
+                ],
+              ),
+            ),
+        ] else ...[
+          // DETAILED MODE: Peak Hours + Full Station Table + Full Shift History Table
+          if (r != null) ...[
+            _buildPeakHoursCard(r, sw),
+            const SizedBox(height: 14),
+          ],
+
+          // 3. Per-Station Totals Table
         MagiqueDataTable<BarStationSettlementModel>(
           items: r?.stationSettlements ?? const [],
           itemId: (s) => s.stationId.isNotEmpty ? s.stationId : s.stationName,
-          title: sw
-              ? 'Hesabu Kwa Kila Counter (Station Settlement)'
-              : 'Per-Station Revenue & Independent Settlement',
+          title: sw ? 'Hesabu za Kaunta' : 'Station Totals',
           isSwahili: sw,
           showDensityToggle: true,
           availablePageSizes: const [10, 20, 50],
           initialPageSize: 10,
-          emptyTitle: sw
-              ? 'Hakuna data ya counters bado.'
-              : 'No station settlements recorded yet.',
-          searchHint: sw ? 'Tafuta counter au mwendeshaji...' : 'Search station or operator...',
+          emptyTitle: sw ? 'Hakuna data bado.' : 'No station data yet.',
+          searchHint: sw ? 'Tafuta kaunta...' : 'Search station...',
           searchMatcher: (s, q) =>
               s.stationName.toLowerCase().contains(q) ||
               s.stationCode.toLowerCase().contains(q) ||
@@ -110,7 +379,7 @@ class ReportsSettlementTab extends StatelessWidget {
           columns: [
             MagiqueTableColumn<BarStationSettlementModel>(
               id: 'station',
-              label: sw ? 'COUNTER' : 'STATION',
+              label: sw ? 'KAUNTA' : 'STATION',
               sortable: true,
               comparator: (a, b) => a.stationName.compareTo(b.stationName),
               cellBuilder: (ctx, s) => Column(
@@ -135,18 +404,15 @@ class ReportsSettlementTab extends StatelessWidget {
             ),
             MagiqueTableColumn<BarStationSettlementModel>(
               id: 'settlement',
-              label: sw ? 'HESABU' : 'SETTLEMENT',
+              label: sw ? 'AINA' : 'TYPE',
               sortable: true,
               comparator: (a, b) => (a.isIndependentSettlement ? 1 : 0)
                   .compareTo(b.isIndependentSettlement ? 1 : 0),
-              cellBuilder: (ctx, s) => BarClassic.tag(
-                s.isIndependentSettlement
-                    ? (sw ? 'Inajitegemea' : 'Independent')
-                    : (sw ? 'Bar Kuu' : 'House Bar'),
-                bg: s.isIndependentSettlement
-                    ? AppColors.primaryBlueTint
-                    : BarClassic.subtleSurface,
-                fg: s.isIndependentSettlement ? AppColors.primaryBlue : BarClassic.ink,
+              cellBuilder: (ctx, s) => MagiqueStatusBadge.trafficLight(
+                status: s.isIndependentSettlement
+                    ? (sw ? 'Inajitegemea' : 'Separate')
+                    : (sw ? 'Bar Kuu' : 'House'),
+                tone: s.isIndependentSettlement ? TrafficLightTone.amber : TrafficLightTone.green,
               ),
             ),
             MagiqueTableColumn<BarStationSettlementModel>(
@@ -156,13 +422,13 @@ class ReportsSettlementTab extends StatelessWidget {
               sortable: true,
               comparator: (a, b) => a.ordersCount.compareTo(b.ordersCount),
               cellBuilder: (ctx, s) => Text(
-                '${s.ordersCount} (${s.itemsIssuedCount} items)',
+                '${s.ordersCount} (${s.itemsIssuedCount})',
                 style: AppTypography.tabularStyle(fontSize: 12),
               ),
             ),
             MagiqueTableColumn<BarStationSettlementModel>(
               id: 'revenue',
-              label: sw ? 'MAPATO' : 'REVENUE',
+              label: sw ? 'MAUZO' : 'SALES',
               numeric: true,
               sortable: true,
               comparator: (a, b) => a.grossRevenueTzs.compareTo(b.grossRevenueTzs),
@@ -175,8 +441,8 @@ class ReportsSettlementTab extends StatelessWidget {
               ),
             ),
             MagiqueTableColumn<BarStationSettlementModel>(
-              id: 'cogs',
-              label: sw ? 'GHARAMA (COGS)' : 'COGS',
+              id: 'cost',
+              label: sw ? 'GHARAMA' : 'COST',
               numeric: true,
               sortable: true,
               comparator: (a, b) => a.estimatedCogsTzs.compareTo(b.estimatedCogsTzs),
@@ -186,8 +452,8 @@ class ReportsSettlementTab extends StatelessWidget {
               ),
             ),
             MagiqueTableColumn<BarStationSettlementModel>(
-              id: 'margin',
-              label: sw ? 'FAIDA' : 'MARGIN',
+              id: 'profit',
+              label: sw ? 'FAIDA' : 'PROFIT',
               numeric: true,
               sortable: true,
               comparator: (a, b) => a.grossMarginTzs.compareTo(b.grossMarginTzs),
@@ -196,7 +462,9 @@ class ReportsSettlementTab extends StatelessWidget {
                 style: AppTypography.tabularStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.successGreen,
+                  color: s.grossMarginTzs >= 0
+                      ? TrafficLightTone.green.foreground
+                      : TrafficLightTone.red.foreground,
                 ),
               ),
             ),
@@ -204,23 +472,17 @@ class ReportsSettlementTab extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
-        // 4. Real Blind Shift Variance History (MagiqueDataTable + Right Panel Slide-Over)
+        // 4. Shift History
         MagiqueDataTable<BarShiftSummaryModel>(
           items: shifts,
           itemId: (sh) => sh.id.isNotEmpty ? sh.id : sh.shiftCode,
-          title: sw
-              ? 'Historia ya Makabidhiano ya Shift & Upungufu'
-              : 'Shift Handover & Variance Ledger',
+          title: sw ? 'Kumbukumbu za Zamu' : 'Shift History',
           isSwahili: sw,
           showDensityToggle: true,
           availablePageSizes: const [10, 20, 50],
           initialPageSize: 10,
-          emptyTitle: sw
-              ? 'Hakuna shift zilizofungwa bado.'
-              : 'No closed shift handovers yet.',
-          searchHint: sw
-              ? 'Tafuta shift, counter, au mfanyakazi...'
-              : 'Search shift code, station, or staff...',
+          emptyTitle: sw ? 'Hakuna zamu bado.' : 'No shifts yet.',
+          searchHint: sw ? 'Tafuta zamu...' : 'Search shift...',
           searchMatcher: (sh, q) =>
               sh.shiftCode.toLowerCase().contains(q) ||
               sh.stationName.toLowerCase().contains(q) ||
@@ -231,7 +493,7 @@ class ReportsSettlementTab extends StatelessWidget {
           columns: [
             MagiqueTableColumn<BarShiftSummaryModel>(
               id: 'shift_code',
-              label: sw ? 'MSIMBO WA SHIFT & KAUNTA' : 'SHIFT CODE & STATION',
+              label: sw ? 'ZAMU' : 'SHIFT',
               sortable: true,
               comparator: (a, b) => a.shiftCode.compareTo(b.shiftCode),
               cellBuilder: (ctx, sh) => Column(
@@ -247,7 +509,7 @@ class ReportsSettlementTab extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${sh.lineCount} SKUs Audited',
+                    '${sh.lineCount} ${sw ? 'bidhaa' : 'items'}',
                     style: const TextStyle(fontSize: 11, color: BarClassic.muted),
                   ),
                 ],
@@ -255,7 +517,7 @@ class ReportsSettlementTab extends StatelessWidget {
             ),
             MagiqueTableColumn<BarShiftSummaryModel>(
               id: 'handover_staff',
-              label: sw ? 'MAKABIDHIANO (STAFF)' : 'HANDOVER CUSTODY',
+              label: sw ? 'WAHUSIKA' : 'STAFF',
               sortable: true,
               comparator: (a, b) => a.outgoingUserName.compareTo(b.outgoingUserName),
               cellBuilder: (ctx, sh) => Text(
@@ -269,21 +531,20 @@ class ReportsSettlementTab extends StatelessWidget {
             ),
             MagiqueTableColumn<BarShiftSummaryModel>(
               id: 'status',
-              label: sw ? 'HALI YA SHIFT' : 'AUDIT STATUS',
+              label: sw ? 'HALI' : 'STATUS',
               sortable: true,
               comparator: (a, b) => a.status.compareTo(b.status),
               cellBuilder: (ctx, sh) {
                 final clean = sh.status == 'ClosedClean';
-                return BarClassic.tag(
-                  clean ? 'CLEAN' : 'VARIANCE',
-                  bg: clean ? AppColors.successBg : AppColors.dangerBg,
-                  fg: clean ? AppColors.successGreen : AppColors.dangerRed,
+                return MagiqueStatusBadge.trafficLight(
+                  status: clean ? (sw ? 'SAWA' : 'CLEAN') : (sw ? 'UPUNGUFU' : 'SHORTAGE'),
+                  tone: clean ? TrafficLightTone.green : TrafficLightTone.red,
                 );
               },
             ),
             MagiqueTableColumn<BarShiftSummaryModel>(
               id: 'variance_cost',
-              label: sw ? 'UPUNGUFU (TZS)' : 'VARIANCE LOSS',
+              label: sw ? 'UPUNGUFU' : 'SHORTAGE',
               numeric: true,
               sortable: true,
               comparator: (a, b) => a.totalVarianceCostTzs.compareTo(b.totalVarianceCostTzs),
@@ -294,13 +555,14 @@ class ReportsSettlementTab extends StatelessWidget {
                   style: AppTypography.tabularStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: clean ? AppColors.successGreen : AppColors.dangerRed,
+                    color: clean ? TrafficLightTone.green.foreground : TrafficLightTone.red.foreground,
                   ),
                 );
               },
             ),
           ],
         ),
+        ],
       ],
     );
   }
@@ -320,39 +582,40 @@ class ReportsSettlementTab extends StatelessWidget {
       subtitle: s.operatorOrVendorName ?? s.stationCode,
       icon: Icons.storefront_rounded,
       iconColor: AppColors.primaryBlue,
-      badge: BarClassic.tag(
-        s.isIndependentSettlement
-            ? (sw ? 'Inajitegemea' : 'Independent')
-            : (sw ? 'Bar Kuu' : 'House Bar'),
-        bg: s.isIndependentSettlement ? AppColors.primaryBlueTint : BarClassic.subtleSurface,
-        fg: s.isIndependentSettlement ? AppColors.primaryBlue : BarClassic.ink,
+      badge: MagiqueStatusBadge.trafficLight(
+        status: s.isIndependentSettlement
+            ? (sw ? 'Inajitegemea' : 'Separate')
+            : (sw ? 'Bar Kuu' : 'House'),
+        tone: s.isIndependentSettlement ? TrafficLightTone.amber : TrafficLightTone.green,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MagiqueDetailSection(
-            title: sw ? 'Muhtasari wa Mapato & Faida' : 'Station Revenue & Profitability',
+            title: sw ? 'Muhtasari' : 'Summary',
             children: [
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Idadi ya Oda' : 'Total Orders',
-                value: '${s.ordersCount} (${s.itemsIssuedCount} items)',
+                label: sw ? 'Oda' : 'Orders',
+                value: '${s.ordersCount} (${s.itemsIssuedCount})',
                 isTabular: true,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Mapato Ghafi (Revenue)' : 'Gross Revenue',
+                label: sw ? 'Mauzo' : 'Sales',
                 value: BarClassic.tzs(s.grossRevenueTzs),
                 isTabular: true,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Gharama za Bidhaa (COGS)' : 'Estimated COGS',
+                label: sw ? 'Gharama' : 'Stock Cost',
                 value: BarClassic.tzs(s.estimatedCogsTzs),
                 isTabular: true,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Faida Ghafi (Gross Margin)' : 'Gross Margin',
+                label: sw ? 'Faida' : 'Profit',
                 value: '${BarClassic.tzs(s.grossMarginTzs)} ($marginPct%)',
                 isTabular: true,
-                valueColor: AppColors.successGreen,
+                valueColor: s.grossMarginTzs >= 0
+                    ? TrafficLightTone.green.foreground
+                    : TrafficLightTone.red.foreground,
               ),
             ],
           ),
@@ -372,43 +635,141 @@ class ReportsSettlementTab extends StatelessWidget {
       title: sh.shiftCode,
       subtitle: sh.stationName,
       icon: Icons.fact_check_rounded,
-      iconColor: clean ? AppColors.successGreen : AppColors.dangerRed,
-      badge: BarClassic.tag(
-        clean ? 'CLEAN' : 'VARIANCE',
-        bg: clean ? AppColors.successBg : AppColors.dangerBg,
-        fg: clean ? AppColors.successGreen : AppColors.dangerRed,
+      iconColor: clean ? TrafficLightTone.green.foreground : TrafficLightTone.red.foreground,
+      badge: MagiqueStatusBadge.trafficLight(
+        status: clean ? (sw ? 'SAWA' : 'CLEAN') : (sw ? 'UPUNGUFU' : 'SHORTAGE'),
+        tone: clean ? TrafficLightTone.green : TrafficLightTone.red,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MagiqueDetailSection(
-            title: sw ? 'Taarifa za Makabidhiano ya Shift' : 'Blind Shift Handover Audit',
+            title: sw ? 'Zamu' : 'Shift Details',
             children: [
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Kaunta (Station)' : 'Counter Station',
+                label: sw ? 'Kaunta' : 'Counter',
                 value: sh.stationName,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Mfanyakazi Anayetoka' : 'Outgoing Custodian',
+                label: sw ? 'Aliyetoka' : 'Out Staff',
                 value: sh.outgoingUserName,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Mfanyakazi Anayeingia' : 'Incoming Custodian',
+                label: sw ? 'Aliyeingia' : 'In Staff',
                 value: sh.incomingUserName ?? '—',
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Bidhaa Zilizohakikiwa' : 'Audited SKUs',
-                value: '${sh.lineCount} SKUs',
+                label: sw ? 'Bidhaa' : 'Items',
+                value: '${sh.lineCount}',
                 isTabular: true,
               ),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Thamani ya Upungufu (Variance)' : 'Total Variance Loss',
+                label: sw ? 'Upungufu' : 'Shortage',
                 value: clean ? '0 TZS' : '-${BarClassic.tzs(sh.totalVarianceCostTzs)}',
                 isTabular: true,
-                valueColor: clean ? AppColors.successGreen : AppColors.dangerRed,
+                valueColor: clean ? TrafficLightTone.green.foreground : TrafficLightTone.red.foreground,
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPeakHoursCard(BarReportsModel r, bool sw) {
+    final activeHours = r.hourlyBreakdown.where((h) => h.orderCount > 0 || h.revenueTzs > 0).toList();
+    final maxRev = activeHours.isEmpty
+        ? 1.0
+        : activeHours.map((h) => h.revenueTzs).reduce((a, b) => a > b ? a : b).clamp(1.0, double.infinity);
+    final peak = activeHours.isEmpty
+        ? null
+        : activeHours.reduce((a, b) => a.revenueTzs >= b.revenueTzs ? a : b);
+
+    return BarClassic.card(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: BarClassic.sectionLabel(
+                  sw ? 'Saa za Kilele' : 'Peak Hours',
+                ),
+              ),
+              if (peak != null)
+                MagiqueStatusBadge.trafficLight(
+                  status: '${sw ? 'Kilele' : 'Peak'}: ${peak.hour.toString().padLeft(2, '0')}:00 (${peak.orderCount})',
+                  tone: TrafficLightTone.green,
+                ),
+            ],
+          ),
+          if (activeHours.isEmpty)
+            Text(
+              sw ? 'Hakuna mauzo bado.' : 'No hourly sales yet.',
+              style: const TextStyle(fontSize: 12.5, color: BarClassic.muted),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 120,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: activeHours.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (ctx, i) {
+                  final h = activeHours[i];
+                  final ratio = (h.revenueTzs / maxRev).clamp(0.08, 1.0);
+                  final isPeak = peak != null && h.hour == peak.hour;
+                  return Tooltip(
+                    message: '${h.hour.toString().padLeft(2, '0')}:00 · ${h.orderCount} · ${BarClassic.tzs(h.revenueTzs)}',
+                    child: SizedBox(
+                      width: 38,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text('${h.orderCount}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: BarClassic.ink)),
+                          const SizedBox(height: 4),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                width: 22,
+                                height: 74 * ratio,
+                                decoration: BoxDecoration(
+                                  color: isPeak ? AppColors.primaryBlue : AppColors.primaryBlue.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text('${h.hour.toString().padLeft(2, '0')}h',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: BarClassic.muted)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+          if (r.stationSlaStats.isNotEmpty) ...[
+            const Divider(height: 22, color: BarClassic.border),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: r.stationSlaStats.map((s) {
+                final tone = s.avgPrepMinutes <= 5
+                    ? TrafficLightTone.green
+                    : (s.avgPrepMinutes <= 10 ? TrafficLightTone.amber : TrafficLightTone.red);
+                return MagiqueStatusBadge.trafficLight(
+                  status: '${s.stationName}: ${s.ticketsIssued} · ${s.avgPrepMinutes}m',
+                  tone: tone,
+                );
+              }).toList(),
+            ),
+          ],
         ],
       ),
     );

@@ -218,6 +218,21 @@ class BusinessUnit {
   final int totalAssetsCount;
   final double totalAssetValueTzs;
   final List<String> departments;
+  final String category; // HospitalityBar, MediaProduction, EventsSound, Corporate, Hybrid
+  final List<String> enabledModules;
+
+  bool get hasBarModule {
+    if (enabledModules.isNotEmpty) {
+      return enabledModules.any((m) => m.toLowerCase() == 'barinventory');
+    }
+    final cat = category.toLowerCase();
+    final bt = businessType.toLowerCase();
+    return cat == 'hospitalitybar' ||
+        cat == 'hybrid' ||
+        bt.contains('bar') ||
+        bt.contains('lounge') ||
+        bt.contains('hospitality');
+  }
 
   const BusinessUnit({
     required this.id,
@@ -232,6 +247,15 @@ class BusinessUnit {
     this.totalAssetsCount = 0,
     this.totalAssetValueTzs = 0.0,
     this.departments = const [],
+    this.category = 'Corporate',
+    this.enabledModules = const [
+      'FinanceAccounting',
+      'AssetManagement',
+      'InvoiceManagement',
+      'UsersAccess',
+      'AuditLogs',
+      'Settings',
+    ],
   });
 
   BusinessUnit copyWith({
@@ -246,6 +270,9 @@ class BusinessUnit {
     bool? isActive,
     int? totalAssetsCount,
     double? totalAssetValueTzs,
+    List<String>? departments,
+    String? category,
+    List<String>? enabledModules,
   }) {
     return BusinessUnit(
       id: id ?? this.id,
@@ -259,6 +286,9 @@ class BusinessUnit {
       isActive: isActive ?? this.isActive,
       totalAssetsCount: totalAssetsCount ?? this.totalAssetsCount,
       totalAssetValueTzs: totalAssetValueTzs ?? this.totalAssetValueTzs,
+      departments: departments ?? this.departments,
+      category: category ?? this.category,
+      enabledModules: enabledModules ?? this.enabledModules,
     );
   }
 }
@@ -275,6 +305,7 @@ class RolePersona {
   final UserScope scope;
   final AccountStatus accountStatus;
   final String? businessUnitId;
+  final List<String> additionalBusinessUnitIds;
   final String? businessUnitName;
   final String? officeLocation;
 
@@ -290,11 +321,28 @@ class RolePersona {
     this.scope = UserScope.businessUnit,
     this.accountStatus = AccountStatus.active,
     this.businessUnitId,
+    this.additionalBusinessUnitIds = const [],
     this.businessUnitName,
     this.officeLocation,
   });
 
   bool get isGroupOwner => role == UserRole.managingDirector || role == UserRole.systemAdministrator;
+
+  bool get canViewAllBusinessUnits => scope == UserScope.global || isGroupOwner;
+
+  List<String> get allowedBusinessUnitIds {
+    final ids = <String>[];
+    if (businessUnitId != null && businessUnitId!.trim().isNotEmpty) {
+      ids.add(businessUnitId!.trim());
+    }
+    for (final extra in additionalBusinessUnitIds) {
+      final clean = extra.trim();
+      if (clean.isNotEmpty && !ids.contains(clean)) {
+        ids.add(clean);
+      }
+    }
+    return List.unmodifiable(ids);
+  }
 
   bool hasCapability(UserCapability cap) {
     if (isGroupOwner) return true;
@@ -808,6 +856,7 @@ class EmployeeAccount {
   final String lastLogin;
   String status; // Active, Pending, Locked
   final bool pinResetDue;
+  final bool hasPendingInitialCredentials;
   final UserScope scope;
   final AccountStatus accountStatus;
   final String? businessUnitId;
@@ -826,6 +875,7 @@ class EmployeeAccount {
     required this.lastLogin,
     this.status = 'Active',
     this.pinResetDue = false,
+    this.hasPendingInitialCredentials = false,
     this.scope = UserScope.businessUnit,
     this.accountStatus = AccountStatus.active,
     this.businessUnitId,

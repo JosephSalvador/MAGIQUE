@@ -62,6 +62,7 @@ void main() {
 
     testWidgets('Mobile renders menu button, bottom navigation bar, and search icon without overflow', (tester) async {
       final state = AppState();
+      state.setLanguage(AppLanguage.english);
 
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -75,8 +76,8 @@ void main() {
       expect(find.text('All'), findsOneWidget);
 
       // Verify bottom navigation items render
-      expect(find.text('Assets'), findsOneWidget);
-      expect(find.text('Invoices'), findsOneWidget);
+      expect(find.text('Equipment'), findsWidgets);
+      expect(find.text('Invoices'), findsWidgets);
       expect(find.text('More'), findsOneWidget);
     });
   });

@@ -162,7 +162,10 @@ public record CreateBarProductCommand(
     bool AllowTotSale = false,
     bool RequiresEmptyBottleReturn = true,
     decimal CostPriceTzs = 0m,
-    decimal TotSellingPriceTzs = 0m
+    decimal TotSellingPriceTzs = 0m,
+    string? ImageUrl = null,
+    string? AllergenTags = null,
+    bool IsPopularQuickPick = false
 ) : IRequest<BarProductDto>;
 
 public class CreateBarProductCommandHandler : IRequestHandler<CreateBarProductCommand, BarProductDto>
@@ -219,6 +222,9 @@ public class CreateBarProductCommandHandler : IRequestHandler<CreateBarProductCo
             MainStoreUnits = request.InitialMainStoreUnits,
             FrontBarUnits = request.InitialFrontBarUnits,
             MinReorderPoint = request.MinReorderPoint,
+            ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim(),
+            AllergenTags = string.IsNullOrWhiteSpace(request.AllergenTags) ? null : request.AllergenTags.Trim(),
+            IsPopularQuickPick = request.IsPopularQuickPick,
             IsActive = true
         };
 
@@ -625,6 +631,20 @@ public class SubmitBlindShiftAuditCommandHandler : IRequestHandler<SubmitBlindSh
 
         if (variance != 0)
         {
+            product.FrontBarUnits = Math.Max(0, request.PhysicalCountUnits);
+            product.UpdatedAt = DateTime.UtcNow;
+
+            if (product.DefaultStationId.HasValue)
+            {
+                var bal = await _dbContext.StationStockBalances.FirstOrDefaultAsync(
+                    b => b.BarStationId == product.DefaultStationId.Value && b.BarProductId == product.Id, cancellationToken);
+                if (bal != null)
+                {
+                    bal.SealedUnits = product.FrontBarUnits;
+                    bal.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+
             await _dbContext.BarStockMovements.AddAsync(new BarStockMovement
             {
                 BusinessUnitId = product.BusinessUnitId,
@@ -657,7 +677,12 @@ public class SubmitBlindShiftAuditCommandHandler : IRequestHandler<SubmitBlindSh
             businessUnitName: product.BusinessUnitName,
             isSuccess: variance >= 0,
             failureReason: variance < 0 ? $"Shortage of {Math.Abs(variance)} unit(s) ({Math.Abs(varianceValue):N0} TZS)" : null,
-            metadataJson: $"{{\"Expected\":{expected},\"PhysicalCount\":{request.PhysicalCountUnits},\"Variance\":{variance}}}",
+            metadataJson: System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Expected = expected,
+                PhysicalCount = request.PhysicalCountUnits,
+                Variance = variance
+            }),
             cancellationToken: cancellationToken);
 
         return new BlindAuditVarianceDto(

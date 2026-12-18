@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
@@ -7,7 +8,7 @@ import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 class _CommandEntry {
   final String id;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final String category;
   final IconData icon;
   final VoidCallback action;
@@ -15,15 +16,14 @@ class _CommandEntry {
   const _CommandEntry({
     required this.id,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.category,
     required this.icon,
     required this.action,
   });
 }
 
-/// Linear/Stripe-grade `Ctrl+K` / `Cmd+K` Global Command Palette for rapid portal navigation
-/// and instant lookup of assets, staff accounts, and business units.
+/// Quick `Ctrl+K` / `Cmd+K` Command Palette for portal navigation and tag lookup.
 class CommandPaletteDialog extends StatefulWidget {
   final AppState state;
 
@@ -54,25 +54,26 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
   List<_CommandEntry> _buildEntries(BuildContext context) {
     final s = widget.state;
     final sw = s.isSwahili;
+    final str = AppStrings.of(s.currentLanguage);
     final persona = s.currentPersona;
     final entries = <_CommandEntry>[];
 
     void addNav({
       required String id,
       required String title,
-      required String subtitle,
+      String? subtitle,
       required IconData icon,
       required AppModule module,
       int subIndex = 0,
     }) {
-      if (!persona.isGroupOwner && !persona.authorizedModules.contains(module)) {
+      if (!persona.authorizedModules.contains(module)) {
         return;
       }
       entries.add(_CommandEntry(
         id: id,
         title: title,
         subtitle: subtitle,
-        category: sw ? 'KURASA' : 'MODULES',
+        category: sw ? 'KURASA' : 'APPS',
         icon: icon,
         action: () {
           s.navigateToModule(module);
@@ -83,58 +84,57 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
 
     addNav(
       id: 'nav_hub',
-      title: sw ? 'System Hub' : 'System Hub',
-      subtitle: sw ? 'Muhtasari wa kampuni zote' : 'All business workspaces',
-      icon: Icons.hub_outlined,
+      title: str.menuSystemHub,
+      subtitle: str.hubTitle,
+      icon: Icons.home_outlined,
       module: AppModule.systemHub,
     );
     addNav(
       id: 'nav_exec',
-      title: sw ? 'Executive Dashboard' : 'Executive Dashboard',
-      subtitle: sw ? 'KPIs za mauzo, mali na deni' : 'Group revenue, valuation & KPIs',
+      title: str.menuExecutiveDashboard,
+      subtitle: str.execTitle,
       icon: Icons.analytics_outlined,
       module: AppModule.executiveDashboard,
     );
     addNav(
       id: 'nav_assets',
-      title: sw ? 'Orodha ya Vifaa (Assets)' : 'Asset Registry',
-      subtitle: sw ? 'Daftari la vifaa na barcode' : 'Inventory, QR stickers & dispatch',
+      title: str.menuAssetManagement,
+      subtitle: str.assetMasterTitle,
       icon: Icons.inventory_2_outlined,
       module: AppModule.assetManagement,
     );
     addNav(
       id: 'nav_invoices',
-      title: sw ? 'Ankara & Malipo (Invoices)' : 'Invoices & Billing',
-      subtitle: sw ? 'Pipeline ya Ankara na wateja' : 'Commercial billing & AR ledger',
+      title: str.menuInvoices,
+      subtitle: str.unpaidBillsLabel,
       icon: Icons.receipt_long_outlined,
       module: AppModule.invoiceManagement,
     );
     addNav(
       id: 'nav_invoice_new',
-      title: sw ? 'Tengeneza Ankara Mpya' : 'Create New Invoice',
-      subtitle: sw ? 'Fungua Stripe invoice composer' : 'Open Stripe invoice composer',
+      title: sw ? 'Ankara Mpya' : 'New Invoice',
+      subtitle: str.invoicesTitle,
       icon: Icons.add_card_rounded,
       module: AppModule.invoiceManagement,
       subIndex: 6,
     );
     addNav(
       id: 'nav_bar',
-      title: sw ? 'Usimamizi wa Bar (POS)' : 'Bar & Beverages POS',
-      subtitle: sw ? 'Mauzo ya vinywaji, kaunta na shift' : 'Hospitality counters, BDS & shifts',
+      title: str.menuBarStock,
+      subtitle: str.barShiftCash,
       icon: Icons.local_bar_outlined,
       module: AppModule.barInventory,
     );
     addNav(
       id: 'nav_users',
-      title: sw ? 'Watumishi & Ruhusa (IAM)' : 'Users & Access Control',
-      subtitle: sw ? 'Akaunti za wafanyakazi na usalama' : 'Roles, permissions & audit',
+      title: str.menuUsersAccess,
+      subtitle: str.usersTitle,
       icon: Icons.admin_panel_settings_outlined,
       module: AppModule.usersAccess,
     );
     addNav(
       id: 'nav_settings',
-      title: sw ? 'Mipangilio ya Mfumo' : 'System Settings',
-      subtitle: sw ? 'Vichapishi, kodi, na tawi' : 'Hardware printers, VAT & org config',
+      title: str.menuSettings,
       icon: Icons.settings_outlined,
       module: AppModule.settings,
     );
@@ -145,35 +145,39 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
     final filtered = entries
         .where((e) =>
             e.title.toLowerCase().contains(q) ||
-            e.subtitle.toLowerCase().contains(q))
+            (e.subtitle?.toLowerCase().contains(q) ?? false))
         .toList();
 
-    for (final a in s.visibleAssets) {
-      if (a.name.toLowerCase().contains(q) ||
-          a.displayTag.toLowerCase().contains(q) ||
-          a.serialNumber.toLowerCase().contains(q)) {
-        filtered.add(_CommandEntry(
-          id: 'asset_${a.id}',
-          title: '${a.displayTag} · ${a.name}',
-          subtitle: '${a.category} · ${a.status}',
-          category: sw ? 'VIFAA' : 'ASSETS',
-          icon: Icons.qr_code_2_rounded,
-          action: () => s.navigateToModule(AppModule.assetManagement),
-        ));
-        if (filtered.length >= 12) break;
+    if (persona.authorizedModules.contains(AppModule.assetManagement)) {
+      for (final a in s.visibleAssets) {
+        if (a.name.toLowerCase().contains(q) ||
+            a.displayTag.toLowerCase().contains(q) ||
+            a.serialNumber.toLowerCase().contains(q)) {
+          filtered.add(_CommandEntry(
+            id: 'asset_${a.id}',
+            title: '${a.displayTag} · ${a.name}',
+            subtitle: '${a.category} · ${a.status}',
+            category: sw ? 'VIFAA' : 'ASSETS',
+            icon: Icons.qr_code_2_rounded,
+            action: () => s.navigateToModule(AppModule.assetManagement),
+          ));
+          if (filtered.length >= 12) break;
+        }
       }
     }
 
-    for (final bu in s.businessUnits) {
-      if (bu.name.toLowerCase().contains(q)) {
-        filtered.add(_CommandEntry(
-          id: 'bu_${bu.id}',
-          title: sw ? 'Chagua Tawi: ${bu.name}' : 'Switch Scope: ${bu.name}',
-          subtitle: bu.officeLocation,
-          category: sw ? 'MATAWI' : 'BRANCHES',
-          icon: Icons.domain_rounded,
-          action: () => s.selectBusinessUnit(bu.id),
-        ));
+    if (persona.isGroupOwner || persona.hasCapability(UserCapability.switchCompanyView)) {
+      for (final bu in s.businessUnits) {
+        if (bu.name.toLowerCase().contains(q)) {
+          filtered.add(_CommandEntry(
+            id: 'bu_${bu.id}',
+            title: bu.name,
+            subtitle: bu.officeLocation,
+            category: sw ? 'MATAWI' : 'BRANCH',
+            icon: Icons.domain_rounded,
+            action: () => s.selectBusinessUnit(bu.id),
+          ));
+        }
       }
     }
 
@@ -194,7 +198,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
         side: const BorderSide(color: AppColors.borderLight),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 460),
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 460),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -220,9 +224,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                       decoration: InputDecoration(
                         isDense: true,
                         border: InputBorder.none,
-                        hintText: sw
-                            ? 'Andika ukurasa, stika ya kifaa (MQ-...), au tawi...'
-                            : 'Jump to module, asset tag (MQ-...), or branch...',
+                        hintText: sw ? 'Tafuta...' : 'Search app or tag...',
                         hintStyle: const TextStyle(fontSize: 13.5, color: AppColors.textMuted),
                       ),
                     ),
@@ -253,7 +255,7 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                       padding: const EdgeInsets.all(28),
                       child: Center(
                         child: Text(
-                          sw ? 'Hakuna matokeo yanayolingana.' : 'No matching commands or records.',
+                          sw ? 'Hakuna matokeo' : 'No matches',
                           style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                         ),
                       ),
@@ -288,12 +290,14 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog> {
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          subtitle: Text(
-                            entry.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                          ),
+                          subtitle: entry.subtitle != null && entry.subtitle!.isNotEmpty
+                              ? Text(
+                                  entry.subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                )
+                              : null,
                           trailing: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(

@@ -27,9 +27,15 @@ public class GetBusinessUnitsQueryHandler : IRequestHandler<GetBusinessUnitsQuer
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
+        var departments = await _dbContext.Departments
+            .AsNoTracking()
+            .Where(d => d.IsActive)
+            .ToListAsync(cancellationToken);
+
         return businesses.Select(b =>
         {
             var bAssets = assets.Where(a => a.BusinessUnitId == b.Id).ToList();
+            var bDepts = departments.Where(d => d.BusinessUnitId == b.Id).Select(d => d.Name).ToList();
             return new BusinessUnitDto(
                 b.Id,
                 b.Code,
@@ -41,7 +47,10 @@ public class GetBusinessUnitsQueryHandler : IRequestHandler<GetBusinessUnitsQuer
                 bAssets.Count,
                 bAssets.Sum(a => a.ValueTzs),
                 b.TaxIdentificationNumber,
-                b.VrnNumber
+                b.VrnNumber,
+                b.Category,
+                b.GetEnabledModules().Select(m => m.ToString()).ToList(),
+                bDepts
             );
         }).ToList();
     }

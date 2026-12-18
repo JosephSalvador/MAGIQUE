@@ -11,6 +11,7 @@ void main() {
 
     final state = AppState();
     addTearDown(state.dispose);
+    state.setLanguage(AppLanguage.english);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -52,6 +53,7 @@ void main() {
 
     final state = AppState();
     addTearDown(state.dispose);
+    state.setLanguage(AppLanguage.english);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -77,5 +79,33 @@ void main() {
 
     await tester.tap(find.text('Close Terminal'));
     await tester.pump();
+  });
+
+  testWidgets('WorkstationTerminalDialog uses neutral branding when terminalCode is null', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final state = AppState();
+    addTearDown(state.dispose);
+    state.setLanguage(AppLanguage.english);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WorkstationTerminalDialog(state: state),
+        ),
+      ),
+    );
+
+    expect(find.text('Magique Terminal'), findsWidgets);
+    expect(find.text('Workstation Terminal POS'), findsNothing);
+    expect(find.text('Mfumo wa Magique POS'), findsNothing);
+
+    state.setLanguage(AppLanguage.swahili);
+    await tester.pump();
+
+    expect(find.text('Kituo cha Magique'), findsWidgets);
+    expect(find.text('Mfumo wa Magique POS'), findsNothing);
   });
 }

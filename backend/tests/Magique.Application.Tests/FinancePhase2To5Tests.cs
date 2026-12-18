@@ -105,6 +105,103 @@ public class FinancePhase2To5Tests
         Assert.Equal(4_770_000m, cf.CurrentTotalCashTzs); // 500k till + 4,270k bank
     }
 
+    [Fact]
+    public async Task Finance_Crud_And_Immutability_Guards_Work_EndToEnd()
+    {
+        using var db = CreateDb();
+        var gl = new GeneralLedgerService(db);
+
+        var bu = new BusinessUnit { Id = Guid.NewGuid(), Code = "MQ-CRUD", Name = "Magique CRUD Test", Currency = "TZS", IsActive = true };
+        var staff = new EmployeeUser { Id = Guid.NewGuid(), EmployeeCode = "EMP-301", FullName = "Juma Staff", Email = "juma@test.tz", Department = "Ops", Role = UserRole.EmployeeRequester, AccountStatus = AccountStatus.Active, BusinessUnitId = bu.Id };
+        var acc = new EmployeeUser { Id = Guid.NewGuid(), EmployeeCode = "EMP-302", FullName = "Asha Acc", Email = "asha@test.tz", Department = "Finance", Role = UserRole.AccountantBilling, AccountStatus = AccountStatus.Active, BusinessUnitId = bu.Id };
+        var md = new EmployeeUser { Id = Guid.NewGuid(), EmployeeCode = "EMP-303", FullName = "Khamis MD", Email = "khamis@test.tz", Department = "Exec", Role = UserRole.ManagingDirector, AccountStatus = AccountStatus.Active, Scope = UserScope.Global };
+
+        db.BusinessUnits.Add(bu);
+        db.Users.AddRange(staff, acc, md);
+        await db.SaveChangesAsync();
+
+        // 1. RBAC matrix checks for patched permissions
+        Assert.Contains(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.ManagingDirector));
+        Assert.Contains(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.ExecutiveOwner));
+        Assert.DoesNotContain(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.AccountantBilling));
+        Assert.Contains(Magique.Domain.Constants.Permissions.FinancePayrollRead, RolePermissionMatrix.GetPermissions(UserRole.ManagingDirector));
+        Assert.Contains(Magique.Domain.Constants.Permissions.FinancePayrollRead, RolePermissionMatrix.GetPermissions(UserRole.ExecutiveOwner));
+        Assert.Contains(Magique.Domain.Constants.Permissions.FinancePayrollRead, RolePermissionMatrix.GetPermissions(UserRole.AccountantBilling));
+
+        // 2. Finance Request Update & Cancel (only own Submitted)
+        var reqId = await new SubmitFinanceRequestCommandHandler(db).Handle(
+            new SubmitFinanceRequestCommand(staff.Id, bu.Id, FinanceRequestType.ExpenseClaim, "Fuel", "Transport", 50_000m), CancellationToken.None);
+        await new UpdateFinanceRequestCommandHandler(db).Handle(
+            new UpdateFinanceRequestCommand(reqId, staff.Id, "Fuel Updated", "Transport", 75_000m), CancellationToken.None);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            new CancelFinanceRequestCommandHandler(db).Handle(new CancelFinanceRequestCommand(reqId, acc.Id), CancellationToken.None));
+        await new CancelFinanceRequestCommandHandler(db).Handle(
+            new CancelFinanceRequestCommand(reqId, staff.Id, "No longer needed"), CancellationToken.None);
+        var cancelledReq = await db.FinanceRequests.FirstAsync(r => r.Id == reqId);
+        Assert.Equal(FinanceRequestStatus.Cancelled, cancelledReq.Status);
+        Assert.Equal(75_000m, cancelledReq.AmountTzs);
+
+        // 3. COA & Financial Account CRUD
+        var coaId = await new CreateChartOfAccountCommandHandler(db).Handle(
+            new CreateChartOfAccountCommand(bu.Id, "6990", "Event Props", AccountCategory.Expense, NormalBalance.Debit, "Props"), CancellationToken.None);
+        await new UpdateChartOfAccountCommandHandler(db).Handle(
+            new UpdateChartOfAccountCommand(coaId, "Event Props & Staging", "Props"), CancellationToken.None);
+
+        var finAccId = await new CreateFinancialAccountCommandHandler(db).Handle(
+            new CreateFinancialAccountCommand(bu.Id, "NMB Event Account", FinancialAccountType.BankAccount, coaId, "12345", "NMB"), CancellationToken.None);
+        await new UpdateFinancialAccountCommandHandler(db).Handle(
+            new UpdateFinancialAccountCommand(finAccId, "NMB Event Account Main", "12345", "NMB", true), CancellationToken.None);
+        await new DeactivateFinancialAccountCommandHandler(db).Handle(new DeactivateFinancialAccountCommand(finAccId), CancellationToken.None);
+        Assert.False((await db.FinancialAccounts.FirstAsync(f => f.Id == finAccId)).IsActive);
+
+        // 4. Vendor CRUD + Draft Vendor Bill Update/Cancel
+        var createdVendor = await new Magique.Application.Features.Finance.CreateFinanceVendorCommandHandler(db).Handle(
+            new Magique.Application.Features.Finance.CreateFinanceVendorCommand("Kili Events Ltd", "GeneralSupplier", "+255700000001", BusinessUnitId: bu.Id), CancellationToken.None);
+        var updatedVendor = await new Magique.Application.Features.Finance.UpdateFinanceVendorCommandHandler(db).Handle(
+            new Magique.Application.Features.Finance.UpdateFinanceVendorCommand(createdVendor.Id, "Kili Events TZ Ltd", "GeneralSupplier", "+255700000002"), CancellationToken.None);
+        Assert.Equal("Kili Events TZ Ltd", updatedVendor.Name);
+
+        var billId = await new CreateVendorBillCommandHandler(db).Handle(
+            new CreateVendorBillCommand(acc.Id, bu.Id, createdVendor.Id, new List<VendorBillLineInput> { new("Stage", 1, 200_000m, false, 0m, coaId) }), CancellationToken.None);
+        await new UpdateVendorBillCommandHandler(db).Handle(
+            new UpdateVendorBillCommand(billId, acc.Id, createdVendor.Id, new List<VendorBillLineInput> { new("Stage + Lights", 1, 300_000m, false, 0m, coaId) }), CancellationToken.None);
+        // Vendor cannot be deleted while draft bill is open
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new Magique.Application.Features.Finance.DeleteFinanceVendorCommandHandler(db).Handle(new Magique.Application.Features.Finance.DeleteFinanceVendorCommand(createdVendor.Id), CancellationToken.None));
+        await new CancelVendorBillCommandHandler(db).Handle(new CancelVendorBillCommand(billId, acc.Id, "Duplicate"), CancellationToken.None);
+        Assert.Equal(VendorBillStatus.Cancelled, (await db.VendorBills.FirstAsync(b => b.Id == billId)).Status);
+        // Now vendor can be deleted
+        await new Magique.Application.Features.Finance.DeleteFinanceVendorCommandHandler(db).Handle(
+            new Magique.Application.Features.Finance.DeleteFinanceVendorCommand(createdVendor.Id), CancellationToken.None);
+        Assert.True((await db.Vendors.FirstAsync(v => v.Id == createdVendor.Id)).IsDeleted);
+
+        // 5. Budget CRUD
+        var budgetId = await new CreateBudgetCommandHandler(db).Handle(
+            new CreateBudgetCommand(md.Id, bu.Id, 2026, "Q1 Budget", new List<BudgetLineInput> { new(coaId, 1_000_000m) }), CancellationToken.None);
+        var budgets = await new GetBudgetsQueryHandler(db).Handle(new GetBudgetsQuery(md.Id, bu.Id, 2026), CancellationToken.None);
+        Assert.Single(budgets);
+        await new UpdateBudgetCommandHandler(db).Handle(
+            new UpdateBudgetCommand(budgetId, "Q1 Revised Budget", new List<BudgetLineInput> { new(coaId, 1_500_000m) }), CancellationToken.None);
+        await new DeleteBudgetCommandHandler(db).Handle(new DeleteBudgetCommand(budgetId), CancellationToken.None);
+        Assert.Empty(await new GetBudgetsQueryHandler(db).Handle(new GetBudgetsQuery(md.Id, bu.Id, 2026), CancellationToken.None));
+
+        // 6. Compensation Profile & Draft Payroll Run Delete
+        var profId = await new UpsertCompensationProfileCommandHandler(db).Handle(
+            new UpsertCompensationProfileCommand(bu.Id, staff.Id, staff.FullName, 800_000m), CancellationToken.None);
+        var profiles = await new GetCompensationProfilesQueryHandler(db).Handle(new GetCompensationProfilesQuery(md.Id, bu.Id), CancellationToken.None);
+        Assert.Single(profiles);
+        var draftPayId = await new CreatePayrollRunCommandHandler(db).Handle(
+            new CreatePayrollRunCommand(acc.Id, bu.Id, 2026, 11), CancellationToken.None);
+        await new DeleteDraftPayrollRunCommandHandler(db).Handle(new DeleteDraftPayrollRunCommand(draftPayId), CancellationToken.None);
+        Assert.Empty(await db.PayrollRuns.Where(r => r.Id == draftPayId).ToListAsync());
+        await new DeactivateCompensationProfileCommandHandler(db).Handle(new DeactivateCompensationProfileCommand(profId), CancellationToken.None);
+        Assert.Empty(await new GetCompensationProfilesQueryHandler(db).Handle(new GetCompensationProfilesQuery(md.Id, bu.Id), CancellationToken.None));
+
+        // 7. Deactivate unused COA
+        await new DeactivateChartOfAccountCommandHandler(db).Handle(new DeactivateChartOfAccountCommand(coaId), CancellationToken.None);
+        Assert.False((await db.ChartOfAccounts.FirstAsync(c => c.Id == coaId)).IsActive);
+    }
+
     private sealed class MediatorStub : MediatR.IMediator
     {
         private readonly MagiqueDbContext _db;

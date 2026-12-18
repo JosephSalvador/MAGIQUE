@@ -50,6 +50,7 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
 
   late IndustrialLabelFormat _format;
   String _printerProtocol = 'TSPL'; // 'ZPL' or 'TSPL'
+  bool _showAdvanced = false;
   bool _isTesting = false;
   bool _isPrinting = false;
   String? _statusMessage;
@@ -84,12 +85,8 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
       _isTesting = false;
       _isSuccessStatus = isOnline;
       _statusMessage = isOnline
-          ? (widget.language == AppLanguage.swahili
-              ? 'Printa ipo hewani ($target)!'
-              : 'Printer port is ONLINE and ready ($target)!')
-          : (widget.language == AppLanguage.swahili
-              ? 'Haikuweza kuunganishwa na $target. Hakiki Bluetooth au kebo ya USB.'
-              : 'Could not connect to $target. Check Bluetooth or USB link.');
+          ? (widget.language == AppLanguage.swahili ? 'Printa ipo tayari ($target)' : 'Printer online ($target)')
+          : (widget.language == AppLanguage.swahili ? 'Imeshindwa kuunganisha ($target)' : 'Cannot reach $target');
     });
   }
 
@@ -102,7 +99,6 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
     final target = _ipController.text.trim();
     final port = int.tryParse(_portController.text.trim()) ?? 9100;
 
-    // Generate combined ZPL or TSPL payload for all items
     final String rawPayload;
     if (_printerProtocol == 'ZPL') {
       rawPayload = widget.assets
@@ -126,8 +122,8 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
       _isSuccessStatus = result.isSuccess;
       _statusMessage = result.isSuccess
           ? (widget.language == AppLanguage.swahili
-              ? 'Stika ${widget.assets.length} zimetumwa kikamilifu kwenye printa ($target)!'
-              : 'Successfully sent ${widget.assets.length} stickers to printer ($target)!')
+              ? 'Stika ${widget.assets.length} zimetumwa ($target)'
+              : 'Printed ${widget.assets.length} tags ($target)')
           : result.message;
     });
   }
@@ -147,69 +143,40 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
               color: AppColors.primaryBlueTint,
               borderRadius: AppRadius.radiusMd,
             ),
-            child: const Icon(Icons.lan_rounded, color: AppColors.primaryBlue, size: 22),
+            child: const Icon(Icons.print_rounded, color: AppColors.primaryBlue, size: 22),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isSwahili ? 'Kuchapa Moja kwa Moja (Bluetooth / USB / LAN)' : 'Direct Label Print (Bluetooth / USB / LAN)',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                ),
-                Text(
-                  isSwahili
-                      ? 'Inachapa bila kupitia Windows Spooler kwa kasi ya viwandani'
-                      : 'Zero-latency direct stream without OS print dialog',
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-              ],
+            child: Text(
+              isSwahili ? 'Chapa Moja kwa Moja' : 'Direct Print',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
             ),
           ),
         ],
       ),
       content: SizedBox(
-        width: Responsive.dialogWidth(context, maxWidth: 520),
+        width: Responsive.dialogWidth(context, maxWidth: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Target Port or IP Address
+              // 1-Tap Printer Target + Test
               Row(
                 children: [
                   Expanded(
-                    flex: 3,
                     child: TextField(
                       controller: _ipController,
                       decoration: InputDecoration(
-                        labelText: isSwahili ? 'Mlango wa Printa (COM4 au IP)' : 'Printer Port (COM4 or IP Address)',
-                        hintText: 'COM4 au 192.168.1.200',
-                        prefixIcon: const Icon(Icons.bluetooth_connected_rounded, size: 18),
+                        labelText: isSwahili ? 'Printa' : 'Printer',
+                        hintText: 'MHT-P18L / COM4',
+                        prefixIcon: const Icon(Icons.print_outlined, size: 18),
                         border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  if (!_ipController.text.toUpperCase().startsWith('COM') &&
-                      !_ipController.text.toLowerCase().contains('printer')) ...[
-                    Expanded(
-                      flex: 1,
-                      child: TextField(
-                        controller: _portController,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Port',
-                          hintText: '9100',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
                   OutlinedButton(
                     onPressed: _isTesting ? null : _testConnection,
                     child: _isTesting
@@ -218,73 +185,102 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                isSwahili
-                    ? 'Vidokezo: Tumia jina la printer kama "MHT-P18L Label Printer", au "COM4" kwa Bluetooth, au IP (192.168.1.100).'
-                    : 'Tip: Use printer name like "MHT-P18L Label Printer", or "COM4" for Bluetooth, or IP for LAN.',
-                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: AppSpacing.base),
+              const SizedBox(height: AppSpacing.sm),
 
-              // Format Selection
-              Text(
-                s.stickerSizeLabel,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+              // Collapsible Advanced Print (Port 9100, Size, TSPL/ZPL)
+              InkWell(
+                onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _showAdvanced ? Icons.expand_less_rounded : Icons.tune_rounded,
+                        size: 16,
+                        color: AppColors.primaryBlue,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isSwahili ? 'Chaguo za Juu' : 'Advanced Print',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: IndustrialLabelFormat.values.map((fmt) {
-                  final isSelected = _format == fmt;
-                  return ChoiceChip(
-                    selected: isSelected,
-                    label: Text('${fmt.label} (${fmt.dimensions})', style: const TextStyle(fontSize: 11)),
-                    onSelected: (_) => setState(() => _format = fmt),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: AppSpacing.base),
 
-              // Protocol Selection (TSPL for KD582/Xprinter vs ZPL for Zebra)
-              Text(
-                isSwahili ? 'Lugha ya Mashine (Printer Command Language):' : 'Printer Protocol:',
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      selected: _printerProtocol == 'TSPL',
-                      label: const Text('TSC / Xprinter / KD582 (TSPL)'),
-                      onSelected: (val) {
-                        if (val) setState(() => _printerProtocol = 'TSPL');
-                      },
-                    ),
+              if (_showAdvanced) ...[
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: _portController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: isSwahili ? 'Mlango (Port)' : 'Port',
+                    hintText: '9100',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: ChoiceChip(
-                      selected: _printerProtocol == 'ZPL',
-                      label: const Text('Zebra Industrial (ZPL II)'),
-                      onSelected: (val) {
-                        if (val) setState(() => _printerProtocol = 'ZPL');
-                      },
+                ),
+                const SizedBox(height: AppSpacing.base),
+                Text(
+                  s.stickerSizeLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: IndustrialLabelFormat.values.map((fmt) {
+                    final isSelected = _format == fmt;
+                    return ChoiceChip(
+                      selected: isSelected,
+                      label: Text('${fmt.label} (${fmt.dimensions})', style: const TextStyle(fontSize: 11)),
+                      onSelected: (_) => setState(() => _format = fmt),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: AppSpacing.base),
+                Text(
+                  isSwahili ? 'Lugha ya Printa' : 'Protocol',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        selected: _printerProtocol == 'TSPL',
+                        label: const Text('TSPL'),
+                        onSelected: (val) {
+                          if (val) setState(() => _printerProtocol = 'TSPL');
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: ChoiceChip(
+                        selected: _printerProtocol == 'ZPL',
+                        label: const Text('ZPL II'),
+                        onSelected: (val) {
+                          if (val) setState(() => _printerProtocol = 'ZPL');
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
 
               if (_statusMessage != null) ...[
                 const SizedBox(height: AppSpacing.base),
                 Container(
                   padding: AppSpacing.paddingMd,
                   decoration: BoxDecoration(
-                    color: _isSuccessStatus
-                        ? AppColors.successGreen.withValues(alpha: 0.1)
-                        : AppColors.dangerRed.withValues(alpha: 0.1),
+                    color: _isSuccessStatus ? AppColors.successGreenBg : AppColors.dangerRedBg,
                     borderRadius: AppRadius.radiusMd,
                     border: Border.all(
                       color: _isSuccessStatus ? AppColors.successGreen : AppColors.dangerRed,
@@ -330,7 +326,7 @@ class _DirectNetworkPrintDialogState extends State<DirectNetworkPrintDialog> {
           icon: _isPrinting
               ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : const Icon(Icons.print_rounded, size: 16),
-          label: Text(isSwahili ? 'Chapa Stika (${widget.assets.length})' : 'Send Print Job (${widget.assets.length})'),
+          label: Text(isSwahili ? 'Chapa (${widget.assets.length})' : 'Print (${widget.assets.length})'),
         ),
       ],
     );

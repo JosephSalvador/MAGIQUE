@@ -5,14 +5,11 @@ import 'package:magique_core/core/state/invoice_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import 'package:magique_ui/shared/widgets/unsaved_changes_guard.dart';
 import 'direct_receipt_print_dialog.dart';
 
-/// Screen 5.6: Intelligently Minimalist Classic Step-by-Step Commercial Invoice Builder.
-/// Engineered to Tier-1 Global Standards (Stripe Billing / Amazon Business Invoicing):
-///   Step 01: Corporate Client / Walk-In KYC & Currency Terms
-///   Step 02: Interactive Line-Item Composer, Quick Service Presets & Zero-Click Barcode Gun
-///   Step 03: Live Financial Ledger Summary, Terms & Pro-Forma / Locked Tax Invoice Issuance
+/// Fast 30-Second Invoice Builder with Live Split Preview.
 class InvoiceBuilderView extends StatefulWidget {
   final InvoiceState state;
   final VoidCallback? onInvoiceCreated;
@@ -35,6 +32,7 @@ class InvoiceBuilderView extends StatefulWidget {
 
 class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
   bool _isWalkInClient = false;
+  bool _showMoreDetails = false;
 
   String? _selectedClientId;
   final TextEditingController _walkInNameController = TextEditingController();
@@ -48,7 +46,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
 
   // Interactive Line-Item Composer Controllers
   final TextEditingController _itemDescController = TextEditingController();
-  final TextEditingController _itemQtyController = TextEditingController(text: '1');
+  int _itemQty = 1;
   final TextEditingController _itemPriceController = TextEditingController();
   final TextEditingController _itemDiscountController = TextEditingController();
   bool _itemApplyVat = true;
@@ -74,7 +72,6 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
     _dueDate = DateTime.now().add(const Duration(days: 14));
     _hydrateInitialContext();
 
-    // Zero-Click Hardware Barcode Gun Listener
     HardwareScannerService.instance.registerListener(
       'invoice_builder_scanner',
       _handleHardwareScan,
@@ -136,13 +133,13 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
     _barcodeGunController.dispose();
     _exchangeRateController.dispose();
     _itemDescController.dispose();
-    _itemQtyController.dispose();
     _itemPriceController.dispose();
     _itemDiscountController.dispose();
     super.dispose();
   }
 
   void _handleHardwareScan(String barcode) {
+    final sw = widget.state.appState.isSwahili;
     _addItemFromBarcode(barcode);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -151,7 +148,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
             const Icon(Icons.qr_code_scanner, color: Colors.white, size: 18),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('Barcode Gun: Scanned item "$barcode" added to invoice!'),
+              child: Text(sw ? 'Imeongezwa: "$barcode"' : 'Added "$barcode"'),
             ),
           ],
         ),
@@ -164,6 +161,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
   void _addItemFromBarcode(String barcode) {
     final clean = barcode.trim();
     if (clean.isEmpty) return;
+    final sw = widget.state.appState.isSwahili;
 
     setState(() {
       final existingIndex = _items.indexWhere(
@@ -182,7 +180,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         _items.add(
           InvoiceLineItem(
             id: clean,
-            description: 'Catalog Item [$clean]',
+            description: sw ? 'Bidhaa [$clean]' : 'Item [$clean]',
             quantity: 1,
             unitPrice: 250000,
             applyVat: true,
@@ -195,7 +193,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
   void _addComposedLineItem() {
     final sw = widget.state.appState.isSwahili;
     final desc = _itemDescController.text.trim();
-    final qty = int.tryParse(_itemQtyController.text.trim()) ?? 1;
+    final qty = _itemQty;
     final price = double.tryParse(
           _itemPriceController.text.trim().replaceAll(',', ''),
         ) ??
@@ -209,9 +207,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            sw
-                ? 'Andika maelezo ya huduma au bidhaa kwanza.'
-                : 'Enter a line item description first.',
+            sw ? 'Andika jina la bidhaa' : 'Enter item name',
           ),
           backgroundColor: AppColors.warningAmber,
         ),
@@ -242,7 +238,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         _items.add(newItem);
       }
       _itemDescController.clear();
-      _itemQtyController.text = '1';
+      _itemQty = 1;
       _itemPriceController.clear();
       _itemDiscountController.clear();
     });
@@ -253,7 +249,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
     setState(() {
       _editingLineIndex = index;
       _itemDescController.text = item.description;
-      _itemQtyController.text = '${item.quantity}';
+      _itemQty = item.quantity;
       _itemPriceController.text = item.unitPrice.toStringAsFixed(0);
       _itemDiscountController.text = item.discount > 0 ? item.discount.toStringAsFixed(0) : '';
       _itemApplyVat = item.applyVat;
@@ -264,7 +260,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
     setState(() {
       _editingLineIndex = null;
       _itemDescController.clear();
-      _itemQtyController.text = '1';
+      _itemQty = 1;
       _itemPriceController.clear();
       _itemDiscountController.clear();
     });
@@ -338,9 +334,9 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-        // Minimalist Context & Hardware Scanner Readiness Strip
+        // Context & Scanner Strip
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: AppColors.cardSurface,
             borderRadius: AppRadius.radiusLg,
@@ -369,56 +365,20 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                   ),
                   const SizedBox(width: 10),
                   Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          sw ? 'Tawi Linalotoa Ankara' : 'Issuing Business Unit',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                        Text(
-                          widget.state.activeBusinessUnitName,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      widget.state.activeBusinessUnitName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.successBg,
-                  borderRadius: AppRadius.radiusPill,
-                  border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.qr_code_scanner_rounded,
-                      size: 13,
-                      color: AppColors.successGreen,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      sw ? 'Barcode Gun Tayari' : 'Barcode Gun Ready',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.successGreen,
-                      ),
-                    ),
-                  ],
-                ),
+              MagiqueStatusBadge.trafficLight(
+                status: sw ? 'Skani Tayari' : 'Scanner Ready',
+                tone: TrafficLightTone.green,
               ),
             ],
           ),
@@ -440,9 +400,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    sw
-                        ? 'Unahariri Hati: ${widget.editingInvoice!.invoiceNumber} (${widget.editingInvoice!.formattedStatus})'
-                        : 'Editing Document: ${widget.editingInvoice!.invoiceNumber} (${widget.editingInvoice!.formattedStatus})',
+                    '${widget.editingInvoice!.invoiceNumber} · ${widget.editingInvoice!.formattedStatus}',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 12.5,
@@ -456,13 +414,13 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
           const SizedBox(height: 12),
         ],
 
-        // SPLIT STRIPE COMPOSER: Steps 01-03 Left + Live Invoice Preview Right on Desktop
+        // SPLIT COMPOSER: Steps 1-3 Left + Live Preview Right on Desktop
         LayoutBuilder(
           builder: (context, constraints) {
             final composer = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-        // STEP 01: CLIENT SELECTION & BILLING TERMS
+        // STEP 01: CLIENT & DUE DATE
         Card(
           child: Padding(
             padding: EdgeInsets.all(isMobile ? 16 : 20),
@@ -476,22 +434,19 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _buildStepHeader(
-                      stepNumber: '01',
-                      title: sw ? 'Mteja & Masharti ya Malipo' : 'Client & Billing Terms',
+                      stepNumber: '1',
+                      title: sw ? 'Mteja & Muda' : 'Client & Due Date',
                     ),
                     if (!_isEditing)
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Flexible(
-                            child: Text(
-                              sw ? 'Mteja wa Moja kwa Moja (Walk-in)' : 'Walk-in / One-Off Client',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
-                              ),
+                          Text(
+                            sw ? 'Mteja Mpya' : 'Walk-in',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
                             ),
                           ),
                           Switch(
@@ -502,7 +457,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 if (!_isWalkInClient) ...[
                   if (widget.state.clients.isEmpty)
                     Container(
@@ -514,21 +469,20 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.info_outline, size: 18, color: AppColors.primaryBlue),
+                          const Icon(Icons.person_add_alt_1_rounded, size: 18, color: AppColors.primaryBlue),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              sw
-                                  ? 'Hakuna wateja waliosajiliwa bado. Tumia Walk-in au sajili mteja kwenye kichupo cha Wateja.'
-                                  : 'No corporate clients registered. Switch to Walk-in or register clients in Clients tab.',
-                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              sw ? 'Hakuna wateja' : 'No saved clients',
+                              style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                             ),
                           ),
                           if (!_isEditing)
                             TextButton(
                               onPressed: () => setState(() => _isWalkInClient = true),
+                              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
                               child: Text(
-                                sw ? 'Tumia Walk-in' : 'Use Walk-in',
+                                sw ? 'Mteja Mpya' : 'Use Walk-in',
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                               ),
                             ),
@@ -542,13 +496,14 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                           : null,
                       isExpanded: true,
                       decoration: InputDecoration(
-                        labelText: sw ? 'Chagua Mteja Aliyesajiliwa (Corporate KYC)' : 'Select Registered Client',
+                        labelText: sw ? 'Chagua Mteja' : 'Select Client',
+                        prefixIcon: const Icon(Icons.business_rounded, size: 18),
                       ),
                       items: widget.state.clients
                           .map((c) => DropdownMenuItem(
                                 value: c.id,
                                 child: Text(
-                                  '${c.name}${c.tinNumber != null ? " (TIN: ${c.tinNumber})" : ""}',
+                                  c.name,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ))
@@ -562,102 +517,37 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                     controller: _walkInNameController,
                     enabled: !_isEditing,
                     decoration: InputDecoration(
-                      labelText: sw ? 'Jina la Mteja / Kampuni *' : 'Client Name *',
+                      labelText: sw ? 'Jina la Mteja *' : 'Client Name *',
+                      prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  ResponsiveGrid(
-                    desktopColumns: 2,
-                    tabletColumns: 2,
-                    mobileColumns: 1,
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      TextField(
-                        controller: _walkInTinController,
-                        enabled: !_isEditing,
-                        decoration: InputDecoration(
-                          labelText: sw ? 'Namba ya TIN / Kitambulisho (Hiari)' : 'TIN / ID (Optional)',
-                        ),
-                      ),
-                      TextField(
-                        controller: _walkInAddressController,
-                        enabled: !_isEditing,
-                        decoration: InputDecoration(
-                          labelText: sw ? 'Anwani ya Malipo (Hiari)' : 'Billing Address (Optional)',
-                        ),
-                      ),
-                    ],
                   ),
                 ],
                 const SizedBox(height: 12),
-                ResponsiveGrid(
-                  desktopColumns: _currencyCode != 'TZS' ? 3 : 2,
-                  tabletColumns: 2,
-                  mobileColumns: 1,
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    DropdownButtonFormField<String>(
-                      value: _currencyCode,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Sarafu (Currency)' : 'Currency',
-                      ),
-                      items: ['TZS', 'USD', 'EUR', 'GBP']
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                          .toList(),
-                      onChanged: _isEditing
-                          ? null
-                          : (val) {
-                              final next = val ?? 'TZS';
-                              setState(() {
-                                _currencyCode = next;
-                                _exchangeRateController.text =
-                                    (_defaultFxRates[next] ?? 1.0).toStringAsFixed(next == 'TZS' ? 1 : 0);
-                              });
-                            },
-                    ),
-                    if (_currencyCode != 'TZS')
-                      TextField(
-                        controller: _exchangeRateController,
-                        enabled: !_isEditing,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: AppTypography.tabularStyle(fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: sw ? 'Kiwango cha Ubadilishaji (1 $_currencyCode = TZS)' : 'FX Rate (1 $_currencyCode in TZS)',
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    TextField(
-                      controller: _poNumberController,
-                      decoration: InputDecoration(
-                        labelText: sw ? 'Namba ya LPO / PO ya Mteja (Hiari)' : 'Client PO / LPO Number (Optional)',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                // Payment Terms & Due Date Row
+
+                // Quick Due-Day Preset Chips
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      sw ? 'Muda wa Malipo:' : 'Payment Terms:',
+                      sw ? 'Mwisho:' : 'Due:',
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textMuted,
                       ),
                     ),
-                    for (final days in [0, 7, 14, 30, 60])
+                    for (final days in [0, 7, 14, 30])
                       ChoiceChip(
                         showCheckmark: false,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         label: Text(
-                          days == 0 ? (sw ? 'Leo' : 'Due on Receipt') : 'Net $days',
+                          days == 0
+                              ? (sw ? 'Leo' : 'Today')
+                              : (sw ? 'Siku $days' : '${days}d'),
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: _selectedTermDays == days ? Colors.white : AppColors.textPrimary,
                           ),
@@ -688,23 +578,126 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                       },
                       icon: const Icon(Icons.calendar_today_rounded, size: 14),
                       label: Text(
-                        '${sw ? "Mwisho" : "Due"}: ${_dueDate.toString().split(" ")[0]}',
-                        style: AppTypography.tabularStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                        _dueDate.toString().split(' ')[0],
+                        style: AppTypography.tabularStyle(fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        visualDensity: VisualDensity.compact,
                       ),
                     ),
                   ],
                 ),
+
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _showMoreDetails = !_showMoreDetails),
+                    icon: Icon(
+                      _showMoreDetails ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      sw ? 'Maelezo Zaidi' : 'More Details',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                  ),
+                ),
+
+                if (_showMoreDetails) ...[
+                  const SizedBox(height: 8),
+                  if (_isWalkInClient) ...[
+                    ResponsiveGrid(
+                      desktopColumns: 2,
+                      tabletColumns: 2,
+                      mobileColumns: 1,
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        TextField(
+                          controller: _walkInTinController,
+                          enabled: !_isEditing,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'TIN (Hiari)' : 'TIN (Optional)',
+                          ),
+                        ),
+                        TextField(
+                          controller: _walkInAddressController,
+                          enabled: !_isEditing,
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Anwani (Hiari)' : 'Address (Optional)',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  ResponsiveGrid(
+                    desktopColumns: _currencyCode != 'TZS' ? 3 : 2,
+                    tabletColumns: 2,
+                    mobileColumns: 1,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        value: _currencyCode,
+                        decoration: InputDecoration(
+                          labelText: sw ? 'Sarafu' : 'Currency',
+                        ),
+                        items: ['TZS', 'USD', 'EUR', 'GBP']
+                            .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                            .toList(),
+                        onChanged: _isEditing
+                            ? null
+                            : (val) {
+                                final next = val ?? 'TZS';
+                                setState(() {
+                                  _currencyCode = next;
+                                  _exchangeRateController.text =
+                                      (_defaultFxRates[next] ?? 1.0).toStringAsFixed(next == 'TZS' ? 1 : 0);
+                                });
+                              },
+                      ),
+                      if (_currencyCode != 'TZS')
+                        TextField(
+                          controller: _exchangeRateController,
+                          enabled: !_isEditing,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          style: AppTypography.tabularStyle(fontSize: 13),
+                          decoration: InputDecoration(
+                            labelText: sw ? 'Kiwango (1 $_currencyCode)' : 'FX Rate (1 $_currencyCode)',
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      TextField(
+                        controller: _poNumberController,
+                        decoration: InputDecoration(
+                          labelText: sw ? 'Namba ya PO' : 'PO #',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _notesController,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: sw ? 'Maelezo' : 'Notes',
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ),
         const SizedBox(height: 14),
 
-        // STEP 02: LINE ITEMS COMPOSER & BARCODE SCANNER
+        // STEP 02: LINE ITEMS
         Card(
           child: Padding(
             padding: EdgeInsets.all(isMobile ? 16 : 20),
@@ -716,8 +709,8 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                   children: [
                     Expanded(
                       child: _buildStepHeader(
-                        stepNumber: '02',
-                        title: sw ? 'Huduma & Bidhaa (Line Items)' : 'Line Items & Services',
+                        stepNumber: '2',
+                        title: sw ? 'Bidhaa & Huduma' : 'Items',
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -729,7 +722,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                         border: Border.all(color: AppColors.borderLight),
                       ),
                       child: Text(
-                        '${_items.length} ${sw ? "huduma" : "items"}',
+                        '${_items.length} ${sw ? "vipengele" : "items"}',
                         style: AppTypography.tabularStyle(
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w700,
@@ -741,14 +734,14 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 ),
                 const SizedBox(height: 12),
 
-                // Quick Preset Service Chips (1-Click Enterprise Templates)
+                // Quick Add Presets
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      sw ? 'Ongeza Haraka:' : 'Quick Add:',
+                      sw ? 'Haraka:' : 'Quick Add:',
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -756,26 +749,26 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                       ),
                     ),
                     _presetChip(
-                      label: sw ? '+ Uzalishaji Media (1.5M)' : '+ Media Production (1.5M)',
-                      onTap: () => _addPresetItem('Full HD / 4K Media Production Package', 1500000),
+                      label: '+ Media (1.5M)',
+                      onTap: () => _addPresetItem('Media Production', 1500000),
                     ),
                     _presetChip(
-                      label: sw ? '+ Muziki & Jukwaa (2.5M)' : '+ Sound & Stage Rig (2.5M)',
-                      onTap: () => _addPresetItem('Concert Sound & PA System Rental', 2500000),
+                      label: sw ? '+ Sauti (2.5M)' : '+ Sound (2.5M)',
+                      onTap: () => _addPresetItem('Sound & PA System', 2500000),
                     ),
                     _presetChip(
-                      label: sw ? '+ Taa za Ukumbi (1.2M)' : '+ Event Lighting Rig (1.2M)',
-                      onTap: () => _addPresetItem('DMX Intelligent Stage Lighting Rig', 1200000),
+                      label: sw ? '+ Taa (1.2M)' : '+ Lights (1.2M)',
+                      onTap: () => _addPresetItem('Stage Lighting', 1200000),
                     ),
                     _presetChip(
-                      label: sw ? '+ Huduma ya VIP Lounge (850k)' : '+ VIP Hospitality Package (850k)',
-                      onTap: () => _addPresetItem('Corporate VIP Lounge & Hospitality Package', 850000),
+                      label: '+ VIP (850k)',
+                      onTap: () => _addPresetItem('VIP Package', 850000),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
 
-                // Interactive Line-Item Composer Box
+                // Fast Item Composer
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -789,7 +782,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ResponsiveGrid(
-                        desktopColumns: 4,
+                        desktopColumns: 3,
                         tabletColumns: 2,
                         mobileColumns: 1,
                         spacing: 10,
@@ -799,8 +792,8 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                             controller: _itemDescController,
                             style: const TextStyle(fontSize: 13),
                             decoration: InputDecoration(
-                              labelText: sw ? 'Maelezo ya Huduma / Bidhaa *' : 'Service or Item Description *',
-                              hintText: sw ? 'Mfano: Kukodisha Kipaza Sauti...' : 'e.g. Wireless Microphone Rental...',
+                              labelText: sw ? 'Jina la Bidhaa *' : 'Item Name *',
+                              hintText: sw ? 'mf. Kipaza Sauti' : 'e.g. Microphone',
                               isDense: true,
                               filled: true,
                               fillColor: Colors.white,
@@ -812,7 +805,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             style: AppTypography.tabularStyle(fontSize: 13),
                             decoration: InputDecoration(
-                              labelText: '${sw ? "Bei ya Moja" : "Unit Price"} ($_currencyCode) *',
+                              labelText: '${sw ? "Bei" : "Price"} ($_currencyCode) *',
                               hintText: '250000',
                               isDense: true,
                               filled: true,
@@ -820,33 +813,30 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                             ),
                             onSubmitted: (_) => _addComposedLineItem(),
                           ),
-                          TextField(
-                            controller: _itemQtyController,
-                            keyboardType: TextInputType.number,
-                            style: AppTypography.tabularStyle(fontSize: 13),
-                            decoration: InputDecoration(
-                              labelText: sw ? 'Idadi (Qty)' : 'Quantity (Qty)',
-                              isDense: true,
-                              filled: true,
-                              fillColor: Colors.white,
-                            ),
-                            onSubmitted: (_) => _addComposedLineItem(),
-                          ),
-                          TextField(
-                            controller: _itemDiscountController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            style: AppTypography.tabularStyle(fontSize: 13),
-                            decoration: InputDecoration(
-                              labelText: '${sw ? "Punguzo" : "Discount"} ($_currencyCode)',
-                              hintText: '0',
-                              isDense: true,
-                              filled: true,
-                              fillColor: Colors.white,
-                            ),
-                            onSubmitted: (_) => _addComposedLineItem(),
+                          MagiqueQuickStepper(
+                            value: _itemQty,
+                            min: 1,
+                            label: sw ? 'Idadi' : 'Qty',
+                            onChanged: (next) => setState(() => _itemQty = next),
                           ),
                         ],
                       ),
+                      if (_showMoreDetails || _editingLineIndex != null) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _itemDiscountController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          style: AppTypography.tabularStyle(fontSize: 13),
+                          decoration: InputDecoration(
+                            labelText: '${sw ? "Punguzo" : "Discount"} ($_currencyCode)',
+                            hintText: '0',
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                          ),
+                          onSubmitted: (_) => _addComposedLineItem(),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 12,
@@ -857,26 +847,29 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                           InkWell(
                             onTap: () => setState(() => _itemApplyVat = !_itemApplyVat),
                             borderRadius: BorderRadius.circular(6),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  _itemApplyVat
-                                      ? Icons.check_box_rounded
-                                      : Icons.check_box_outline_blank_rounded,
-                                  size: 18,
-                                  color: _itemApplyVat ? AppColors.primaryBlue : AppColors.textMuted,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  sw ? 'Toza VAT (18%)' : 'Apply 18% VAT',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _itemApplyVat
+                                        ? Icons.check_box_rounded
+                                        : Icons.check_box_outline_blank_rounded,
+                                    size: 20,
+                                    color: _itemApplyVat ? AppColors.primaryBlue : AppColors.textMuted,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    sw ? 'VAT 18%' : '18% VAT',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           Row(
@@ -885,6 +878,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                               if (_editingLineIndex != null) ...[
                                 TextButton(
                                   onPressed: _cancelEditingLineItem,
+                                  style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
                                   child: Text(sw ? 'Ghairi' : 'Cancel'),
                                 ),
                                 const SizedBox(width: 6),
@@ -894,14 +888,15 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primaryBlue,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                 ),
-                                icon: Icon(_editingLineIndex != null ? Icons.check_rounded : Icons.add_rounded, size: 16),
+                                icon: Icon(_editingLineIndex != null ? Icons.check_rounded : Icons.add_rounded, size: 18),
                                 label: Text(
                                   _editingLineIndex != null
-                                      ? (sw ? 'Sasisha Kipengele' : 'Update Item')
-                                      : (sw ? 'Ongeza Kwenye Ankara' : 'Add Line Item'),
-                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                      ? (sw ? 'Sasisha' : 'Update')
+                                      : (sw ? 'Ongeza' : 'Add Item'),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                                 ),
                               ),
                             ],
@@ -913,7 +908,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 ),
                 const SizedBox(height: 10),
 
-                // Peripheral Barcode Gun Rapid Input Row
+                // Barcode Gun Input Row
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
@@ -929,10 +924,8 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                         child: TextField(
                           controller: _barcodeGunController,
                           decoration: InputDecoration(
-                            hintText: sw
-                                ? 'Au piga stika kwa Barcode Gun kuingiza kifaa moja kwa moja...'
-                                : 'Or scan equipment barcode tag with laser gun...',
-                            hintStyle: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                            hintText: sw ? 'Skani stika...' : 'Scan barcode...',
+                            hintStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                             border: InputBorder.none,
                             isDense: true,
                           ),
@@ -945,8 +938,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primaryBlue, size: 18),
-                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primaryBlue, size: 20),
                         onPressed: () {
                           if (_barcodeGunController.text.trim().isNotEmpty) {
                             _addItemFromBarcode(_barcodeGunController.text);
@@ -962,7 +954,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 // Added Line Items List
                 if (_items.isEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: AppColors.subtleSurface,
@@ -974,20 +966,12 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                         const Icon(Icons.post_add_rounded, size: 28, color: AppColors.textMuted),
                         const SizedBox(height: 6),
                         Text(
-                          sw ? 'Bado hujaongeza huduma au bidhaa.' : 'No line items added yet.',
+                          sw ? 'Hakuna bidhaa' : 'No items yet',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 12.5,
                             color: AppColors.textSecondary,
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          sw
-                              ? 'Jaza maelezo hapo juu, chagua kiolezo cha haraka, au piga barcode.'
-                              : 'Enter item details above, tap a Quick Add preset, or scan a barcode.',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                         ),
                       ],
                     ),
@@ -998,7 +982,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
 
                 const Divider(height: 24),
 
-                // Financial Totals Summary Block
+                // Totals Summary Block
                 Align(
                   alignment: Alignment.centerRight,
                   child: ConstrainedBox(
@@ -1014,13 +998,13 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                         children: [
                           if (totalDiscount > 0) ...[
                             _buildSummaryRow(
-                              label: sw ? 'Jumla ya Punguzo (Discounts):' : 'Total Discounts:',
+                              label: sw ? 'Punguzo:' : 'Discount:',
                               value: '-${_formatAmount(totalDiscount)}',
                             ),
                             const SizedBox(height: 6),
                           ],
                           _buildSummaryRow(
-                            label: sw ? 'Jumla Ndogo (Subtotal):' : 'Subtotal:',
+                            label: sw ? 'Jumla Ndogo:' : 'Subtotal:',
                             value: _formatAmount(subtotal),
                           ),
                           const SizedBox(height: 6),
@@ -1030,14 +1014,14 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                           ),
                           const Divider(height: 16),
                           _buildSummaryRow(
-                            label: sw ? 'JUMLA KUU (Grand Total):' : 'Grand Total:',
+                            label: sw ? 'Jumla Kuu:' : 'Total:',
                             value: _formatAmount(grandTotal),
                             isGrandTotal: true,
                           ),
                           if (_currencyCode != 'TZS') ...[
                             const SizedBox(height: 6),
                             _buildSummaryRow(
-                              label: sw ? 'Thamani kwa TZS:' : 'TZS Equivalent:',
+                              label: 'TZS:',
                               value: formatTzs(grandTotal * _exchangeRate),
                             ),
                           ],
@@ -1052,7 +1036,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         ),
         const SizedBox(height: 14),
 
-        // STEP 03: REVIEW, TERMS & DOCUMENT ISSUANCE
+        // STEP 03: SAVE & SEND
         Card(
           child: Padding(
             padding: EdgeInsets.all(isMobile ? 16 : 20),
@@ -1060,22 +1044,12 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildStepHeader(
-                  stepNumber: '03',
+                  stepNumber: '3',
                   title: _isEditing
-                      ? (sw ? 'Kagua & Hifadhi Mabadiliko' : 'Review & Save Changes')
-                      : (sw ? 'Kagua & Toa Ankara Rasmi' : 'Review & Issue Document'),
+                      ? (sw ? 'Hifadhi' : 'Save Changes')
+                      : (sw ? 'Hifadhi & Tuma' : 'Save & Send'),
                 ),
                 const SizedBox(height: 14),
-                TextField(
-                  controller: _notesController,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: sw
-                        ? 'Maelezo ya Ziada / Masharti ya Malipo (Benki / Lipa Namba)'
-                        : 'Notes / Payment Terms & Bank Instructions',
-                  ),
-                ),
-                const SizedBox(height: 18),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Wrap(
@@ -1087,8 +1061,9 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                             OutlinedButton.icon(
                               onPressed: () => _saveEditedInvoice(publishDraft: false),
                               icon: const Icon(Icons.save_outlined, size: 16),
-                              label: Text(sw ? 'Hifadhi Mabadiliko' : 'Save Changes'),
+                              label: Text(sw ? 'Hifadhi' : 'Save'),
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                               ),
                             ),
@@ -1098,11 +1073,12 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primaryBlue,
                                   foregroundColor: Colors.white,
+                                  minimumSize: const Size(0, 48),
                                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                                 ),
                                 icon: const Icon(Icons.send_rounded, size: 16),
                                 label: Text(
-                                  sw ? 'Chapisha & Toa Ankara' : 'Publish & Issue',
+                                  sw ? 'Toa Ankara' : 'Send Invoice',
                                   style: const TextStyle(fontWeight: FontWeight.w800),
                                 ),
                               ),
@@ -1111,32 +1087,36 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                             OutlinedButton.icon(
                               onPressed: () => _issueDocument(DocumentType.taxInvoice, saveAsDraft: true),
                               icon: const Icon(Icons.edit_note_rounded, size: 16),
-                              label: Text(sw ? 'Hifadhi Rasimu' : 'Save Draft'),
+                              label: Text(sw ? 'Rasimu' : 'Save Draft'),
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               ),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => _issueDocument(DocumentType.quotation),
                               icon: const Icon(Icons.request_quote_outlined, size: 16),
-                              label: Text(sw ? 'Toa Quotation (Bei)' : 'Quotation (QT)'),
+                              label: Text(sw ? 'Nukuu' : 'Quote'),
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               ),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => _issueDocument(DocumentType.deliveryNote),
                               icon: const Icon(Icons.local_shipping_outlined, size: 16),
-                              label: Text(sw ? 'Delivery Note' : 'Delivery Note (DN)'),
+                              label: Text(sw ? 'Risiti ya Safari' : 'Delivery Note'),
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               ),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => _issueDocument(DocumentType.proForma),
                               icon: const Icon(Icons.description_outlined, size: 16),
-                              label: Text(sw ? 'Pro-Forma' : 'Pro-Forma (PI)'),
+                              label: const Text('Pro-Forma'),
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               ),
                             ),
@@ -1145,11 +1125,12 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primaryBlue,
                                 foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 48),
                                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                               ),
                               icon: const Icon(Icons.receipt_long_rounded, size: 16),
                               label: Text(
-                                sw ? 'Toa Tax Invoice (INV)' : 'Issue Tax Invoice (INV)',
+                                sw ? 'Toa Ankara' : 'Send Invoice',
                                 style: const TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ),
@@ -1209,7 +1190,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                sw ? 'MUONEKANO WA ANKARA' : 'LIVE INVOICE PREVIEW',
+                sw ? 'MUONEKANO' : 'LIVE PREVIEW',
                 style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w800,
@@ -1252,7 +1233,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  sw ? 'KWA MTEJA (BILL TO)' : 'BILL TO',
+                  sw ? 'KWA MTEJA' : 'BILL TO',
                   style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 2),
@@ -1273,9 +1254,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
               padding: const EdgeInsets.symmetric(vertical: 22),
               child: Center(
                 child: Text(
-                  sw
-                      ? 'Vipengele vitakavyoongezwa vitaonekana hapa papo hapo.'
-                      : 'Line items added on the left appear here live.',
+                  sw ? 'Hakuna bidhaa' : 'No items added',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
@@ -1412,11 +1391,11 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
               child: Text(
                 exceeds
                     ? (sw
-                        ? 'TAHADHARI YA MKOPO: Kikomo cha ${formatTzs(limit)} kitavukwa (Deni: ${formatTzs(currentOutstanding)})'
-                        : 'CREDIT HOLD ALERT: Projected balance (${formatTzs(projected)}) exceeds limit of ${formatTzs(limit)}')
+                        ? 'Kikomo cha mkopo (${formatTzs(limit)}) kimevukwa'
+                        : 'Over credit limit (${formatTzs(limit)})')
                     : (sw
-                        ? 'Kikomo cha Mkopo: ${formatTzs(limit)} · Salio Lililobaki: ${formatTzs(remaining)}'
-                        : 'Credit Limit: ${formatTzs(limit)} · Available: ${formatTzs(remaining)} (Outstanding: ${formatTzs(currentOutstanding)})'),
+                        ? 'Mkopo uliobaki: ${formatTzs(remaining)}'
+                        : 'Credit left: ${formatTzs(remaining)}'),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
@@ -1472,8 +1451,8 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 const SizedBox(height: 2),
                 Text(
                   item.discount > 0
-                      ? '$unitPriceStr / unit · Disc: ${_formatAmount(item.effectiveDiscount)}'
-                      : '$unitPriceStr / unit',
+                      ? '$unitPriceStr · -${_formatAmount(item.effectiveDiscount)}'
+                      : unitPriceStr,
                   style: AppTypography.tabularStyle(
                     fontSize: 11.5,
                     color: AppColors.textMuted,
@@ -1485,11 +1464,12 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Quantity Stepper (- / Qty / +)
+              // Touch-Friendly Quantity Stepper (- / Qty / +)
               Container(
+                constraints: const BoxConstraints(minHeight: 44),
                 decoration: BoxDecoration(
                   color: AppColors.subtleSurface,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: AppColors.borderLight),
                 ),
                 child: Row(
@@ -1497,26 +1477,30 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                   children: [
                     InkWell(
                       onTap: () => _updateItemQuantity(index, -1),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                        child: Icon(Icons.remove_rounded, size: 14, color: AppColors.textSecondary),
+                      borderRadius: BorderRadius.circular(8),
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(Icons.remove_rounded, size: 18, color: AppColors.textSecondary),
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Text(
                         '${item.quantity}',
                         style: AppTypography.tabularStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                     InkWell(
                       onTap: () => _updateItemQuantity(index, 1),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                        child: Icon(Icons.add_rounded, size: 14, color: AppColors.primaryBlue),
+                      borderRadius: BorderRadius.circular(8),
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(Icons.add_rounded, size: 18, color: AppColors.primaryBlue),
                       ),
                     ),
                   ],
@@ -1529,7 +1513,7 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                 onTap: () => _toggleItemVat(index),
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
                     color: item.applyVat ? AppColors.primaryBlueTint : AppColors.subtleSurface,
                     borderRadius: BorderRadius.circular(6),
@@ -1540,9 +1524,9 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
                     ),
                   ),
                   child: Text(
-                    item.applyVat ? '18% VAT' : 'No VAT',
+                    item.applyVat ? '18% VAT' : (sw ? 'Bila VAT' : 'No VAT'),
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: item.applyVat ? AppColors.primaryBlue : AppColors.textMuted,
                     ),
@@ -1564,16 +1548,17 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
 
               // Edit Item
               IconButton(
-                icon: const Icon(Icons.edit_outlined, color: AppColors.primaryBlue, size: 17),
+                icon: const Icon(Icons.edit_outlined, color: AppColors.primaryBlue, size: 18),
                 visualDensity: VisualDensity.compact,
-                tooltip: sw ? 'Hariri' : 'Edit item',
+                tooltip: sw ? 'Hariri' : 'Edit',
                 onPressed: () => _startEditingLineItem(index),
               ),
 
               // Remove Item
               IconButton(
-                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.dangerRed, size: 18),
+                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.dangerRed, size: 19),
                 visualDensity: VisualDensity.compact,
+                tooltip: sw ? 'Ondoa' : 'Remove',
                 onPressed: () => setState(() {
                   _items.removeAt(index);
                   if (_editingLineIndex == index) _cancelEditingLineItem();
@@ -1621,9 +1606,10 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
   }
 
   Future<void> _saveEditedInvoice({required bool publishDraft}) async {
+    final sw = widget.state.appState.isSwahili;
     if (_items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least one line item.')),
+        SnackBar(content: Text(sw ? 'Ongeza bidhaa' : 'Add an item')),
       );
       return;
     }
@@ -1643,8 +1629,8 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
       SnackBar(
         content: Text(
           publishDraft
-              ? 'Invoice ${target.invoiceNumber} published and issued!'
-              : 'Changes saved to ${target.invoiceNumber}.',
+              ? (sw ? 'Imetumwa: ${target.invoiceNumber}' : 'Sent: ${target.invoiceNumber}')
+              : (sw ? 'Imehifadhiwa: ${target.invoiceNumber}' : 'Saved: ${target.invoiceNumber}'),
         ),
         backgroundColor: AppColors.successGreen,
       ),
@@ -1653,9 +1639,10 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
   }
 
   void _issueDocument(DocumentType type, {bool saveAsDraft = false}) {
+    final sw = widget.state.appState.isSwahili;
     if (_items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least one line item.')),
+        SnackBar(content: Text(sw ? 'Ongeza bidhaa' : 'Add an item')),
       );
       return;
     }
@@ -1666,13 +1653,13 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
     }
     if (!_isWalkInClient && regClient == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select a registered client or switch to Walk-in.')),
+        SnackBar(content: Text(sw ? 'Chagua mteja' : 'Select a client')),
       );
       return;
     }
     if (_isWalkInClient && _walkInNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Walk-in client name is required.')),
+        SnackBar(content: Text(sw ? 'Andika jina la mteja' : 'Enter client name')),
       );
       return;
     }
@@ -1693,19 +1680,18 @@ class _InvoiceBuilderViewState extends State<InvoiceBuilderView> {
         saveAsDraft: saveAsDraft,
       );
 
-      // Offer immediate ESC/POS Thermal Receipt / Cash Drawer Kick
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             saveAsDraft
-                ? 'Draft (${createdInvoice.invoiceNumber}) saved!'
-                : '${type.label} (${createdInvoice.invoiceNumber}) generated!',
+                ? (sw ? 'Rasimu imehifadhiwa (${createdInvoice.invoiceNumber})' : 'Draft saved (${createdInvoice.invoiceNumber})')
+                : (sw ? 'Imetolewa (${createdInvoice.invoiceNumber})' : 'Issued (${createdInvoice.invoiceNumber})'),
           ),
           backgroundColor: AppColors.successGreen,
           action: saveAsDraft
               ? null
               : SnackBarAction(
-                  label: 'Print POS Receipt',
+                  label: sw ? 'Chapisha Risiti' : 'Print Receipt',
                   textColor: Colors.white,
                   onPressed: () {
                     final bu = widget.state.appState.businessUnits

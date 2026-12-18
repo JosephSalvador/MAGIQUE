@@ -67,12 +67,25 @@ public class AuthController : ControllerBase
                 request.IdToken,
                 request.GoogleSubjectId,
                 request.DeviceName,
-                clientIp
+                clientIp,
+                request.RequestAccessIfUnregistered,
+                request.PhoneOrNote,
+                request.FullName
             ));
             return Ok(response);
         }
         catch (UnauthorizedAccessException ex)
         {
+            if (ex.Data["canRequestAccess"] is true)
+            {
+                return Unauthorized(new
+                {
+                    message = ex.Message,
+                    canRequestAccess = true,
+                    googleEmail = ex.Data["googleEmail"]?.ToString(),
+                    googleName = ex.Data["googleName"]?.ToString()
+                });
+            }
             return Unauthorized(new { message = ex.Message });
         }
         catch (ArgumentException ex)
@@ -99,7 +112,10 @@ public class AuthController : ControllerBase
                 request.EmployeeCodeOrEmail,
                 request.Pin,
                 request.TerminalCode,
-                clientIp
+                clientIp,
+                request.SelectedRole,
+                request.TerminalBusinessUnitId,
+                request.TerminalDeviceToken
             ));
             return Ok(response);
         }
@@ -226,6 +242,37 @@ public class AuthController : ControllerBase
             }
 
             return Ok(new { message = "PIN updated successfully." });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Allows an authenticated employee to change their password (clears MustChangePassword & initial credential).
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId == Guid.Empty)
+        {
+            return Unauthorized(new { message = "Invalid authentication context." });
+        }
+
+        try
+        {
+            var success = await _mediator.Send(new ChangePasswordCommand(currentUserId, request.OldPassword, request.NewPassword));
+            if (!success)
+            {
+                return BadRequest(new { message = "Failed to update password. Verify your current password and try again." });
+            }
+
+            return Ok(new { message = "Password updated successfully." });
         }
         catch (ArgumentException ex)
         {

@@ -1,5 +1,6 @@
 export 'core/constants/app_version.dart';
 export 'core/localization/app_strings.dart';
+export 'l10n/generated/app_localizations.dart';
 export 'core/models/app_models.dart';
 export 'core/models/app_release_models.dart';
 export 'core/models/bar_models.dart';
@@ -8,6 +9,7 @@ export 'core/models/invoice_models.dart'
     hide InvoiceLineItem, ClientProfile, PaymentRecord, InvoiceStatus;
 export 'core/models/settings_models.dart';
 export 'core/services/android_updater_helper.dart';
+export 'core/services/desktop_pos_updater_helper.dart';
 export 'core/services/api_service.dart';
 export 'core/services/csv_export_service.dart';
 export 'core/services/external_link_helper.dart';
@@ -15,6 +17,7 @@ export 'core/services/google_sso_service.dart';
 export 'core/services/local_first_storage_service.dart';
 export 'core/services/notification_stream_service.dart';
 export 'core/services/offline_sync_queue.dart';
+export 'core/utils/slip_file_picker.dart';
 export 'core/services/web_print_helper.dart';
 export 'core/state/app_state.dart';
 export 'core/state/domain_states.dart';

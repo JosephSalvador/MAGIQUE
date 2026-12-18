@@ -14,7 +14,10 @@ public record BusinessUnitDto(
     int TotalAssetsCount,
     decimal TotalAssetValueTzs,
     string? TaxIdentificationNumber = null,
-    string? VrnNumber = null
+    string? VrnNumber = null,
+    string Category = "Corporate",
+    List<string>? EnabledModules = null,
+    List<string>? Departments = null
 );
 
 public record CreateBusinessUnitRequest(
@@ -23,7 +26,14 @@ public record CreateBusinessUnitRequest(
     string BusinessType,
     string OfficeLocation,
     string? TaxIdentificationNumber = null,
-    string Currency = "TZS"
+    string Currency = "TZS",
+    string? VrnNumber = null,
+    string? Category = null,
+    List<string>? EnabledModules = null,
+    List<string>? Departments = null,
+    bool AutoCreateStarterBarSetup = true,
+    string? ManagerFullName = null,
+    string? ManagerEmail = null
 );
 
 public record AssetItemDto(
@@ -62,7 +72,9 @@ public record AssetItemDto(
     int UsefulLifeMonths = 36,
     decimal SalvageValueTzs = 0.0m,
     decimal CurrentBookValueTzs = 0.0m,
-    string? ClassAttributesJson = null
+    string? ClassAttributesJson = null,
+    DateTime? CurrentDueReturnAtUtc = null,
+    bool IsLongTermCustody = false
 );
 
 public record QuickRegisterAssetRequest(
@@ -114,7 +126,9 @@ public record DispatchAssetRequest(
     CheckoutPurposeType Purpose,
     string? ProjectName = null,
     int Quantity = 1,
-    string? DispatchNotes = null
+    string? DispatchNotes = null,
+    DateTime? ExpectedReturnAtUtc = null,
+    string? DurationLabel = null
 );
 
 public record DispatchAssetResponse(
@@ -293,7 +307,10 @@ public record AssetCheckoutLogDto(
     bool ClaimBilledToBorrower,
     decimal? ActualRepairCostTzs,
     string? RepairInvoiceRef,
-    DateTime? RepairSettledAt
+    DateTime? RepairSettledAt,
+    DateTime? ExpectedReturnAtUtc = null,
+    bool IsLongTermCustody = false,
+    string? DurationLabel = null
 );
 
 // The Consolidated Owner Overview
@@ -342,7 +359,9 @@ public static class AssetMappingExtensions
         a.UsefulLifeMonths,
         a.SalvageValueTzs,
         a.CurrentBookValueTzs > 0 ? a.CurrentBookValueTzs : Math.Clamp(a.ValueTzs - a.AccumulatedDepreciationTzs, 0, a.ValueTzs),
-        a.ClassAttributesJson
+        a.ClassAttributesJson,
+        a.CurrentDueReturnAtUtc,
+        a.IsLongTermCustody
     );
 
     public static AssetCheckoutLogDto ToDto(this AssetCheckoutLog l) => new(
@@ -373,6 +392,9 @@ public static class AssetMappingExtensions
         l.ClaimBilledToBorrower,
         l.ActualRepairCostTzs,
         l.RepairInvoiceRef,
-        l.RepairSettledAt
+        l.RepairSettledAt,
+        l.ExpectedReturnAtUtc,
+        l.IsLongTermCustody,
+        l.DurationLabel
     );
 }

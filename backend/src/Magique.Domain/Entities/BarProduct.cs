@@ -37,6 +37,9 @@ public class BarProduct
     public int FrontBarUnits { get; set; } = 0;  // Active inventory stocked across counters
     public int FrontBarOpenMl { get; set; } = 0; // Legacy ml gauge retained for backward compatibility
     public int MinReorderPoint { get; set; } = 12; // When counter dips below this, restock alert generates
+    public string? ImageUrl { get; set; }
+    public string? AllergenTags { get; set; }
+    public bool IsPopularQuickPick { get; set; } = false;
 
     public bool IsActive { get; set; } = true;
     public bool IsDeleted { get; set; } = false;

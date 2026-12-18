@@ -6,8 +6,7 @@ import '../bar_ui_kit.dart';
 import 'add_bar_product_dialog.dart';
 import 'bar_setup_station_table_dialog.dart';
 
-/// Actionable Venue Launchpad shown when a venue starts with zero stations & products.
-/// Calls real PostgreSQL API endpoints to provision a starter Tanzania Bar & Lounge menu in one click.
+/// Quick Bar Setup Card when a venue has zero stations & products.
 class BarStarterSetupCard extends StatefulWidget {
   final String? businessUnitId;
   final bool isSwahili;
@@ -33,31 +32,30 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
     final buId = widget.businessUnitId;
     final sw = widget.isSwahili;
     if (buId == null || _provisioning) {
-      widget.onNotify(sw ? 'Kampuni haijachaguliwa.' : 'No active business unit found.', isError: true);
+      widget.onNotify(sw ? 'Chagua kampuni' : 'Select company', isError: true);
       return;
     }
 
     setState(() => _provisioning = true);
     try {
-      // 1. Create 3 Counters
       final mainBarRes = await ApiService.createBarStation(
         businessUnitId: buId,
         code: 'STN-BAR',
-        name: 'Main Bar (Beer & Soda)',
+        name: 'Main Bar',
         stationType: 'LocalBeerAndSoda',
         tracksStock: true,
       );
       final spiritsBarRes = await ApiService.createBarStation(
         businessUnitId: buId,
         code: 'STN-SPIRITS',
-        name: 'VIP Spirits & Wine',
+        name: 'VIP Spirits',
         stationType: 'Spirits',
         tracksStock: true,
       );
       final jikoRes = await ApiService.createBarStation(
         businessUnitId: buId,
         code: 'STN-JIKO',
-        name: 'Jiko & Grill',
+        name: 'Jiko',
         stationType: 'Kitchen',
         tracksStock: false,
         isIndependentSettlement: true,
@@ -67,12 +65,11 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
       final spiritsId = (spiritsBarRes['data'] as Map<String, dynamic>?)?['id']?.toString();
       final jikoId = (jikoRes['data'] as Map<String, dynamic>?)?['id']?.toString();
 
-      // 2. Create 2 Zones + 10 Tables
       await ApiService.createBarZone(
         businessUnitId: buId,
         code: 'ZN-FLOOR',
         name: 'Main Floor',
-        paymentMode: 'PayFirst',
+        paymentMode: 'OpenTab',
         tableCount: 6,
         tablePrefix: 'T',
       );
@@ -86,7 +83,6 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
         tablePrefix: 'VIP',
       );
 
-      // 3. Create 8 authentic starter drinks & food with real opening store/counter stock
       final items = <Map<String, dynamic>>[
         {
           'code': 'BEER-SER-500',
@@ -192,7 +188,7 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
         },
         {
           'code': 'WHK-JAM-750',
-          'name': 'Jameson Irish Whiskey 750ml',
+          'name': 'Jameson 750ml',
           'category': 'Whisky',
           'unitType': 'BTL',
           'volumeMl': 750,
@@ -209,7 +205,7 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
         },
         {
           'code': 'FOOD-CHIPS-KUKU',
-          'name': 'Chipsi Kuku & Salad',
+          'name': 'Chipsi Kuku',
           'category': 'Food',
           'unitType': 'PLATE',
           'volumeMl': 0,
@@ -252,11 +248,7 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
 
       await widget.onRefresh();
       if (mounted) {
-        widget.onNotify(
-          sw
-              ? 'Menu ya Bar, Kaunta 3, Meza 10 na vinywaji 8 vimesajiliwa kikamilifu!'
-              : 'Loaded 3 Counters, 10 Tables & 8 Lounge Menu Items into live database!',
-        );
+        widget.onNotify(sw ? 'Menu imepakiwa' : 'Starter menu loaded');
       }
     } finally {
       if (mounted) setState(() => _provisioning = false);
@@ -269,18 +261,12 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
     final buId = widget.businessUnitId;
 
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: AppRadius.radiusLg,
         border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,100 +274,95 @@ class _BarStarterSetupCardState extends State<BarStarterSetupCard> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppColors.primaryBlueTint,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.local_bar_rounded, color: AppColors.primaryBlue, size: 22),
+                child: const Icon(Icons.local_bar_rounded, color: AppColors.primaryBlue, size: 26),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sw ? 'Anzisha Baa & Menu Yako Kwa Sekunde' : 'Launch Your Bar & Lounge Workspace',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: BarClassic.ink),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      sw
-                          ? 'Sajili kaunta, meza, na vinywaji vyako — au pakia orodha ya kuanzia ya baa za Tanzania papo hapo.'
-                          : 'Set up your counters, tables, and beverage catalog — or load the ready-to-sell Tanzania Lounge starter kit.',
-                      style: const TextStyle(fontSize: 12.5, color: BarClassic.muted),
-                    ),
-                  ],
+                child: Text(
+                  sw ? 'Anzisha Stoo & Menyu' : 'Quick Venue Setup',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: BarClassic.ink),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Wrap(
             spacing: 10,
             runSpacing: 10,
             children: [
-              ElevatedButton.icon(
-                onPressed: _provisioning ? null : _provisionTanzaniaStarterKit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryBlue,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                icon: _provisioning
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.bolt_rounded, size: 18),
-                label: Text(
-                  _provisioning
-                      ? (sw ? 'Inapakia Menu & Kaunta...' : 'Setting up Lounge...')
-                      : (sw ? 'Pakia Menu & Kaunta za Kuanzia (1-Click)' : 'Load Lounge Starter Kit (Counters + 8 Items)'),
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: _provisioning ? null : _provisionTanzaniaStarterKit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  icon: _provisioning
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.bolt_rounded, size: 18),
+                  label: Text(
+                    _provisioning ? '...' : (sw ? 'Pakia Menu' : 'Load Menu'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
               if (buId != null)
-                OutlinedButton.icon(
-                  onPressed: _provisioning
-                      ? null
-                      : () => AddBarProductDialog.show(
-                            context: context,
-                            businessUnitId: buId,
-                            stations: const [],
-                            isSwahili: sw,
-                            onSuccess: widget.onRefresh,
-                            onNotify: widget.onNotify,
-                          ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: BarClassic.ink,
-                    side: const BorderSide(color: BarClassic.border),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _provisioning
+                        ? null
+                        : () => AddBarProductDialog.show(
+                              context: context,
+                              businessUnitId: buId,
+                              stations: const [],
+                              isSwahili: sw,
+                              onSuccess: widget.onRefresh,
+                              onNotify: widget.onNotify,
+                            ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: BarClassic.ink,
+                      side: const BorderSide(color: BarClassic.border),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(sw ? 'Ongeza Bidhaa' : 'Add Item', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ),
-                  icon: const Icon(Icons.add_rounded, size: 17),
-                  label: Text(sw ? 'Sajili Kinywaji Mwenyewe' : 'Add Custom Item', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
               if (buId != null)
-                OutlinedButton.icon(
-                  onPressed: _provisioning
-                      ? null
-                      : () => BarSetupStationTableDialog.show(
-                            context: context,
-                            businessUnitId: buId,
-                            isSwahili: sw,
-                            onSuccess: widget.onRefresh,
-                            onNotify: widget.onNotify,
-                          ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: BarClassic.ink,
-                    side: const BorderSide(color: BarClassic.border),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _provisioning
+                        ? null
+                        : () => BarSetupStationTableDialog.show(
+                              context: context,
+                              businessUnitId: buId,
+                              isSwahili: sw,
+                              onSuccess: widget.onRefresh,
+                              onNotify: widget.onNotify,
+                            ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: BarClassic.ink,
+                      side: const BorderSide(color: BarClassic.border),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    ),
+                    icon: const Icon(Icons.storefront_outlined, size: 18),
+                    label: Text(sw ? 'Weka Meza' : 'Setup Tables', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                   ),
-                  icon: const Icon(Icons.storefront_outlined, size: 17),
-                  label: Text(sw ? 'Ongeza Kaunta & Meza' : 'Setup Counters & Tables', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
             ],
           ),

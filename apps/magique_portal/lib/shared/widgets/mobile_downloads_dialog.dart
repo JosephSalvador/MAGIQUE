@@ -68,9 +68,7 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
     if (!mounted) return;
     AppToast.success(
       context,
-      widget.isSwahili
-          ? 'Kiungo cha $label kimenakiliwa.'
-          : '$label download link copied to clipboard.',
+      widget.isSwahili ? 'Kiungo kimenakiliwa' : 'Link copied',
     );
   }
 
@@ -86,10 +84,7 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
     if (!mounted) return;
     AppToast.info(
       context,
-      widget.isSwahili
-          ? 'Inapakua ${item.name} APK...'
-          : 'Starting ${item.name} APK download...',
-      title: widget.isSwahili ? 'Upakuaji wa APK' : 'Android APK',
+      widget.isSwahili ? 'Inapakua ${item.name}' : 'Downloading ${item.name}',
     );
   }
 
@@ -189,54 +184,42 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      sw ? 'Programu za Simu & APK Hub' : 'Mobile Apps & Direct APK Hub',
-                      style: const TextStyle(
-                        fontSize: 17.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: channelColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: channelColor.withValues(alpha: 0.35)),
-                      ),
-                      child: Text(
-                        isStaging ? 'STAGING CHANNEL' : 'PRODUCTION',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: channelColor,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
                 Text(
-                  sw
-                      ? 'Pakua APK za Magique moja kwa moja kwenye Android bila Play Store.'
-                      : 'Install verified Magique Android APKs directly onto company tablets & phones.',
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  sw ? 'Programu za Simu' : 'Mobile Apps',
+                  style: const TextStyle(
+                    fontSize: 17.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: channelColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: channelColor.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    isStaging ? (sw ? 'MAJARIBIO' : 'TEST') : (sw ? 'RASMI' : 'LIVE'),
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: channelColor,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: sw ? 'Pakia upya' : 'Refresh releases',
+            tooltip: sw ? 'Sasisha' : 'Refresh',
             onPressed: _loading ? null : _refresh,
             icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary, size: 20),
           ),
@@ -253,32 +236,35 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
   Widget _buildSideloadGuide(bool sw) {
     final steps = sw
         ? const [
-            '1. Bonyeza Download APK au scan QR kwa kamera ya simu.',
-            '2. Fungua faili kisha ruhusu "Install unknown apps" mara moja.',
-            '3. Ingia kwa Google SSO au PIN ya kituo chako.',
+            '1. Pakua APK',
+            '2. Ruhusu Kuweka',
+            '3. Ingia',
           ]
         : const [
-            '1. Tap Download APK on Android or scan the QR code from a phone.',
-            '2. Open the .apk file and allow "Install unknown apps" once.',
-            '3. Sign in with Google Enterprise SSO or your Terminal PIN.',
+            '1. Download APK',
+            '2. Allow Install',
+            '3. Sign In',
           ];
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.primaryBlue.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.16)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Wrap(
+        spacing: 18,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.verified_user_outlined, size: 16, color: AppColors.primaryBlue),
-              const SizedBox(width: 8),
+              const Icon(Icons.android_rounded, size: 16, color: AppColors.primaryBlue),
+              const SizedBox(width: 6),
               Text(
-                sw ? 'Jinsi ya Kuweka Kwenye Android (Bila Play Store)' : 'Direct Android Install Guide (Enterprise Sideload)',
+                sw ? 'Hatua za Android' : 'Android Steps',
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
@@ -287,22 +273,15 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 6,
-            children: steps
-                .map(
-                  (step) => Text(
-                    step,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                )
-                .toList(growable: false),
+          ...steps.map(
+            (step) => Text(
+              step,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
@@ -335,8 +314,8 @@ class _AppReleaseCard extends StatelessWidget {
 
     final statusColor = item.available ? AppColors.successGreen : AppColors.warningAmber;
     final statusLabel = item.available
-        ? '${item.formattedSize} · READY'
-        : (isSwahili ? 'INATENGENEZWA' : 'PENDING BUILD');
+        ? '${item.formattedSize} · ${isSwahili ? 'Tayari' : 'Ready'}'
+        : (isSwahili ? 'Inasubiri' : 'Pending');
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -351,13 +330,13 @@ class _AppReleaseCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: accent, size: 19),
+                child: Icon(icon, color: accent, size: 22),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -375,7 +354,7 @@ class _AppReleaseCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'v${item.version} · ${item.packageId}',
+                      'v${item.version}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -388,13 +367,6 @@ class _AppReleaseCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            item.subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
           ),
           const SizedBox(height: 10),
           Container(
@@ -446,49 +418,10 @@ class _AppReleaseCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            isSwahili ? 'Scan QR kupakua moja kwa moja' : 'Scan QR on Android to install',
+            isSwahili ? 'Skani QR' : 'Scan QR',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+            style: const TextStyle(fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w600),
           ),
-          if (item.roles.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: item.roles
-                  .take(3)
-                  .map(
-                    (role) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardSurface,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.borderLight),
-                      ),
-                      child: Text(
-                        role,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(growable: false),
-            ),
-          ],
-          if (item.shortSha256.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              'SHA-256: ${item.shortSha256}',
-              style: const TextStyle(
-                fontSize: 10,
-                color: AppColors.textMuted,
-                fontFamily: 'monospace',
-              ),
-            ),
-          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -504,6 +437,7 @@ class _AppReleaseCard extends StatelessWidget {
                     backgroundColor: accent,
                     foregroundColor: Colors.white,
                     elevation: 0,
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -511,7 +445,7 @@ class _AppReleaseCard extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               IconButton(
-                tooltip: isSwahili ? 'Nakili kiungo' : 'Copy APK URL',
+                tooltip: isSwahili ? 'Nakili' : 'Copy',
                 onPressed: onCopyLink,
                 icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.textSecondary),
                 style: IconButton.styleFrom(
@@ -525,7 +459,7 @@ class _AppReleaseCard extends StatelessWidget {
               if (onOpenWeb != null) ...[
                 const SizedBox(width: 6),
                 IconButton(
-                  tooltip: isSwahili ? 'Fungua Web' : 'Open Web App',
+                  tooltip: isSwahili ? 'Fungua' : 'Open Web',
                   onPressed: onOpenWeb,
                   icon: const Icon(Icons.open_in_new_rounded, size: 17, color: AppColors.primaryBlue),
                   style: IconButton.styleFrom(

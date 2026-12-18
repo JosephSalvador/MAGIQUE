@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
-import 'package:magique_hardware/services/hardware_scanner_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
+import 'package:magique_hardware/services/hardware_scanner_service.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 
 class MobileRequestBottomSheet extends StatefulWidget {
   final AppState state;
@@ -40,8 +42,6 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
   bool _isSearchingItem = false;
   final TextEditingController _itemSearchController = TextEditingController();
   final TextEditingController _projectController = TextEditingController();
-  final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _qtyController = TextEditingController(text: '1');
   int _bulkQty = 1;
 
   final DateTime _neededFrom = DateTime.now();
@@ -63,7 +63,6 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
       _isSearchingItem = true;
     }
 
-    // Zero-click hardware barcode gun listener
     HardwareScannerService.instance.registerListener('mobile_request_sheet', (scannedTag) {
       if (!mounted) return;
       final matched = widget.state.lookupAssetByScan(scannedTag);
@@ -72,7 +71,6 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
           _selectedAssetId = matched.id;
           _isSearchingItem = false;
           _bulkQty = 1;
-          _qtyController.text = '1';
         });
       }
     });
@@ -83,8 +81,6 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
     HardwareScannerService.instance.unregisterListener('mobile_request_sheet');
     _itemSearchController.dispose();
     _projectController.dispose();
-    _notesController.dispose();
-    _qtyController.dispose();
     super.dispose();
   }
 
@@ -108,11 +104,11 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final isSwahili = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final availableAssets = widget.state.visibleAssets.where((a) => a.isAvailableInStore).toList();
     final selectedAsset = availableAssets.where((a) => a.id == _selectedAssetId).firstOrNull;
     final isBulk = selectedAsset?.isBulk ?? false;
 
-    // Filter available assets when searching
     final searchQuery = _itemSearchController.text.trim().toLowerCase();
     final filteredAssets = availableAssets.where((a) {
       if (searchQuery.isEmpty) return true;
@@ -127,9 +123,7 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
           maxWidth: 480,
           maxHeight: MediaQuery.sizeOf(context).height * 0.90,
         ),
-        margin: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
+        margin: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
@@ -144,12 +138,11 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
         child: SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Minimal Drag Handle
                 Center(
                   child: Container(
                     width: 32,
@@ -160,38 +153,35 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // Classic Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
                       child: Text(
-                        isSwahili ? 'Omba Kifaa cha Kazi' : 'Request Equipment',
+                        isSwahili ? 'Omba Vifaa' : 'Request Asset',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           color: AppColors.textPrimary,
-                          letterSpacing: -0.2,
                         ),
                       ),
                     ),
                     IconButton(
-                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textSecondary),
+                      icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
-                const Divider(height: 20, color: AppColors.borderLight),
+                const Divider(height: 16, color: AppColors.borderLight),
 
-                // 1. Equipment Selection Card (Classic & Clean)
+                // 1. Gear Picker
                 if (_isSearchingItem || selectedAsset == null) ...[
-                  // Minimalist Search Input
                   Container(
-                    height: 40,
+                    height: 48,
                     decoration: BoxDecoration(
                       color: AppColors.cardSurface,
                       borderRadius: AppRadius.radiusMd,
@@ -200,7 +190,7 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                     child: Row(
                       children: [
                         const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          padding: EdgeInsets.symmetric(horizontal: 12),
                           child: Icon(Icons.search_rounded, size: 18, color: AppColors.primaryBlue),
                         ),
                         Expanded(
@@ -208,7 +198,7 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                             controller: _itemSearchController,
                             autofocus: true,
                             decoration: InputDecoration(
-                              hintText: isSwahili ? 'Andika jina la kifaa...' : 'Type equipment name...',
+                              hintText: isSwahili ? 'Tafuta kifaa...' : 'Search asset...',
                               hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                               border: InputBorder.none,
                               isDense: true,
@@ -220,7 +210,7 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                         ),
                         if (_itemSearchController.text.isNotEmpty)
                           IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 16, color: AppColors.textMuted),
+                            icon: const Icon(Icons.clear_rounded, size: 18, color: AppColors.textMuted),
                             onPressed: () {
                               _itemSearchController.clear();
                               setState(() {});
@@ -230,8 +220,6 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                     ),
                   ),
                   const SizedBox(height: 8),
-
-                  // Equipment List (Compact, Clean — Material ancestor prevents ListTile splash assertion)
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 160),
                     child: Material(
@@ -246,7 +234,7 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                               padding: const EdgeInsets.all(16),
                               child: Center(
                                 child: Text(
-                                  isSwahili ? 'Hakuna kifaa kilichopatikana.' : 'No available equipment found.',
+                                  isSwahili ? 'Hakuna kifaa' : 'No asset found',
                                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                                 ),
                               ),
@@ -261,58 +249,56 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                                 final isReserved = booking != null;
 
                                 return ListTile(
-                                dense: true,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                                title: Text(
-                                  item.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                                ),
-                                subtitle: Text(
-                                  isReserved
-                                      ? '${item.displayTag} · Reserved (${booking.dates})'
-                                      : '${item.displayTag} · ${item.category}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: isReserved ? const Color(0xFFD97706) : AppColors.textMuted,
-                                    fontWeight: isReserved ? FontWeight.w600 : FontWeight.normal,
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                                  title: Text(
+                                    item.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                                   ),
-                                ),
-                                trailing: Text(
-                                  isReserved
-                                      ? (isSwahili ? 'Kimehifadhiwa' : 'Reserved')
-                                      : (item.isBulk ? '${item.computedAvailableQuantity} stoo' : 'Available'),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: isReserved ? const Color(0xFFD97706) : AppColors.successGreen,
+                                  subtitle: Text(
+                                    '${item.displayTag} · ${item.category}',
+                                    style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
                                   ),
-                                ),
-                                onTap: () {
-                                  setState(() {
-                                    _selectedAssetId = item.id;
-                                    _isSearchingItem = false;
-                                    _bulkQty = 1;
-                                    _qtyController.text = '1';
-                                  });
-                                },
-                              );
-                            },
-                          ),
+                                  trailing: MagiqueStatusBadge.trafficLight(
+                                    status: isReserved
+                                        ? (isSwahili ? 'Limeombwa' : 'Reserved')
+                                        : s.statusInStore,
+                                    tone: isReserved ? TrafficLightTone.amber : TrafficLightTone.green,
+                                  ),
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedAssetId = item.id;
+                                      _isSearchingItem = false;
+                                      _bulkQty = 1;
+                                    });
+                                  },
+                                );
+                              },
+                            ),
                     ),
                   ),
                 ] else ...[
-                  // Selected Equipment Row (Minimalist & Polished)
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
+                      color: AppColors.subtleSurface,
                       borderRadius: AppRadius.radiusMd,
                       border: Border.all(color: AppColors.borderLight),
                     ),
                     child: Row(
                       children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: AppColors.successGreenBg,
+                            borderRadius: AppRadius.radiusMd,
+                          ),
+                          child: const Icon(Icons.inventory_2_rounded, size: 20, color: AppColors.successGreen),
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,128 +307,98 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                                 selectedAsset.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                               ),
-                              const SizedBox(height: 3),
                               Text(
-                                '${selectedAsset.displayTag} · ${selectedAsset.category} (${selectedAsset.officeLocation})',
+                                '${selectedAsset.displayTag} · ${selectedAsset.officeLocation}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
                               ),
                             ],
                           ),
                         ),
-                        TextButton(
-                          onPressed: () => setState(() => _isSearchingItem = true),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          child: Text(
-                            isSwahili ? 'Badilisha' : 'Change',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primaryBlue),
+                        SizedBox(
+                          height: 48,
+                          child: TextButton(
+                            onPressed: () => setState(() => _isSearchingItem = true),
+                            child: Text(
+                              isSwahili ? 'Badili' : 'Change',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-                // 2. Quantity (Only shown if bulk items like cables)
+                // 2. Quick Stepper for Bulk Items
                 if (isBulk && selectedAsset != null) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isSwahili ? 'Idadi Inayohitajika' : 'Quantity Needed',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                      Text(
-                        isSwahili ? 'Iliyopo: ${selectedAsset.computedAvailableQuantity}' : 'Available: ${selectedAsset.computedAvailableQuantity}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                      ),
-                    ],
+                  MagiqueQuickStepper(
+                    label: '${s.fieldQuantity} (${selectedAsset.computedAvailableQuantity} ${isSwahili ? 'stoo' : 'max'})',
+                    value: _bulkQty.clamp(1, selectedAsset.computedAvailableQuantity),
+                    min: 1,
+                    max: selectedAsset.computedAvailableQuantity,
+                    presets: const [1, 5, 10],
+                    onChanged: (val) => setState(() => _bulkQty = val),
                   ),
-                  const SizedBox(height: 6),
-                  Container(
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
-                      borderRadius: AppRadius.radiusMd,
-                      border: Border.all(color: AppColors.borderLight),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.remove, size: 16),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _bulkQty > 1
-                              ? () => setState(() {
-                                    _bulkQty--;
-                                    _qtyController.text = '$_bulkQty';
-                                  })
-                              : null,
-                        ),
-                        Text(
-                          '$_bulkQty',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.add, size: 16),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _bulkQty < selectedAsset.computedAvailableQuantity
-                              ? () => setState(() {
-                                    _bulkQty++;
-                                    _qtyController.text = '$_bulkQty';
-                                  })
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                 ],
 
-                // 3. Project / Purpose (Single clean input)
-                Text(
-                  isSwahili ? 'Mradi au Kazi' : 'Project / Reason for Use',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
+                // 3. Event / Job
+                Text(s.fieldJobName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: _projectController,
                   decoration: InputDecoration(
                     isDense: true,
-                    hintText: isSwahili ? 'Mfano: Vodacom Shoot au Matengenezo' : 'e.g. Media Shoot / Studio Recording',
-                    hintStyle: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.radiusMd,
-                      borderSide: const BorderSide(color: AppColors.borderLight),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.radiusMd,
-                      borderSide: const BorderSide(color: AppColors.borderLight),
-                    ),
+                    hintText: s.hintJobName,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                    border: OutlineInputBorder(borderRadius: AppRadius.radiusMd),
                   ),
                   style: const TextStyle(fontSize: 13),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-                // 4. Expected Return Date (Single clean selector)
+                // 4. Return Duration & Date
                 Text(
-                  isSwahili ? 'Tarehe ya Kurejesha' : 'Expected Return Date',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  isSwahili ? 'Muda wa Kurudisha' : 'Return By',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      label: Text(s.duration2Hours, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      onPressed: () => setState(() => _neededUntil = DateTime.now().add(const Duration(hours: 2))),
+                    ),
+                    ActionChip(
+                      label: Text(s.duration4Hours, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      onPressed: () => setState(() => _neededUntil = DateTime.now().add(const Duration(hours: 4))),
+                    ),
+                    ActionChip(
+                      label: Text(s.durationToday, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      onPressed: () {
+                        final now = DateTime.now();
+                        setState(() => _neededUntil = DateTime(now.year, now.month, now.day, 17, 0));
+                      },
+                    ),
+                    ActionChip(
+                      label: Text(isSwahili ? 'Siku 3' : '3 days', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      onPressed: () => setState(() => _neededUntil = DateTime.now().add(const Duration(days: 3))),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 InkWell(
                   onTap: _selectReturnDate,
                   borderRadius: AppRadius.radiusMd,
                   child: Container(
-                    height: 38,
+                    height: 48,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: AppColors.cardSurface,
@@ -451,11 +407,11 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.calendar_today_outlined, size: 15, color: AppColors.textSecondary),
+                        const Icon(Icons.calendar_today_outlined, size: 16, color: AppColors.textSecondary),
                         const SizedBox(width: 8),
                         Text(
                           _formatDate(_neededUntil),
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                         ),
                         const Spacer(),
                         const Icon(Icons.arrow_drop_down, color: AppColors.textMuted),
@@ -464,7 +420,7 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                   ),
                 ),
 
-                // Active Reservation Warning & Collision Alert
+                // Reservation Warning Banner
                 if (selectedAsset != null) ...[
                   Builder(
                     builder: (context) {
@@ -473,58 +429,42 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
 
                       final bStart = booking.startDate;
                       final bEnd = booking.endDate;
-                      final hasDateOverlap = bStart != null && bEnd != null &&
+                      final hasDateOverlap = bStart != null &&
+                          bEnd != null &&
                           _neededFrom.isBefore(bEnd) &&
                           bStart.isBefore(_neededUntil);
 
+                      final tone = hasDateOverlap ? TrafficLightTone.red : TrafficLightTone.amber;
                       return Container(
-                        margin: const EdgeInsets.only(top: 14),
+                        margin: const EdgeInsets.only(top: 12),
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: hasDateOverlap ? AppColors.dangerBg : const Color(0xFFFEF3C7),
+                          color: tone.background,
                           borderRadius: AppRadius.radiusMd,
-                          border: Border.all(
-                            color: hasDateOverlap ? AppColors.dangerRed : const Color(0xFFD97706).withValues(alpha: 0.5),
-                          ),
+                          border: Border.all(color: tone.foreground.withValues(alpha: 0.4)),
                         ),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              hasDateOverlap ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
-                              size: 16,
-                              color: hasDateOverlap ? AppColors.dangerRed : const Color(0xFFD97706),
+                              hasDateOverlap ? Icons.warning_amber_rounded : Icons.event_busy_rounded,
+                              size: 18,
+                              color: tone.foreground,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    hasDateOverlap
-                                        ? (isSwahili ? 'Mgongano wa Tarehe (Date Conflict)!' : 'Schedule Conflict Detected!')
-                                        : (isSwahili ? 'Kifaa Hiki Kimehifadhiwa' : 'Notice: Prior Reservation on Record'),
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: hasDateOverlap ? AppColors.dangerRed : const Color(0xFF92400E),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    hasDateOverlap
-                                        ? (isSwahili
-                                            ? 'Kifaa kimeidhinishwa kwa ${booking.requesterName} (${booking.dates}). Huwezi kuomba kwa tarehe zinazogongana.'
-                                            : 'Already approved for ${booking.requesterName} (${booking.dates}). Please select non-overlapping dates.')
-                                        : (isSwahili
-                                            ? 'Kimehifadhiwa kwa ${booking.requesterName} (${booking.dates}). Unaweza kuomba kwa tarehe nyingine.'
-                                            : 'Booked by ${booking.requesterName} (${booking.dates}). You may request for dates outside this range.'),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: hasDateOverlap ? AppColors.dangerRed : const Color(0xFF78350F),
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                hasDateOverlap
+                                    ? (isSwahili
+                                        ? 'Tarehe zimegongana (${booking.dates})'
+                                        : 'Date conflict (${booking.dates})')
+                                    : (isSwahili
+                                        ? 'Limehifadhiwa: ${booking.dates}'
+                                        : 'Booked: ${booking.dates}'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: tone.foreground,
+                                ),
                               ),
                             ),
                           ],
@@ -533,21 +473,22 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
                     },
                   ),
                 ],
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
-                // 5. Submit Request Action Button
-                ElevatedButton(
-                  onPressed: _selectedAssetId == null ? null : _submitRequest,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
-                  ),
-                  child: Text(
-                    isSwahili ? 'Tuma Ombi' : 'Submit Item Request',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, letterSpacing: 0.2),
+                SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    onPressed: _selectedAssetId == null ? null : _submitRequest,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryBlue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd),
+                    ),
+                    child: Text(
+                      isSwahili ? 'Tuma Ombi' : 'Submit Item Request',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                    ),
                   ),
                 ),
               ],
@@ -562,7 +503,6 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
     final asset = widget.state.assets.firstWhere((a) => a.id == _selectedAssetId);
     final isBulk = asset.isBulk;
 
-    // Client-side date collision check for serialized gear
     if (!isBulk) {
       final booking = widget.state.getApprovedBookingForAsset(asset.id);
       if (booking != null && booking.startDate != null && booking.endDate != null) {
@@ -572,8 +512,8 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
             SnackBar(
               content: Text(
                 widget.state.isSwahili
-                    ? 'Tarehe zimegongana! Kifaa hiki tayari kimehifadhiwa kwa ${booking.requesterName} (${booking.dates}).'
-                    : 'Schedule Conflict: Already approved for ${booking.requesterName} (${booking.dates}). Choose different dates.',
+                    ? 'Tarehe zimegongana (${booking.dates})'
+                    : 'Date conflict (${booking.dates})',
               ),
               backgroundColor: AppColors.dangerRed,
             ),
@@ -586,13 +526,12 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
     final qty = isBulk ? _bulkQty : 1;
     final project = _projectController.text.trim().isNotEmpty
         ? _projectController.text.trim()
-        : 'Official Work Duty';
-    final notes = _notesController.text.trim();
+        : (widget.state.isSwahili ? 'Kazi ya Kawaida' : 'Work Duty');
 
     widget.state.submitAssetRequest(
       assetId: asset.id,
       assetName: qty > 1 ? '${asset.name} (${qty}x)' : asset.name,
-      businessPurpose: notes.isNotEmpty ? notes : project,
+      businessPurpose: project,
       department: project,
       dates: '${_neededFrom.day}/${_neededFrom.month} - ${_neededUntil.day}/${_neededUntil.month}/${_neededUntil.year}',
       assetValue: asset.valueTzs * qty,
@@ -606,11 +545,11 @@ class _MobileRequestBottomSheetState extends State<MobileRequestBottomSheet> {
       SnackBar(
         content: Text(
           widget.state.isSwahili
-              ? 'Ombi la "${asset.name}" limetumwa kwa Mweka Stoo.'
-              : 'Request submitted for "${asset.name}". Storekeeper notified.',
+              ? 'Ombi limetumwa: ${asset.name}'
+              : 'Request sent: ${asset.name}',
         ),
-        backgroundColor: AppColors.primaryBlue,
-        duration: const Duration(seconds: 3),
+        backgroundColor: AppColors.successGreen,
+        duration: const Duration(seconds: 2),
       ),
     );
   }

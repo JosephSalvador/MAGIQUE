@@ -11,41 +11,13 @@ namespace Magique.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<bool>(
-                name: "MustChangePassword",
-                schema: "iam",
-                table: "users",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false);
-
-            migrationBuilder.AddColumn<string>(
-                name: "PendingInitialPassword",
-                schema: "iam",
-                table: "users",
-                type: "text",
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "PendingInitialPin",
-                schema: "iam",
-                table: "users",
-                type: "text",
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "InvoiceAttachmentDataUrl",
-                schema: "hospitality",
-                table: "bar_grn_receipts",
-                type: "text",
-                nullable: true);
-
-            migrationBuilder.AddColumn<string>(
-                name: "InvoiceAttachmentName",
-                schema: "hospitality",
-                table: "bar_grn_receipts",
-                type: "text",
-                nullable: true);
+            migrationBuilder.Sql(@"
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""MustChangePassword"" boolean NOT NULL DEFAULT FALSE;
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PendingInitialPassword"" text;
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PendingInitialPin"" text;
+                ALTER TABLE hospitality.bar_grn_receipts ADD COLUMN IF NOT EXISTS ""InvoiceAttachmentDataUrl"" text;
+                ALTER TABLE hospitality.bar_grn_receipts ADD COLUMN IF NOT EXISTS ""InvoiceAttachmentName"" text;
+            ");
 
             migrationBuilder.CreateTable(
                 name: "bank_reconciliations",

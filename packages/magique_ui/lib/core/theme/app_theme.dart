@@ -44,10 +44,13 @@ class AppColors {
   // Semantic Status Colors (Functional signals only)
   static const Color successGreen = Color(0xFF059669);
   static const Color successBg = Color(0xFFE6F9F0);
+  static const Color successGreenBg = successBg;
   static const Color warningAmber = Color(0xFFD97706);
   static const Color warningBg = Color(0xFFFEF3C7);
+  static const Color warningAmberBg = warningBg;
   static const Color dangerRed = Color(0xFFDC2626);
   static const Color dangerBg = Color(0xFFFEECEC);
+  static const Color dangerRedBg = dangerBg;
 }
 
 class AppTheme {

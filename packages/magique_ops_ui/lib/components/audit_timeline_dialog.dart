@@ -5,6 +5,7 @@ import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 
 class AuditTimelineDialog extends StatelessWidget {
   final AssetItem asset;
@@ -27,6 +28,7 @@ class AuditTimelineDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(language);
     final isSwahili = language == AppLanguage.swahili;
+    final tone = MagiqueStatusBadge.toneForStatus(asset.normalizedStatus);
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
@@ -38,7 +40,7 @@ class AuditTimelineDialog extends StatelessWidget {
               color: AppColors.primaryBlueTint,
               borderRadius: AppRadius.radiusMd,
             ),
-            child: const Icon(Icons.verified_user_outlined, color: AppColors.primaryBlue, size: 20),
+            child: const Icon(Icons.history_rounded, color: AppColors.primaryBlue, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -61,7 +63,7 @@ class AuditTimelineDialog extends StatelessWidget {
         ],
       ),
       content: SizedBox(
-        width: Responsive.dialogWidth(context, maxWidth: 520),
+        width: Responsive.dialogWidth(context, maxWidth: 480),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,67 +85,61 @@ class AuditTimelineDialog extends StatelessWidget {
                       Text(asset.code, style: AppTheme.monospace.copyWith(fontSize: 12, fontWeight: FontWeight.w800)),
                     ],
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(s.auditCurrentStatusLabel, style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
-                      Text(asset.status.toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryBlue)),
-                    ],
+                  MagiqueStatusBadge.trafficLight(
+                    status: asset.normalizedStatus,
+                    tone: tone,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(
-              s.auditTimelineHeader,
+              isSwahili ? 'HISTORIA' : 'TIMELINE',
               style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textSecondary, letterSpacing: 0.8),
             ),
             const SizedBox(height: AppSpacing.md),
             _buildTimelineEntry(
-              title: isSwahili ? 'Kusajiliwa Kifaa Stoo' : 'Initial Store Registration',
-              timestamp: '2026-11-15 08:30 EAT',
-              actor: isSwahili ? 'Joseph M. (Mweka Stoo)' : 'Joseph M. (Storekeeper)',
-              details: isSwahili
-                  ? 'Hali: Kizima / Kinafanya kazi vizuri • Serial #: ${asset.serialNumber} • Mahali: ${asset.officeLocation}'
-                  : 'Condition: Good working order • S/N: ${asset.serialNumber} • Location: ${asset.officeLocation}',
-              isFirst: true,
-              isCompleted: true,
+              title: isSwahili ? 'Imesajiliwa' : 'Registered',
+              actor: asset.businessUnitName,
+              details: '${asset.serialNumber} • ${asset.officeLocation}',
+              color: TrafficLightTone.green.foreground,
             ),
-            if (asset.assignedTo != null) ...[
+            if (asset.assignedTo != null)
               _buildTimelineEntry(
-                title: isSwahili ? 'Kutolewa Kwenda Kazini' : 'Issued Out for Job',
-                timestamp: '2026-11-16 14:15 EAT',
-                actor: '${asset.assignedTo} (${isSwahili ? "Mbeba Kifaa" : "Recipient"})',
-                details: '${isSwahili ? "Kazi" : "Job"}: ${asset.currentProjectName ?? (isSwahili ? "Kazi ya Nje" : "Field Job")} • ${isSwahili ? "Imethibitishwa kwa PIN" : "PIN Confirmed"}',
-                isCompleted: true,
+                title: isSwahili ? 'Imetolewa' : 'Checked Out',
+                actor: asset.assignedTo!,
+                details: asset.currentProjectName ?? (isSwahili ? 'Kwenye Kazi' : 'At Event'),
+                color: TrafficLightTone.amber.foreground,
               ),
-            ],
-            if (asset.damagePendingAssessment) ...[
+            if (asset.damagePendingAssessment || asset.isUnderRepair)
               _buildTimelineEntry(
-                title: isSwahili ? 'Kimerudi Kibovu: Kimepelekwa kwa Fundi' : 'Returned Damaged: Sent to Fundi',
-                timestamp: '2026-11-16 23:45 EAT',
-                actor: isSwahili ? 'Mkaguzi wa Stoo' : 'Store Inspector',
-                details: asset.pendingRepairNotes ?? (isSwahili ? 'Kinangoja fundi akague na kutoa gharama.' : 'Awaiting fundi assessment and receipt.'),
-                isAlert: true,
+                title: isSwahili ? 'Matengenezo' : 'In Repair',
+                actor: isSwahili ? 'Fundi' : 'Workshop',
+                details: asset.pendingRepairNotes ?? s.repairPendingNote,
+                color: TrafficLightTone.red.foreground,
+                isLast: true,
               ),
-            ],
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.btnClose)),
+        SizedBox(
+          height: 48,
+          child: TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.btnClose),
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildTimelineEntry({
     required String title,
-    required String timestamp,
     required String actor,
     required String details,
-    bool isFirst = false,
-    bool isCompleted = false,
-    bool isAlert = false,
+    required Color color,
+    bool isLast = false,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,19 +151,16 @@ class AuditTimelineDialog extends StatelessWidget {
               height: 14,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isAlert
-                    ? AppColors.dangerRed
-                    : isCompleted
-                        ? AppColors.successGreen
-                        : AppColors.primaryBlue,
+                color: color,
               ),
               child: const Icon(Icons.check, size: 9, color: Colors.white),
             ),
-            Container(
-              width: 2,
-              height: 36,
-              color: AppColors.borderLight,
-            ),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 30,
+                color: AppColors.borderLight,
+              ),
           ],
         ),
         const SizedBox(width: AppSpacing.md),
@@ -175,15 +168,8 @@ class AuditTimelineDialog extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                  Text(timestamp, style: const TextStyle(fontSize: 10, color: AppColors.textMuted)),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text('Actor: $actor', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue)),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+              Text(actor, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryBlue)),
               Text(details, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
               const SizedBox(height: AppSpacing.sm),
             ],

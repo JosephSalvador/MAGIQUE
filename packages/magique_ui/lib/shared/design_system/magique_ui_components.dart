@@ -421,7 +421,7 @@ class _MagiqueQuickStepperState extends State<MagiqueQuickStepper> {
                   onTap: () => widget.onChanged(nextValue),
                   borderRadius: AppRadius.radiusPill,
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 36),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
                       color: isSelected ? AppColors.primaryBlueTint : AppColors.subtleSurface,
@@ -451,7 +451,7 @@ class _MagiqueQuickStepperState extends State<MagiqueQuickStepper> {
                   onTap: () => widget.onChanged(widget.min),
                   borderRadius: AppRadius.radiusPill,
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
+                    constraints: const BoxConstraints(minHeight: 48),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.dangerRedBg,

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Magique.Application.Features.Finance;
 using Magique.Application.Features.Finance.Commands;
 using Magique.Application.Features.Finance.Queries;
 using Magique.Domain.Constants;
@@ -60,6 +61,32 @@ public class FinanceController : ControllerBase
         return Ok(new { id, message = "Financial request submitted for approval" });
     }
 
+    [HttpPut("requests/{id:guid}")]
+    [HasPermission(Permissions.FinanceRequestCreate)]
+    public async Task<IActionResult> UpdateRequest(Guid id, [FromBody] UpdateFinanceRequestBody body)
+    {
+        await _mediator.Send(new UpdateFinanceRequestCommand(
+            id,
+            GetCurrentUserId(),
+            body.Title,
+            body.PlainCategory,
+            body.AmountTzs,
+            body.Description,
+            body.PayeeName,
+            body.VendorId,
+            body.AttachmentUrl,
+            body.ImprestDueDate));
+        return Ok(new { message = "Financial request updated" });
+    }
+
+    [HttpDelete("requests/{id:guid}")]
+    [HasPermission(Permissions.FinanceRequestCreate)]
+    public async Task<IActionResult> CancelRequest(Guid id, [FromQuery] string? reason = null)
+    {
+        await _mediator.Send(new CancelFinanceRequestCommand(id, GetCurrentUserId(), reason));
+        return Ok(new { message = "Financial request cancelled" });
+    }
+
     [HttpPost("requests/{id:guid}/dept-approve")]
     [HasPermission(Permissions.FinanceRequestApproveDept)]
     public async Task<IActionResult> DeptApprove(Guid id, [FromBody] ApprovalDecisionBody body)
@@ -111,11 +138,61 @@ public class FinanceController : ControllerBase
         return Ok(await _mediator.Send(new GetChartOfAccountsQuery(GetCurrentUserId(), businessUnitId)));
     }
 
+    [HttpPost("coa")]
+    [HasPermission(Permissions.FinanceCoaManage)]
+    public async Task<IActionResult> CreateChartOfAccount([FromBody] CreateChartOfAccountBody body)
+    {
+        var id = await _mediator.Send(new CreateChartOfAccountCommand(
+            body.BusinessUnitId, body.AccountCode, body.Name, body.Category, body.NormalBalance, body.PlainLabel, body.ParentAccountId));
+        return Ok(new { id, message = "Chart of Account created" });
+    }
+
+    [HttpPut("coa/{id:guid}")]
+    [HasPermission(Permissions.FinanceCoaManage)]
+    public async Task<IActionResult> UpdateChartOfAccount(Guid id, [FromBody] UpdateChartOfAccountBody body)
+    {
+        await _mediator.Send(new UpdateChartOfAccountCommand(id, body.Name, body.PlainLabel, body.ParentAccountId, body.IsActive));
+        return Ok(new { message = "Chart of Account updated" });
+    }
+
+    [HttpDelete("coa/{id:guid}")]
+    [HasPermission(Permissions.FinanceCoaManage)]
+    public async Task<IActionResult> DeactivateChartOfAccount(Guid id)
+    {
+        await _mediator.Send(new DeactivateChartOfAccountCommand(id));
+        return Ok(new { message = "Chart of Account deactivated" });
+    }
+
     [HttpGet("accounts")]
     [HasPermission(Permissions.FinanceJournalRead)]
     public async Task<IActionResult> GetFinancialAccounts([FromQuery] Guid? businessUnitId = null)
     {
         return Ok(await _mediator.Send(new GetFinancialAccountsQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
+    [HttpPost("accounts")]
+    [HasPermission(Permissions.FinanceTreasuryManage)]
+    public async Task<IActionResult> CreateFinancialAccount([FromBody] CreateFinancialAccountBody body)
+    {
+        var id = await _mediator.Send(new CreateFinancialAccountCommand(
+            body.BusinessUnitId, body.Name, body.AccountType, body.ChartOfAccountId, body.AccountNumber, body.BankOrProvider, body.CurrencyCode));
+        return Ok(new { id, message = "Financial account created" });
+    }
+
+    [HttpPut("accounts/{id:guid}")]
+    [HasPermission(Permissions.FinanceTreasuryManage)]
+    public async Task<IActionResult> UpdateFinancialAccount(Guid id, [FromBody] UpdateFinancialAccountBody body)
+    {
+        await _mediator.Send(new UpdateFinancialAccountCommand(id, body.Name, body.AccountNumber, body.BankOrProvider, body.IsActive));
+        return Ok(new { message = "Financial account updated" });
+    }
+
+    [HttpDelete("accounts/{id:guid}")]
+    [HasPermission(Permissions.FinanceTreasuryManage)]
+    public async Task<IActionResult> DeactivateFinancialAccount(Guid id)
+    {
+        await _mediator.Send(new DeactivateFinancialAccountCommand(id));
+        return Ok(new { message = "Financial account deactivated" });
     }
 
     [HttpGet("periods")]
@@ -193,6 +270,13 @@ public class FinanceController : ControllerBase
 
     // ── Phase 2: Treasury & Bank Reconciliation ────────────────────────────────
 
+    [HttpGet("transfers")]
+    [HasPermission(Permissions.FinanceJournalRead)]
+    public async Task<IActionResult> GetCashTransfers([FromQuery] Guid? businessUnitId = null)
+    {
+        return Ok(await _mediator.Send(new GetCashTransfersQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
     [HttpPost("transfers")]
     [HasPermission(Permissions.FinanceTreasuryManage)]
     public async Task<IActionResult> CreateCashTransfer([FromBody] CreateCashTransferBody body)
@@ -218,6 +302,23 @@ public class FinanceController : ControllerBase
         return Ok(new { id, message = "Bank reconciliation recorded" });
     }
 
+    [HttpPut("reconciliations/{id:guid}")]
+    [HasPermission(Permissions.FinanceReconcile)]
+    public async Task<IActionResult> UpdateReconciliation(Guid id, [FromBody] UpdateReconciliationBody body)
+    {
+        await _mediator.Send(new UpdateBankReconciliationCommand(
+            id, GetCurrentUserId(), body.StatementClosingBalanceTzs, body.Lines, body.Notes));
+        return Ok(new { message = "Bank reconciliation updated" });
+    }
+
+    [HttpDelete("reconciliations/{id:guid}")]
+    [HasPermission(Permissions.FinanceReconcile)]
+    public async Task<IActionResult> DeleteReconciliation(Guid id)
+    {
+        await _mediator.Send(new DeleteBankReconciliationCommand(id));
+        return Ok(new { message = "In-progress bank reconciliation deleted" });
+    }
+
     // ── Phase 2: Accounts Payable (Vendor Bills) ───────────────────────────────
 
     [HttpGet("vendor-bills")]
@@ -236,8 +337,25 @@ public class FinanceController : ControllerBase
         return Ok(new { id, message = "Vendor bill drafted" });
     }
 
-    [HttpPost("vendor-bills/{id:guid}/approve")]
+    [HttpPut("vendor-bills/{id:guid}")]
     [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> UpdateVendorBill(Guid id, [FromBody] UpdateVendorBillBody body)
+    {
+        await _mediator.Send(new UpdateVendorBillCommand(
+            id, GetCurrentUserId(), body.VendorId, body.Lines, body.DueDate, body.Notes));
+        return Ok(new { message = "Draft vendor bill updated" });
+    }
+
+    [HttpDelete("vendor-bills/{id:guid}")]
+    [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> CancelVendorBill(Guid id, [FromQuery] string? reason = null)
+    {
+        await _mediator.Send(new CancelVendorBillCommand(id, GetCurrentUserId(), reason));
+        return Ok(new { message = "Draft vendor bill cancelled" });
+    }
+
+    [HttpPost("vendor-bills/{id:guid}/approve")]
+    [HasPermission(Permissions.FinanceApApprove)]
     public async Task<IActionResult> ApproveVendorBill(Guid id, [FromBody] PinOnlyBody? body = null)
     {
         await _mediator.Send(new ApproveVendorBillCommand(id, GetCurrentUserId(), body?.Pin));
@@ -272,6 +390,13 @@ public class FinanceController : ControllerBase
 
     // ── Phase 4: Payroll & Statutory ───────────────────────────────────────────
 
+    [HttpGet("payroll/compensation")]
+    [HasPermission(Permissions.FinancePayrollRead)]
+    public async Task<IActionResult> GetCompensationProfiles([FromQuery] Guid? businessUnitId = null)
+    {
+        return Ok(await _mediator.Send(new GetCompensationProfilesQuery(GetCurrentUserId(), businessUnitId)));
+    }
+
     [HttpPost("payroll/compensation")]
     [HasPermission(Permissions.FinancePayrollRun)]
     public async Task<IActionResult> UpsertCompensation([FromBody] UpsertCompensationProfileCommand body)
@@ -280,8 +405,16 @@ public class FinanceController : ControllerBase
         return Ok(new { id, message = "Employee compensation profile saved" });
     }
 
-    [HttpGet("payroll/runs")]
+    [HttpDelete("payroll/compensation/{id:guid}")]
     [HasPermission(Permissions.FinancePayrollRun)]
+    public async Task<IActionResult> DeactivateCompensation(Guid id)
+    {
+        await _mediator.Send(new DeactivateCompensationProfileCommand(id));
+        return Ok(new { message = "Employee compensation profile deactivated" });
+    }
+
+    [HttpGet("payroll/runs")]
+    [HasPermission(Permissions.FinancePayrollRead)]
     public async Task<IActionResult> GetPayrollRuns([FromQuery] Guid? businessUnitId = null)
     {
         return Ok(await _mediator.Send(new GetPayrollRunsQuery(GetCurrentUserId(), businessUnitId)));
@@ -295,6 +428,14 @@ public class FinanceController : ControllerBase
         return Ok(new { id, message = "Payroll run calculated" });
     }
 
+    [HttpDelete("payroll/runs/{id:guid}")]
+    [HasPermission(Permissions.FinancePayrollRun)]
+    public async Task<IActionResult> DeleteDraftPayrollRun(Guid id)
+    {
+        await _mediator.Send(new DeleteDraftPayrollRunCommand(id));
+        return Ok(new { message = "Draft payroll run deleted" });
+    }
+
     [HttpPost("payroll/runs/{id:guid}/approve")]
     [HasPermission(Permissions.FinancePayrollApprove)]
     public async Task<IActionResult> ApprovePayrollRun(Guid id, [FromBody] PinOnlyBody? body = null)
@@ -303,7 +444,14 @@ public class FinanceController : ControllerBase
         return Ok(new { message = "Payroll run approved and posted to General Ledger" });
     }
 
-    // ── Phase 5: Budgets ───────────────────────────────────────────────────────
+    // ── Phase 5: Budgets & Suppliers (Vendors) ─────────────────────────────────
+
+    [HttpGet("budgets")]
+    [HasPermission(Permissions.FinanceReportsRead)]
+    public async Task<IActionResult> GetBudgets([FromQuery] Guid? businessUnitId = null, [FromQuery] int? fiscalYear = null)
+    {
+        return Ok(await _mediator.Send(new GetBudgetsQuery(GetCurrentUserId(), businessUnitId, fiscalYear)));
+    }
 
     [HttpPost("budgets")]
     [HasPermission(Permissions.FinanceBudgetsManage)]
@@ -312,7 +460,159 @@ public class FinanceController : ControllerBase
         var id = await _mediator.Send(new CreateBudgetCommand(GetCurrentUserId(), body.BusinessUnitId, body.FiscalYear, body.Name, body.Lines, body.DepartmentId));
         return Ok(new { id, message = "Budget created" });
     }
+
+    [HttpPut("budgets/{id:guid}")]
+    [HasPermission(Permissions.FinanceBudgetsManage)]
+    public async Task<IActionResult> UpdateBudget(Guid id, [FromBody] UpdateBudgetBody body)
+    {
+        await _mediator.Send(new UpdateBudgetCommand(id, body.Name, body.Lines, body.DepartmentId));
+        return Ok(new { message = "Budget updated" });
+    }
+
+    [HttpDelete("budgets/{id:guid}")]
+    [HasPermission(Permissions.FinanceBudgetsManage)]
+    public async Task<IActionResult> DeleteBudget(Guid id)
+    {
+        await _mediator.Send(new DeleteBudgetCommand(id));
+        return Ok(new { message = "Budget deleted" });
+    }
+
+    [HttpGet("vendors")]
+    [HasPermission(Permissions.FinanceRequestReadOwn)]
+    public async Task<IActionResult> GetVendors([FromQuery] Guid? businessUnitId = null, [FromQuery] string? category = null)
+    {
+        return Ok(await _mediator.Send(new GetFinanceVendorsQuery(businessUnitId, category)));
+    }
+
+    [HttpPost("vendors")]
+    [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> CreateVendor([FromBody] CreateFinanceVendorBody body)
+    {
+        var created = await _mediator.Send(new CreateFinanceVendorCommand(
+            body.Name,
+            body.Category,
+            body.Phone,
+            body.ContactPerson,
+            body.TinNumber,
+            body.VrnNumber,
+            body.Email,
+            body.Address,
+            body.BusinessUnitId));
+        return Ok(created);
+    }
+
+    [HttpPut("vendors/{id:guid}")]
+    [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> UpdateVendor(Guid id, [FromBody] UpdateFinanceVendorBody body)
+    {
+        var updated = await _mediator.Send(new UpdateFinanceVendorCommand(
+            id,
+            body.Name,
+            body.Category,
+            body.Phone,
+            body.ContactPerson,
+            body.TinNumber,
+            body.VrnNumber,
+            body.Email,
+            body.Address));
+        return Ok(updated);
+    }
+
+    [HttpDelete("vendors/{id:guid}")]
+    [HasPermission(Permissions.FinanceApManage)]
+    public async Task<IActionResult> DeleteVendor(Guid id)
+    {
+        await _mediator.Send(new DeleteFinanceVendorCommand(id));
+        return Ok(new { message = "Vendor deactivated" });
+    }
 }
+
+public record UpdateFinanceRequestBody(
+    string Title,
+    string PlainCategory,
+    decimal AmountTzs,
+    string? Description = null,
+    string? PayeeName = null,
+    Guid? VendorId = null,
+    string? AttachmentUrl = null,
+    DateTime? ImprestDueDate = null
+);
+
+public record CreateChartOfAccountBody(
+    Guid BusinessUnitId,
+    string AccountCode,
+    string Name,
+    AccountCategory Category,
+    NormalBalance NormalBalance,
+    string? PlainLabel = null,
+    Guid? ParentAccountId = null
+);
+
+public record UpdateChartOfAccountBody(
+    string Name,
+    string? PlainLabel = null,
+    Guid? ParentAccountId = null,
+    bool IsActive = true
+);
+
+public record CreateFinancialAccountBody(
+    Guid BusinessUnitId,
+    string Name,
+    FinancialAccountType AccountType,
+    Guid ChartOfAccountId,
+    string? AccountNumber = null,
+    string? BankOrProvider = null,
+    string CurrencyCode = "TZS"
+);
+
+public record UpdateFinancialAccountBody(
+    string Name,
+    string? AccountNumber = null,
+    string? BankOrProvider = null,
+    bool IsActive = true
+);
+
+public record UpdateReconciliationBody(
+    decimal StatementClosingBalanceTzs,
+    List<BankReconciliationLineInput> Lines,
+    string? Notes = null
+);
+
+public record UpdateVendorBillBody(
+    Guid VendorId,
+    List<VendorBillLineInput> Lines,
+    DateTime? DueDate = null,
+    string? Notes = null
+);
+
+public record UpdateBudgetBody(
+    string Name,
+    List<BudgetLineInput> Lines,
+    Guid? DepartmentId = null
+);
+
+public record UpdateFinanceVendorBody(
+    string Name,
+    string Category = "BeverageSupplier",
+    string? Phone = null,
+    string? ContactPerson = null,
+    string? TinNumber = null,
+    string? VrnNumber = null,
+    string? Email = null,
+    string? Address = null
+);
+
+public record CreateFinanceVendorBody(
+    string Name,
+    string Category = "BeverageSupplier",
+    string? Phone = null,
+    string? ContactPerson = null,
+    string? TinNumber = null,
+    string? VrnNumber = null,
+    string? Email = null,
+    string? Address = null,
+    Guid? BusinessUnitId = null
+);
 
 public record PinOnlyBody(string? Pin = null);
 public record CreateCashTransferBody(Guid BusinessUnitId, Guid FromFinancialAccountId, Guid ToFinancialAccountId, decimal AmountTzs, string? ReferenceNote = null, string? Pin = null);

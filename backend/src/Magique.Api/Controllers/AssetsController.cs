@@ -554,7 +554,9 @@ public class AssetsController : ControllerBase
             request.Quantity,
             request.DispatchNotes,
             keeperId,
-            keeperName
+            keeperName,
+            request.ExpectedReturnAtUtc,
+            request.DurationLabel
         ));
 
         if (!response.IsSuccess)

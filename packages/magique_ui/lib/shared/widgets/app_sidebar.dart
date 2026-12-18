@@ -280,7 +280,7 @@ class AppSidebar extends StatelessWidget {
                     subItems: [
                       _SidebarSubItem(
                         index: 0,
-                        label: s.barOrderTab,
+                        label: state.isSwahili ? 'Oda' : 'Order',
                         isVisible: true,
                       ),
                       _SidebarSubItem(
@@ -290,18 +290,18 @@ class AppSidebar extends StatelessWidget {
                       ),
                       _SidebarSubItem(
                         index: 2,
-                        label: s.barQueueTab,
+                        label: state.isSwahili ? 'Foleni ya Baa' : 'Bar Queue',
                         isVisible: true,
                       ),
                       _SidebarSubItem(
                         index: 3,
-                        label: s.barStockTab,
+                        label: state.isSwahili ? 'Stoo ya Baa' : 'Bar Stock',
                         isVisible: isBarManagerOrStore,
                       ),
                       _SidebarSubItem(
                         index: 4,
-                        label: s.barOpenShift,
-                        isVisible: canConductBarAudit,
+                        label: state.isSwahili ? 'Pokea Mzigo' : 'Receive Stock',
+                        isVisible: isBarManagerOrStore,
                       ),
                       _SidebarSubItem(
                         index: 5,
@@ -316,6 +316,11 @@ class AppSidebar extends StatelessWidget {
                       _SidebarSubItem(
                         index: 7,
                         label: s.barGuestsTab,
+                        isVisible: isBarManagerOrStore,
+                      ),
+                      _SidebarSubItem(
+                        index: 8,
+                        label: state.isSwahili ? 'Ukumbi, Kaunta & QR' : 'Floor, Counters & QR',
                         isVisible: isBarManagerOrStore,
                       ),
                     ],

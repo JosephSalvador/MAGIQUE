@@ -77,6 +77,9 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<BarOrder> BarOrders => Set<BarOrder>();
     public DbSet<BarOrderItem> BarOrderItems => Set<BarOrderItem>();
     public DbSet<BarStationTicket> BarStationTickets => Set<BarStationTicket>();
+    public DbSet<BarCashCustody> BarCashCustodies => Set<BarCashCustody>();
+    public DbSet<BarDuty> BarDuties => Set<BarDuty>();
+    public DbSet<BarCounterPolicy> BarCounterPolicies => Set<BarCounterPolicy>();
     public DbSet<BarOrderPayment> BarOrderPayments => Set<BarOrderPayment>();
     public DbSet<BarBreakageRecord> BarBreakageRecords => Set<BarBreakageRecord>();
     public DbSet<BarShift> BarShifts => Set<BarShift>();
@@ -87,6 +90,13 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<BarGuestProfile> BarGuestProfiles => Set<BarGuestProfile>();
     public DbSet<BarGuestFeedback> BarGuestFeedbacks => Set<BarGuestFeedback>();
     public DbSet<BarOfferVoucher> BarOfferVouchers => Set<BarOfferVoucher>();
+    public DbSet<BarRevenueProtectionConfig> BarRevenueProtectionConfigs => Set<BarRevenueProtectionConfig>();
+    public DbSet<BarRevenueInvestigation> BarRevenueInvestigations => Set<BarRevenueInvestigation>();
+    public DbSet<BarDailyReportSignOff> BarDailyReportSignOffs => Set<BarDailyReportSignOff>();
+    public DbSet<BarInterVenueTransfer> BarInterVenueTransfers => Set<BarInterVenueTransfer>();
+    public DbSet<BarStockAdjustment> BarStockAdjustments => Set<BarStockAdjustment>();
+    public DbSet<BarOfflineSyncRecord> BarOfflineSyncRecords => Set<BarOfflineSyncRecord>();
+    public DbSet<PosTerminal> PosTerminals => Set<PosTerminal>();
 
     // Security Audit & Notifications (audit)
     public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
@@ -109,6 +119,8 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
             modelBuilder.Entity<IdentityCodeSequence>().Property<uint>("xmin").IsRowVersion();
             modelBuilder.Entity<FinancialAccount>().Property<uint>("xmin").IsRowVersion();
             modelBuilder.Entity<FinanceRequest>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<BarOrder>().Property<uint>("xmin").IsRowVersion();
+            modelBuilder.Entity<BarCashCustody>().Property<uint>("xmin").IsRowVersion();
         }
     }
 }

@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:magique_core/core/constants/app_version.dart';
+import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
+import 'package:magique_core/core/models/settings_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/services/offline_sync_queue.dart';
 import 'package:magique_core/core/state/app_state.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/core/utils/responsive.dart';
-import 'package:magique_ui/shared/widgets/step_up_pin_dialog.dart';
-import 'package:magique_ui/shared/widgets/top_header_bar.dart';
+import 'package:magique_ui/magique_ui.dart';
 import 'settings_hardware_tab.dart';
-import 'package:magique_core/core/models/settings_models.dart';
 
 enum _SettingsSection {
   preferences,
@@ -46,6 +44,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSendingTestAlert = false;
   bool _isSyncingOffline = false;
 
+  // Technical Setup collapsed toggles
+  bool _showOrgTechnical = false;
+  bool _showFinanceTechnical = false;
+  bool _showNotificationsTechnical = false;
+  bool _showSystemTechnical = false;
+
   late SettingsCapabilities _capabilities;
   OrganizationProfileData _org = const OrganizationProfileData();
   PolicySettingsData _policies = const PolicySettingsData();
@@ -53,7 +57,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   NotificationSettingsData _notifications = const NotificationSettingsData();
   List<HardwareDeviceRecord> _hardwareDevices = const [];
 
-  // Company-level Locations & Departments explorer
   String? _selectedOrgCompanyId;
   List<LocationRecord> _locations = const [];
   List<DepartmentRecord> _departments = const [];
@@ -178,17 +181,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<_NavItem> _visibleNavItems() {
     final sw = widget.state.isSwahili;
     return [
-      _NavItem(_SettingsSection.preferences, sw ? 'Mapendeleo Yangu' : 'My Preferences', Icons.person_outline_rounded),
-      _NavItem(_SettingsSection.organization, sw ? 'Shirika na Makampuni' : 'Organization', Icons.business_outlined),
+      _NavItem(_SettingsSection.preferences, sw ? 'Akaunti' : 'Account', Icons.person_outline_rounded),
+      _NavItem(_SettingsSection.organization, sw ? 'Kampuni' : 'Company', Icons.business_outlined),
       if (_capabilities.canAccessHardwareSection)
-        _NavItem(_SettingsSection.hardware, sw ? 'Vifaa na Printa' : 'Hardware & Devices', Icons.print_outlined),
+        _NavItem(_SettingsSection.hardware, sw ? 'Vifaa' : 'Hardware', Icons.print_outlined),
       if (_capabilities.canManageSecurityPolicies)
-        _NavItem(_SettingsSection.policies, sw ? 'Usalama na Sera' : 'Policies & Security', Icons.shield_outlined),
+        _NavItem(_SettingsSection.policies, sw ? 'Usalama' : 'Security', Icons.shield_outlined),
       if (_capabilities.canManageFinance)
-        _NavItem(_SettingsSection.finance, sw ? 'Fedha na Kodi' : 'Finance & Tax', Icons.receipt_long_outlined),
+        _NavItem(_SettingsSection.finance, sw ? 'Fedha' : 'Finance', Icons.receipt_long_outlined),
       if (_capabilities.canManageNotifications)
-        _NavItem(_SettingsSection.notifications, sw ? 'Arifa' : 'Notifications', Icons.notifications_none_rounded),
-      _NavItem(_SettingsSection.system, sw ? 'Usawazishaji (Sync)' : 'Offline & Sync', Icons.cloud_sync_outlined),
+        _NavItem(_SettingsSection.notifications, sw ? 'Arifa' : 'Alerts', Icons.notifications_none_rounded),
+      _NavItem(_SettingsSection.system, sw ? 'Usawazishaji' : 'Sync', Icons.cloud_sync_outlined),
     ];
   }
 
@@ -281,6 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ─── ACTIONS ────────────────────────────────────────────────────────────────
 
   Future<void> _saveOrganizationProfile() async {
+    final sw = widget.state.isSwahili;
     setState(() => _isSavingOrg = true);
     final res = await ApiService.updateOrganizationSettings(
       holdingName: _holdingNameCtrl.text.trim(),
@@ -294,23 +298,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     setState(() => _isSavingOrg = false);
     if (res['success'] == true) {
-      _showSnack('Organization profile saved.');
+      _showSnack(sw ? 'Kampuni imehifadhiwa' : 'Company saved');
     } else {
-      _showSnack(res['error']?.toString() ?? 'Could not save organization profile.', isError: true);
+      _showSnack(res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Save failed'), isError: true);
     }
   }
 
   Future<void> _savePoliciesWithStepUp() async {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final result = await MagiqueStepUpPinDialog.show<PolicySettingsData>(
       context: context,
-      title: 'Confirm Security Policy Update',
-      subtitle: 'Enter your 4-digit PIN to apply system-wide security & operational rules.',
+      title: sw ? 'Hifadhi Sera' : 'Save Rules',
+      isSwahili: sw,
       authorizerLabel: widget.state.currentPersona.name,
       summaryReceipt: {
-        'Dual-PIN Asset Checkout': _policies.requireDualPinCheckout ? 'Required' : 'Optional',
-        'Login Lockout': '${_policies.maxLoginAttempts} attempts',
-        'PIN Lockout': '${_policies.maxPinAttempts} attempts',
-        'Credit Limit Hold': _policies.enforceCreditLimitHold ? 'Enforced' : 'Bypassed',
+        s.settingsPolicyDualPin: _policies.requireDualPinCheckout ? (sw ? 'Ndiyo' : 'Yes') : (sw ? 'Hapana' : 'No'),
+        sw ? 'Kikomo Kuingia' : 'Max Logins': '${_policies.maxLoginAttempts}',
+        sw ? 'Kikomo PIN' : 'Max PINs': '${_policies.maxPinAttempts}',
       },
       onAuthorize: (pin) async {
         final res = await ApiService.updatePolicySettings(
@@ -327,30 +332,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final parsed = PolicySettingsData.fromJson(Map<String, dynamic>.from(res['data'] as Map));
           return StepUpAuthOutcome(success: true, data: parsed);
         }
-        return StepUpAuthOutcome(success: false, error: res['error']?.toString() ?? 'Invalid PIN.');
+        return StepUpAuthOutcome(success: false, error: res['error']?.toString() ?? s.pinInvalidMsg);
       },
     );
 
     if (result != null && mounted) {
       setState(() => _policies = result);
-      _showSnack('Security & operational policies updated.');
+      _showSnack(sw ? 'Sera zimehifadhiwa' : 'Rules saved');
     }
   }
 
   Future<void> _saveFinanceWithStepUp() async {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final vat = double.tryParse(_vatCtrl.text.trim()) ?? _finance.defaultVatPercent;
     final terms = int.tryParse(_paymentTermsCtrl.text.trim()) ?? _finance.defaultPaymentTermsDays;
 
     final result = await MagiqueStepUpPinDialog.show<FinanceSettingsData>(
       context: context,
-      title: 'Confirm Finance & Tax Update',
-      subtitle: 'Enter your 4-digit PIN to save tax rates and billing defaults.',
+      title: sw ? 'Hifadhi Fedha' : 'Save Finance',
+      isSwahili: sw,
       authorizerLabel: widget.state.currentPersona.name,
       summaryReceipt: {
-        'Default VAT': '${vat.toStringAsFixed(1)}%',
-        'Payment Terms': '$terms days',
-        'Base Currency': _financeCurrency,
-        'TRA EFD': _traEfdEnabled ? 'Enabled' : 'Disabled',
+        'VAT': '${vat.toStringAsFixed(1)}%',
+        s.settingsLabelCurrency: _financeCurrency,
+        'TRA EFD': _traEfdEnabled ? (sw ? 'Imewashwa' : 'On') : (sw ? 'Imezimwa' : 'Off'),
       },
       onAuthorize: (pin) async {
         final res = await ApiService.updateFinanceSettings(
@@ -382,7 +388,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
           return StepUpAuthOutcome(success: true, data: merged);
         }
-        return StepUpAuthOutcome(success: false, error: res['error']?.toString() ?? 'Invalid PIN.');
+        return StepUpAuthOutcome(success: false, error: res['error']?.toString() ?? s.pinInvalidMsg);
       },
     );
 
@@ -391,11 +397,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _finance = result;
         _syncControllersFromModels();
       });
-      _showSnack('Finance & tax defaults saved.');
+      _showSnack(sw ? 'Fedha zimehifadhiwa' : 'Finance saved');
     }
   }
 
   Future<void> _saveNotificationChannels() async {
+    final sw = widget.state.isSwahili;
     setState(() => _isSavingNotifications = true);
     final res = await ApiService.updateNotificationSettings(
       sseEnabled: _sseEnabled,
@@ -412,36 +419,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _notifications = NotificationSettingsData.fromJson(Map<String, dynamic>.from(res['data'] as Map));
         _webhookUrlCtrl.clear();
       });
-      _showSnack('Notification channels saved.');
+      _showSnack(sw ? 'Arifa zimehifadhiwa' : 'Alerts saved');
     } else {
-      _showSnack(res['error']?.toString() ?? 'Could not save notification settings.', isError: true);
+      _showSnack(res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Save failed'), isError: true);
     }
   }
 
   Future<void> _sendTestAlert() async {
+    final sw = widget.state.isSwahili;
     setState(() => _isSendingTestAlert = true);
     final res = await ApiService.sendTestNotification();
     if (!mounted) return;
     setState(() => _isSendingTestAlert = false);
     if (res['success'] == true) {
-      _showSnack('Test alert sent — check the bell icon in the header.');
+      _showSnack(sw ? 'Arifa imetumwa' : 'Test alert sent');
       widget.state.syncNotificationsFromApi();
     } else {
-      _showSnack(res['error']?.toString() ?? 'Failed to send test alert.', isError: true);
+      _showSnack(res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Send failed'), isError: true);
     }
   }
 
   Future<void> _syncOfflineQueueNow() async {
+    final sw = widget.state.isSwahili;
     setState(() => _isSyncingOffline = true);
     final synced = await OfflineSyncQueue().processSyncQueue();
     if (!mounted) return;
     setState(() => _isSyncingOffline = false);
-    _showSnack(synced > 0 ? 'Synced $synced queued operation(s).' : 'No pending offline operations.');
+    _showSnack(
+      synced > 0
+          ? (sw ? 'Zimesawazishwa $synced' : 'Synced $synced items')
+          : (sw ? 'Zote zimesawazishwa' : 'All synced'),
+    );
   }
 
-  // ─── CLEAN MODALS ───────────────────────────────────────────────────────────
+  // ─── BILINGUAL MODALS ───────────────────────────────────────────────────────
 
   void _showChangeOwnPinDialog() {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final oldCtrl = TextEditingController();
     final newCtrl = TextEditingController();
     final confirmCtrl = TextEditingController();
@@ -454,57 +469,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (ctx, setDlg) => AlertDialog(
           insetPadding: Responsive.dialogInsetPadding(ctx),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('Change Security PIN', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          title: Text(sw ? 'Badili PIN' : 'Change PIN', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           content: SizedBox(
             width: Responsive.dialogWidth(ctx, maxWidth: 360),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                TextField(
-                  controller: oldCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Current PIN', counterText: ''),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: newCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'New 4-Digit PIN', counterText: ''),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmCtrl,
-                  obscureText: true,
-                  maxLength: 4,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Confirm New PIN', counterText: ''),
-                ),
-                if (err != null) ...[
-                  const SizedBox(height: 10),
-                  Text(err!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5)),
+                  TextField(
+                    controller: oldCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(labelText: sw ? 'PIN ya Sasa' : 'Current PIN', counterText: ''),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: newCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(labelText: sw ? 'PIN Mpya' : 'New PIN', counterText: ''),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmCtrl,
+                    obscureText: true,
+                    maxLength: 4,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(labelText: sw ? 'Rudia PIN' : 'Confirm PIN', counterText: ''),
+                  ),
+                  if (err != null) ...[
+                    const SizedBox(height: 10),
+                    Text(err!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5)),
+                  ],
                 ],
-              ],
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.of(ctx).pop(), child: Text(s.cancelLabel)),
             ElevatedButton(
               onPressed: saving
                   ? null
                   : () async {
                       final n = newCtrl.text.trim();
                       if (n.length != 4 || int.tryParse(n) == null) {
-                        setDlg(() => err = 'Enter a valid 4-digit numeric PIN.');
+                        setDlg(() => err = sw ? 'Weka tarakimu 4' : 'Enter 4 digits');
                         return;
                       }
                       if (n != confirmCtrl.text.trim()) {
-                        setDlg(() => err = 'New PIN and confirmation do not match.');
+                        setDlg(() => err = sw ? 'PIN hazifanani' : 'PINs do not match');
                         return;
                       }
                       setDlg(() {
@@ -518,15 +536,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       if (!ctx.mounted) return;
                       if (res['success'] == true) {
                         Navigator.of(ctx).pop();
-                        _showSnack('Security PIN updated.');
+                        _showSnack(sw ? 'PIN imebadilishwa' : 'PIN updated');
                       } else {
                         setDlg(() {
                           saving = false;
-                          err = res['error']?.toString() ?? 'Could not update PIN.';
+                          err = res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Update failed');
                         });
                       }
                     },
-              child: Text(saving ? 'Saving...' : 'Update PIN'),
+              child: Text(saving ? '...' : s.saveLabel),
             ),
           ],
         ),
@@ -535,6 +553,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showEditBusinessUnitModal(BusinessUnit bu) {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final nameCtrl = TextEditingController(text: bu.name);
     final typeCtrl = TextEditingController(text: bu.businessType);
     final locCtrl = TextEditingController(text: bu.officeLocation);
@@ -544,247 +564,311 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool saving = false;
     String? err;
 
-    showDialog(
+    int step = 0;
+    MagiqueFormPanel.show<void>(
       context: context,
+      width: 520,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          insetPadding: Responsive.dialogInsetPadding(ctx),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: Text('Edit ${bu.code}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 420),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Company Name')),
-                  const SizedBox(height: 12),
-                  TextField(controller: typeCtrl, decoration: const InputDecoration(labelText: 'Business Sector')),
-                  const SizedBox(height: 12),
-                  TextField(controller: locCtrl, decoration: const InputDecoration(labelText: 'Office Address')),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(child: TextField(controller: tinCtrl, decoration: const InputDecoration(labelText: 'TIN Number'))),
-                      const SizedBox(width: 12),
-                      Expanded(child: TextField(controller: vrnCtrl, decoration: const InputDecoration(labelText: 'VRN Number'))),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: ['TZS', 'USD', 'KES', 'EUR'].contains(currency) ? currency : 'TZS',
-                    decoration: const InputDecoration(labelText: 'Currency'),
-                    items: const [
-                      DropdownMenuItem(value: 'TZS', child: Text('TZS')),
-                      DropdownMenuItem(value: 'USD', child: Text('USD')),
-                      DropdownMenuItem(value: 'KES', child: Text('KES')),
-                      DropdownMenuItem(value: 'EUR', child: Text('EUR')),
-                    ],
-                    onChanged: (v) => setDlg(() => currency = v ?? 'TZS'),
-                  ),
-                  if (err != null) ...[
-                    const SizedBox(height: 10),
-                    Text(err!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5)),
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Hariri ${bu.code}' : 'Edit ${bu.code}',
+          subtitle: bu.name,
+          icon: Icons.business_rounded,
+          steps: sw ? const ['Taarifa za Kampuni', 'Kodi & Sarafu', 'Tayari'] : const ['Company Info', 'Tax & Currency', 'Done'],
+          currentStep: step,
+          errorMessage: err,
+          isSubmitting: saving,
+          submitLabel: s.saveLabel,
+          onClose: () => Navigator.of(ctx).pop(),
+          onBack: () => setDlg(() => step = (step - 1).clamp(0, 2)),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () {
+            if (nameCtrl.text.trim().isEmpty) {
+              setDlg(() => err = sw ? 'Weka jina la kampuni.' : 'Enter company name.');
+              return;
+            }
+            setDlg(() {
+              err = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            setDlg(() {
+              saving = true;
+              err = null;
+            });
+            final res = await ApiService.updateBusinessUnit(
+              id: bu.id,
+              name: nameCtrl.text.trim(),
+              businessType: typeCtrl.text.trim(),
+              officeLocation: locCtrl.text.trim(),
+              taxIdentificationNumber: tinCtrl.text.trim(),
+              vrnNumber: vrnCtrl.text.trim(),
+              currency: currency,
+            );
+            if (!ctx.mounted) return;
+            if (res['success'] == true) {
+              await widget.state.syncAllLiveDataFromApi();
+              setDlg(() {
+                saving = false;
+                step = 2;
+              });
+              _showSnack('${bu.code} ${sw ? "imehifadhiwa" : "updated"}');
+            } else {
+              setDlg(() {
+                saving = false;
+                err = res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Update failed');
+              });
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(controller: nameCtrl, decoration: InputDecoration(labelText: s.settingsLabelOperatingCompany, border: const OutlineInputBorder())),
+                    const SizedBox(height: 12),
+                    TextField(controller: typeCtrl, decoration: InputDecoration(labelText: sw ? 'Sekta' : 'Sector', border: const OutlineInputBorder())),
+                    const SizedBox(height: 12),
+                    TextField(controller: locCtrl, decoration: InputDecoration(labelText: sw ? 'Mahali' : 'Location', border: const OutlineInputBorder())),
                   ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      setDlg(() {
-                        saving = true;
-                        err = null;
-                      });
-                      final res = await ApiService.updateBusinessUnit(
-                        id: bu.id,
-                        name: nameCtrl.text.trim(),
-                        businessType: typeCtrl.text.trim(),
-                        officeLocation: locCtrl.text.trim(),
-                        taxIdentificationNumber: tinCtrl.text.trim(),
-                        vrnNumber: vrnCtrl.text.trim(),
-                        currency: currency,
-                      );
-                      if (!ctx.mounted) return;
-                      if (res['success'] == true) {
-                        Navigator.of(ctx).pop();
-                        await widget.state.syncAllLiveDataFromApi();
-                        _showSnack('${bu.code} updated.');
-                      } else {
-                        setDlg(() {
-                          saving = false;
-                          err = res['error']?.toString() ?? 'Update failed.';
-                        });
-                      }
-                    },
-              child: Text(saving ? 'Saving...' : 'Save Changes'),
-            ),
-          ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: TextField(controller: tinCtrl, decoration: InputDecoration(labelText: s.settingsLabelTIN, border: const OutlineInputBorder()))),
+                            const SizedBox(width: 12),
+                            Expanded(child: TextField(controller: vrnCtrl, decoration: InputDecoration(labelText: s.settingsLabelVRN, border: const OutlineInputBorder()))),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: ['TZS', 'USD', 'KES', 'EUR'].contains(currency) ? currency : 'TZS',
+                          decoration: InputDecoration(labelText: s.settingsLabelCurrency, border: const OutlineInputBorder()),
+                          items: const [
+                            DropdownMenuItem(value: 'TZS', child: Text('TZS')),
+                            DropdownMenuItem(value: 'USD', child: Text('USD')),
+                            DropdownMenuItem(value: 'KES', child: Text('KES')),
+                            DropdownMenuItem(value: 'EUR', child: Text('EUR')),
+                          ],
+                          onChanged: (v) => setDlg(() => currency = v ?? 'TZS'),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Kampuni Imesasishwa!' : 'Company Updated!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Kampuni' : 'Company', nameCtrl.text.trim()),
+                        MapEntry(sw ? 'Sarafu' : 'Currency', currency),
+                      ],
+                    ),
         ),
       ),
     );
   }
 
   void _showAddLocationDialog(String buId) {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
     final addrCtrl = TextEditingController();
     String locType = 'Warehouse';
     bool saving = false;
     String? err;
+    int step = 0;
 
-    showDialog(
+    MagiqueFormPanel.show<void>(
       context: context,
+      width: 500,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          insetPadding: Responsive.dialogInsetPadding(ctx),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('Add Physical Location', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 400),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                Row(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Ongeza Eneo / Tawi' : 'Add Place / Branch',
+          icon: Icons.location_on_outlined,
+          steps: sw ? const ['Aina & Kifupi', 'Jina & Anwani', 'Tayari'] : const ['Type & Code', 'Name & Address', 'Done'],
+          currentStep: step,
+          errorMessage: err,
+          isSubmitting: saving,
+          submitLabel: s.saveLabel,
+          onClose: () => Navigator.of(ctx).pop(),
+          onBack: () => setDlg(() => step = (step - 1).clamp(0, 2)),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () {
+            if (codeCtrl.text.trim().isEmpty) {
+              setDlg(() => err = sw ? 'Weka kifupi (mf. WH-02).' : 'Enter code (e.g. WH-02).');
+              return;
+            }
+            setDlg(() {
+              err = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            if (nameCtrl.text.trim().isEmpty) {
+              setDlg(() => err = sw ? 'Weka jina la eneo.' : 'Enter place name.');
+              return;
+            }
+            setDlg(() {
+              saving = true;
+              err = null;
+            });
+            final res = await ApiService.createLocation(
+              businessUnitId: buId,
+              code: codeCtrl.text.trim(),
+              name: nameCtrl.text.trim(),
+              locationType: locType,
+              address: addrCtrl.text.trim(),
+            );
+            if (!ctx.mounted) return;
+            if (res['success'] == true) {
+              _loadCompanyChildren(buId);
+              setDlg(() {
+                saving = false;
+                step = 2;
+              });
+              _showSnack(sw ? 'Eneo limeongezwa' : 'Place added');
+            } else {
+              setDlg(() {
+                saving = false;
+                err = res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Failed');
+              });
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(child: TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Code', hintText: 'WH-02'))),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: locType,
-                        decoration: const InputDecoration(labelText: 'Type'),
-                        items: const [
-                          DropdownMenuItem(value: 'HeadOffice', child: Text('Head Office')),
-                          DropdownMenuItem(value: 'Branch', child: Text('Branch')),
-                          DropdownMenuItem(value: 'Warehouse', child: Text('Warehouse')),
-                          DropdownMenuItem(value: 'Studio', child: Text('Studio')),
-                          DropdownMenuItem(value: 'Bar', child: Text('Bar / Lounge')),
-                          DropdownMenuItem(value: 'Venue', child: Text('Venue')),
-                        ],
-                        onChanged: (v) => setDlg(() => locType = v ?? 'Warehouse'),
-                      ),
+                    TextField(controller: codeCtrl, decoration: InputDecoration(labelText: sw ? 'Kifupi *' : 'Code *', hintText: 'WH-02', border: const OutlineInputBorder())),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: locType,
+                      decoration: InputDecoration(labelText: sw ? 'Aina ya Eneo' : 'Type', border: const OutlineInputBorder()),
+                      items: [
+                        DropdownMenuItem(value: 'HeadOffice', child: Text(sw ? 'Ofisi Kuu' : 'Head Office')),
+                        DropdownMenuItem(value: 'Branch', child: Text(sw ? 'Tawi' : 'Branch')),
+                        DropdownMenuItem(value: 'Warehouse', child: Text(sw ? 'Stoo' : 'Store')),
+                        DropdownMenuItem(value: 'Studio', child: Text(sw ? 'Studio' : 'Studio')),
+                        DropdownMenuItem(value: 'Bar', child: Text(sw ? 'Baa / Ukumbi' : 'Bar / Lounge')),
+                        DropdownMenuItem(value: 'Venue', child: Text(sw ? 'Ukumbi' : 'Venue')),
+                      ],
+                      onChanged: (v) => setDlg(() => locType = v ?? 'Warehouse'),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Location Name')),
-                const SizedBox(height: 12),
-                TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Address')),
-                if (err != null) ...[
-                  const SizedBox(height: 10),
-                  Text(err!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5)),
-                ],
-              ],
-            ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      setDlg(() {
-                        saving = true;
-                        err = null;
-                      });
-                      final res = await ApiService.createLocation(
-                        businessUnitId: buId,
-                        code: codeCtrl.text.trim(),
-                        name: nameCtrl.text.trim(),
-                        locationType: locType,
-                        address: addrCtrl.text.trim(),
-                      );
-                      if (!ctx.mounted) return;
-                      if (res['success'] == true) {
-                        Navigator.of(ctx).pop();
-                        _loadCompanyChildren(buId);
-                        _showSnack('Location added.');
-                      } else {
-                        setDlg(() {
-                          saving = false;
-                          err = res['error']?.toString() ?? 'Could not add location.';
-                        });
-                      }
-                    },
-              child: Text(saving ? 'Saving...' : 'Add Location'),
-            ),
-          ],
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(controller: nameCtrl, decoration: InputDecoration(labelText: sw ? 'Jina la Eneo *' : 'Name *', border: const OutlineInputBorder())),
+                        const SizedBox(height: 12),
+                        TextField(controller: addrCtrl, decoration: InputDecoration(labelText: sw ? 'Anwani' : 'Address', border: const OutlineInputBorder())),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Eneo Limeongezwa!' : 'Place Added!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Kifupi' : 'Code', codeCtrl.text.trim()),
+                        MapEntry(sw ? 'Jina' : 'Name', nameCtrl.text.trim()),
+                      ],
+                    ),
         ),
       ),
     );
   }
 
   void _showAddDepartmentDialog(String buId) {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
     bool saving = false;
     String? err;
+    int step = 0;
 
-    showDialog(
+    MagiqueFormPanel.show<void>(
       context: context,
+      width: 480,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          insetPadding: Responsive.dialogInsetPadding(ctx),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('Add Department', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 380),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Code', hintText: 'OPS')),
-                const SizedBox(height: 12),
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Department Name')),
-                const SizedBox(height: 12),
-                TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Description (optional)')),
-                if (err != null) ...[
-                  const SizedBox(height: 10),
-                  Text(err!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12.5)),
-                ],
-              ],
-            ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      setDlg(() {
-                        saving = true;
-                        err = null;
-                      });
-                      final res = await ApiService.createDepartment(
-                        businessUnitId: buId,
-                        code: codeCtrl.text.trim(),
-                        name: nameCtrl.text.trim(),
-                        description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
-                      );
-                      if (!ctx.mounted) return;
-                      if (res['success'] == true) {
-                        Navigator.of(ctx).pop();
-                        _loadCompanyChildren(buId);
-                        _showSnack('Department added.');
-                      } else {
-                        setDlg(() {
-                          saving = false;
-                          err = res['error']?.toString() ?? 'Could not add department.';
-                        });
-                      }
-                    },
-              child: Text(saving ? 'Saving...' : 'Add Department'),
-            ),
-          ],
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Ongeza Idara' : 'Add Department',
+          icon: Icons.groups_outlined,
+          steps: sw ? const ['Taarifa za Idara', 'Thibitisha', 'Tayari'] : const ['Details', 'Confirm', 'Done'],
+          currentStep: step,
+          errorMessage: err,
+          isSubmitting: saving,
+          submitLabel: s.saveLabel,
+          onClose: () => Navigator.of(ctx).pop(),
+          onBack: () => setDlg(() => step = (step - 1).clamp(0, 2)),
+          onStepTap: (i) => setDlg(() => step = i),
+          onNext: () {
+            if (codeCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
+              setDlg(() => err = sw ? 'Weka kifupi na jina la idara.' : 'Enter code and name.');
+              return;
+            }
+            setDlg(() {
+              err = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            setDlg(() {
+              saving = true;
+              err = null;
+            });
+            final res = await ApiService.createDepartment(
+              businessUnitId: buId,
+              code: codeCtrl.text.trim(),
+              name: nameCtrl.text.trim(),
+            );
+            if (!ctx.mounted) return;
+            if (res['success'] == true) {
+              _loadCompanyChildren(buId);
+              setDlg(() {
+                saving = false;
+                step = 2;
+              });
+              _showSnack(sw ? 'Idara imeongezwa' : 'Department added');
+            } else {
+              setDlg(() {
+                saving = false;
+                err = res['error']?.toString() ?? (sw ? 'Imeshindikana' : 'Failed');
+              });
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(controller: codeCtrl, decoration: InputDecoration(labelText: sw ? 'Kifupi *' : 'Code *', hintText: 'OPS', border: const OutlineInputBorder())),
+                    const SizedBox(height: 12),
+                    TextField(controller: nameCtrl, decoration: InputDecoration(labelText: sw ? 'Jina la Idara *' : 'Department Name *', border: const OutlineInputBorder())),
+                  ],
+                )
+              : step == 1
+                  ? Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('${sw ? "Kifupi" : "Code"}: ${codeCtrl.text.trim()}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 6),
+                          Text('${sw ? "Idara" : "Department"}: ${nameCtrl.text.trim()}'),
+                        ],
+                      ),
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Idara Imeongezwa!' : 'Department Added!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Kifupi' : 'Code', codeCtrl.text.trim()),
+                        MapEntry(sw ? 'Jina' : 'Name', nameCtrl.text.trim()),
+                      ],
+                    ),
         ),
       ),
     );
@@ -794,6 +878,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(widget.state.currentLanguage);
     final navItems = _visibleNavItems();
     final isWide = MediaQuery.of(context).size.width >= 860;
 
@@ -802,30 +887,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Clean minimal page header
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.state.isSwahili ? 'Mipangilio' : 'Settings',
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      widget.state.isSwahili
-                          ? 'Simamia akaunti yako, shirika, vifaa na sera za mfumo.'
-                          : 'Manage your preferences, organization, hardware, and workspace policies.',
-                      style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
-                    ),
-                  ],
+                child: Text(
+                  s.settingsTitle,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.3,
+                  ),
                 ),
               ),
               if (_isLoading)
@@ -836,7 +908,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
           if (!isWide) ...[
             SingleChildScrollView(
@@ -865,7 +937,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 if (isWide) ...[
                   SizedBox(
-                    width: 220,
+                    width: 200,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: navItems.map((item) {
@@ -907,7 +979,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       }).toList(),
                     ),
                   ),
-                  const SizedBox(width: 28),
+                  const SizedBox(width: 24),
                 ],
                 Expanded(
                   child: SingleChildScrollView(
@@ -950,16 +1022,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  // ─── 1. MY PREFERENCES ──────────────────────────────────────────────────────
+  // ─── 1. ACCOUNT ─────────────────────────────────────────────────────────────
 
   Widget _buildPreferencesSection() {
+    final sw = widget.state.isSwahili;
     final p = widget.state.currentPersona;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CleanCard(
-          title: 'Account',
-          subtitle: 'Your signed-in identity and workspace access.',
+          title: sw ? 'Wasifu' : 'Profile',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -984,7 +1056,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Text(p.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 2),
                             Text(
-                              '${p.title} · ${p.businessUnitName ?? "Magique Group Holding"}',
+                              p.title,
                               style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                             ),
                             Text(p.email, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
@@ -996,7 +1068,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   final changePinBtn = OutlinedButton.icon(
                     onPressed: _showChangeOwnPinDialog,
                     icon: const Icon(Icons.pin_outlined, size: 16),
-                    label: const Text('Change PIN'),
+                    label: Text(sw ? 'Badili PIN' : 'Change PIN'),
                   );
 
                   if (isNarrow) {
@@ -1018,28 +1090,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               const Divider(height: 1, color: AppColors.borderLight),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 16,
                 runSpacing: 12,
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.state.isSwahili ? 'Lugha ya Mfumo' : 'Interface Language',
-                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.state.isSwahili ? 'Chagua Kiingereza au Kiswahili' : 'Switch between English and Swahili',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                      ),
-                    ],
+                  Text(
+                    sw ? 'Lugha' : 'Language',
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                   ),
                   SegmentedButton<AppLanguage>(
                     segments: const [
@@ -1047,17 +1109,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ButtonSegment(value: AppLanguage.swahili, label: Text('Kiswahili')),
                     ],
                     selected: {widget.state.currentLanguage},
-                    onSelectionChanged: (s) => widget.state.setLanguage(s.first),
+                    onSelectionChanged: (sel) => widget.state.setLanguage(sel.first),
                   ),
                 ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         _CleanCard(
-          title: 'My Permissions',
-          subtitle: 'Effective permissions granted to your role (${p.title}).',
+          title: sw ? 'Ruhusa Zangu' : 'My Access',
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1083,9 +1144,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── 2. ORGANIZATION ────────────────────────────────────────────────────────
+  // ─── 2. COMPANY ─────────────────────────────────────────────────────────────
 
   Widget _buildOrganizationSection() {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final canEdit = _capabilities.canManageOrganization;
     final selectedCompanyId = _selectedOrgCompanyId ??
         (widget.state.businessUnits.isNotEmpty ? widget.state.businessUnits.first.id : null);
@@ -1094,43 +1157,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CleanCard(
-          title: 'Holding Company Profile',
-          subtitle: canEdit
-              ? 'Master legal entity details used across invoices, receipts, and reports.'
-              : 'Read-only company directory details.',
+          title: s.settingsCardCompany,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
                 controller: _holdingNameCtrl,
                 enabled: canEdit,
-                decoration: const InputDecoration(labelText: 'Holding Legal Name'),
+                decoration: InputDecoration(labelText: s.settingsLabelOperatingCompany),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _hqAddressCtrl,
                 enabled: canEdit,
-                decoration: const InputDecoration(labelText: 'Headquarters Address'),
-              ),
-              const SizedBox(height: 12),
-              ResponsiveGrid(
-                desktopColumns: 2,
-                tabletColumns: 2,
-                mobileColumns: 1,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  TextField(
-                    controller: _tinCtrl,
-                    enabled: canEdit,
-                    decoration: const InputDecoration(labelText: 'TIN Number'),
-                  ),
-                  TextField(
-                    controller: _vrnCtrl,
-                    enabled: canEdit,
-                    decoration: const InputDecoration(labelText: 'VRN Number'),
-                  ),
-                ],
+                decoration: InputDecoration(labelText: s.settingsLabelHQ),
               ),
               const SizedBox(height: 12),
               ResponsiveGrid(
@@ -1143,39 +1183,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   TextField(
                     controller: _contactEmailCtrl,
                     enabled: canEdit,
-                    decoration: const InputDecoration(labelText: 'Contact Email'),
+                    decoration: InputDecoration(labelText: sw ? 'Barua Pepe' : 'Email'),
                   ),
                   TextField(
                     controller: _contactPhoneCtrl,
                     enabled: canEdit,
-                    decoration: const InputDecoration(labelText: 'Contact Phone'),
+                    decoration: InputDecoration(labelText: sw ? 'Simu' : 'Phone'),
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  s.technicalSetup,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+                ),
+                value: _showOrgTechnical,
+                onChanged: (v) => setState(() => _showOrgTechnical = v),
+              ),
+              if (_showOrgTechnical) ...[
+                const SizedBox(height: 8),
+                ResponsiveGrid(
+                  desktopColumns: 2,
+                  tabletColumns: 2,
+                  mobileColumns: 1,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    TextField(
+                      controller: _tinCtrl,
+                      enabled: canEdit,
+                      decoration: InputDecoration(labelText: s.settingsLabelTIN),
+                    ),
+                    TextField(
+                      controller: _vrnCtrl,
+                      enabled: canEdit,
+                      decoration: InputDecoration(labelText: s.settingsLabelVRN),
+                    ),
+                  ],
+                ),
+              ],
               if (canEdit) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 Align(
                   alignment: Alignment.centerRight,
                   child: ElevatedButton(
                     onPressed: _isSavingOrg ? null : _saveOrganizationProfile,
-                    child: Text(_isSavingOrg ? 'Saving...' : 'Save Profile'),
+                    child: Text(_isSavingOrg ? '...' : s.saveLabel),
                   ),
                 ),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        // Subsidiaries
         _CleanCard(
-          title: 'Subsidiaries',
-          subtitle: 'Operating companies registered under Magique Group.',
+          title: sw ? 'Matawi' : 'Companies',
           trailing: canEdit
               ? ElevatedButton.icon(
                   onPressed: () => showRegisterCompanyDialog(context, widget.state),
                   icon: const Icon(Icons.add_business_outlined, size: 16),
-                  label: const Text('Add Company'),
+                  label: Text(s.btnRegisterNewCompany),
                 )
               : null,
           child: Column(
@@ -1206,30 +1277,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                             ),
                             Text(
-                              '${widget.state.businessUnits[i].businessType} · ${widget.state.businessUnits[i].officeLocation}',
+                              widget.state.businessUnits[i].officeLocation,
                               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                             ),
                           ],
                         ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'TIN: ${widget.state.businessUnits[i].tinNumber ?? "—"}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                          if (widget.state.businessUnits[i].vrnNumber != null)
-                            Text(
-                              'VRN: ${widget.state.businessUnits[i].vrnNumber}',
-                              style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                            ),
-                        ],
-                      ),
                       if (canEdit) ...[
                         const SizedBox(width: 8),
                         IconButton(
-                          tooltip: 'Edit Subsidiary',
+                          tooltip: sw ? 'Hariri' : 'Edit',
                           icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
                           onPressed: () => _showEditBusinessUnitModal(widget.state.businessUnits[i]),
                         ),
@@ -1242,13 +1299,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        // Locations & Departments
         if (selectedCompanyId != null)
           _CleanCard(
-            title: 'Locations & Departments',
-            subtitle: 'Physical branches, warehouses, bars, and departments per company.',
+            title: sw ? 'Maeneo & Idara' : 'Places & Teams',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1256,7 +1311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   initialValue: widget.state.businessUnits.any((b) => b.id == selectedCompanyId)
                       ? selectedCompanyId
                       : widget.state.businessUnits.first.id,
-                  decoration: const InputDecoration(labelText: 'Select Subsidiary'),
+                  decoration: InputDecoration(labelText: s.selectCompanyView),
                   items: widget.state.businessUnits
                       .map((b) => DropdownMenuItem(value: b.id, child: Text('${b.code} — ${b.name}')))
                       .toList(),
@@ -1266,7 +1321,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _loadCompanyChildren(v);
                   },
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 if (_loadingOrgChildren)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
@@ -1276,17 +1331,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Physical Locations', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                      Text(sw ? 'Maeneo' : 'Places', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       if (canEdit)
                         TextButton.icon(
                           onPressed: () => _showAddLocationDialog(selectedCompanyId),
                           icon: const Icon(Icons.add_location_alt_outlined, size: 16),
-                          label: const Text('Add Location'),
+                          label: Text(sw ? 'Ongeza' : 'Add'),
                         ),
                     ],
                   ),
                   if (_locations.isEmpty)
-                    const Text('No locations loaded yet.', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted))
+                    Text(sw ? 'Hakuna maeneo' : 'No places yet', style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted))
                   else
                     Wrap(
                       spacing: 8,
@@ -1294,35 +1349,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: _locations
                           .map((l) => Chip(
                                 avatar: const Icon(Icons.place_outlined, size: 15, color: AppColors.primaryBlue),
-                                label: Text('${l.name} (${l.locationType})', style: const TextStyle(fontSize: 12)),
+                                label: Text(l.name, style: const TextStyle(fontSize: 12)),
                               ))
                           .toList(),
                     ),
-                  const SizedBox(height: 16),
-                  const Divider(height: 1, color: AppColors.borderLight),
                   const SizedBox(height: 14),
+                  const Divider(height: 1, color: AppColors.borderLight),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Departments', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                      Text(sw ? 'Idara' : 'Teams', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       if (canEdit)
                         TextButton.icon(
                           onPressed: () => _showAddDepartmentDialog(selectedCompanyId),
                           icon: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text('Add Department'),
+                          label: Text(sw ? 'Ongeza' : 'Add'),
                         ),
                     ],
                   ),
                   if (_departments.isEmpty)
-                    const Text('No departments loaded yet.', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted))
+                    Text(sw ? 'Hakuna idara' : 'No teams yet', style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted))
                   else
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: _departments
-                          .map((d) => Chip(
-                                label: Text('${d.name} (${d.code})', style: const TextStyle(fontSize: 12)),
-                              ))
+                          .map((d) => Chip(label: Text(d.name, style: const TextStyle(fontSize: 12))))
                           .toList(),
                     ),
                 ],
@@ -1333,18 +1386,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── 4. POLICIES & SECURITY ─────────────────────────────────────────────────
+  // ─── 4. SECURITY RULES ──────────────────────────────────────────────────────
 
   Widget _buildPoliciesSection() {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     return _CleanCard(
-      title: 'Security & Operational Policies',
-      subtitle: 'Live enforcement rules applied across authentication, warehouse custody, bar stock, and billing.',
+      title: s.settingsCardPolicies,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _PolicySwitch(
-            title: 'Dual-PIN Asset Checkout Handshake',
-            subtitle: 'Require both storekeeper and recipient PINs when dispatching high-value gear.',
+            title: s.settingsPolicyDualPin,
             value: _policies.requireDualPinCheckout,
             onChanged: (v) => setState(() => _policies = PolicySettingsData(
                   requireDualPinCheckout: v,
@@ -1357,8 +1410,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 )),
           ),
           _PolicySwitch(
-            title: 'Force First-Login PIN Setup',
-            subtitle: 'Prompt newly activated staff to set a personal 4-digit PIN before accessing modules.',
+            title: sw ? 'Weka PIN Mwanzoni' : 'First-Login PIN',
             value: _policies.forceFirstLoginPinRotation,
             onChanged: (v) => setState(() => _policies = PolicySettingsData(
                   requireDualPinCheckout: _policies.requireDualPinCheckout,
@@ -1371,8 +1423,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 )),
           ),
           _PolicySwitch(
-            title: 'Bar Low-Stock Auto Alerts',
-            subtitle: 'Notify Bar & Store Managers automatically when Front Bar stock hits reorder thresholds.',
+            title: sw ? 'Tahadhari ya Stoo' : 'Low Stock Alert',
             value: _policies.barAutoRestockAlerts,
             onChanged: (v) => setState(() => _policies = PolicySettingsData(
                   requireDualPinCheckout: _policies.requireDualPinCheckout,
@@ -1385,8 +1436,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 )),
           ),
           _PolicySwitch(
-            title: 'Mandatory Blind Bar Audit',
-            subtitle: 'Hide expected stock figures during shift-end physical stock counts.',
+            title: s.settingsPolicyBlindAudit,
             value: _policies.barMandatoryBlindAudit,
             onChanged: (v) => setState(() => _policies = PolicySettingsData(
                   requireDualPinCheckout: _policies.requireDualPinCheckout,
@@ -1399,8 +1449,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 )),
           ),
           _PolicySwitch(
-            title: 'Enforce Client Credit Limit Hold',
-            subtitle: 'Block new Tax Invoices when a corporate client exceeds their approved credit ceiling.',
+            title: sw ? 'Zuia Deni Kubwa' : 'Credit Limit Hold',
             value: _policies.enforceCreditLimitHold,
             onChanged: (v) => setState(() => _policies = PolicySettingsData(
                   requireDualPinCheckout: _policies.requireDualPinCheckout,
@@ -1412,16 +1461,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   enforceCreditLimitHold: v,
                 )),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           const Divider(height: 1, color: AppColors.borderLight),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
                 child: DropdownButtonFormField<int>(
                   initialValue: _policies.maxLoginAttempts.clamp(3, 10),
-                  decoration: const InputDecoration(labelText: 'Max Failed Logins Before Lock'),
-                  items: [3, 4, 5, 6, 8, 10].map((v) => DropdownMenuItem(value: v, child: Text('$v attempts'))).toList(),
+                  decoration: InputDecoration(labelText: sw ? 'Kikomo Kuingia' : 'Max Login Tries'),
+                  items: [3, 4, 5, 6, 8, 10]
+                      .map((v) => DropdownMenuItem(value: v, child: Text('$v')))
+                      .toList(),
                   onChanged: (v) {
                     if (v == null) return;
                     setState(() => _policies = PolicySettingsData(
@@ -1440,8 +1491,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   initialValue: _policies.maxPinAttempts.clamp(2, 6),
-                  decoration: const InputDecoration(labelText: 'Max Failed PIN Attempts'),
-                  items: [2, 3, 4, 5, 6].map((v) => DropdownMenuItem(value: v, child: Text('$v attempts'))).toList(),
+                  decoration: InputDecoration(labelText: sw ? 'Kikomo cha PIN' : 'Max PIN Tries'),
+                  items: [2, 3, 4, 5, 6]
+                      .map((v) => DropdownMenuItem(value: v, child: Text('$v')))
+                      .toList(),
                   onChanged: (v) {
                     if (v == null) return;
                     setState(() => _policies = PolicySettingsData(
@@ -1458,13 +1511,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton.icon(
               onPressed: _savePoliciesWithStepUp,
               icon: const Icon(Icons.verified_user_outlined, size: 16),
-              label: const Text('Save Security Policies'),
+              label: Text(sw ? 'Hifadhi Sera' : 'Save Rules'),
             ),
           ),
         ],
@@ -1472,231 +1525,218 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── 5. FINANCE & TAX ───────────────────────────────────────────────────────
+  // ─── 5. FINANCE ─────────────────────────────────────────────────────────────
 
   Widget _buildFinanceSection() {
     final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Tax & Currency Defaults
+        // 1. Everyday Payment Accounts
         _CleanCard(
-          title: sw ? 'Vigezo vya Kodi na Sarafu' : 'Tax & Billing Defaults',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          title: sw ? 'Akaunti za Malipo' : 'Payment Info',
+          child: ResponsiveGrid(
+            desktopColumns: 2,
+            tabletColumns: 2,
+            mobileColumns: 1,
+            spacing: 12,
+            runSpacing: 12,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _vatCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Default VAT (%)'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _paymentTermsCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Payment Terms (Days)'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: ['TZS', 'USD', 'KES', 'EUR'].contains(_financeCurrency) ? _financeCurrency : 'TZS',
-                      decoration: const InputDecoration(labelText: 'Base Currency'),
-                      items: const [
-                        DropdownMenuItem(value: 'TZS', child: Text('TZS')),
-                        DropdownMenuItem(value: 'USD', child: Text('USD')),
-                        DropdownMenuItem(value: 'KES', child: Text('KES')),
-                        DropdownMenuItem(value: 'EUR', child: Text('EUR')),
-                      ],
-                      onChanged: (v) => setState(() => _financeCurrency = v ?? 'TZS'),
-                    ),
-                  ),
-                ],
+              TextField(
+                controller: _bankNameCtrl,
+                decoration: InputDecoration(labelText: sw ? 'Benki' : 'Bank Name'),
               ),
-              const SizedBox(height: 12),
-              _PolicySwitch(
-                title: 'TRA EFD Fiscal Receipt Mode',
-                value: _traEfdEnabled,
-                onChanged: (v) => setState(() => _traEfdEnabled = v),
+              TextField(
+                controller: _bankAccountNameCtrl,
+                decoration: InputDecoration(labelText: sw ? 'Jina la Akaunti' : 'Account Name'),
+              ),
+              TextField(
+                controller: _bankAccountNumberCtrl,
+                decoration: InputDecoration(labelText: sw ? 'Namba ya Akaunti' : 'Account Number'),
+              ),
+              TextField(
+                controller: _lipaNambaCtrl,
+                decoration: InputDecoration(labelText: sw ? 'Lipa Namba' : 'Lipa Namba'),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        // 2. Document Template Visual Studio
+        // 2. Document Style (Icons first)
         _CleanCard(
-          title: sw ? 'Muundo wa Nyaraka (Templates)' : 'Document & Invoice Template Studio',
+          title: sw ? 'Muundo wa Bili' : 'Bill Style',
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
                 spacing: 12,
                 runSpacing: 10,
                 children: [
                   _buildTemplateChoiceCard(
-                    id: 'corporate',
-                    label: 'Corporate Executive',
-                    badge: 'Standard',
+                    label: sw ? 'Kawaida' : 'Classic',
+                    badge: sw ? 'Bora' : 'Standard',
                     icon: Icons.business_center_rounded,
                     isSelected: _invoiceTemplateStyle == 'corporate',
                     onTap: () => setState(() => _invoiceTemplateStyle = 'corporate'),
                   ),
                   _buildTemplateChoiceCard(
-                    id: 'minimalist',
-                    label: 'Minimalist Classic',
-                    badge: 'High Legibility',
+                    label: sw ? 'Rahisi' : 'Simple',
+                    badge: sw ? 'Safi' : 'Clean',
                     icon: Icons.menu_book_rounded,
                     isSelected: _invoiceTemplateStyle == 'minimalist',
                     onTap: () => setState(() => _invoiceTemplateStyle = 'minimalist'),
                   ),
                   _buildTemplateChoiceCard(
-                    id: 'industrial',
-                    label: 'Industrial Logistics',
-                    badge: 'Waybill & Gate Pass',
+                    label: sw ? 'Mzigo' : 'Delivery',
+                    badge: sw ? 'Nyaraka' : 'Dispatch',
                     icon: Icons.local_shipping_rounded,
                     isSelected: _invoiceTemplateStyle == 'industrial',
                     onTap: () => setState(() => _invoiceTemplateStyle = 'industrial'),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextField(
                 controller: _invoiceFooterCtrl,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  labelText: sw ? 'Ujumbe wa Chini ya Ankara (Footer Note)' : 'Invoice & Quotation Footer Note',
+                  labelText: sw ? 'Ujumbe wa Chini' : 'Footer Note',
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
-        // 3. Official Bank & Digital Payment Channels
+        // 3. Collapsed Technical Setup (VAT %, TRA EFD, SWIFT/BIC, Bank Branch, Terms, Sequences)
         _CleanCard(
-          title: sw ? 'Akaunti za Benki na Lipa Namba' : 'Bank Disbursement & Digital Payment Details',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ResponsiveGrid(
-                desktopColumns: 2,
-                tabletColumns: 2,
-                mobileColumns: 1,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  TextField(
-                    controller: _bankNameCtrl,
-                    decoration: InputDecoration(labelText: sw ? 'Jina la Benki' : 'Bank Name'),
-                  ),
-                  TextField(
-                    controller: _bankAccountNameCtrl,
-                    decoration: InputDecoration(labelText: sw ? 'Jina la Akaunti' : 'Account Name'),
-                  ),
-                  TextField(
-                    controller: _bankAccountNumberCtrl,
-                    decoration: InputDecoration(labelText: sw ? 'Namba ya Akaunti' : 'Account Number'),
-                  ),
-                  TextField(
-                    controller: _bankSwiftCtrl,
-                    decoration: InputDecoration(labelText: sw ? 'SWIFT / BIC Code' : 'SWIFT / BIC Code'),
-                  ),
-                  TextField(
-                    controller: _bankBranchCtrl,
-                    decoration: InputDecoration(labelText: sw ? 'Tawi la Benki' : 'Bank Branch'),
-                  ),
-                  TextField(
-                    controller: _lipaNambaCtrl,
-                    decoration: InputDecoration(labelText: sw ? 'Lipa Namba (M-Pesa / Tigo Pesa)' : 'Lipa Namba / Mobile Paybill'),
-                  ),
-                ],
-              ),
-            ],
+          title: s.technicalSetup,
+          trailing: Switch.adaptive(
+            value: _showFinanceTechnical,
+            onChanged: (v) => setState(() => _showFinanceTechnical = v),
           ),
-        ),
-        const SizedBox(height: 20),
-
-        // 4. Quotation & Equipment Delivery Note Policy
-        _CleanCard(
-          title: sw ? 'Vigezo vya Quotation na Delivery Note' : 'Quotation & Equipment Delivery Note Policy',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  SizedBox(
-                    width: 220,
-                    child: TextField(
+              if (_showFinanceTechnical) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _vatCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(labelText: sw ? 'Kodi VAT (%)' : 'VAT %'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _paymentTermsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: sw ? 'Siku za Malipo' : 'Payment Days'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: ['TZS', 'USD', 'KES', 'EUR'].contains(_financeCurrency) ? _financeCurrency : 'TZS',
+                        decoration: InputDecoration(labelText: s.settingsLabelCurrency),
+                        items: const [
+                          DropdownMenuItem(value: 'TZS', child: Text('TZS')),
+                          DropdownMenuItem(value: 'USD', child: Text('USD')),
+                          DropdownMenuItem(value: 'KES', child: Text('KES')),
+                          DropdownMenuItem(value: 'EUR', child: Text('EUR')),
+                        ],
+                        onChanged: (v) => setState(() => _financeCurrency = v ?? 'TZS'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _PolicySwitch(
+                  title: 'TRA EFD',
+                  value: _traEfdEnabled,
+                  onChanged: (v) => setState(() => _traEfdEnabled = v),
+                ),
+                const SizedBox(height: 10),
+                ResponsiveGrid(
+                  desktopColumns: 2,
+                  tabletColumns: 2,
+                  mobileColumns: 1,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    TextField(
+                      controller: _bankSwiftCtrl,
+                      decoration: const InputDecoration(labelText: 'SWIFT/BIC'),
+                    ),
+                    TextField(
+                      controller: _bankBranchCtrl,
+                      decoration: InputDecoration(labelText: sw ? 'Tawi la Benki' : 'Bank Branch'),
+                    ),
+                    TextField(
                       controller: _quotationDaysCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: sw ? 'Uhalali wa Quotation (Siku)' : 'Quotation Validity (Days)'),
+                      decoration: InputDecoration(labelText: sw ? 'Siku za Nukuu' : 'Quote Days'),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _deliveryDisclaimerCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: sw ? 'Maelezo ya Mzigo' : 'Delivery Note',
+                  ),
+                ),
+                if (_finance.codeSequences.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: _finance.codeSequences
+                        .map(
+                          (seq) => Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.subtleSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.borderLight),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(seq.prefix, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 2),
+                                Text(seq.nextPreview, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _deliveryDisclaimerCtrl,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: sw ? 'Mkataba wa Makabidhiano ya Vifaa (Delivery Disclaimer)' : 'Equipment Handover & Gate Pass Disclaimer',
-                ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 14),
+              ],
               Align(
                 alignment: Alignment.centerRight,
                 child: ElevatedButton.icon(
                   onPressed: _saveFinanceWithStepUp,
                   icon: const Icon(Icons.verified_user_outlined, size: 16),
-                  label: Text(sw ? 'Hifadhi Vigezo vya Fedha na Nyaraka' : 'Save Document & Finance Settings'),
+                  label: Text(sw ? 'Hifadhi Fedha' : 'Save Finance'),
                 ),
               ),
             ],
           ),
         ),
-        if (_finance.codeSequences.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          _CleanCard(
-            title: 'Official Code Sequences',
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: _finance.codeSequences
-                  .map(
-                    (seq) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.subtleSurface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.borderLight),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(seq.prefix, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 2),
-                          Text('Next: ${seq.nextPreview}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                        ],
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-        ],
       ],
     );
   }
 
   Widget _buildTemplateChoiceCard({
-    required String id,
     required String label,
     required String badge,
     required IconData icon,
@@ -1707,7 +1747,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onTap: onTap,
       borderRadius: AppRadius.radiusMd,
       child: Container(
-        width: 190,
+        width: 170,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.primaryBlueTint : Colors.white,
@@ -1723,7 +1763,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(icon, size: 20, color: isSelected ? AppColors.primaryBlue : AppColors.textMuted),
+                Icon(icon, size: 22, color: isSelected ? AppColors.primaryBlue : AppColors.textMuted),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
@@ -1745,7 +1785,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               label,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                 color: isSelected ? AppColors.primaryBlue : AppColors.textPrimary,
               ),
@@ -1756,67 +1796,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── 6. NOTIFICATIONS ───────────────────────────────────────────────────────
+  // ─── 6. ALERTS ──────────────────────────────────────────────────────────────
 
   Widget _buildNotificationsSection() {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
+
     return _CleanCard(
-      title: 'Notification Channels',
-      subtitle: 'Configure real-time alerts, SMTP email delivery, and external webhooks.',
+      title: sw ? 'Arifa' : 'Alerts',
       trailing: OutlinedButton.icon(
         onPressed: _isSendingTestAlert ? null : _sendTestAlert,
         icon: const Icon(Icons.send_outlined, size: 15),
-        label: Text(_isSendingTestAlert ? 'Sending...' : 'Send Test Alert'),
+        label: Text(_isSendingTestAlert ? '...' : (sw ? 'Jaribu' : 'Test Alert')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _PolicySwitch(
-            title: 'Real-Time Live Push (SSE)',
-            subtitle: 'Deliver instant alerts to signed-in workstations over PostgreSQL SSE.',
+            title: sw ? 'Arifa Papo Hapo' : 'Live Alerts',
             value: _sseEnabled,
             onChanged: (v) => setState(() => _sseEnabled = v),
           ),
           _PolicySwitch(
-            title: 'Email Alerts (SMTP)',
-            subtitle: 'Send daily digests and critical security notifications via email.',
+            title: sw ? 'Arifa za Barua Pepe' : 'Email Alerts',
             value: _emailEnabled,
             onChanged: (v) => setState(() => _emailEnabled = v),
           ),
-          if (_emailEnabled) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: TextField(controller: _smtpHostCtrl, decoration: const InputDecoration(labelText: 'SMTP Host'))),
-                const SizedBox(width: 12),
-                Expanded(child: TextField(controller: _smtpFromCtrl, decoration: const InputDecoration(labelText: 'Sender Email'))),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
           _PolicySwitch(
-            title: 'Webhook Dispatch',
-            subtitle: _notifications.hasWebhookUrl
-                ? 'Webhook URL is configured. Enter a new URL below to rotate it.'
-                : 'POST JSON events to Slack, Teams, or WhatsApp gateway.',
+            title: sw ? 'Arifa za Mfumo' : 'System Alerts',
             value: _webhookEnabled,
             onChanged: (v) => setState(() => _webhookEnabled = v),
           ),
-          if (_webhookEnabled) ...[
+          const SizedBox(height: 6),
+          const Divider(height: 1, color: AppColors.borderLight),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              s.technicalSetup,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+            ),
+            value: _showNotificationsTechnical,
+            onChanged: (v) => setState(() => _showNotificationsTechnical = v),
+          ),
+          if (_showNotificationsTechnical) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _smtpHostCtrl,
+                    decoration: const InputDecoration(labelText: 'SMTP Host'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _smtpFromCtrl,
+                    decoration: InputDecoration(labelText: sw ? 'Barua ya Kutuma' : 'Sender Email'),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
             TextField(
               controller: _webhookUrlCtrl,
               decoration: InputDecoration(
                 labelText: 'Webhook URL',
-                hintText: _notifications.hasWebhookUrl ? '•••••••• (configured — leave blank to keep)' : 'https://hooks.example.com/...',
+                hintText: _notifications.hasWebhookUrl ? '••••••••' : 'https://...',
               ),
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,
             child: ElevatedButton(
               onPressed: _isSavingNotifications ? null : _saveNotificationChannels,
-              child: Text(_isSavingNotifications ? 'Saving...' : 'Save Channels'),
+              child: Text(_isSavingNotifications ? '...' : s.saveLabel),
             ),
           ),
         ],
@@ -1824,25 +1880,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // ─── 7. OFFLINE & SYNC ──────────────────────────────────────────────────────
+  // ─── 7. SYNC ────────────────────────────────────────────────────────────────
 
   Widget _buildSystemHealthSection() {
+    final sw = widget.state.isSwahili;
+    final s = AppStrings.of(widget.state.currentLanguage);
     final queue = OfflineSyncQueue();
     final pendingOps = queue.pendingOperations;
     final pendingCount = queue.pendingCount;
+    final isSynced = pendingCount == 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CleanCard(
-          title: 'Offline Sync Queue',
-          subtitle: 'Field dispatches and check-ins queued while working offline.',
+          title: sw ? 'Foleni ya Mtandao' : 'Offline Sync',
           trailing: OutlinedButton.icon(
             onPressed: _isSyncingOffline ? null : _syncOfflineQueueNow,
             icon: _isSyncingOffline
                 ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.sync_rounded, size: 16),
-            label: Text(_isSyncingOffline ? 'Syncing...' : 'Sync Now'),
+            label: Text(_isSyncingOffline ? '...' : (sw ? 'Sawazisha' : 'Sync Now')),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1850,35 +1908,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Row(
                 children: [
                   Icon(
-                    pendingCount == 0 ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined,
+                    isSynced ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined,
                     size: 20,
-                    color: pendingCount == 0 ? AppColors.successGreen : AppColors.warningAmber,
+                    color: isSynced ? AppColors.successGreen : AppColors.warningAmber,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      pendingCount == 0
-                          ? 'All offline operations are synced and up to date.'
-                          : '$pendingCount operation(s) waiting to upload.',
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                      isSynced
+                          ? (sw ? 'Zote zimesawazishwa' : 'Everything synced')
+                          : (sw ? 'Zinasubiri $pendingCount' : '$pendingCount waiting'),
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                     ),
                   ),
-                  Text(
-                    '$pendingCount pending',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: pendingCount == 0 ? AppColors.successGreen : AppColors.warningAmber,
-                    ),
+                  MagiqueStatusBadge.trafficLight(
+                    status: isSynced ? (sw ? 'Imesawazishwa' : 'Synced') : '$pendingCount ${sw ? "inasubiri" : "pending"}',
+                    tone: isSynced ? TrafficLightTone.green : TrafficLightTone.amber,
                   ),
                 ],
               ),
               if (pendingOps.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 const Divider(height: 1, color: AppColors.borderLight),
                 for (final op in pendingOps)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
                         Expanded(
@@ -1898,48 +1952,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        _CleanCard(
-          title: 'Enterprise System & Architecture Information',
-          subtitle: 'Verified software build, deployment channel, and active enterprise services.',
-          trailing: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: AppColors.successGreen.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
+        if (_capabilities.canManageSecurityPolicies) ...[
+          const SizedBox(height: 16),
+          _CleanCard(
+            title: s.technicalSetup,
+            trailing: Switch.adaptive(
+              value: _showSystemTechnical,
+              onChanged: (v) => setState(() => _showSystemTechnical = v),
             ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.check_circle_outline, size: 14, color: AppColors.successGreen),
-                SizedBox(width: 5),
-                Text(
-                  'OPERATIONAL',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.successGreen, letterSpacing: 0.5),
-                ),
-              ],
-            ),
+            child: _showSystemTechnical
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildVersionRow(sw ? 'Toleo' : 'Version', AppVersion.version, isHighlight: true),
+                      const Divider(height: 16, color: AppColors.borderLight),
+                      _buildVersionRow(sw ? 'Namba' : 'Build', AppVersion.build.toString()),
+                      const Divider(height: 16, color: AppColors.borderLight),
+                      _buildVersionRow(sw ? 'Aina' : 'Edition', AppVersion.edition),
+                      const Divider(height: 16, color: AppColors.borderLight),
+                      _buildVersionRow('API', ApiService.baseUrl),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      const Icon(Icons.check_circle_outline, size: 16, color: AppColors.successGreen),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${AppVersion.version} (${AppVersion.build})',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildVersionRow('Release Version', AppVersion.version, isHighlight: true),
-              const Divider(height: 18, color: AppColors.borderLight),
-              _buildVersionRow('Build Number', '${AppVersion.build} (Production Release)'),
-              const Divider(height: 18, color: AppColors.borderLight),
-              _buildVersionRow('Software Edition', AppVersion.edition),
-              const Divider(height: 18, color: AppColors.borderLight),
-              _buildVersionRow('Target Framework', '.NET 10.0 + Flutter Web CanvasKit'),
-              const Divider(height: 18, color: AppColors.borderLight),
-              _buildVersionRow('Connected API Endpoint', ApiService.baseUrl),
-              const Divider(height: 18, color: AppColors.borderLight),
-              _buildVersionRow('Media & Photos Storage', 'Cloudflare R2 (https://magique-media.joberthix.xyz)'),
-              const Divider(height: 18, color: AppColors.borderLight),
-              _buildVersionRow('Database Cluster', 'PostgreSQL 16 Flexible Server (Zero Data Loss)'),
-            ],
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -1949,7 +1994,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox(
-          width: 190,
+          width: 140,
           child: Text(
             label,
             style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
@@ -1973,48 +2018,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 class _CleanCard extends StatelessWidget {
   final String title;
-  final String? subtitle;
   final Widget? trailing;
   final Widget child;
 
   const _CleanCard({
     required this.title,
-    this.subtitle,
     this.trailing,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.borderLight),
+        side: const BorderSide(color: AppColors.borderLight),
       ),
-      child: Column(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
               final stackHeader = trailing != null && constraints.maxWidth < 460;
-              final titleBlock = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle!, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  ],
-                ],
+              final titleText = Text(
+                title,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
               );
 
               if (stackHeader) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    titleBlock,
+                    titleText,
                     const SizedBox(height: 10),
                     Align(alignment: Alignment.centerLeft, child: trailing!),
                   ],
@@ -2024,7 +2062,7 @@ class _CleanCard extends StatelessWidget {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(child: titleBlock),
+                  Expanded(child: titleText),
                   if (trailing != null) ...[
                     const SizedBox(width: 12),
                     trailing!,
@@ -2037,19 +2075,18 @@ class _CleanCard extends StatelessWidget {
           child,
         ],
       ),
+    ),
     );
   }
 }
 
 class _PolicySwitch extends StatelessWidget {
   final String title;
-  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   const _PolicySwitch({
     required this.title,
-    this.subtitle,
     required this.value,
     required this.onChanged,
   });
@@ -2057,19 +2094,13 @@ class _PolicySwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                if (subtitle != null && subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 1),
-                  Text(subtitle!, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
-                ],
-              ],
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
             ),
           ),
           const SizedBox(width: 12),

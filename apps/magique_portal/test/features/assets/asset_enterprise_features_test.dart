@@ -11,6 +11,7 @@ void main() {
 
     setUp(() {
       state = AppState();
+      state.setLanguage(AppLanguage.english);
       state.assets.addAll([
         const AssetItem(
           id: '1',
@@ -183,9 +184,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify dialog title and elements
-      expect(find.text('Physical Asset Stocktake & Cycle Count'), findsOneWidget);
+      expect(find.text('Cycle Count'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(find.textContaining('Progress:'), findsOneWidget);
+      expect(find.textContaining('Count:'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
 
       // Enter a valid asset tag
@@ -194,7 +195,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verified count increments
-      expect(find.text('Verified Present (1)'), findsOneWidget);
+      expect(find.text('Verified (1)'), findsOneWidget);
     });
 
     test('AssetItem computed properties enforce single source of truth for store availability', () {

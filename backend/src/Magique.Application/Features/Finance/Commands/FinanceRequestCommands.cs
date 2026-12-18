@@ -539,3 +539,94 @@ public class CloseFiscalPeriodCommandHandler : IRequestHandler<CloseFiscalPeriod
         return true;
     }
 }
+
+public record UpdateFinanceRequestCommand(
+    Guid RequestId,
+    Guid ActorUserId,
+    string Title,
+    string PlainCategory,
+    decimal AmountTzs,
+    string? Description = null,
+    string? PayeeName = null,
+    Guid? VendorId = null,
+    string? AttachmentUrl = null,
+    DateTime? ImprestDueDate = null
+) : IRequest<bool>;
+
+public class UpdateFinanceRequestCommandHandler : IRequestHandler<UpdateFinanceRequestCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+    private readonly ISystemSettingsProvider? _settings;
+
+    public UpdateFinanceRequestCommandHandler(IMagiqueDbContext context, ISystemSettingsProvider? settings = null)
+    {
+        _context = context;
+        _settings = settings;
+    }
+
+    public async Task<bool> Handle(UpdateFinanceRequestCommand request, CancellationToken cancellationToken)
+    {
+        if (request.AmountTzs <= 0)
+            throw new ArgumentException("Amount must be greater than zero.");
+
+        var entity = await _context.FinanceRequests.FirstOrDefaultAsync(r => r.Id == request.RequestId, cancellationToken)
+            ?? throw new KeyNotFoundException("Finance request not found.");
+
+        if (entity.RequesterUserId != request.ActorUserId)
+            throw new UnauthorizedAccessException("Only the original requester can edit this financial request.");
+
+        if (entity.Status != FinanceRequestStatus.Submitted)
+            throw new InvalidOperationException("Only unapproved submitted requests can be edited.");
+
+        var threshold = _settings != null
+            ? await _settings.GetDecimalAsync("finance.voucher_final_approval_threshold_tzs", 500000m, entity.BusinessUnitId, cancellationToken)
+            : 500000m;
+
+        entity.Title = request.Title.Trim();
+        entity.PlainCategory = string.IsNullOrWhiteSpace(request.PlainCategory) ? entity.PlainCategory : request.PlainCategory.Trim();
+        entity.AmountTzs = request.AmountTzs;
+        entity.Description = request.Description;
+        entity.PayeeName = string.IsNullOrWhiteSpace(request.PayeeName) ? entity.PayeeName : request.PayeeName.Trim();
+        entity.VendorId = request.VendorId;
+        entity.AttachmentUrl = request.AttachmentUrl;
+        entity.RequiresFinalApproval = request.AmountTzs > threshold;
+        if (entity.RequestType == FinanceRequestType.ImprestAdvance && request.ImprestDueDate.HasValue)
+            entity.ImprestDueDate = request.ImprestDueDate.Value;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record CancelFinanceRequestCommand(
+    Guid RequestId,
+    Guid ActorUserId,
+    string? Reason = null
+) : IRequest<bool>;
+
+public class CancelFinanceRequestCommandHandler : IRequestHandler<CancelFinanceRequestCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public CancelFinanceRequestCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(CancelFinanceRequestCommand request, CancellationToken cancellationToken)
+    {
+        var entity = await _context.FinanceRequests.FirstOrDefaultAsync(r => r.Id == request.RequestId, cancellationToken)
+            ?? throw new KeyNotFoundException("Finance request not found.");
+
+        if (entity.RequesterUserId != request.ActorUserId)
+            throw new UnauthorizedAccessException("Only the original requester can cancel this financial request.");
+
+        if (entity.Status != FinanceRequestStatus.Submitted)
+            throw new InvalidOperationException("Only submitted requests that have not been approved can be cancelled.");
+
+        entity.Status = FinanceRequestStatus.Cancelled;
+        entity.RejectionReason = string.IsNullOrWhiteSpace(request.Reason) ? "Cancelled by requester" : request.Reason.Trim();
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

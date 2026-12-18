@@ -226,7 +226,7 @@ class EnterpriseField extends StatelessWidget {
 
 /// Standardized minimalist InputDecoration across all enterprise forms
 InputDecoration enterpriseInputDecoration({
-  required String hintText,
+  String hintText = '',
   IconData? prefixIcon,
   String? prefixText,
   Widget? suffixIcon,

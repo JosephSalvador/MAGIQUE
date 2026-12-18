@@ -36,6 +36,8 @@ services:
       JwtSettings__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-15}
       Seed__EnableInitialSeed: ${ENABLE_INITIAL_SEED:-false}
       Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-https://magique.joberthix.xyz}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com}
+      GoogleAuth__ClientId: ${GOOGLE_CLIENT_ID:-95174260227-e5tbegvvg9ur2hg9d4ro75r579p308ab.apps.googleusercontent.com}
       Storage__Provider: ${STORAGE_PROVIDER:-R2}
       Storage__R2__Endpoint: ${R2_ENDPOINT:-}
       Storage__R2__AccessKeyId: ${R2_ACCESS_KEY_ID:-}

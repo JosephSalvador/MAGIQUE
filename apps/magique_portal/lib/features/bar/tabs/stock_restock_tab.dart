@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:magique_core/core/services/api_service.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_ui/magique_ui.dart';
+import 'bar_receive_stock_tab.dart';
+import 'daily_stock_sheet.dart';
 
-/// Stock Catalog, Two-Tier GRN & Restock Transfers (Standardized Asset Master Layout)
+/// Dedicated **Menyu & Stoo** screen (single-table, zero sub-tabs).
+/// Stock receiving lives on `BarReceiveStockTab` and venue/QR setup lives on `BarVenueSetupTab`.
 class StockRestockTab extends StatefulWidget {
+  final VoidCallback onCloseShift;
   final BarWorkspaceSnapshot snapshot;
   final String? fallbackBusinessUnitId;
   final bool isSwahili;
@@ -16,6 +18,7 @@ class StockRestockTab extends StatefulWidget {
   final void Function(String message, {bool isError}) onNotify;
 
   const StockRestockTab({
+    required this.onCloseShift,
     super.key,
     required this.snapshot,
     this.fallbackBusinessUnitId,
@@ -32,105 +35,29 @@ class StockRestockTab extends StatefulWidget {
 class _StockRestockTabState extends State<StockRestockTab> {
   String? _stationFilterId;
   String _statusFilter = 'all';
+  bool _isBulkRestocking = false;
 
-  Future<void> _openGrnDialog(BarCatalogItem item) async {
-    final sw = widget.isSwahili;
-    final supplierCtrl = TextEditingController(text: 'TBL / Approved Supplier');
-    final invCtrl = TextEditingController();
-    final cratesCtrl = TextEditingController(text: item.isCrateAndUnit ? '2' : '0');
-    final looseCtrl = TextEditingController(text: item.isCrateAndUnit ? '0' : '6');
-    final costCtrl = TextEditingController(text: item.costPriceTzs.toStringAsFixed(0));
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: BarClassic.surface,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusMd, side: const BorderSide(color: BarClassic.border)),
-        title: Text(sw ? 'Pokea Mzigo (GRN) · ${item.name}' : 'Receive Supplier GRN · ${item.name}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: supplierCtrl, decoration: InputDecoration(labelText: sw ? 'Msambazaji (Supplier)' : 'Supplier Name', isDense: true, border: OutlineInputBorder(borderRadius: AppRadius.radiusSm))),
-              const SizedBox(height: 10),
-              TextField(controller: invCtrl, decoration: InputDecoration(labelText: sw ? 'Namba ya Risiti / Delivery Note' : 'Delivery Note / Invoice Ref', isDense: true, border: OutlineInputBorder(borderRadius: AppRadius.radiusSm))),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: cratesCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: sw ? 'Kreti (x${item.unitsPerCrate})' : 'Crates (x${item.unitsPerCrate})', isDense: true, border: OutlineInputBorder(borderRadius: AppRadius.radiusSm)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: looseCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: sw ? 'Chupa za Ziada' : 'Loose Units', isDense: true, border: OutlineInputBorder(borderRadius: AppRadius.radiusSm)),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: sw ? 'Bei ya Kununua / Chupa (TZS)' : 'Unit Cost (TZS)', isDense: true, border: OutlineInputBorder(borderRadius: AppRadius.radiusSm))),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(sw ? 'Ghairi' : 'Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: BarClassic.ink, foregroundColor: Colors.white, elevation: 0),
-            child: Text(sw ? 'Tuma GRN (Pending)' : 'Submit GRN (Pending)'),
-          ),
-        ],
-      ),
-    );
-
-    if (ok == true) {
-      final res = await ApiService.submitBarGrn(
-        barProductId: item.id,
-        supplierName: supplierCtrl.text.trim(),
-        supplierInvoiceRef: invCtrl.text.trim().isEmpty ? null : invCtrl.text.trim(),
-        cratesReceived: int.tryParse(cratesCtrl.text.trim()) ?? 0,
-        looseUnitsReceived: int.tryParse(looseCtrl.text.trim()) ?? 0,
-        unitCostTzs: double.tryParse(costCtrl.text.trim()) ?? item.costPriceTzs,
-      );
-      if (res['success'] == true) {
-        await widget.onRefresh();
-        widget.onNotify(sw ? 'GRN imetumwa — inasubiri PIN ya Meneja.' : 'GRN submitted as Pending — awaiting Manager PIN approval.');
-      } else {
-        widget.onNotify(res['error']?.toString() ?? 'GRN submission failed', isError: true);
-      }
-    }
-    supplierCtrl.dispose();
-    invCtrl.dispose();
-    cratesCtrl.dispose();
-    looseCtrl.dispose();
-    costCtrl.dispose();
-  }
-
-  Future<void> _reviewGrn(BarGrnModel grn, bool approve) async {
+  Future<void> _reviewReceipt(BarGrnModel receipt, bool approve) async {
     final sw = widget.isSwahili;
     final pin = await BarClassic.promptPin(
       context,
-      title: approve ? (sw ? 'Idhinisha GRN · ${grn.grnNumber}' : 'Approve GRN · ${grn.grnNumber}') : (sw ? 'Kataa GRN' : 'Reject GRN'),
-      subtitle: '${grn.productName} · ${grn.cratesReceived} crates + ${grn.looseUnitsReceived} loose (${grn.totalUnits} units)',
+      title: approve
+          ? (sw ? 'Idhinisha Mzigo · ${receipt.grnNumber}' : 'Approve Stock · ${receipt.grnNumber}')
+          : (sw ? 'Kataa Mzigo' : 'Reject Stock'),
+      subtitle: '${receipt.productName} · ${receipt.totalUnits} ${sw ? 'chupa' : 'units'}',
       isSwahili: sw,
     );
     if (pin == null) return;
-    final res = await ApiService.reviewBarGrn(grnId: grn.id, approve: approve, pin: pin);
+    final res = await ApiService.reviewBarGrn(grnId: receipt.id, approve: approve, pin: pin);
     if (res['success'] == true) {
       await widget.onRefresh();
-      widget.onNotify(approve
-          ? (sw ? 'GRN ${grn.grnNumber} imeidhinishwa na kuingizwa Stoo Kuu.' : 'GRN ${grn.grnNumber} approved and committed to Main Store.')
-          : (sw ? 'GRN ${grn.grnNumber} imekataliwa.' : 'GRN ${grn.grnNumber} rejected.'));
+      widget.onNotify(
+        approve
+            ? (sw ? '${receipt.grnNumber} imeidhinishwa.' : '${receipt.grnNumber} approved.')
+            : (sw ? '${receipt.grnNumber} imekataliwa.' : '${receipt.grnNumber} rejected.'),
+      );
     } else {
-      widget.onNotify(res['error']?.toString() ?? 'GRN review failed', isError: true);
+      widget.onNotify(res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Action failed'), isError: true);
     }
   }
 
@@ -144,218 +71,417 @@ class _StockRestockTabState extends State<StockRestockTab> {
             : deficit)
         : (item.isCrateAndUnit ? item.unitsPerCrate : 6);
 
-    final qtyCtrl = TextEditingController(text: '$suggestedUnits');
+    int requestedQty = suggestedUnits.clamp(1, 999);
     final stationId = item.defaultStationId ?? (widget.snapshot.stations.isNotEmpty ? widget.snapshot.stations.first.id : null);
     if (stationId == null) return;
 
-    final ok = await showDialog<bool>(
+    final presets = item.isCrateAndUnit && item.unitsPerCrate > 1
+        ? [item.unitsPerCrate, item.unitsPerCrate * 2]
+        : [6, 12, 24];
+
+    int step = 0;
+    String? errorMsg;
+    bool submitting = false;
+
+    await MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: BarClassic.surface,
-        title: Text(sw ? 'Omba Restock · ${item.name}' : 'Request Counter Restock · ${item.name}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              sw
-                  ? 'Kiwango cha chini: ${item.minReorderPoint} | Kilichopo: ${item.counterSealedUnits} ${item.unitType}'
-                  : 'Par Threshold: ${item.minReorderPoint} | On Hand: ${item.counterSealedUnits} ${item.unitType}',
-              style: const TextStyle(fontSize: 11.5, color: BarClassic.muted),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: qtyCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: sw ? 'Idadi ya Chupa (Kaunta: ${item.stationName})' : 'Units Requested for ${item.stationName}',
-                helperText: sw ? 'Hesabu ya kiotomatiki kufikia par-level' : 'Auto-calculated to reach par level',
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-              ),
-            ),
-          ],
+      width: 480,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Jaza Kaunta · ${item.name}' : 'Restock · ${item.name}',
+          subtitle: '${item.stationName} · ${item.counterSealedUnits} ${item.unitType}',
+          icon: Icons.move_to_inbox_rounded,
+          steps: sw ? const ['Idadi', 'Thibitisha', 'Tayari'] : const ['Quantity', 'Confirm', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Tuma Ombi' : 'Send Request',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() {
+            errorMsg = null;
+            step = i;
+          }),
+          onNext: () => setDlg(() => step = 1),
+          onSubmit: () async {
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.createBarRestockRequest(
+              barStationId: stationId,
+              barProductId: item.id,
+              requestedUnits: requestedQty,
+            );
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
+              await widget.onRefresh();
+              setDlg(() => step = 2);
+              widget.onNotify(sw ? 'Ombi limetumwa Stoo Kuu.' : 'Restock request sent.');
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Request failed'));
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${item.stationName}: ${item.counterSealedUnits} ${item.unitType}',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: BarClassic.muted),
+                        ),
+                        MagiqueStatusBadge.trafficLight(
+                          status: item.needsRestock
+                              ? (sw ? 'Stoo Chini' : 'Low Stock')
+                              : (sw ? 'Stoo Salama' : 'In Stock'),
+                          tone: item.needsRestock ? TrafficLightTone.red : TrafficLightTone.green,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    MagiqueQuickStepper(
+                      label: sw ? 'Idadi ya Kuleta Kaunta' : 'Restock Qty',
+                      unitLabel: item.unitType,
+                      value: requestedQty,
+                      min: 1,
+                      presets: presets,
+                      additivePresets: false,
+                      onChanged: (v) => setDlg(() => requestedQty = v),
+                    ),
+                  ],
+                )
+              : step == 1
+                  ? Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(sw ? 'Muhtasari wa Ombi' : 'Request Summary', style: const TextStyle(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 10),
+                          Text('${sw ? "Bidhaa" : "Item"}: ${item.name}'),
+                          Text('${sw ? "Kaunta" : "Counter"}: ${item.stationName}'),
+                          Text('${sw ? "Idadi" : "Quantity"}: $requestedQty ${item.unitType}'),
+                        ],
+                      ),
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Ombi Limetumwa!' : 'Request Sent!',
+                      subtitle: sw ? 'Meneja wa Stoo anaweza kuidhinisha sasa.' : 'Ready for Store Manager approval.',
+                      summaryItems: [
+                        MapEntry(sw ? 'Bidhaa' : 'Item', item.name),
+                        MapEntry(sw ? 'Idadi' : 'Quantity', '$requestedQty ${item.unitType}'),
+                      ],
+                    ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(sw ? 'Ghairi' : 'Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: BarClassic.ink, foregroundColor: Colors.white, elevation: 0),
-            child: Text(sw ? 'Tuma Ombi' : 'Submit Request'),
-          ),
-        ],
       ),
     );
+  }
 
-    if (ok == true) {
-      final qty = int.tryParse(qtyCtrl.text.trim()) ?? 0;
-      final res = await ApiService.createBarRestockRequest(barStationId: stationId, barProductId: item.id, requestedUnits: qty);
-      if (res['success'] == true) {
-        await widget.onRefresh();
-        widget.onNotify(sw ? 'Ombi la restock limetumwa Stoo Kuu.' : 'Restock request sent to Main Store.');
-      } else {
-        widget.onNotify(res['error']?.toString() ?? 'Restock request failed', isError: true);
-      }
+  Future<void> _restockAllLow(List<BarCatalogItem> lowItems) async {
+    if (lowItems.isEmpty || _isBulkRestocking) return;
+    final sw = widget.isSwahili;
+    setState(() => _isBulkRestocking = true);
+    int sent = 0;
+    for (final item in lowItems) {
+      final stationId = item.defaultStationId ?? (widget.snapshot.stations.isNotEmpty ? widget.snapshot.stations.first.id : null);
+      if (stationId == null) continue;
+      final parLevel = item.minReorderPoint * 2;
+      final deficit = parLevel - item.counterSealedUnits;
+      final qty = (deficit > 0 ? deficit : (item.isCrateAndUnit ? item.unitsPerCrate : 6)).clamp(1, 999);
+      final res = await ApiService.createBarRestockRequest(
+        barStationId: stationId,
+        barProductId: item.id,
+        requestedUnits: qty,
+      );
+      if (res['success'] == true) sent++;
     }
-    qtyCtrl.dispose();
+    if (!mounted) return;
+    setState(() => _isBulkRestocking = false);
+    await widget.onRefresh();
+    widget.onNotify(
+      sw ? 'Maombi $sent ya kujaza kaunta yametumwa.' : 'Sent $sent restock requests.',
+    );
   }
 
   Future<void> _fulfillRestockDialog(BarRestockModel transfer) async {
     final sw = widget.isSwahili;
-    final unitsCtrl = TextEditingController(text: '${transfer.requestedUnits}');
-    final emptiesCtrl = TextEditingController(text: '0');
+    final matchingProduct = widget.snapshot.products.where((p) => p.id == transfer.barProductId).firstOrNull;
+    final requiresEmpties = matchingProduct?.requiresEmptyBottleReturn ?? false;
 
-    // Check if the product requires empty bottle returns
-    final product = widget.snapshot.products.firstWhere(
-      (p) => p.id == transfer.barProductId,
-      orElse: () => widget.snapshot.products.firstWhere(
-        (p) => p.name.toLowerCase() == transfer.productName.toLowerCase(),
-        orElse: () => widget.snapshot.products.first,
-      ),
-    );
-    final requiresEmpties = product.requiresEmptyBottleReturn;
+    int issuedUnits = transfer.requestedUnits;
+    int emptiesReturned = requiresEmpties ? transfer.requestedUnits : 0;
 
-    final ok = await showDialog<bool>(
+    int step = 0;
+    String? errorMsg;
+    bool submitting = false;
+
+    await MagiqueFormPanel.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: BarClassic.surface,
-        title: Text(sw ? 'Toa Mzigo Stoo (PIN) · ${transfer.transferCode}' : 'Store Dispatch (PIN) · ${transfer.transferCode}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${transfer.productName} → ${transfer.stationName}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: BarClassic.muted)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: unitsCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: sw ? 'Chupa Zinazotolewa Stoo' : 'Units Issued from Main Store',
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (requiresEmpties) ...[
-                TextField(
-                  controller: emptiesCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: sw ? 'Chupa Tupu Zilizorudishwa (Exchange)' : 'Empty Bottles Returned (Exchange)',
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                  ),
-                ),
-              ] else ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: BarClassic.subtleSurface,
-                    borderRadius: AppRadius.radiusSm,
-                    border: Border.all(color: BarClassic.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline, size: 16, color: BarClassic.muted),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          sw ? 'Kinywaji hiki hakihitaji kurejesha chupa tupu.' : 'Item exempt from empty bottle return.',
-                          style: const TextStyle(fontSize: 11.5, color: BarClassic.muted),
+      width: 480,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
+          title: sw ? 'Toa Stoo · ${transfer.productName}' : 'Dispatch · ${transfer.productName}',
+          subtitle: '${transfer.transferCode} → ${transfer.stationName}',
+          icon: Icons.local_shipping_outlined,
+          steps: sw ? const ['Idadi', 'Chupa Tupu & PIN', 'Tayari'] : const ['Units', 'Empties & PIN', 'Done'],
+          currentStep: step,
+          errorMessage: errorMsg,
+          isSubmitting: submitting,
+          submitLabel: sw ? 'Idhinisha & Toa' : 'Approve & Dispatch',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlg(() {
+            errorMsg = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlg(() {
+            errorMsg = null;
+            step = i;
+          }),
+          onNext: () => setDlg(() => step = 1),
+          onSubmit: () async {
+            final storePin = await BarClassic.promptPin(
+              ctx,
+              title: sw ? 'PIN ya Stoo Kuu' : 'Main Store PIN',
+              subtitle: '$issuedUnits → ${transfer.stationName}',
+              isSwahili: sw,
+            );
+            if (storePin == null) return;
+            setDlg(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            final res = await ApiService.fulfillBarRestock(
+              transferId: transfer.id,
+              issuedUnits: issuedUnits,
+              emptyBottlesReturned: requiresEmpties ? emptiesReturned : 0,
+              pin: storePin,
+            );
+            setDlg(() => submitting = false);
+            if (res['success'] == true) {
+              await widget.onRefresh();
+              setDlg(() => step = 2);
+              widget.onNotify(
+                sw ? 'Mzigo umetumwa ${transfer.stationName}.' : 'Dispatched to ${transfer.stationName}.',
+              );
+            } else {
+              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Dispatch failed'));
+            }
+          },
+          child: step == 0
+              ? MagiqueQuickStepper(
+                  label: sw ? 'Idadi Inayotoka Stoo Kuu' : 'Units Issued',
+                  value: issuedUnits,
+                  min: 1,
+                  presets: [transfer.requestedUnits, 6, 12, 24],
+                  additivePresets: false,
+                  onChanged: (v) => setDlg(() => issuedUnits = v),
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (requiresEmpties) ...[
+                          MagiqueQuickStepper(
+                            label: sw ? 'Chupa Tupu Zilizorudishwa' : 'Empty Bottles Returned',
+                            value: emptiesReturned,
+                            min: 0,
+                            presets: [0, issuedUnits],
+                            additivePresets: false,
+                            onChanged: (v) => setDlg(() => emptiesReturned = v),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Text(
+                            sw
+                                ? 'Bonyeza "Idhinisha & Toa" kisha weka PIN yako ya Stoo Kuu kuhamisha $issuedUnits kwenda ${transfer.stationName}.'
+                                : 'Tap "Approve & Dispatch" and enter your Store PIN to move $issuedUnits to ${transfer.stationName}.',
+                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Mzigo Umetumwa!' : 'Stock Dispatched!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Bidhaa' : 'Item', transfer.productName),
+                        MapEntry(sw ? 'Kaunta' : 'Counter', transfer.stationName),
+                        MapEntry(sw ? 'Idadi' : 'Units', '$issuedUnits'),
+                      ],
+                    ),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(sw ? 'Ghairi' : 'Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: BarClassic.ink, foregroundColor: Colors.white, elevation: 0),
-            child: Text(sw ? 'Endelea (PIN ya Stoo)' : 'Continue to Dispatch PIN'),
-          ),
-        ],
       ),
     );
-
-    if (ok == true && mounted) {
-      final storePin = await BarClassic.promptPin(
-        context,
-        title: sw ? 'Thibitisha Kutoa Mzigo Stoo (PIN)' : 'Dispatch Authorization (Store/Manager PIN)',
-        subtitle: sw
-            ? 'Unatuma chupa ${unitsCtrl.text.trim()} → ${transfer.stationName} (Bartender atathibitisha akipokea)'
-            : 'Sending ${unitsCtrl.text.trim()} units → ${transfer.stationName} (Bartender confirms receipt on arrival)',
-        isSwahili: sw,
-      );
-      if (storePin == null || !mounted) {
-        unitsCtrl.dispose();
-        emptiesCtrl.dispose();
-        return;
-      }
-
-      final res = await ApiService.fulfillBarRestock(
-        transferId: transfer.id,
-        issuedUnits: int.tryParse(unitsCtrl.text.trim()) ?? transfer.requestedUnits,
-        emptyBottlesReturned: requiresEmpties ? (int.tryParse(emptiesCtrl.text.trim()) ?? 0) : 0,
-        pin: storePin,
-      );
-      if (res['success'] == true) {
-        await widget.onRefresh();
-        widget.onNotify(
-          sw
-              ? 'Mzigo umetoka Stoo kwenda ${transfer.stationName} — unasubiri Bartender athibitishe amepokea.'
-              : 'Dispatched to ${transfer.stationName} — awaiting Bartender receipt confirmation.',
-        );
-      } else {
-        widget.onNotify(res['error']?.toString() ?? 'Dispatch failed', isError: true);
-      }
-    }
-    unitsCtrl.dispose();
-    emptiesCtrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
-    final pendingGrns = widget.snapshot.grnReceipts.where((g) => g.status == 'Pending').toList();
+    final buId = widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId;
+    final pendingReceipts = widget.snapshot.grnReceipts.where((g) => g.status == 'Pending').toList();
     final pendingRestocks = widget.snapshot.restockTransfers
         .where((r) => r.status == 'Pending' || r.status == 'Dispatched')
         .toList();
-    final pendingApprovalProductIds = {
-      ...pendingGrns.map((g) => g.barProductId),
-      ...pendingRestocks.map((r) => r.barProductId),
-    };
 
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.canManageGrnAndRestock && buId != null)
+          DailyStockSheet(
+            key: ValueKey(widget.snapshot),
+            snapshot: widget.snapshot, unit: buId, sw: sw,
+            refresh: widget.onRefresh, notify: widget.onNotify,
+            closeShift: widget.onCloseShift,
+            receive: () => BarReceiveStockTab.openReceivePanel(
+              context: context, snapshot: widget.snapshot, businessUnitId: buId,
+              isSwahili: sw, onRefresh: widget.onRefresh, onNotify: widget.onNotify,
+            ),
+          ),
+        if (widget.canManageGrnAndRestock && (pendingReceipts.isNotEmpty || pendingRestocks.isNotEmpty)) ...[
+          _buildPendingStrip(sw, pendingReceipts, pendingRestocks),
+          const SizedBox(height: AppSpacing.base),
+        ],
+        _buildStockAndMenuView(sw, buId, pendingReceipts, pendingRestocks),
+      ],
+    );
+  }
+
+  Widget _buildPendingStrip(
+    bool sw,
+    List<BarGrnModel> pendingReceipts,
+    List<BarRestockModel> pendingRestocks,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: AppRadius.radiusLg,
+        border: Border.all(color: TrafficLightTone.amber.foreground.withValues(alpha: 0.4)),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          BarClassic.sectionLabel(sw ? 'Inasubiri Idhini ya PIN' : 'Awaiting PIN Approval'),
+          ...pendingReceipts.map((g) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    MagiqueStatusBadge.trafficLight(
+                      status: sw ? 'Mzigo Mpya' : 'Incoming',
+                      tone: TrafficLightTone.amber,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${g.productName} (${g.totalUnits}) · ${g.supplierName}${g.invoiceAttachmentName != null ? ' · 📎 ${g.invoiceAttachmentName}' : ''}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _reviewReceipt(g, false),
+                      child: Text(sw ? 'Kataa' : 'Reject', style: TextStyle(color: TrafficLightTone.red.foreground, fontSize: 12)),
+                    ),
+                    const SizedBox(width: 4),
+                    ElevatedButton(
+                      onPressed: () => _reviewReceipt(g, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: TrafficLightTone.green.foreground,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      ),
+                      child: Text(sw ? 'Idhinisha' : 'Approve', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              )),
+          ...pendingRestocks.map((r) {
+            final isDispatched = r.status == 'Dispatched';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  MagiqueStatusBadge.trafficLight(
+                    status: isDispatched ? (sw ? 'Njiani' : 'In Transit') : (sw ? 'Jaza Kaunta' : 'Restock'),
+                    tone: isDispatched ? TrafficLightTone.amber : TrafficLightTone.red,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isDispatched
+                          ? '${r.productName} (${r.issuedUnits} → ${r.stationName})'
+                          : '${r.productName} (${r.requestedUnits} → ${r.stationName})',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    ),
+                  ),
+                  if (isDispatched)
+                    MagiqueStatusBadge.trafficLight(status: sw ? 'Inasubiri' : 'Waiting', tone: TrafficLightTone.amber)
+                  else
+                    ElevatedButton(
+                      onPressed: () => _fulfillRestockDialog(r),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      ),
+                      child: Text(sw ? 'Toa Stoo' : 'Dispatch', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStockAndMenuView(
+    bool sw,
+    String? buId,
+    List<BarGrnModel> pendingReceipts,
+    List<BarRestockModel> pendingRestocks,
+  ) {
     final allProducts = widget.snapshot.products;
-    final lowCount = allProducts.where((p) => p.needsRestock).length;
+    final lowItems = allProducts.where((p) => p.needsRestock).toList();
     final healthyCount = allProducts.where((p) => !p.needsRestock && !p.isPortion).length;
-    final approvalsCount = pendingGrns.length + pendingRestocks.length;
+    final approvalsCount = pendingReceipts.length + pendingRestocks.length;
+    final pendingIds = {...pendingReceipts.map((g) => g.barProductId), ...pendingRestocks.map((r) => r.barProductId)};
     final tableCount = widget.snapshot.zones.fold<int>(0, (s, z) => s + z.tables.length);
 
     final products = allProducts.where((p) {
       if (_stationFilterId != null && p.defaultStationId != _stationFilterId) return false;
       if (_statusFilter == 'healthy' && (p.needsRestock || p.isPortion)) return false;
       if (_statusFilter == 'low' && !p.needsRestock) return false;
-      if (_statusFilter == 'approvals' && !pendingApprovalProductIds.contains(p.id)) return false;
+      if (_statusFilter == 'approvals' && !pendingIds.contains(p.id)) return false;
       return true;
     }).toList();
-
-    final buId = widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // LAYER 2: INTERACTIVE 4-CARD STATUS KPI STRIP (Matches Asset Master Layout)
         MagiqueInteractiveKpiStrip(
           cards: [
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Jumla ya Bidhaa' : 'Total Catalog SKUs',
+              label: sw ? 'Bidhaa Zote' : 'All Items',
               value: '${allProducts.length}',
               subtitle: sw
                   ? 'Kaunta ${widget.snapshot.stations.length} · Meza $tableCount'
@@ -367,118 +493,39 @@ class _StockRestockTabState extends State<StockRestockTab> {
               onTap: () => setState(() => _statusFilter = 'all'),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Stoo Salama Kaunta' : 'In Counter Stock',
+              label: sw ? 'Stoo Salama' : 'In Stock',
               value: '$healthyCount',
               icon: Icons.check_circle_outline_rounded,
-              iconColor: AppColors.successGreen,
-              iconBg: AppColors.successBg,
+              iconColor: TrafficLightTone.green.foreground,
+              iconBg: TrafficLightTone.green.background,
               isSelected: _statusFilter == 'healthy',
               onTap: () => setState(() => _statusFilter = _statusFilter == 'healthy' ? 'all' : 'healthy'),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Stoo Chini / Imeisha' : 'Low / Out of Stock',
-              value: '$lowCount',
-              badgeText: lowCount > 0 ? (sw ? 'JAZA' : 'RESTOCK') : null,
-              badgeColor: AppColors.dangerRed,
+              label: sw ? 'Stoo Chini' : 'Low Stock',
+              value: '${lowItems.length}',
+              badgeText: lowItems.isNotEmpty ? (sw ? 'JAZA' : 'LOW') : null,
+              badgeColor: TrafficLightTone.red.foreground,
               icon: Icons.warning_amber_rounded,
-              iconColor: lowCount > 0 ? AppColors.dangerRed : AppColors.textMuted,
-              iconBg: lowCount > 0 ? AppColors.dangerBg : AppColors.subtleSurface,
+              iconColor: lowItems.isNotEmpty ? TrafficLightTone.red.foreground : AppColors.textMuted,
+              iconBg: lowItems.isNotEmpty ? TrafficLightTone.red.background : AppColors.subtleSurface,
               isSelected: _statusFilter == 'low',
               onTap: () => setState(() => _statusFilter = _statusFilter == 'low' ? 'all' : 'low'),
             ),
             MagiqueInteractiveKpiCard(
-              label: sw ? 'Zinasubiri Idhini' : 'Pending Approvals',
+              label: sw ? 'Inasubiri PIN' : 'Pending PIN',
               value: '$approvalsCount',
               badgeText: approvalsCount > 0 ? 'PIN' : null,
-              badgeColor: AppColors.warningAmber,
+              badgeColor: TrafficLightTone.amber.foreground,
               icon: Icons.fact_check_outlined,
-              iconColor: AppColors.warningAmber,
-              iconBg: AppColors.warningBg,
+              iconColor: TrafficLightTone.amber.foreground,
+              iconBg: TrafficLightTone.amber.background,
               isSelected: _statusFilter == 'approvals',
               onTap: () => setState(() => _statusFilter = _statusFilter == 'approvals' ? 'all' : 'approvals'),
             ),
           ],
         ),
         const SizedBox(height: AppSpacing.base),
-
-        // Pending Approvals Strip (Shown when GRNs or Restocks await PIN)
-        if (widget.canManageGrnAndRestock && (pendingGrns.isNotEmpty || pendingRestocks.isNotEmpty)) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.cardSurface,
-              borderRadius: AppRadius.radiusLg,
-              border: Border.all(color: AppColors.warningAmber.withValues(alpha: 0.4)),
-              boxShadow: AppShadows.card,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                BarClassic.sectionLabel(sw ? 'Zinazosubiri Idhini (GRN & Restock)' : 'Pending Approvals (GRN & Restock)'),
-                ...pendingGrns.map((g) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          BarClassic.tag('GRN', bg: AppColors.warningBg, fg: AppColors.warningAmber),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${g.grnNumber} · ${g.productName} (${g.cratesReceived}cr + ${g.looseUnitsReceived} = ${g.totalUnits}) · ${g.supplierName}',
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                            ),
-                          ),
-                          TextButton(onPressed: () => _reviewGrn(g, false), child: Text(sw ? 'Kataa' : 'Reject', style: const TextStyle(color: AppColors.dangerRed, fontSize: 12))),
-                          const SizedBox(width: 4),
-                          ElevatedButton(
-                            onPressed: () => _reviewGrn(g, true),
-                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white, elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
-                            child: Text(sw ? 'Idhinisha (PIN)' : 'Approve (PIN)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          ),
-                        ],
-                      ),
-                    )),
-                ...pendingRestocks.map((r) {
-                  final isDispatched = r.status == 'Dispatched';
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        BarClassic.tag(
-                          isDispatched ? 'IN TRANSIT' : 'RESTOCK',
-                          bg: isDispatched ? AppColors.warningBg : AppColors.primaryBlueTint,
-                          fg: isDispatched ? AppColors.warningAmber : AppColors.primaryBlue,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            isDispatched
-                                ? '${r.transferCode} · ${r.productName} (${r.issuedUnits} units → ${r.stationName})${r.dispatchedByName != null ? ' · Dispatched by ${r.dispatchedByName}' : ''}'
-                                : '${r.transferCode} · ${r.productName} (${r.requestedUnits} units → ${r.stationName})',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                          ),
-                        ),
-                        if (isDispatched)
-                          BarClassic.tag(
-                            sw ? 'Inasubiri Bartender' : 'Awaiting Bartender',
-                            bg: AppColors.warningBg,
-                            fg: AppColors.warningAmber,
-                            borderColor: AppColors.warningAmber.withValues(alpha: 0.35),
-                          )
-                        else
-                          ElevatedButton(
-                            onPressed: () => _fulfillRestockDialog(r),
-                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white, elevation: 0, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6)),
-                            child: Text(sw ? 'Toa Stoo (PIN)' : 'Dispatch (PIN)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                          ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.base),
-        ],
 
         if (widget.snapshot.products.isEmpty && widget.snapshot.stations.isEmpty) ...[
           BarStarterSetupCard(
@@ -490,66 +537,32 @@ class _StockRestockTabState extends State<StockRestockTab> {
           const SizedBox(height: AppSpacing.base),
         ],
 
-        // LAYER 3: UNIVERSAL SEARCH, COMMAND & COUNTER FILTER DATA TABLE
         MagiqueDataTable<BarCatalogItem>(
           items: products,
           itemId: (p) => p.id,
-          title: sw ? 'Katalogi ya Stoo & Kaunta' : 'Two-Tier Stock & Counter Registry',
+          title: sw ? 'Menyu & Stoo' : 'Menu & Stock',
           isSwahili: sw,
           showDensityToggle: true,
-          toolbarActions: widget.canManageGrnAndRestock
-              ? [
-                  OutlinedButton.icon(
-                    onPressed: widget.snapshot.products.isEmpty
-                        ? () => widget.onNotify(
-                              sw ? 'Sajili kwanza bidhaa angalau moja kabla ya kupokea GRN.' : 'Add at least one item before receiving stock (GRN).',
-                              isError: true,
-                            )
-                        : () => BarGrnDialog.show(
-                              context: context,
-                              products: widget.snapshot.products.where((p) => !p.isPortion).toList(),
-                              isSwahili: sw,
-                              onSuccess: widget.onRefresh,
-                              onNotify: widget.onNotify,
-                            ),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.borderLight),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    icon: const Icon(Icons.local_shipping_outlined, size: 15),
-                    label: Text(
-                      sw ? 'Pokea Mzigo (GRN)' : 'Receive Stock (GRN)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: buId == null
-                        ? null
-                        : () => BarSetupStationTableDialog.show(
-                              context: context,
-                              businessUnitId: buId,
-                              isSwahili: sw,
-                              onSuccess: widget.onRefresh,
-                              onNotify: widget.onNotify,
-                            ),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.textPrimary,
-                      side: const BorderSide(color: AppColors.borderLight),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    icon: const Icon(Icons.storefront_outlined, size: 15),
-                    label: Text(
-                      sw ? 'Kaunta & Meza (${widget.snapshot.stations.length})' : 'Counters & Tables (${widget.snapshot.stations.length})',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ]
-              : const [],
+          toolbarActions: [
+            if (lowItems.isNotEmpty)
+              ElevatedButton.icon(
+                onPressed: _isBulkRestocking ? null : () => _restockAllLow(lowItems),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.bolt_rounded, size: 15),
+                label: Text(
+                  _isBulkRestocking
+                      ? '...'
+                      : (sw ? 'Jaza Zote (${lowItems.length})' : 'Restock All (${lowItems.length})'),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+          ],
           filterBar: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -558,7 +571,7 @@ class _StockRestockTabState extends State<StockRestockTab> {
                   padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
                     showCheckmark: false,
-                    label: Text(sw ? 'Kaunta Zote' : 'All Counters', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    label: Text(sw ? 'Zote' : 'All', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                     selected: _stationFilterId == null,
                     onSelected: (_) => setState(() => _stationFilterId = null),
                     selectedColor: AppColors.primaryBlue,
@@ -572,7 +585,7 @@ class _StockRestockTabState extends State<StockRestockTab> {
                       showCheckmark: false,
                       label: Text(s.name, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                       selected: _stationFilterId == s.id,
-                      onSelected: (_) => setState(() => _stationFilterId = s.id),
+                      onSelected: (_) => setState(() => _stationFilterId = _stationFilterId == s.id ? null : s.id),
                       selectedColor: AppColors.primaryBlue,
                       labelStyle: TextStyle(color: _stationFilterId == s.id ? Colors.white : AppColors.textPrimary),
                     ),
@@ -580,161 +593,141 @@ class _StockRestockTabState extends State<StockRestockTab> {
               ],
             ),
           ),
-          onClearExternalFilters: (_stationFilterId != null || _statusFilter != 'all')
-              ? () => setState(() {
-                    _stationFilterId = null;
-                    _statusFilter = 'all';
-                  })
-              : null,
-          searchHint: sw ? 'Tafuta kinywaji, msimbo au counter...' : 'Search product, SKU or counter...',
+          searchHint: sw ? 'Tafuta kinywaji, chakula, au stoo...' : 'Search item or counter...',
           searchMatcher: (p, q) =>
               p.name.toLowerCase().contains(q) ||
               p.code.toLowerCase().contains(q) ||
-              p.stationName.toLowerCase().contains(q) ||
-              p.category.toLowerCase().contains(q),
-          availablePageSizes: const [10, 20, 50],
-                initialPageSize: 10,
-                emptyTitle: sw
-                    ? 'Hakuna bidhaa kwenye orodha ya stoo.'
-                    : 'No bar stock products found.',
-                emptySubtitle: sw
-                    ? 'Sajili bidhaa mpya au badilisha vichujio kuona bidhaa zilizopo.'
-                    : 'Add an item or clear active filters to view catalog inventory.',
-                onRowTap: (p) => _showProductDetailDrawer(context, p, sw),
-                columns: [
-                  MagiqueTableColumn<BarCatalogItem>(
-                    id: 'item',
-                    label: sw ? 'BIDHAA & COUNTER' : 'ITEM & COUNTER',
-                    sortable: true,
-                    comparator: (a, b) => a.name.compareTo(b.name),
-                    cellBuilder: (ctx, p) => Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.name,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: BarClassic.ink,
-                          ),
-                        ),
-                        Text(
-                          '${p.code} · ${p.stationName}',
-                          style: const TextStyle(fontSize: 11, color: BarClassic.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  MagiqueTableColumn<BarCatalogItem>(
-                    id: 'mode',
-                    label: sw ? 'AINA' : 'MODE',
-                    sortable: true,
-                    comparator: (a, b) => a.unitType.compareTo(b.unitType),
-                    cellBuilder: (ctx, p) => BarClassic.tag(
-                      p.isCrateAndUnit
-                          ? 'Kreti (${p.unitsPerCrate})'
-                          : p.isBottleAndTot
-                              ? 'BTL / ${p.totsPerBottle} Tots'
-                              : p.unitType,
-                    ),
-                  ),
-                  MagiqueTableColumn<BarCatalogItem>(
-                    id: 'main_store',
-                    label: sw ? 'STOO KUU' : 'MAIN STORE',
-                    sortable: true,
-                    comparator: (a, b) => a.mainStoreFormatted.compareTo(b.mainStoreFormatted),
-                    cellBuilder: (ctx, p) => Text(
-                      p.mainStoreFormatted,
-                      style: AppTypography.tabularStyle(fontSize: 12.5),
-                    ),
-                  ),
-                  MagiqueTableColumn<BarCatalogItem>(
-                    id: 'counter',
-                    label: sw ? 'KAUNTA' : 'COUNTER',
-                    sortable: true,
-                    comparator: (a, b) => a.counterStockFormatted.compareTo(b.counterStockFormatted),
-                    cellBuilder: (ctx, p) => Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          p.counterStockFormatted,
-                          style: AppTypography.tabularStyle(
-                            fontSize: 12.5,
-                            color: p.needsRestock ? AppColors.dangerRed : BarClassic.ink,
-                          ),
-                        ),
-                        if (p.emptyBottlesOnHand > 0) ...[
-                          const SizedBox(width: 6),
-                          BarClassic.tag('${p.emptyBottlesOnHand} empty'),
-                        ],
-                      ],
-                    ),
-                  ),
-                  MagiqueTableColumn<BarCatalogItem>(
-                    id: 'price',
-                    label: sw ? 'BEI' : 'PRICE',
-                    numeric: true,
-                    sortable: true,
-                    comparator: (a, b) => a.priceTzs.compareTo(b.priceTzs),
-                    cellBuilder: (ctx, p) => Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          BarClassic.tzs(p.priceTzs),
-                          style: AppTypography.tabularStyle(fontSize: 12.5),
-                        ),
-                        if (p.allowTotSale && p.totSellingPriceTzs > 0)
-                          Text(
-                            'Tot: ${BarClassic.tzs(p.totSellingPriceTzs)}',
-                            style: const TextStyle(fontSize: 10.5, color: BarClassic.muted),
-                          ),
-                      ],
-                    ),
-                  ),
-                  MagiqueTableColumn<BarCatalogItem>(
-                    id: 'actions',
-                    label: sw ? 'HATUA' : 'ACTIONS',
-                    isActionColumn: true,
-                    cellBuilder: (ctx, p) => p.isPortion
-                        ? const Text('—', style: TextStyle(color: BarClassic.muted))
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (widget.canManageGrnAndRestock)
-                                TextButton(
-                                  onPressed: () => _openGrnDialog(p),
-                                  child: Text(
-                                    sw ? '+ GRN' : '+ GRN',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primaryBlue,
-                                    ),
-                                  ),
-                                ),
-                              OutlinedButton(
-                                onPressed: () => _requestRestockDialog(p),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  side: const BorderSide(color: AppColors.borderLight),
-                                ),
-                                child: Text(
-                                  sw ? 'Restock' : 'Restock',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
+              p.stationName.toLowerCase().contains(q),
+          onRowTap: (p) => _showProductDetailDrawer(context, p, sw),
+          mobileCardBuilder: (ctx, p) => _buildMobileItemCard(p, sw),
+          columns: [
+            MagiqueTableColumn<BarCatalogItem>(
+              id: 'product',
+              label: sw ? 'BIDHAA' : 'ITEM',
+              sortable: true,
+              comparator: (a, b) => a.name.compareTo(b.name),
+              cellBuilder: (ctx, p) => Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: AppColors.textPrimary)),
+                  Text('${p.code} · ${p.stationName}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                 ],
               ),
+            ),
+            MagiqueTableColumn<BarCatalogItem>(
+              id: 'main_store',
+              label: sw ? 'STOO KUU' : 'MAIN STORE',
+              numeric: true,
+              sortable: true,
+              comparator: (a, b) => a.mainStoreUnits.compareTo(b.mainStoreUnits),
+              cellBuilder: (ctx, p) => p.isPortion
+                  ? const Text('—', style: TextStyle(color: AppColors.textMuted))
+                  : Text(p.mainStoreFormatted, style: AppTypography.tabularStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+            MagiqueTableColumn<BarCatalogItem>(
+              id: 'counter',
+              label: sw ? 'KAUNTA' : 'COUNTER',
+              numeric: true,
+              sortable: true,
+              comparator: (a, b) => a.counterSealedUnits.compareTo(b.counterSealedUnits),
+              cellBuilder: (ctx, p) => p.isPortion
+                  ? Text(sw ? 'Jikoni' : 'Kitchen', style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted))
+                  : Text(
+                      p.counterStockFormatted,
+                      style: AppTypography.tabularStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: p.needsRestock ? TrafficLightTone.red.foreground : AppColors.textPrimary,
+                      ),
+                    ),
+            ),
+            MagiqueTableColumn<BarCatalogItem>(
+              id: 'price',
+              label: sw ? 'BEI' : 'PRICE',
+              numeric: true,
+              sortable: true,
+              comparator: (a, b) => a.priceTzs.compareTo(b.priceTzs),
+              cellBuilder: (ctx, p) => Text(
+                BarClassic.tzs(p.priceTzs),
+                style: AppTypography.tabularStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+            MagiqueTableColumn<BarCatalogItem>(
+              id: 'action',
+              label: sw ? 'HATUA' : 'ACTION',
+              cellBuilder: (ctx, p) {
+                if (p.isPortion) return const Text('—', style: TextStyle(color: AppColors.textMuted));
+                if (p.needsRestock) {
+                  return ElevatedButton(
+                    onPressed: () => _requestRestockDialog(p),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryBlue,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    ),
+                    child: Text(sw ? 'Jaza Kaunta' : 'Restock', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  );
+                }
+                if (!widget.canManageGrnAndRestock) {
+                  return const Text('—', style: TextStyle(color: AppColors.textMuted));
+                }
+                return OutlinedButton(
+                  onPressed: () => BarReceiveStockTab.openReceivePanel(
+                    context: context,
+                    snapshot: widget.snapshot,
+                    businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
+                    isSwahili: sw,
+                    onRefresh: widget.onRefresh,
+                    onNotify: widget.onNotify,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    side: const BorderSide(color: AppColors.borderLight),
+                  ),
+                  child: Text(sw ? '+ Pokea' : '+ Receive', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                );
+              },
+            ),
+          ],
+        ),
       ],
+    );
+  }
+
+  Widget _buildMobileItemCard(BarCatalogItem p, bool sw) {
+    return Container(
+      padding: AppSpacing.paddingBase,
+      decoration: BoxDecoration(
+        color: AppColors.cardSurface,
+        borderRadius: AppRadius.radiusLg,
+        border: Border.all(color: AppColors.borderLight),
+        boxShadow: AppShadows.card,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppColors.textPrimary)),
+                const SizedBox(height: 2),
+                Text(
+                  '${sw ? 'Stoo' : 'Store'}: ${p.mainStoreFormatted} · ${sw ? 'Kaunta' : 'Counter'}: ${p.counterStockFormatted}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          if (!p.isPortion)
+            ElevatedButton(
+              onPressed: () => _requestRestockDialog(p),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white, elevation: 0),
+              child: Text(sw ? 'Jaza' : 'Restock', style: const TextStyle(fontSize: 12)),
+            ),
+        ],
+      ),
     );
   }
 
@@ -745,50 +738,33 @@ class _StockRestockTabState extends State<StockRestockTab> {
       subtitle: '${p.code} · ${p.stationName}',
       icon: Icons.local_bar_rounded,
       iconColor: AppColors.primaryBlue,
-      badge: BarClassic.tag(
-        p.needsRestock ? (sw ? 'Stoo Chini' : 'Low Counter Stock') : (sw ? 'Inapatikana' : 'In Stock'),
-        bg: p.needsRestock ? AppColors.dangerBg : AppColors.successBg,
-        fg: p.needsRestock ? AppColors.dangerRed : AppColors.successGreen,
+      badge: MagiqueStatusBadge.trafficLight(
+        status: p.needsRestock ? (sw ? 'Stoo Chini' : 'Low Stock') : (sw ? 'Stoo Salama' : 'In Stock'),
+        tone: p.needsRestock ? TrafficLightTone.red : TrafficLightTone.green,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MagiqueDetailSection(
-            title: sw ? 'Muhtasari wa Stoo (Two-Tier)' : 'Two-Tier Stock Levels',
+            title: sw ? 'Stoo' : 'Stock Levels',
             children: [
+              MagiqueDetailKeyValueRow(label: sw ? 'Stoo Kuu' : 'Main Store', value: p.mainStoreFormatted, isTabular: true),
               MagiqueDetailKeyValueRow(
-                label: sw ? 'Stoo Kuu (Main Store)' : 'Main Store Stock',
-                value: p.mainStoreFormatted,
-                isTabular: true,
-              ),
-              MagiqueDetailKeyValueRow(
-                label: sw ? 'Stoo ya Kaunta (Counter)' : 'Counter Stock',
+                label: sw ? 'Kaunta' : 'Counter',
                 value: p.counterStockFormatted,
                 isTabular: true,
-                valueColor: p.needsRestock ? AppColors.dangerRed : AppColors.textPrimary,
+                valueColor: p.needsRestock ? TrafficLightTone.red.foreground : TrafficLightTone.green.foreground,
               ),
-              MagiqueDetailKeyValueRow(
-                label: sw ? 'Chupa Tupu (Empties)' : 'Empty Bottles on Hand',
-                value: '${p.emptyBottlesOnHand}',
-                isTabular: true,
-              ),
+              MagiqueDetailKeyValueRow(label: sw ? 'Chupa Tupu' : 'Empty Bottles', value: '${p.emptyBottlesOnHand}', isTabular: true),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
           MagiqueDetailSection(
-            title: sw ? 'Bei & Vipimo' : 'Pricing & Unit Configuration',
+            title: sw ? 'Bei' : 'Prices',
             children: [
-              MagiqueDetailKeyValueRow(
-                label: sw ? 'Bei ya Kuuza' : 'Unit Selling Price',
-                value: BarClassic.tzs(p.priceTzs),
-                isTabular: true,
-              ),
+              MagiqueDetailKeyValueRow(label: sw ? 'Bei ya Kuuza' : 'Sell Price', value: BarClassic.tzs(p.priceTzs), isTabular: true),
               if (p.allowTotSale && p.totSellingPriceTzs > 0)
-                MagiqueDetailKeyValueRow(
-                  label: sw ? 'Bei ya Tot (35ml)' : 'Tot Selling Price',
-                  value: BarClassic.tzs(p.totSellingPriceTzs),
-                  isTabular: true,
-                ),
+                MagiqueDetailKeyValueRow(label: sw ? 'Bei ya Tot' : 'Tot Price', value: BarClassic.tzs(p.totSellingPriceTzs), isTabular: true),
             ],
           ),
         ],
@@ -800,20 +776,24 @@ class _StockRestockTabState extends State<StockRestockTab> {
                 OutlinedButton(
                   onPressed: () {
                     Navigator.of(context).pop();
-                    _openGrnDialog(p);
+                    BarReceiveStockTab.openReceivePanel(
+                      context: context,
+                      snapshot: widget.snapshot,
+                      businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
+                      isSwahili: sw,
+                      onRefresh: widget.onRefresh,
+                      onNotify: widget.onNotify,
+                    );
                   },
-                  child: Text(sw ? '+ Pokea Stoo (GRN)' : '+ Log GRN Delivery'),
+                  child: Text(sw ? '+ Pokea Mzigo' : '+ Receive Stock'),
                 ),
               ElevatedButton(
                 onPressed: () {
                   Navigator.of(context).pop();
                   _requestRestockDialog(p);
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryBlue,
-                  foregroundColor: Colors.white,
-                ),
-                child: Text(sw ? 'Hamishia Kaunta (Restock)' : 'Restock Counter'),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
+                child: Text(sw ? 'Jaza Kaunta' : 'Restock'),
               ),
             ],
     );

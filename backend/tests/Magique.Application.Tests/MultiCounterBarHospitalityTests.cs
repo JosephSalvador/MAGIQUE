@@ -124,9 +124,18 @@ public class MultiCounterBarHospitalityTests
 
         // 3. Cashier confirms M-Pesa payment -> ALL 4 tickets unlock to Queued!
         var payHandler = new RecordBarOrderPaymentCommandHandler(db);
+        foreach (var attempt in new[] {
+            new RecordBarOrderPaymentCommand(order.Id, 124001m, "Cash", null, manager.Id),
+            new RecordBarOrderPaymentCommand(order.Id, 100m, "M-Pesa", " ", manager.Id),
+            new RecordBarOrderPaymentCommand(order.Id, 100m, "Unknown", null, manager.Id)
+        })
+            await Assert.ThrowsAsync<InvalidOperationException>(() => payHandler.Handle(attempt, CancellationToken.None));
+
         var paidOrder = await payHandler.Handle(new RecordBarOrderPaymentCommand(
             order.Id, 124000m, "M-Pesa", "MPESA-99182", manager.Id), CancellationToken.None);
 
+        await Assert.ThrowsAsync<InvalidOperationException>(() => payHandler.Handle(
+            new RecordBarOrderPaymentCommand(order.Id, 1m, "Cash", null, manager.Id), CancellationToken.None));
         Assert.Equal("Paid", paidOrder.PaymentStatus);
         Assert.All(paidOrder.Tickets, t => Assert.Equal("Queued", t.Status));
 
@@ -232,6 +241,10 @@ public class MultiCounterBarHospitalityTests
         Assert.Equal(520, sheet[0].EmptyBottleWeightGrams);
 
         var handoverHandler = new CompleteBlindShiftHandoverCommandHandler(db, CreateAudit(db));
+        var duplicate = new BlindShiftLineInput(hennessy.Id, 3, 0, "VisualSlider", 0m, null);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handoverHandler.Handle(
+            new CompleteBlindShiftHandoverCommand(stnSpirits.Id, [duplicate, duplicate], null, null, null, manager.Id),
+            CancellationToken.None));
         var result = await handoverHandler.Handle(new CompleteBlindShiftHandoverCommand(
             stnSpirits.Id,
             new List<BlindShiftLineInput>
@@ -247,5 +260,261 @@ public class MultiCounterBarHospitalityTests
         Assert.False(result.Lines[0].WithinTolerance);
         Assert.Equal(187500m, result.TotalVarianceCostTzs);   // 1.25 * 150,000
         Assert.Equal(350000m, result.TotalVarianceRetailTzs); // 1.25 * 280,000
+    }
+
+    [Fact]
+    public async Task WalkIn_TableFree_MultiTab_AppendRound_And_MoveTable_KeepBillsSeparate()
+    {
+        using var db = CreateDb();
+        var (buId, manager, _, _, _, _, _, vipTable1, kili, _, kuku, _) = await SeedLoungeAsync(db);
+
+        // Add VIP-02 to the same VIP zone using 1-tap AddSingleVenueTableCommand
+        var addTbl = new AddSingleVenueTableCommandHandler(db);
+        var vipTable2 = await addTbl.Handle(new AddSingleVenueTableCommand(vipTable1.VenueZoneId, "VIP-02", 6, manager.Id), CancellationToken.None);
+        Assert.Equal("VIP-02", vipTable2.Label);
+
+        var createOrder = new CreateBarOrderCommandHandler(db);
+
+        // 1. Regular Table-Free Walk-In order (VenueTableId == null)
+        var walkIn = await createOrder.Handle(new CreateBarOrderCommand(
+            buId, null, "Juma Walk-In", "PayFirst",
+            new List<CreateBarOrderItemInput> { new(kili.Id, null, "WholeUnit", 2) },
+            manager.Id), CancellationToken.None);
+        Assert.Null(walkIn.VenueTableId);
+        Assert.Equal("Juma Walk-In", walkIn.TableOrTabLabel);
+
+        // 2. Friend A opens a tab on VIP-02, Guest B opens a tab on VIP-01
+        var friendATab = await createOrder.Handle(new CreateBarOrderCommand(
+            buId, vipTable2.Id, "Friend A", null,
+            new List<CreateBarOrderItemInput> { new(kili.Id, null, "WholeUnit", 3) },
+            manager.Id), CancellationToken.None);
+
+        var guestBTab = await createOrder.Handle(new CreateBarOrderCommand(
+            buId, vipTable1.Id, "Guest B", null,
+            new List<CreateBarOrderItemInput> { new(kuku.Id, null, "Portion", 1) },
+            manager.Id), CancellationToken.None);
+
+        // 3. Guest B appends another round to their existing tab
+        var appended = await createOrder.Handle(new CreateBarOrderCommand(
+            buId, vipTable1.Id, null, null,
+            new List<CreateBarOrderItemInput> { new(kili.Id, null, "WholeUnit", 2) },
+            manager.Id,
+            ActiveOrderId: guestBTab.Id), CancellationToken.None);
+        Assert.Equal(guestBTab.Id, appended.Id);
+        Assert.Equal(47000m, appended.TotalAmountTzs); // 35,000 + 2*6,000
+
+        // 4. Guest B moves to sit with Friend A at VIP-02 -> Move Tab keeps BOTH tabs separate on VIP-02!
+        var moveHandler = new MoveBarOrderTableCommandHandler(db);
+        var moved = await moveHandler.Handle(new MoveBarOrderTableCommand(guestBTab.Id, vipTable2.Id, "Guest B", manager.Id), CancellationToken.None);
+        Assert.Equal(vipTable2.Id, moved.VenueTableId);
+
+        var ws = await new GetBarWorkspaceQueryHandler(db).Handle(new GetBarWorkspaceQuery(buId), CancellationToken.None);
+        var vip2Dto = ws.Zones.SelectMany(z => z.Tables).First(t => t.Id == vipTable2.Id);
+        var vip1Dto = ws.Zones.SelectMany(z => z.Tables).First(t => t.Id == vipTable1.Id);
+        Assert.Equal(2, vip2Dto.ActiveTabs!.Count);
+        Assert.Equal(18000m + 47000m, vip2Dto.ActiveTabTotalTzs);
+        Assert.Empty(vip1Dto.ActiveTabs!);
+        Assert.Equal("Free", vip1Dto.FloorStatus);
+    }
+
+    [Fact]
+    public async Task GuestQrHub_BillLookup_StandaloneBarGuestCrm_And_VoucherRedemption_WorkWithoutInvoices()
+    {
+        using var db = CreateDb();
+        var (buId, manager, stnBeer, _, _, _, _, vipTable, kili, _, _, _) = await SeedLoungeAsync(db);
+
+        // Configure venue Wi-Fi, Lipa Namba & Loyalty
+        var cfgHandler = new UpsertBarVenueGuestConfigCommandHandler(db);
+        var cfg = await cfgHandler.Handle(new UpsertBarVenueGuestConfigCommand(
+            buId, "Magique VIP Lounge", "Magique_5G", "lounge2026", "551122", "Magique Lounge",
+            "https://g.page/r/magique/review", 9, "Free Beer", false), CancellationToken.None);
+
+        // Guest joins Loyalty via General Venue QR (works even in table-free area)
+        var upsertGuest = new UpsertBarGuestCommandHandler(db);
+        var guest = await upsertGuest.Handle(new UpsertBarGuestCommand(
+            buId, "Asha Ramadhani", "+255 712 345 678", "asha@example.com", 12, 15, true), CancellationToken.None);
+        Assert.Equal("+255712345678", guest.PhoneNumber);
+
+        // Guest opens hub from VIP table QR, pings waiter, and submits emoji feedback
+        var hub = await new GetGuestHubQueryHandler(db).Handle(new GetGuestHubQuery(vipTable.QrToken), CancellationToken.None);
+        Assert.Equal("VIP-01", hub.TableLabel);
+        Assert.Equal("Magique_5G", hub.WifiSsid);
+        await new SubmitGuestServicePingCommandHandler(db).Handle(new SubmitGuestServicePingCommand(vipTable.QrToken, "CallWaiter"), CancellationToken.None);
+        Assert.True((await db.VenueTables.FirstAsync(t => t.Id == vipTable.Id)).WaiterCallRequested);
+        await new SubmitGuestFeedbackCommandHandler(db).Handle(new SubmitGuestFeedbackCommand(vipTable.QrToken, 1, "Music too loud"), CancellationToken.None);
+        Assert.Single(db.BarGuestFeedbacks);
+
+        // Create an Open Tab attached to Asha on VIP-01
+        var order = await new CreateBarOrderCommandHandler(db).Handle(new CreateBarOrderCommand(
+            buId, vipTable.Id, "VIP-01", null,
+            new List<CreateBarOrderItemInput> { new(kili.Id, null, "WholeUnit", 4) },
+            manager.Id, BarGuestProfileId: guest.Id), CancellationToken.None);
+
+        // Issue a 5,000 TZS Birthday Voucher and redeem it at Cashier
+        var voucher = await new CreateBarOfferVoucherCommandHandler(db).Handle(new CreateBarOfferVoucherCommand(
+            buId, guest.Id, "BDAY-ASHA", "Birthday Treat", "FixedTzs", 5000m, 14), CancellationToken.None);
+        var discountedOrder = await new RedeemBarOfferVoucherCommandHandler(db).Handle(
+            new RedeemBarOfferVoucherCommand(order.Id, "BDAY-ASHA"), CancellationToken.None);
+        Assert.Equal(5000m, discountedOrder.DiscountTzs);
+        Assert.Equal(19000m, discountedOrder.BalanceDueTzs); // 24,000 - 5,000
+
+        // Guest looks up their bill from General Venue QR using their phone number
+        var foundBills = await new LookupGuestBillQueryHandler(db).Handle(
+            new LookupGuestBillQuery(cfg.VenueQrToken, "0712345678".Replace("0712", "+255712")), CancellationToken.None);
+        Assert.Single(foundBills);
+        Assert.Equal(order.OrderNumber, foundBills[0].OrderNumber);
+        Assert.Equal(19000m, foundBills[0].BalanceDueTzs);
+
+        // Pay order -> table moves to NeedsClearing, guest stamps & spend update, and voucher cannot be reused
+        await new RecordBarOrderPaymentCommandHandler(db).Handle(new RecordBarOrderPaymentCommand(
+            order.Id, 19000m, "M-Pesa", "MP-771", manager.Id), CancellationToken.None);
+
+        var updatedTable = await db.VenueTables.FirstAsync(t => t.Id == vipTable.Id);
+        Assert.Equal(VenueTableFloorStatus.NeedsClearing, updatedTable.FloorStatus);
+
+        var updatedGuest = await db.BarGuestProfiles.FirstAsync(g => g.Id == guest.Id);
+        Assert.Equal(1, updatedGuest.TotalVisits);
+        Assert.Equal(1, updatedGuest.StampCount);
+        Assert.Equal(19000m, updatedGuest.TotalSpentTzs);
+        Assert.Equal("Beer", updatedGuest.FavoriteCategory);
+
+        // Verify zero Finance/ClientProfile rows were touched
+        Assert.Empty(db.ClientProfiles);
+        Assert.Empty(db.Invoices);
+
+        // Reports include hourly breakdown
+        var rep = await new GetBarReportsQueryHandler(db).Handle(new GetBarReportsQuery(buId), CancellationToken.None);
+        Assert.Equal(24, rep.HourlyBreakdown!.Count);
+        Assert.True(rep.HourlyBreakdown.Sum(h => h.OrderCount) >= 1);
+    }
+
+    [Fact]
+    public async Task CashBatch_RequiresIndependentCount_ReservesShortage_AndCannotReplay()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var ct = CancellationToken.None;
+        var collector = Guid.NewGuid();
+        var batch = Guid.NewGuid();
+        var create = new CreateBarOrderCommandHandler(db);
+        var lines = new List<BarCashCustody>();
+        for (var i = 0; i < 2; i++)
+        {
+            var result = await create.Handle(new(seed.buId, null, $"Customer {i}", "PayFirst",
+                [new(seed.kili.Id, null, "WholeUnit", 1)], collector), ct);
+            var order = await db.BarOrders.SingleAsync(x => x.Id == result.Id);
+            order.CashInTransitTzs = 6000;
+            var line = new BarCashCustody { BusinessUnitId = seed.buId, CollectorId = collector,
+                BatchId = batch, OrderId = result.Id, Amount = 6000, SubmittedAt = DateTime.UtcNow };
+            lines.Add(line);
+            db.BarCashCustodies.Add(line);
+        }
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new RecordBarOrderPaymentCommandHandler(db)
+            .Handle(new(lines[0].OrderId, 6000, "Cash", null, seed.manager.Id), ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BarCounterRules.ReceiveAsync(db, seed.buId, batch, collector, 12000, null, ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BarCounterRules.ReceiveAsync(db, seed.buId, batch, seed.manager.Id, 10000, null, ct));
+        Assert.Empty(db.BarOrderPayments);
+        await BarCounterRules.ReceiveAsync(db, seed.buId, batch, seed.manager.Id, 10000,
+            new() { [lines[0].Id] = 6000, [lines[1].Id] = 4000 }, ct);
+        db.ChangeTracker.Clear();
+        Assert.Equal(10000, await db.BarOrderPayments.SumAsync(x => x.AmountTzs));
+        Assert.Equal(2000, await db.BarOrders.SumAsync(x => x.CashInTransitTzs));
+        Assert.Equal(BarTicketStatus.Queued, (await db.BarStationTickets.SingleAsync(x => x.BarOrderId == lines[0].OrderId)).Status);
+        Assert.Equal(BarTicketStatus.AwaitingPayment, (await db.BarStationTickets.SingleAsync(x => x.BarOrderId == lines[1].OrderId)).Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BarCounterRules.ReceiveAsync(db, seed.buId, batch, seed.manager.Id, 12000, null, ct));
+    }
+
+    [Fact]
+    public async Task CreateOrder_RejectsProductWithNoCounterStock()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var product = await db.BarProducts.SingleAsync(p => p.Id == seed.kili.Id);
+        product.FrontBarUnits = 0;
+        product.FrontBarOpenMl = 0;
+        var balance = await db.StationStockBalances.SingleAsync(b =>
+            b.BarProductId == seed.kili.Id && b.BarStationId == seed.stnBeer.Id);
+        balance.SealedUnits = 0;
+        balance.OpenFraction = 0;
+        await db.SaveChangesAsync();
+
+        var handler = new CreateBarOrderCommandHandler(db);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Handle(new CreateBarOrderCommand(
+            seed.buId, null, "Walk-In", null,
+            [new(seed.kili.Id, null, "WholeUnit", 1)], seed.manager.Id), CancellationToken.None));
+
+        Assert.Empty(db.BarOrders);
+        Assert.Empty(db.BarStationTickets);
+    }
+
+    [Fact]
+    public async Task CreditPolicy_GuestIdentityAloneCannotReleaseTicket()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var guest = new BarGuestProfile { BusinessUnitId = seed.buId, FullName = "Credit guest", PhoneNumber = "0700000000" };
+        db.BarGuestProfiles.Add(guest);
+        db.BarCounterPolicies.Add(new BarCounterPolicy
+        {
+            StationId = seed.stnBeer.Id, Mode = "AuthorizedCreditOnly",
+            ManagerId = seed.manager.Id, FromUtc = DateTime.UtcNow.AddHours(-1)
+        });
+        await db.SaveChangesAsync();
+        var order = await new CreateBarOrderCommandHandler(db).Handle(
+            new(seed.buId, null, "Credit", null, [new(seed.kili.Id, null, "WholeUnit", 1)],
+                seed.manager.Id, BarGuestProfileId: guest.Id), CancellationToken.None);
+        var ticket = await db.BarStationTickets.SingleAsync(t => t.BarOrderId == order.Id);
+        Assert.True(ticket.RequiresCreditApproval);
+        Assert.Equal(BarTicketStatus.AwaitingPayment, ticket.Status);
+        Assert.Null(ticket.CreditApprovedBy);
+    }
+
+    [Fact]
+    public async Task DepositPolicy_ReleasesOnlyAfterRequiredAmount()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var ct = CancellationToken.None;
+        db.BarCounterPolicies.Add(new BarCounterPolicy
+        {
+            StationId = seed.stnBeer.Id, Mode = "DepositFirst", DepositMinPercent = 50,
+            ManagerId = seed.manager.Id, FromUtc = DateTime.UtcNow.AddHours(-1),
+            UntilUtc = DateTime.UtcNow.AddHours(2)
+        });
+        await db.SaveChangesAsync(ct);
+        var order = await new CreateBarOrderCommandHandler(db).Handle(new(seed.buId, null, "Counter", null,
+            [new(seed.kili.Id, null, "WholeUnit", 1)], seed.manager.Id), ct);
+        var ticket = await db.BarStationTickets.SingleAsync(t => t.BarOrderId == order.Id, ct);
+        var required = ticket.RequiredPaymentTzs;
+        Assert.True(required > 0);
+        var payments = new RecordBarOrderPaymentCommandHandler(db);
+        await payments.Handle(new(order.Id, required - 1, "Cash", null, seed.manager.Id), ct);
+        Assert.Equal(BarTicketStatus.AwaitingPayment, ticket.Status);
+        await payments.Handle(new(order.Id, 1, "Cash", null, seed.manager.Id), ct);
+        Assert.Equal(BarTicketStatus.Queued, ticket.Status);
+    }
+
+    [Fact]
+    public async Task TemporaryCounterRule_ResistsClientDowngrade_AndExpires()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var ct = CancellationToken.None;
+        var rule = new BarCounterPolicy { StationId = seed.stnBeer.Id, Mode = "PayFirst",
+            ManagerId = seed.manager.Id, FromUtc = DateTime.UtcNow.AddHours(-2), UntilUtc = DateTime.UtcNow.AddHours(2) };
+        db.BarCounterPolicies.Add(rule);
+        await db.SaveChangesAsync();
+        var handler = new CreateBarOrderCommandHandler(db);
+        var order = await handler.Handle(new(seed.buId, null, "Counter", "OpenTab",
+            [new(seed.kili.Id, null, "WholeUnit", 1)], seed.manager.Id), ct);
+        Assert.Equal("AwaitingPayment", Assert.Single(order.Tickets).Status);
+        rule.UntilUtc = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        var modes = await BarCounterRules.ModesAsync(db, [seed.stnBeer], ct);
+        Assert.Equal(seed.stnBeer.DefaultPaymentMode, modes[seed.stnBeer.Id]);
     }
 }

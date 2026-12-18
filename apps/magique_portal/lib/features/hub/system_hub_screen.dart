@@ -5,6 +5,7 @@ import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 
 /// Intelligent Minimalist Workspace Screen — Adaptive Role-Aware App Launcher.
 /// Intelligently displays only the apps, metrics, and permissions relevant to the logged-in user role,
@@ -89,14 +90,18 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
     final searchQuery = _searchCtrl.text.trim().toLowerCase();
 
-    // App Launcher Definitions
+    // App Launcher Definitions (icon-first, 1-3 word labels, traffic-light status badges)
     final allApps = <_MinimalAppModel>[
       if (authorizedModules.contains(AppModule.executiveDashboard))
         _MinimalAppModel(
           module: AppModule.executiveDashboard,
           category: 'finance',
           title: s.menuExecutiveDashboard,
-          liveMetric: paidRevenue > 0 ? formatTzs(paidRevenue) : (isSwahili ? 'Hakuna Madeni' : 'TZS 0 Revenue'),
+          liveMetric: paidRevenue > 0 ? formatTzs(paidRevenue) : 'TZS 0',
+          statusLabel: paidRevenue > 0
+              ? (isSwahili ? 'Hai' : 'Active')
+              : (isSwahili ? 'Subiri' : 'No Sales'),
+          statusTone: paidRevenue > 0 ? TrafficLightTone.green : TrafficLightTone.amber,
           color: AppColors.primaryBlue,
           icon: Icons.insights_rounded,
           gradient: const [Color(0xFF0F52BA), Color(0xFF1E3A8A)],
@@ -106,9 +111,15 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.assetManagement,
           category: 'operations',
           title: s.menuAssetManagement,
-          liveMetric: isSwahili
-              ? '$totalAssetsCount ${totalAssetsCount == 1 ? "Kifaa" : "Vifaa"} ($inHandAssetsCount Nje)'
-              : '$totalAssetsCount ${totalAssetsCount == 1 ? "Asset" : "Assets"} ($inHandAssetsCount out)',
+          liveMetric: isSwahili ? 'Vifaa $totalAssetsCount' : '$totalAssetsCount items',
+          statusLabel: underRepairCount > 0
+              ? (isSwahili ? '$underRepairCount Fundi' : '$underRepairCount Repair')
+              : (inHandAssetsCount > 0
+                  ? (isSwahili ? '$inHandAssetsCount Nje' : '$inHandAssetsCount Out')
+                  : (isSwahili ? 'Tayari' : 'Ready')),
+          statusTone: underRepairCount > 0
+              ? TrafficLightTone.red
+              : (inHandAssetsCount > 0 ? TrafficLightTone.amber : TrafficLightTone.green),
           color: AppColors.purpleAccent,
           icon: Icons.inventory_2_rounded,
           gradient: const [Color(0xFF7C3AED), Color(0xFF5B21B6)],
@@ -118,9 +129,11 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.barInventory,
           category: 'hospitality',
           title: s.menuBarStock,
-          liveMetric: isSwahili
-              ? '$barProductsCount ${barProductsCount == 1 ? "Kinywaji" : "Vinywaji"} ($totalBottlesCount Chupa)'
-              : '$barProductsCount ${barProductsCount == 1 ? "Item" : "Items"} ($totalBottlesCount ${totalBottlesCount == 1 ? "Bottle" : "Bottles"})',
+          liveMetric: isSwahili ? '$totalBottlesCount Chupa' : '$totalBottlesCount bottles',
+          statusLabel: lowStockCount > 0
+              ? (isSwahili ? '$lowStockCount Chini' : '$lowStockCount Low')
+              : (isSwahili ? 'Stoo Sawa' : 'In Stock'),
+          statusTone: lowStockCount > 0 ? TrafficLightTone.amber : TrafficLightTone.green,
           color: AppColors.tealAccent,
           icon: Icons.local_bar_rounded,
           gradient: const [Color(0xFF0D9488), Color(0xFF115E59)],
@@ -130,9 +143,11 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.invoiceManagement,
           category: 'finance',
           title: s.menuInvoices,
-          liveMetric: isSwahili
-              ? '$invoicesCount Ankara ($pendingInvoicesCount Zinasubiri)'
-              : '$invoicesCount ${invoicesCount == 1 ? "Invoice" : "Invoices"} ($pendingInvoicesCount Due)',
+          liveMetric: isSwahili ? '$invoicesCount Ankara' : '$invoicesCount bills',
+          statusLabel: pendingInvoicesCount > 0
+              ? (isSwahili ? '$pendingInvoicesCount Madeni' : '$pendingInvoicesCount Due')
+              : (isSwahili ? 'Zimelipwa' : 'All Paid'),
+          statusTone: pendingInvoicesCount > 0 ? TrafficLightTone.amber : TrafficLightTone.green,
           color: AppColors.warningAmber,
           icon: Icons.receipt_long_rounded,
           gradient: const [Color(0xFFD97706), Color(0xFFB45309)],
@@ -142,9 +157,9 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.usersAccess,
           category: 'admin',
           title: s.menuUsersAccess,
-          liveMetric: isSwahili
-              ? '$activeUsersCount ${activeUsersCount == 1 ? "Mfanyakazi" : "Wafanyakazi"}'
-              : '$activeUsersCount ${activeUsersCount == 1 ? "Account" : "Accounts"}',
+          liveMetric: isSwahili ? '$activeUsersCount Wafanyakazi' : '$activeUsersCount staff',
+          statusLabel: isSwahili ? 'Hai' : 'Active',
+          statusTone: TrafficLightTone.green,
           color: AppColors.successGreen,
           icon: Icons.manage_accounts_rounded,
           gradient: const [Color(0xFF059669), Color(0xFF047857)],
@@ -154,7 +169,9 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           module: AppModule.settings,
           category: 'admin',
           title: s.menuSettings,
-          liveMetric: isSwahili ? 'Mipangilio ya Mfumo' : 'Preferences',
+          liveMetric: isSwahili ? 'Kampuni' : 'Setup',
+          statusLabel: isSwahili ? 'Tayari' : 'Ready',
+          statusTone: TrafficLightTone.green,
           color: AppColors.sidebarBg,
           icon: Icons.settings_rounded,
           gradient: const [Color(0xFF334155), Color(0xFF1E293B)],
@@ -194,6 +211,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
               // 2. Intelligent Role-Aware KPI Bar
               _buildIntelligentKpiBar(
+                s: s,
                 isSwahili: isSwahili,
                 persona: persona,
                 totalAssets: totalAssetsCount,
@@ -214,6 +232,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
               // 3. Compact Search & Category Command Bar (filtered by user permissions)
               _buildSearchFilterBar(
+                s: s,
                 isSwahili: isSwahili,
                 totalCount: allApps.length,
                 availableCategories: availableCategories,
@@ -297,9 +316,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
                         if (!ApiService.hasActiveSession) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(isSwahili
-                                  ? 'Hali ya nje ya mtandao (Offline) — data imehifadhiwa ndani ya kifaa'
-                                  : 'Offline mode — local device storage active'),
+                              content: Text(isSwahili ? 'Hali ya Offline' : 'Offline mode'),
                               duration: const Duration(seconds: 2),
                               behavior: SnackBarBehavior.floating,
                             ),
@@ -310,9 +327,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(isSwahili
-                                  ? 'Data ya moja kwa moja imesasishwa kutoka seva ya PostgreSQL'
-                                  : 'Live data synced with PostgreSQL backend'),
+                              content: Text(isSwahili ? 'Imesasishwa' : 'Synced'),
                               duration: const Duration(seconds: 2),
                               behavior: SnackBarBehavior.floating,
                             ),
@@ -436,7 +451,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
               ),
             ),
 
-            // Scope Tag (Global vs Branch)
+            // Scope Tag (All Companies vs Branch)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -447,8 +462,8 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
               ),
               child: Text(
                 persona.isGroupOwner
-                    ? (isSwahili ? 'Upeo: Kampuni Zote (Holding)' : 'Consolidated Global Scope')
-                    : (persona.businessUnitName ?? (isSwahili ? 'Tawi la Kazi' : 'Branch Scope')),
+                    ? s.allCompaniesHolding
+                    : (persona.businessUnitName ?? (isSwahili ? 'Tawi' : 'Branch')),
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
@@ -464,6 +479,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
   /// Intelligently displays role-specific metrics tailored to what each kind of user manages
   Widget _buildIntelligentKpiBar({
+    required AppStrings s,
     required bool isSwahili,
     required RolePersona persona,
     required int totalAssets,
@@ -481,7 +497,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
   }) {
     final role = persona.role;
 
-    // 1. Bar & Hospitality Team (Bar Manager, Waiter, Bartender, Inventory Auditor)
+    // 1. Bar & Hospitality Team
     final isBarRole = role == UserRole.barOperationsManager ||
         role == UserRole.waiterFloorStaff ||
         role == UserRole.frontBarBartender ||
@@ -498,36 +514,36 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           _buildStatChip(
             icon: Icons.local_bar_outlined,
             color: AppColors.tealAccent,
-            label: isSwahili ? 'Katalogi ya Vinywaji' : 'Active Bar SKUs',
-            value: '$barProducts items',
+            label: s.barStockTab,
+            value: '$barProducts',
             onTap: () => widget.state.navigateToModule(AppModule.barInventory),
           ),
           _buildStatChip(
             icon: Icons.liquor_outlined,
-            color: AppColors.primaryBlue,
-            label: isSwahili ? 'Chupa Stoo & Kaunta' : 'Bottles in Stock',
-            value: '$totalBottles bottles',
+            color: AppColors.successGreen,
+            label: isSwahili ? 'Chupa Zote' : 'Total Bottles',
+            value: '$totalBottles',
             onTap: () => widget.state.navigateToModule(AppModule.barInventory),
           ),
           _buildStatChip(
             icon: Icons.warning_amber_rounded,
             color: lowStock > 0 ? AppColors.warningAmber : AppColors.successGreen,
-            label: isSwahili ? 'Upungufu wa Stoo' : 'Low Stock Reorder',
-            value: lowStock > 0 ? (isSwahili ? '$lowStock Zinahitajika' : '$lowStock Alert') : (isSwahili ? 'Hakuna' : 'Optimal'),
+            label: isSwahili ? 'Stoo Chini' : 'Low Stock',
+            value: lowStock > 0 ? '$lowStock' : (isSwahili ? 'Sawa' : 'OK'),
             onTap: () => widget.state.navigateToModule(AppModule.barInventory),
           ),
           _buildStatChip(
             icon: Icons.table_bar_outlined,
-            color: AppColors.purpleAccent,
-            label: isSwahili ? 'Kituo cha Zamu' : 'Shift Station',
-            value: isSwahili ? 'Kazi Inaendelea' : 'Station Active',
+            color: AppColors.successGreen,
+            label: s.barShiftTab,
+            value: isSwahili ? 'Wazi' : 'Open',
             onTap: () => widget.state.navigateToModule(AppModule.barInventory),
           ),
         ],
       );
     }
 
-    // 2. Asset & Warehouse Logistics Team (Storekeeper, Logistics Manager, Requester, Dept Head)
+    // 2. Asset & Warehouse Logistics Team
     final isAssetRole = role == UserRole.assetStoreKeeper ||
         role == UserRole.mainStoreManager ||
         role == UserRole.employeeRequester ||
@@ -543,30 +559,30 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
         children: [
           _buildStatChip(
             icon: Icons.warehouse_outlined,
-            color: AppColors.purpleAccent,
-            label: isSwahili ? 'Vifaa Vilivyopo Stoo' : 'Warehouse Available',
-            value: '$availableAssets assets',
+            color: AppColors.successGreen,
+            label: s.statusInStore,
+            value: '$availableAssets',
             onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
           ),
           _buildStatChip(
             icon: Icons.assignment_turned_in_outlined,
-            color: AppColors.primaryBlue,
-            label: isSwahili ? 'Viko Nje' : 'Deployed in Use',
-            value: '$inHandAssets deployed',
+            color: AppColors.warningAmber,
+            label: s.statusAtEvent,
+            value: '$inHandAssets',
             onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
           ),
           _buildStatChip(
             icon: Icons.move_to_inbox_outlined,
             color: pendingRequests > 0 ? AppColors.warningAmber : AppColors.successGreen,
-            label: isSwahili ? 'Maombi ya Vifaa' : 'Pending Requisitions',
-            value: pendingRequests > 0 ? '$pendingRequests pending' : (isSwahili ? 'Yote Yametolewa' : 'All Cleared'),
+            label: s.gearRequestLabel,
+            value: pendingRequests > 0 ? '$pendingRequests' : (isSwahili ? 'Sawa' : 'Clear'),
             onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
           ),
           _buildStatChip(
             icon: Icons.build_circle_outlined,
-            color: underRepair > 0 ? AppColors.dangerRed : AppColors.tealAccent,
-            label: isSwahili ? 'Matengenezo / Repair' : 'Workshop Repair',
-            value: underRepair > 0 ? '$underRepair repair' : (isSwahili ? 'Vyote Vizima' : 'All Healthy'),
+            color: underRepair > 0 ? AppColors.dangerRed : AppColors.successGreen,
+            label: s.statusInRepair,
+            value: underRepair > 0 ? '$underRepair' : '0',
             onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
           ),
         ],
@@ -587,36 +603,29 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           _buildStatChip(
             icon: Icons.payments_outlined,
             color: AppColors.successGreen,
-            label: isSwahili ? 'Mapato Yaliyolipwa' : 'Collected Settlements',
+            label: s.statusPaid,
             value: paidRevenue > 0 ? formatTzs(paidRevenue) : 'TZS 0',
             onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
           ),
           _buildStatChip(
             icon: Icons.pending_actions_outlined,
-            color: pendingInvoices > 0 ? AppColors.warningAmber : AppColors.primaryBlue,
-            label: isSwahili ? 'Ankara Zinasubiri' : 'Pending Invoices',
-            value: '$pendingInvoices due',
+            color: pendingInvoices > 0 ? AppColors.warningAmber : AppColors.successGreen,
+            label: s.unpaidBillsLabel,
+            value: '$pendingInvoices',
             onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
           ),
           _buildStatChip(
             icon: Icons.receipt_long_outlined,
             color: AppColors.primaryBlue,
-            label: isSwahili ? 'Jumla ya Ankara' : 'Total Invoices',
-            value: '$invoicesCount records',
-            onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
-          ),
-          _buildStatChip(
-            icon: Icons.verified_user_outlined,
-            color: AppColors.tealAccent,
-            label: isSwahili ? 'Hali ya Hesabu' : 'Ledger Status',
-            value: isSwahili ? 'Salama (18% VAT)' : '18% VAT Compliant',
+            label: s.invoicesTitle,
+            value: '$invoicesCount',
             onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
           ),
         ],
       );
     }
 
-    // 4. Default: Executive Governance & Managing Director / System Admin (Consolidated Overview)
+    // 4. Default: Executive & Admin Overview
     return ResponsiveGrid(
       desktopColumns: 4,
       tabletColumns: 2,
@@ -627,29 +636,29 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
         _buildStatChip(
           icon: Icons.inventory_2_outlined,
           color: AppColors.purpleAccent,
-          label: isSwahili ? 'Vifaa Vyote (Holding)' : 'Group Assets (Total)',
-          value: '$totalAssets ($inHandAssets out)',
+          label: s.menuAssetManagement,
+          value: '$totalAssets',
           onTap: () => widget.state.navigateToModule(AppModule.assetManagement),
         ),
         _buildStatChip(
           icon: Icons.local_bar_outlined,
           color: AppColors.tealAccent,
-          label: isSwahili ? 'Katalogi ya Baa' : 'Bar SKU Registry',
-          value: '$barProducts items',
+          label: s.menuBarStock,
+          value: '$barProducts',
           onTap: () => widget.state.navigateToModule(AppModule.barInventory),
         ),
         _buildStatChip(
           icon: Icons.receipt_long_outlined,
-          color: AppColors.warningAmber,
-          label: isSwahili ? 'Ankara Zilizokusanywa' : 'Collected Revenue',
+          color: pendingInvoices > 0 ? AppColors.warningAmber : AppColors.successGreen,
+          label: s.menuInvoices,
           value: paidRevenue > 0 ? formatTzs(paidRevenue) : 'TZS 0',
           onTap: () => widget.state.navigateToModule(AppModule.invoiceManagement),
         ),
         _buildStatChip(
           icon: Icons.badge_outlined,
           color: AppColors.successGreen,
-          label: isSwahili ? 'Wafanyakazi Halisi' : 'Staff Accounts',
-          value: '$activeUsers active',
+          label: s.menuUsersAccess,
+          value: '$activeUsers',
           onTap: () => widget.state.navigateToModule(AppModule.usersAccess),
         ),
       ],
@@ -725,6 +734,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
 
   /// Minimal search field and category pills filtered strictly to the user's authorized modules
   Widget _buildSearchFilterBar({
+    required AppStrings s,
     required bool isSwahili,
     required int totalCount,
     required Set<String> availableCategories,
@@ -737,7 +747,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
           controller: _searchCtrl,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            hintText: isSwahili ? 'Tafuta mfumo wa kazi...' : 'Search enterprise workspace...',
+            hintText: isSwahili ? 'Tafuta...' : 'Search apps...',
             prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textSecondary),
             suffixIcon: _searchCtrl.text.isNotEmpty
                 ? IconButton(
@@ -774,15 +784,15 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _buildCategoryPill('all', isSwahili ? 'Yote ($totalCount)' : 'All ($totalCount)'),
+                _buildCategoryPill('all', isSwahili ? 'Zote ($totalCount)' : 'All ($totalCount)'),
                 if (availableCategories.contains('operations'))
-                  _buildCategoryPill('operations', isSwahili ? 'Vifaa & Stoo' : 'Operations'),
+                  _buildCategoryPill('operations', s.menuAssetManagement),
                 if (availableCategories.contains('hospitality'))
-                  _buildCategoryPill('hospitality', isSwahili ? 'Baa & POS' : 'Hospitality'),
+                  _buildCategoryPill('hospitality', s.menuBarStock),
                 if (availableCategories.contains('finance'))
-                  _buildCategoryPill('finance', isSwahili ? 'Fedha & Ripoti' : 'Finance'),
+                  _buildCategoryPill('finance', isSwahili ? 'Fedha' : 'Billing'),
                 if (availableCategories.contains('admin'))
-                  _buildCategoryPill('admin', isSwahili ? 'Utawala & IAM' : 'Governance'),
+                  _buildCategoryPill('admin', isSwahili ? 'Utawala' : 'Admin'),
               ],
             ),
           ),
@@ -858,25 +868,37 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: app.gradient,
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: app.gradient.first.withValues(alpha: 0.22),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: app.gradient,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: app.gradient.first.withValues(alpha: 0.22),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Icon(app.icon, color: Colors.white, size: 22),
+                    child: Icon(app.icon, color: Colors.white, size: 22),
+                  ),
+                  Flexible(
+                    child: MagiqueStatusBadge.trafficLight(
+                      status: app.statusLabel,
+                      tone: app.statusTone,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
               Column(
@@ -928,7 +950,7 @@ class _SystemHubScreenState extends State<SystemHubScreen> {
             const Icon(Icons.search_off_rounded, size: 36, color: AppColors.textMuted),
             const SizedBox(height: 10),
             Text(
-              isSwahili ? 'Hakuna mfumo uliopatikana' : 'No workspace matched your query',
+              isSwahili ? 'Hakuna matokeo' : 'No match',
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -947,6 +969,8 @@ class _MinimalAppModel {
   final String category;
   final String title;
   final String liveMetric;
+  final String statusLabel;
+  final TrafficLightTone statusTone;
   final Color color;
   final IconData icon;
   final List<Color> gradient;
@@ -956,6 +980,8 @@ class _MinimalAppModel {
     required this.category,
     required this.title,
     required this.liveMetric,
+    required this.statusLabel,
+    required this.statusTone,
     required this.color,
     required this.icon,
     required this.gradient,

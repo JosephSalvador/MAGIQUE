@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:magique_core/magique_core.dart';
 import 'package:magique_hardware/magique_hardware.dart';
 import 'package:magique_ui/magique_ui.dart';
+import 'pos_brand_theme.dart';
 import 'pos_login_screen.dart';
 import 'pos_shell.dart';
 
@@ -45,9 +46,9 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
   @override
   void initState() {
     super.initState();
-    _appState.addListener(_onStateChanged);
     HardwareScannerService.instance.initialize();
     WorkstationHardwareStore.instance.load();
+    unawaited(_appState.loadPosTerminalConfig());
   }
 
   @override
@@ -58,62 +59,62 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
     }
     _barSlice.dispose();
     _session.dispose();
-    _appState.removeListener(_onStateChanged);
     super.dispose();
-  }
-
-  void _onStateChanged() {
-    if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget home;
-    if (!_session.isLoggedIn) {
-      home = PosLoginScreen(state: _appState);
-    } else if (!_session.isRoleAllowedForApp(MagiqueAppTarget.pos)) {
-      home = _PosRoleBlockedView(
-        persona: _session.currentPersona,
-        isSwahili: _session.isSwahili,
-        onSignOut: _session.logout,
-      );
-    } else {
-      home = PosShell(state: _appState);
-    }
-
-    return MaterialApp(
-      title: 'Magique Bar & POS',
-      debugShowCheckedModeBanner: false,
-      scrollBehavior: const _PosScrollBehavior(),
-      theme: AppTheme.lightTheme,
-      home: home,
+    return ListenableBuilder(
+      listenable: _appState,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Magique POS',
+          debugShowCheckedModeBanner: false,
+          locale: _appState.currentLocale,
+          supportedLocales: MagiqueL10n.supportedLocales,
+          localizationsDelegates: MagiqueL10n.localizationsDelegates,
+          scrollBehavior: const _PosScrollBehavior(),
+          theme: PosBrandTheme.buildTheme(isDark: false),
+          darkTheme: PosBrandTheme.buildTheme(isDark: true),
+          themeMode: _appState.isPosDarkMode ? ThemeMode.dark : ThemeMode.light,
+          home: !_session.isLoggedIn
+              ? PosLoginScreen(state: _appState)
+              : !_session.isRoleAllowedForApp(MagiqueAppTarget.pos)
+                  ? _PosRoleBlockedView(
+                      persona: _session.currentPersona,
+                      language: _appState.currentLanguage,
+                      onSignOut: _session.logout,
+                    )
+                  : PosShell(state: _appState),
+        );
+      },
     );
   }
 }
 
 class _PosRoleBlockedView extends StatelessWidget {
   final RolePersona persona;
-  final bool isSwahili;
+  final AppLanguage language;
   final VoidCallback onSignOut;
 
   const _PosRoleBlockedView({
     required this.persona,
-    required this.isSwahili,
+    required this.language,
     required this.onSignOut,
   });
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(language);
+    final sw = s.isSwahili;
+
     return Scaffold(
       backgroundColor: AppColors.workspaceBg,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+            constraints: const BoxConstraints(maxWidth: 380),
             child: Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -127,27 +128,29 @@ class _PosRoleBlockedView extends StatelessWidget {
                   const Icon(Icons.lock_person_outlined, size: 44, color: AppColors.warningAmber),
                   const SizedBox(height: 14),
                   Text(
-                    isSwahili ? 'Akaunti Hii Si ya Bar & POS' : 'POS Access Not Permitted',
+                    sw ? 'Kwa Baa Pekee' : 'POS Access Only',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
-                    isSwahili
-                        ? 'Cheo chako (${persona.title}) hakitumii App ya Bar & POS. Tafadhali tumia Web Portal au Field Ops App.'
-                        : 'Your role (${persona.title}) does not operate Bar & POS terminals. Please sign in on the Web Portal or Field Ops App.',
+                    persona.title,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.45),
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 20),
-                  ElevatedButton.icon(
-                    onPressed: onSignOut,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
+                  SizedBox(
+                    height: 48,
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: onSignOut,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      label: Text(s.signOutTooltip),
                     ),
-                    icon: const Icon(Icons.logout_rounded, size: 18),
-                    label: Text(isSwahili ? 'Ondoka & Badili Akaunti' : 'Sign Out & Switch Account'),
                   ),
                 ],
               ),

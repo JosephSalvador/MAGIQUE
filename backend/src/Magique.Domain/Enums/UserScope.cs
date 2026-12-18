@@ -6,5 +6,8 @@ public enum UserScope
     Global,
 
     // Business-Scoped: Limited strictly to their assigned business entity / branch office
-    BusinessUnit
+    BusinessUnit,
+
+    // Category / Division-Scoped: Oversees all businesses belonging to a specific category (e.g. all HospitalityBar venues)
+    Category
 }

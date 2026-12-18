@@ -2,11 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/invoice_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/state/invoice_state.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/core/utils/responsive.dart';
-import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
+import 'package:magique_ui/magique_ui.dart';
 
 /// Shared dialogs for Payment Registration, Pro-Forma/Quotation Conversion,
 /// Document Voiding, and Credit Note Issuance across Pipeline & Detail Drawer.
@@ -35,234 +31,214 @@ class InvoiceActionDialogs {
     String selectedMethod = paymentMethods.first;
     String? errorText;
 
-    await showDialog<void>(
+    int step = 0;
+
+    await MagiqueFormPanel.show<void>(
       context: context,
+      width: 520,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          insetPadding: Responsive.dialogInsetPadding(ctx),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryBlueTint,
-                  borderRadius: AppRadius.radiusMd,
+        builder: (ctx, setDlgState) => MagiqueStepFormScaffold(
+          title: sw ? 'Rekodi Malipo' : 'Record Payment',
+          subtitle: '${invoice.invoiceNumber} · ${invoice.clientDisplayName}',
+          icon: Icons.payments_rounded,
+          iconColor: AppColors.successGreen,
+          steps: sw ? const ['Kiasi & Njia', 'Risiti & Thibitisha', 'Tayari'] : const ['Amount & Method', 'Reference & PIN', 'Done'],
+          currentStep: step,
+          errorMessage: errorText,
+          submitLabel: sw ? 'Thibitisha & Rekodi' : 'Authorize & Record',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlgState(() {
+            errorText = null;
+            step = (step - 1).clamp(0, 2);
+          }),
+          onStepTap: (i) => setDlgState(() {
+            errorText = null;
+            step = i;
+          }),
+          onNext: () {
+            final raw = amountController.text.trim().replaceAll(',', '');
+            final amt = double.tryParse(raw) ?? 0.0;
+            if (amt <= 0) {
+              setDlgState(() => errorText = sw ? 'Weka kiasi sahihi' : 'Enter valid amount');
+              return;
+            }
+            if (amt > invoice.balanceDue + 0.01) {
+              setDlgState(() => errorText = sw
+                  ? 'Kinazidi salio (${invoice.formatAmount(invoice.balanceDue)})'
+                  : 'Exceeds balance (${invoice.formatAmount(invoice.balanceDue)})');
+              return;
+            }
+            setDlgState(() {
+              errorText = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            final raw = amountController.text.trim().replaceAll(',', '');
+            final amt = double.tryParse(raw) ?? 0.0;
+            final refNote = referenceController.text.trim().isEmpty
+                ? selectedMethod
+                : referenceController.text.trim();
+
+            final paid = await MagiqueStepUpPinDialog.show<bool>(
+              context: ctx,
+              title: sw ? 'Thibitisha Malipo' : 'Confirm Payment',
+              subtitle: invoice.invoiceNumber,
+              isSwahili: sw,
+              authorizerLabel: state.appState.currentPersona.name,
+              accentColor: AppColors.successGreen,
+              icon: Icons.payments_rounded,
+              summaryReceipt: {
+                sw ? 'Ankara' : 'Invoice': invoice.invoiceNumber,
+                sw ? 'Mteja' : 'Client': invoice.clientDisplayName,
+                sw ? 'Kiasi' : 'Amount': invoice.formatAmount(amt),
+                sw ? 'Njia' : 'Method': selectedMethod,
+              },
+              onAuthorize: (pin) async {
+                if (ApiService.hasActiveSession) {
+                  final res = await ApiService.registerInvoicePayment(
+                    invoiceId: invoice.id,
+                    amountTzs: amt,
+                    paymentMethod: selectedMethod,
+                    referenceNote: refNote,
+                    pin: pin,
+                  );
+                  if (res['success'] == true) {
+                    state.registerPayment(invoice.id, amt, selectedMethod, refNote, syncToApi: false);
+                    return const StepUpAuthOutcome<bool>(success: true, data: true);
+                  }
+                  return StepUpAuthOutcome<bool>(
+                    success: false,
+                    error: res['error']?.toString() ?? (sw ? 'PIN si sahihi' : 'Wrong PIN'),
+                  );
+                }
+                state.registerPayment(invoice.id, amt, selectedMethod, refNote, syncToApi: false);
+                return const StepUpAuthOutcome<bool>(success: true, data: true);
+              },
+            );
+
+            if (paid == true) {
+              onCompleted();
+              setDlgState(() => step = 2);
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    sw
+                        ? 'Malipo Yamerekodiwa (${invoice.formatAmount(amt)})'
+                        : 'Payment Recorded (${invoice.formatAmount(amt)})',
+                  ),
+                  backgroundColor: AppColors.successGreen,
                 ),
-                child: const Icon(Icons.payments_rounded, color: AppColors.primaryBlue, size: 20),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              );
+            }
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      sw ? 'Rekodi Malipo' : 'Register Payment',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                    ),
-                    Text(
-                      '${invoice.invoiceNumber} · ${invoice.clientDisplayName}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.subtleSurface,
-                      borderRadius: AppRadius.radiusMd,
-                      border: Border.all(color: AppColors.borderLight),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          sw ? 'Salio Linalodaiwa:' : 'Balance Due:',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                        ),
-                        Text(
-                          invoice.formatAmount(invoice.balanceDue),
-                          style: AppTypography.tabularStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.primaryBlue,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.subtleSurface,
+                        borderRadius: AppRadius.radiusMd,
+                        border: Border.all(color: AppColors.borderLight),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            sw ? 'Salio:' : 'Balance Due:',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
                           ),
+                          Text(
+                            invoice.formatAmount(invoice.balanceDue),
+                            style: AppTypography.tabularStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.dangerRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _quickFillChip(
+                          label: sw ? 'Yote (100%)' : '100%',
+                          onTap: () => setDlgState(() {
+                            errorText = null;
+                            amountController.text = invoice.balanceDue.toStringAsFixed(invoice.currencyCode == 'TZS' ? 0 : 2);
+                          }),
+                        ),
+                        _quickFillChip(
+                          label: '50%',
+                          onTap: () => setDlgState(() {
+                            errorText = null;
+                            amountController.text = (invoice.balanceDue * 0.5).toStringAsFixed(invoice.currencyCode == 'TZS' ? 0 : 2);
+                          }),
+                        ),
+                        _quickFillChip(
+                          label: '25%',
+                          onTap: () => setDlgState(() {
+                            errorText = null;
+                            amountController.text = (invoice.balanceDue * 0.25).toStringAsFixed(invoice.currencyCode == 'TZS' ? 0 : 2);
+                          }),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _quickFillChip(
-                        label: sw ? 'Yote (100%)' : 'Full Balance',
-                        onTap: () => setDlgState(() {
-                          errorText = null;
-                          amountController.text = invoice.balanceDue.toStringAsFixed(invoice.currencyCode == 'TZS' ? 0 : 2);
-                        }),
-                      ),
-                      _quickFillChip(
-                        label: '50%',
-                        onTap: () => setDlgState(() {
-                          errorText = null;
-                          amountController.text = (invoice.balanceDue * 0.5).toStringAsFixed(invoice.currencyCode == 'TZS' ? 0 : 2);
-                        }),
-                      ),
-                      _quickFillChip(
-                        label: '25%',
-                        onTap: () => setDlgState(() {
-                          errorText = null;
-                          amountController.text = (invoice.balanceDue * 0.25).toStringAsFixed(invoice.currencyCode == 'TZS' ? 0 : 2);
-                        }),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  EnterpriseField(
-                    label: '${sw ? "Kiasi Kilicholipwa" : "Amount Received"} (${invoice.currencyCode})',
-                    required: true,
-                    child: TextField(
-                      controller: amountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      style: AppTypography.tabularStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                      decoration: enterpriseInputDecoration(hintText: '0'),
-                      onChanged: (_) {
-                        if (errorText != null) setDlgState(() => errorText = null);
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  EnterpriseField(
-                    label: sw ? 'Njia ya Malipo' : 'Payment Method',
-                    required: true,
-                    child: DropdownButtonFormField<String>(
-                      value: selectedMethod,
-                      isExpanded: true,
-                      decoration: enterpriseInputDecoration(hintText: 'Select method'),
-                      items: paymentMethods
-                          .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                          .toList(),
-                      onChanged: (val) => setDlgState(() => selectedMethod = val ?? paymentMethods.first),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  EnterpriseField(
-                    label: sw ? 'Namba ya Muamala / Risiti (Hiari)' : 'Transaction Reference / Receipt #',
-                    child: TextField(
-                      controller: referenceController,
-                      decoration: enterpriseInputDecoration(
-                        hintText: 'e.g. CRDB-TXN-8821 or M-Pesa QK92...',
+                    const SizedBox(height: 12),
+                    EnterpriseField(
+                      label: '${sw ? "Kiasi" : "Amount"} (${invoice.currencyCode})',
+                      required: true,
+                      child: TextField(
+                        controller: amountController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: AppTypography.tabularStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        decoration: enterpriseInputDecoration(hintText: '0'),
                       ),
                     ),
-                  ),
-                  if (errorText != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      errorText!,
-                      style: const TextStyle(
-                        color: AppColors.dangerRed,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                    const SizedBox(height: 12),
+                    EnterpriseField(
+                      label: sw ? 'Njia ya Malipo' : 'Payment Method',
+                      required: true,
+                      child: DropdownButtonFormField<String>(
+                        value: selectedMethod,
+                        isExpanded: true,
+                        decoration: enterpriseInputDecoration(hintText: sw ? 'Chagua' : 'Select'),
+                        items: paymentMethods
+                            .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                            .toList(),
+                        onChanged: (val) => setDlgState(() => selectedMethod = val ?? paymentMethods.first),
                       ),
                     ),
                   ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(sw ? 'Ghairi' : 'Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final raw = amountController.text.trim().replaceAll(',', '');
-                final amt = double.tryParse(raw) ?? 0.0;
-                if (amt <= 0) {
-                  setDlgState(() => errorText = sw ? 'Weka kiasi sahihi (> 0).' : 'Enter a valid amount greater than zero.');
-                  return;
-                }
-                if (amt > invoice.balanceDue + 0.01) {
-                  setDlgState(() => errorText = sw
-                      ? 'Kiasi hakiwezi kuzidi salio la ${invoice.formatAmount(invoice.balanceDue)}.'
-                      : 'Amount exceeds balance due (${invoice.formatAmount(invoice.balanceDue)}).');
-                  return;
-                }
-                final refNote = referenceController.text.trim().isEmpty
-                    ? 'PIN-verified $selectedMethod'
-                    : referenceController.text.trim();
-                Navigator.pop(ctx);
-
-                final paid = await MagiqueStepUpPinDialog.show<bool>(
-                  context: context,
-                  title: sw ? 'Thibitisha Malipo' : 'Authorize Payment Receipt',
-                  subtitle: sw
-                      ? 'Ingiza PIN yako ya tarakimu 4 kuthibitisha malipo ya ${invoice.invoiceNumber}'
-                      : 'Enter your 4-digit PIN to confirm receipt of payment for ${invoice.invoiceNumber}',
-                  authorizerLabel: state.appState.currentPersona.name,
-                  accentColor: AppColors.primaryBlue,
-                  icon: Icons.payments_rounded,
-                  summaryReceipt: {
-                    'Invoice': invoice.invoiceNumber,
-                    'Client': invoice.clientDisplayName,
-                    'Amount': invoice.formatAmount(amt),
-                    'Payment Method': selectedMethod,
-                    'Reference': refNote,
-                  },
-                  onAuthorize: (pin) async {
-                    if (ApiService.hasActiveSession) {
-                      final res = await ApiService.registerInvoicePayment(
-                        invoiceId: invoice.id,
-                        amountTzs: amt,
-                        paymentMethod: selectedMethod,
-                        referenceNote: refNote,
-                        pin: pin,
-                      );
-                      if (res['success'] == true) {
-                        state.registerPayment(invoice.id, amt, selectedMethod, refNote, syncToApi: false);
-                        return const StepUpAuthOutcome<bool>(success: true, data: true);
-                      }
-                      return StepUpAuthOutcome<bool>(
-                        success: false,
-                        error: res['error']?.toString() ?? 'Invalid Security PIN. Payment rejected.',
-                      );
-                    }
-                    state.registerPayment(invoice.id, amt, selectedMethod, refNote, syncToApi: false);
-                    return const StepUpAuthOutcome<bool>(success: true, data: true);
-                  },
-                );
-
-                if (paid == true) {
-                  onCompleted();
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        sw
-                            ? 'Malipo ya ${invoice.formatAmount(amt)} yamerekodiwa!'
-                            : 'Payment of ${invoice.formatAmount(amt)} recorded and signed with PIN!',
-                      ),
-                      backgroundColor: AppColors.successGreen,
+                )
+              : step == 1
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        EnterpriseField(
+                          label: sw ? 'Namba ya Risiti / Kumbukumbu' : 'Reference #',
+                          child: TextField(
+                            controller: referenceController,
+                            decoration: enterpriseInputDecoration(
+                              hintText: sw ? 'mf. MPESA-9932 (Hiari)' : 'Optional',
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Malipo Yamerekodiwa!' : 'Payment Recorded!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Ankara' : 'Invoice', invoice.invoiceNumber),
+                        MapEntry(sw ? 'Njia' : 'Method', selectedMethod),
+                        MapEntry(sw ? 'Kiasi' : 'Amount', '${invoice.currencyCode} ${amountController.text.trim()}'),
+                      ],
                     ),
-                  );
-                }
-              },
-              child: Text(sw ? 'Thibitisha kwa PIN' : 'Confirm with PIN'),
-            ),
-          ],
         ),
       ),
     );
@@ -280,18 +256,16 @@ class InvoiceActionDialogs {
 
     final converted = await MagiqueStepUpPinDialog.show<bool>(
       context: context,
-      title: sw ? 'Thibitisha Kubadilisha Ankara' : 'Authorize Invoice Conversion',
-      subtitle: sw
-          ? 'Ingiza PIN kubadilisha ${invoice.invoiceNumber} kuwa Tax Invoice rasmi'
-          : 'Enter your 4-digit PIN to convert ${invoice.invoiceNumber} to official Tax Invoice',
+      title: sw ? 'Badili Ankara' : 'Convert Invoice',
+      subtitle: invoice.invoiceNumber,
+      isSwahili: sw,
       authorizerLabel: state.appState.currentPersona.name,
-      accentColor: AppColors.tealAccent,
+      accentColor: AppColors.warningAmber,
       icon: Icons.transform_rounded,
       summaryReceipt: {
-        isQuotation ? 'Quotation' : 'Pro-Forma': invoice.invoiceNumber,
-        'Client': invoice.clientDisplayName,
-        'Total Amount': invoice.formatAmount(invoice.grandTotal),
-        'Currency': invoice.currencyCode,
+        isQuotation ? (sw ? 'Nukuu' : 'Quote') : 'Pro-Forma': invoice.invoiceNumber,
+        sw ? 'Mteja' : 'Client': invoice.clientDisplayName,
+        sw ? 'Jumla' : 'Total': invoice.formatAmount(invoice.grandTotal),
       },
       onAuthorize: (pin) async {
         if (ApiService.hasActiveSession) {
@@ -305,7 +279,7 @@ class InvoiceActionDialogs {
           }
           return StepUpAuthOutcome<bool>(
             success: false,
-            error: res['error']?.toString() ?? 'Invalid Security PIN. Authorization denied.',
+            error: res['error']?.toString() ?? (sw ? 'PIN si sahihi' : 'Wrong PIN'),
           );
         }
         state.convertProFormaToTaxInvoice(invoice.id, syncToApi: false);
@@ -319,8 +293,8 @@ class InvoiceActionDialogs {
         SnackBar(
           content: Text(
             sw
-                ? '${invoice.invoiceNumber} imebadilishwa kuwa Tax Invoice rasmi!'
-                : 'Document ${invoice.invoiceNumber} converted to official Tax Invoice!',
+                ? 'Imebadilishwa (${invoice.invoiceNumber})'
+                : 'Converted (${invoice.invoiceNumber})',
           ),
           backgroundColor: AppColors.successGreen,
         ),
@@ -339,91 +313,93 @@ class InvoiceActionDialogs {
     final reasonController = TextEditingController();
     String? errorText;
 
-    await showDialog<void>(
+    int step = 0;
+
+    await MagiqueFormPanel.show<void>(
       context: context,
+      width: 480,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          insetPadding: Responsive.dialogInsetPadding(ctx),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
-          title: Text(
-            '${sw ? "Futa / Batilisha" : "Void"} ${invoice.invoiceNumber}',
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-          ),
-          content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (invoice.amountPaid > 0)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.dangerBg,
-                      borderRadius: AppRadius.radiusMd,
-                      border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.35)),
-                    ),
-                    child: Text(
-                      sw
-                          ? 'Ankara hii tayari ina malipo ya ${invoice.formatAmount(invoice.amountPaid)}. Tumia Credit Note badala yake.'
-                          : 'This invoice already has recorded payments (${invoice.formatAmount(invoice.amountPaid)}). Issue a Credit Note instead of voiding.',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.dangerRed),
-                    ),
-                  ),
-                EnterpriseField(
-                  label: sw ? 'Sababu ya Kufuta Hati' : 'Reason for Cancellation',
-                  required: true,
-                  child: TextField(
-                    controller: reasonController,
-                    maxLines: 2,
-                    decoration: enterpriseInputDecoration(
-                      hintText: sw ? 'Mfano: Imekosewa, mteja ameghairi...' : 'e.g. Client requested revision, duplicate entry',
-                    ),
-                    onChanged: (_) {
-                      if (errorText != null) setDlgState(() => errorText = null);
-                    },
-                  ),
+        builder: (ctx, setDlgState) => MagiqueStepFormScaffold(
+          title: '${sw ? "Futa Ankara" : "Void Invoice"} · ${invoice.invoiceNumber}',
+          icon: Icons.cancel_outlined,
+          iconColor: AppColors.dangerRed,
+          steps: sw ? const ['Sababu', 'Thibitisha', 'Tayari'] : const ['Reason', 'Confirm', 'Done'],
+          currentStep: step,
+          errorMessage: errorText,
+          canProceed: invoice.amountPaid <= 0,
+          submitLabel: sw ? 'Futa Ankara' : 'Void Invoice',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlgState(() => step = (step - 1).clamp(0, 2)),
+          onStepTap: (i) => setDlgState(() => step = i),
+          onNext: () {
+            if (reasonController.text.trim().isEmpty) {
+              setDlgState(() => errorText = sw ? 'Weka sababu' : 'Reason required');
+              return;
+            }
+            setDlgState(() {
+              errorText = null;
+              step = 1;
+            });
+          },
+          onSubmit: () async {
+            final reason = reasonController.text.trim();
+            await state.voidInvoice(invoice.id, reason: reason);
+            onCompleted();
+            setDlgState(() => step = 2);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  sw ? 'Imefutwa (${invoice.invoiceNumber})' : 'Voided (${invoice.invoiceNumber})',
                 ),
-                if (errorText != null) ...[
-                  const SizedBox(height: 8),
-                  Text(errorText!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600)),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Ghairi' : 'Cancel')),
-            ElevatedButton(
-              onPressed: invoice.amountPaid > 0
-                  ? null
-                  : () async {
-                      final reason = reasonController.text.trim();
-                      if (reason.isEmpty) {
-                        setDlgState(() => errorText = sw ? 'Sababu inahitajika.' : 'Cancellation reason is required.');
-                        return;
-                      }
-                      Navigator.pop(ctx);
-                      await state.voidInvoice(invoice.id, reason: reason);
-                      onCompleted();
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            sw
-                                ? 'Hati ${invoice.invoiceNumber} imefutwa (Voided).'
-                                : 'Document ${invoice.invoiceNumber} cancelled/voided.',
-                          ),
-                          backgroundColor: AppColors.dangerRed,
-                        ),
-                      );
-                    },
-              style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.dangerRed,
-                foregroundColor: Colors.white,
               ),
-              child: Text(sw ? 'Futa Hati' : 'Void Document'),
-            ),
-          ],
+            );
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (invoice.amountPaid > 0)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.dangerBg,
+                          borderRadius: AppRadius.radiusMd,
+                          border: Border.all(color: AppColors.dangerRed.withValues(alpha: 0.35)),
+                        ),
+                        child: Text(
+                          sw
+                              ? 'Ina malipo (${invoice.formatAmount(invoice.amountPaid)}). Tumia Credit Note.'
+                              : 'Has payments (${invoice.formatAmount(invoice.amountPaid)}). Use Credit Note.',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.dangerRed),
+                        ),
+                      ),
+                    EnterpriseField(
+                      label: sw ? 'Sababu ya Kufuta' : 'Reason',
+                      required: true,
+                      child: TextField(
+                        controller: reasonController,
+                        maxLines: 3,
+                        decoration: enterpriseInputDecoration(hintText: sw ? 'mf. Imekosewa' : 'e.g. Cancelled'),
+                      ),
+                    ),
+                  ],
+                )
+              : step == 1
+                  ? Text(
+                      sw
+                          ? 'Unathibitisha kufuta ankara ${invoice.invoiceNumber}? Kitendo hiki kitarekodiwa kwenye Audit Trail.'
+                          : 'Confirm voiding invoice ${invoice.invoiceNumber}? This action is logged in the Audit Trail.',
+                      style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Ankara Imefutwa!' : 'Invoice Voided!',
+                      summaryItems: [
+                        MapEntry(sw ? 'Ankara' : 'Invoice', invoice.invoiceNumber),
+                        MapEntry(sw ? 'Sababu' : 'Reason', reasonController.text.trim()),
+                      ],
+                    ),
         ),
       ),
     );
@@ -444,106 +420,115 @@ class InvoiceActionDialogs {
     bool applyVat = invoice.totalVat > 0;
     String? errorText;
 
-    await showDialog<void>(
+    int step = 0;
+    String issuedCnNumber = '';
+
+    await MagiqueFormPanel.show<void>(
       context: context,
+      width: 500,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          insetPadding: Responsive.dialogInsetPadding(ctx),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
-          title: Text(
-            sw ? 'Toa Credit Note (${invoice.invoiceNumber})' : 'Issue Credit Note — ${invoice.invoiceNumber}',
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-          ),
-          content: SizedBox(
-            width: Responsive.dialogWidth(ctx, maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                EnterpriseField(
-                  label: '${sw ? "Kiasi cha Marekebisho" : "Credit Amount"} (${invoice.currencyCode})',
-                  required: true,
-                  child: TextField(
-                    controller: amountController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: AppTypography.tabularStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                    decoration: enterpriseInputDecoration(hintText: '0'),
-                  ),
+        builder: (ctx, setDlgState) => MagiqueStepFormScaffold(
+          title: 'Credit Note · ${invoice.invoiceNumber}',
+          icon: Icons.note_alt_outlined,
+          iconColor: AppColors.warningAmber,
+          steps: sw ? const ['Kiasi & VAT', 'Sababu', 'Tayari'] : const ['Amount & VAT', 'Reason', 'Done'],
+          currentStep: step,
+          errorMessage: errorText,
+          submitLabel: sw ? 'Toa Credit Note' : 'Issue Credit Note',
+          onClose: () => Navigator.pop(ctx),
+          onBack: () => setDlgState(() => step = (step - 1).clamp(0, 2)),
+          onStepTap: (i) => setDlgState(() => step = i),
+          onNext: () {
+            final amt = double.tryParse(amountController.text.trim().replaceAll(',', '')) ?? 0.0;
+            if (amt <= 0) {
+              setDlgState(() => errorText = sw ? 'Weka kiasi sahihi' : 'Enter valid amount');
+              return;
+            }
+            setDlgState(() {
+              errorText = null;
+              step = 1;
+            });
+          },
+          onSubmit: () {
+            final amt = double.tryParse(amountController.text.trim().replaceAll(',', '')) ?? 0.0;
+            final reason = reasonController.text.trim();
+            if (reason.isEmpty) {
+              setDlgState(() => errorText = sw ? 'Weka sababu' : 'Reason required');
+              return;
+            }
+            final netUnitPrice = applyVat ? (amt / 1.18) : amt;
+            final cn = state.issueCreditNote(
+              originalInvoice: invoice,
+              items: [
+                InvoiceLineItem(
+                  id: 'cn-${DateTime.now().millisecondsSinceEpoch}',
+                  description: 'Credit ${invoice.invoiceNumber}: $reason',
+                  quantity: 1,
+                  unitPrice: netUnitPrice,
+                  applyVat: applyVat,
                 ),
-                const SizedBox(height: 10),
-                CheckboxListTile(
-                  value: applyVat,
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text(
-                    sw ? 'Jumuisha marekebisho ya VAT (18%)' : 'Includes 18% VAT adjustment',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  onChanged: (v) => setDlgState(() => applyVat = v ?? true),
-                ),
-                const SizedBox(height: 6),
-                EnterpriseField(
-                  label: sw ? 'Sababu ya Credit Note' : 'Reason for Credit Adjustment',
-                  required: true,
-                  child: TextField(
-                    controller: reasonController,
-                    maxLines: 2,
-                    decoration: enterpriseInputDecoration(
-                      hintText: sw ? 'Mfano: Vifaa vilirejeshwa mapema / punguzo' : 'e.g. Returned gear / billing adjustment',
-                    ),
-                  ),
-                ),
-                if (errorText != null) ...[
-                  const SizedBox(height: 8),
-                  Text(errorText!, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12, fontWeight: FontWeight.w600)),
-                ],
               ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Ghairi' : 'Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                final amt = double.tryParse(amountController.text.trim().replaceAll(',', '')) ?? 0.0;
-                final reason = reasonController.text.trim();
-                if (amt <= 0) {
-                  setDlgState(() => errorText = sw ? 'Weka kiasi sahihi (> 0).' : 'Enter a valid credit amount.');
-                  return;
-                }
-                if (reason.isEmpty) {
-                  setDlgState(() => errorText = sw ? 'Sababu inahitajika.' : 'Reason is required.');
-                  return;
-                }
-                final netUnitPrice = applyVat ? (amt / 1.18) : amt;
-                final cn = state.issueCreditNote(
-                  originalInvoice: invoice,
-                  items: [
-                    InvoiceLineItem(
-                      id: 'cn-${DateTime.now().millisecondsSinceEpoch}',
-                      description: 'Credit Adjustment against ${invoice.invoiceNumber}: $reason',
-                      quantity: 1,
-                      unitPrice: netUnitPrice,
-                      applyVat: applyVat,
+              reason: reason,
+            );
+            issuedCnNumber = cn.invoiceNumber;
+            onCompleted();
+            setDlgState(() => step = 2);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  sw
+                      ? 'Risiti ya Mkopo: ${cn.invoiceNumber}'
+                      : 'Credit Note: ${cn.invoiceNumber}',
+                ),
+                backgroundColor: AppColors.successGreen,
+              ),
+            );
+          },
+          child: step == 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    EnterpriseField(
+                      label: '${sw ? "Kiasi" : "Amount"} (${invoice.currencyCode})',
+                      required: true,
+                      child: TextField(
+                        controller: amountController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: AppTypography.tabularStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        decoration: enterpriseInputDecoration(hintText: '0'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      value: applyVat,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        sw ? 'Inajumuisha VAT (18%)' : 'Includes 18% VAT',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      onChanged: (v) => setDlgState(() => applyVat = v ?? true),
                     ),
                   ],
-                  reason: reason,
-                );
-                Navigator.pop(ctx);
-                onCompleted();
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      sw
-                          ? 'Credit Note ${cn.invoiceNumber} imetolewa!'
-                          : 'Credit Note ${cn.invoiceNumber} issued for ${invoice.invoiceNumber}!',
+                )
+              : step == 1
+                  ? EnterpriseField(
+                      label: sw ? 'Sababu ya Credit Note' : 'Reason',
+                      required: true,
+                      child: TextField(
+                        controller: reasonController,
+                        maxLines: 3,
+                        decoration: enterpriseInputDecoration(hintText: sw ? 'mf. Punguzo la bei' : 'e.g. Adjustment'),
+                      ),
+                    )
+                  : MagiqueStepDoneView(
+                      title: sw ? 'Credit Note Imetolewa!' : 'Credit Note Issued!',
+                      summaryItems: [
+                        MapEntry('Credit Note', issuedCnNumber),
+                        MapEntry(sw ? 'Ankara' : 'Invoice', invoice.invoiceNumber),
+                        MapEntry(sw ? 'Kiasi' : 'Amount', '${invoice.currencyCode} ${amountController.text.trim()}'),
+                      ],
                     ),
-                    backgroundColor: AppColors.successGreen,
-                  ),
-                );
-              },
-              child: Text(sw ? 'Toa Credit Note' : 'Issue Credit Note'),
-            ),
-          ],
         ),
       ),
     );
@@ -551,9 +536,8 @@ class InvoiceActionDialogs {
 
   static Widget _quickFillChip({required String label, required VoidCallback onTap}) {
     return ActionChip(
-      label: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-      visualDensity: VisualDensity.compact,
+      label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       onPressed: onTap,
     );
   }

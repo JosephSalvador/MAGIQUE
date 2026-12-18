@@ -237,3 +237,114 @@ public class CreateBudgetCommandHandler : IRequestHandler<CreateBudgetCommand, G
         return budget.Id;
     }
 }
+
+public record UpdateBudgetCommand(
+    Guid BudgetId,
+    string Name,
+    List<BudgetLineInput> Lines,
+    Guid? DepartmentId = null
+) : IRequest<bool>;
+
+public class UpdateBudgetCommandHandler : IRequestHandler<UpdateBudgetCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public UpdateBudgetCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(UpdateBudgetCommand request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            throw new ArgumentException("Budget name is required.");
+
+        var budget = await _context.Budgets
+            .Include(b => b.Lines)
+            .FirstOrDefaultAsync(b => b.Id == request.BudgetId, cancellationToken)
+            ?? throw new KeyNotFoundException("Budget not found.");
+
+        budget.Name = request.Name.Trim();
+        budget.DepartmentId = request.DepartmentId;
+
+        _context.BudgetLines.RemoveRange(budget.Lines);
+        budget.Lines.Clear();
+        foreach (var l in request.Lines)
+        {
+            var line = new BudgetLine
+            {
+                BudgetId = budget.Id,
+                ChartOfAccountId = l.ChartOfAccountId,
+                AnnualLimitTzs = l.AnnualLimitTzs
+            };
+            budget.Lines.Add(line);
+            _context.BudgetLines.Add(line);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record DeleteBudgetCommand(Guid BudgetId) : IRequest<bool>;
+
+public class DeleteBudgetCommandHandler : IRequestHandler<DeleteBudgetCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public DeleteBudgetCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeleteBudgetCommand request, CancellationToken cancellationToken)
+    {
+        var budget = await _context.Budgets
+            .Include(b => b.Lines)
+            .FirstOrDefaultAsync(b => b.Id == request.BudgetId, cancellationToken)
+            ?? throw new KeyNotFoundException("Budget not found.");
+
+        _context.Budgets.Remove(budget);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record DeactivateCompensationProfileCommand(Guid ProfileId) : IRequest<bool>;
+
+public class DeactivateCompensationProfileCommandHandler : IRequestHandler<DeactivateCompensationProfileCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public DeactivateCompensationProfileCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeactivateCompensationProfileCommand request, CancellationToken cancellationToken)
+    {
+        var profile = await _context.EmployeeCompensationProfiles
+            .FirstOrDefaultAsync(p => p.Id == request.ProfileId, cancellationToken)
+            ?? throw new KeyNotFoundException("Compensation profile not found.");
+
+        profile.IsActive = false;
+        profile.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}
+
+public record DeleteDraftPayrollRunCommand(Guid PayrollRunId) : IRequest<bool>;
+
+public class DeleteDraftPayrollRunCommandHandler : IRequestHandler<DeleteDraftPayrollRunCommand, bool>
+{
+    private readonly IMagiqueDbContext _context;
+
+    public DeleteDraftPayrollRunCommandHandler(IMagiqueDbContext context) => _context = context;
+
+    public async Task<bool> Handle(DeleteDraftPayrollRunCommand request, CancellationToken cancellationToken)
+    {
+        var run = await _context.PayrollRuns
+            .Include(r => r.Payslips)
+            .FirstOrDefaultAsync(r => r.Id == request.PayrollRunId, cancellationToken)
+            ?? throw new KeyNotFoundException("Payroll run not found.");
+
+        if (run.Status != PayrollRunStatus.Draft)
+            throw new InvalidOperationException("Only draft payroll runs can be deleted. Approved or paid payroll runs are immutable.");
+
+        _context.PayrollRuns.Remove(run);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+}

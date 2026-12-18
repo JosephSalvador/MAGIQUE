@@ -153,7 +153,7 @@ class AppReleasesCatalog {
         AppReleaseItem(
           appId: 'magique-pos',
           name: 'Magique POS',
-          subtitle: 'Hospitality Bar Counter, Cashier Settlement & BDS Queue',
+          subtitle: 'Bar Order, Cashier & Queue',
           packageId: 'com.magiquegroup.pos',
           version: AppVersion.version,
           downloadUrl: '$cleanBase/api/v1/downloads/apk/magique-pos',

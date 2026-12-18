@@ -55,17 +55,24 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
-    /// Directly invites and provisions an active staff member (Managing Director / Admin only).
-    /// Bypasses the holding queue because identity and authorization are verified upfront by the administrator.
-    /// The invited user can immediately sign in via Google SSO.
+    /// Directly invites and provisions an active staff member (Managing Director / Admin / scoped Bar Manager).
+    /// Bypasses the holding queue because identity and authorization are verified upfront.
     /// </summary>
     [HttpPost("invite")]
-    [HasPermission(Permissions.UsersActivate)]
+    [Authorize]
     [ProducesResponseType(typeof(UserPersonaDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> InviteStaff([FromBody] InviteStaffRequest request)
     {
+        var canActivate = User.HasClaim("permission", Permissions.UsersActivate);
+        var isBarManager = User.IsInRole(nameof(UserRole.BarOperationsManager)) ||
+                           User.HasClaim("permission", Permissions.BarAudit);
+        if (!canActivate && !isBarManager)
+        {
+            return Forbid();
+        }
         try
         {
             var adminId = GetCurrentUserId();
@@ -77,7 +84,9 @@ public class UsersController : ControllerBase
                 request.BusinessUnitId,
                 request.Role,
                 request.Password,
-                request.InitialPin
+                request.InitialPin,
+                request.SecondaryRoles,
+                request.AdditionalBusinessUnitIds
             ));
             return StatusCode(StatusCodes.Status201Created, user);
         }
@@ -213,6 +222,37 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
+    /// Locks an employee account and revokes active tokens (Managing Director / Admin).
+    /// </summary>
+    [HttpPost("{id:guid}/lock")]
+    [HasPermission(Permissions.UsersUnlock)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> LockUser(Guid id, [FromBody] UnlockUserRequest request)
+    {
+        try
+        {
+            var adminId = GetCurrentUserId();
+            await _mediator.Send(new AdminLockUserCommand(id, adminId, request.AdminPin));
+            return Ok(new { message = "User account successfully locked." });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
     /// Updates staff member profile, assigned role, department, or office location (Managing Director / Admin).
     /// </summary>
     [HttpPut("{id:guid}")]
@@ -234,7 +274,9 @@ public class UsersController : ControllerBase
                 request.Role,
                 request.Scope,
                 request.BusinessUnitId,
-                request.OfficeLocation
+                request.OfficeLocation,
+                request.SecondaryRoles,
+                request.AdditionalBusinessUnitIds
             ));
 
             return Ok(user);
@@ -246,6 +288,90 @@ public class UsersController : ControllerBase
         catch (UnauthorizedAccessException ex)
         {
             return Unauthorized(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Resets another staff member's 4-digit PIN (Managing Director / Admin only; does not require old PIN).
+    /// </summary>
+    [HttpPost("{id:guid}/reset-pin")]
+    [HasPermission(Permissions.UsersUnlock)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AdminResetStaffPin(Guid id, [FromBody] AdminResetPinRequest request)
+    {
+        try
+        {
+            var adminId = GetCurrentUserId();
+            await _mediator.Send(new AdminResetStaffPinCommand(id, adminId, request.NewPin));
+            return Ok(new { message = "Staff PIN reset successfully." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Returns one-time auto-generated initial password & PIN for staff who have not yet logged in.
+    /// Permanently unavailable once the staff member logs in or updates their credentials.
+    /// </summary>
+    [HttpGet("{id:guid}/initial-credentials")]
+    [ProducesResponseType(typeof(InitialCredentialsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetInitialCredentials(Guid id)
+    {
+        var canRegisterStaff = User.HasClaim("permission", Permissions.UsersActivate) ||
+                               User.IsInRole(nameof(UserRole.BarOperationsManager)) ||
+                               User.HasClaim("permission", Permissions.BarAudit);
+        if (!canRegisterStaff)
+        {
+            return Forbid();
+        }
+
+        var creds = await _mediator.Send(new GetInitialCredentialsQuery(id));
+        if (creds == null)
+        {
+            return NotFound(new { message = "Initial credentials are no longer available (staff has already logged in or changed them)." });
+        }
+
+        return Ok(creds);
+    }
+
+    /// <summary>
+    /// Auto-generates new one-time Password and/or 4-digit PIN when a staff member forgets theirs.
+    /// </summary>
+    [HttpPost("{id:guid}/reset-credentials")]
+    [HasPermission(Permissions.UsersUnlock)]
+    [ProducesResponseType(typeof(InitialCredentialsDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AdminResetStaffCredentials(Guid id, [FromBody] AdminResetCredentialsRequest request)
+    {
+        try
+        {
+            var adminId = GetCurrentUserId();
+            var result = await _mediator.Send(new AdminResetStaffCredentialsCommand(
+                id,
+                adminId,
+                request.ResetPassword,
+                request.ResetPin
+            ));
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
     }
 }

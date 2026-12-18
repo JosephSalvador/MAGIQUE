@@ -5,20 +5,42 @@ import 'package:magique_core/magique_core.dart';
 import 'package:magique_pos/main.dart';
 import 'package:magique_pos/pos_login_screen.dart';
 import 'package:magique_pos/pos_shell.dart';
+import 'package:magique_pos/widgets/quick_staff_register_dialog.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Magique Bar & POS Companion App Tests', () {
-    testWidgets('Unauthenticated launch lands on PosLoginScreen with Terminal PIN option', (tester) async {
+    testWidgets('Default launch language is Swahili with standard MagiqueL1n locale', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: false);
+      expect(state.isSwahili, isTrue);
+      expect(state.currentLocale, const Locale('sw'));
+
+      await tester.pumpWidget(MagiquePosApp(initialState: state));
+      await tester.pumpAndSettle();
+
+      final ctx = tester.element(find.byType(PosLoginScreen));
+      expect(MagiqueL10n.of(ctx)?.localeName, 'sw');
+      expect(find.text('Namba ya Siri (PIN)'), findsOneWidget);
+    });
+
+    testWidgets('Unauthenticated launch lands on PosLoginScreen with 4-Digit PIN option first', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: false);
+      state.setLanguage(AppLanguage.english);
       await tester.pumpWidget(MagiquePosApp(initialState: state));
       await tester.pumpAndSettle();
 
       expect(find.byType(PosLoginScreen), findsOneWidget);
       expect(find.byType(PosShell), findsNothing);
       expect(find.byIcon(Icons.dialpad_rounded), findsOneWidget);
+      expect(find.text('4-Digit PIN'), findsOneWidget);
+      expect(find.text('Provision Terminal'), findsOneWidget);
     });
 
     testWidgets('Role allowlist blocks non-hospitality staff from entering PosShell', (tester) async {
@@ -26,13 +48,14 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       state.switchRole(UserRole.assetStoreKeeper);
 
       await tester.pumpWidget(MagiquePosApp(initialState: state));
       await tester.pumpAndSettle();
 
       expect(find.byType(PosShell), findsNothing);
-      expect(find.text('POS Access Not Permitted'), findsOneWidget);
+      expect(find.text('POS Access Only'), findsOneWidget);
     });
 
     testWidgets('WaiterFloorStaff enters PosShell without Shift tab and renders cleanly on Mobile', (tester) async {
@@ -47,18 +70,39 @@ void main() {
 
       expect(find.byType(PosShell), findsOneWidget);
       expect(find.byType(PosCountersTab), findsOneWidget);
-      expect(find.text('POS Order'), findsOneWidget);
-      expect(find.text('Cashier'), findsOneWidget);
-      expect(find.text('Bar Queue'), findsOneWidget);
+      expect(find.text('Cashier'), findsNothing);
+      expect(find.text('Queue'), findsNothing);
       expect(find.text('Shift'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('BarOperationsManager sees Shift tab and switches to Cashier & Bar Queue on Tablet', (tester) async {
+    testWidgets('Logout stays visible in the footer and outside the overflow menu', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: true);
+      state.switchRole(UserRole.waiterFloorStaff);
+
+      await tester.pumpWidget(MagiquePosApp(initialState: state));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Toka'), findsOneWidget);
+      expect(find.byIcon(Icons.logout_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Toka'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('BarOperationsManager sees Shift tab and switches to Cashier & Queue on Tablet (En & Sw)', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       state.switchRole(UserRole.barOperationsManager);
 
       await tester.pumpWidget(MagiquePosApp(initialState: state));
@@ -71,14 +115,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PosCashierView), findsOneWidget);
 
-      await tester.tap(find.text('Bar Queue'));
+      await tester.tap(find.text('Queue'));
       await tester.pumpAndSettle();
       expect(find.byType(PosBdsQueueView), findsOneWidget);
+
+      // Verify Swahili 1-word tab labels
+      state.setLanguage(AppLanguage.swahili);
+      await tester.pumpAndSettle();
+      expect(find.text('Oda'), findsOneWidget);
+      expect(find.text('Keshia'), findsOneWidget);
+      expect(find.text('Jikoni'), findsOneWidget);
+      expect(find.text('Zamu'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Night Bar Mode toggles to Day Mode and renders split-pane POS & BDS SLA pill', (tester) async {
+    testWidgets('Night Bar Mode toggles to Day Mode and renders split-pane POS & wait pill without SLA jargon', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -88,13 +140,11 @@ void main() {
       await tester.pumpWidget(MagiquePosApp(initialState: state));
       await tester.pumpAndSettle();
 
-      // Night Bar Mode is active by default (light_mode icon visible to switch back to Day)
       expect(find.byIcon(Icons.light_mode_rounded), findsOneWidget);
       await tester.tap(find.byIcon(Icons.light_mode_rounded));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
 
-      // Catalog + cart quantity badge works with synthetic snapshot
       final snapshot = BarWorkspaceSnapshot(
         stations: const [],
         zones: const [],
@@ -176,7 +226,166 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('5m SLA'), findsOneWidget);
+      expect(find.text('Order Queue'), findsOneWidget);
+      expect(find.text('5m'), findsOneWidget);
+      expect(find.textContaining('SLA'), findsNothing);
+      expect(find.textContaining('BDS'), findsNothing);
+    });
+
+    testWidgets('Provisioned shared POS shows Split-Screen Staff Grid + Auto-Submit Numpad', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await LocalFirstStorageService.initialize();
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: false);
+      state.setLanguage(AppLanguage.english);
+      state.addQuickRegisteredEmployee({
+        'id': 'u-vanessa',
+        'employeeCode': 'BAR-011',
+        'fullName': 'Vanessa',
+        'roleName': 'WaiterFloorStaff',
+        'department': 'Waiter',
+      });
+      state.addQuickRegisteredEmployee({
+        'id': 'u-kelvin-assets',
+        'employeeCode': 'AST-099',
+        'fullName': 'Kelvin Assets',
+        'roleName': 'AssetStoreKeeper',
+        'department': 'Assets',
+      });
+      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+
+      await tester.pumpWidget(MagiquePosApp(initialState: state));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Vanessa'), findsOneWidget);
+      expect(find.text('Kelvin Assets'), findsNothing);
+      expect(find.text('Muhudumu'), findsNothing);
+      expect(find.text('Service Staff'), findsOneWidget);
+      expect(find.text('Most Used'), findsOneWidget);
+      expect(find.text('CLR'), findsOneWidget);
+      expect(state.posIdleTimeoutSeconds, 5);
+    });
+
+    testWidgets('Role-Smart Landing routes FrontBarBartender directly to Queue with Bar/Jikoni filter', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
+      state.switchRole(UserRole.frontBarBartender);
+
+      await tester.pumpWidget(MagiquePosApp(initialState: state));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PosShell), findsOneWidget);
+      expect(find.byType(PosBdsQueueView), findsOneWidget);
+      expect(find.byType(PosCountersTab), findsNothing);
+      expect(find.text('Order'), findsNothing);
+      expect(find.text('Bar / Drinks'), findsOneWidget);
+      expect(find.text('Jikoni / Kitchen'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_person_rounded), findsOneWidget);
+    });
+
+    testWidgets('MainStoreManager lands on the stock workspace without seller tabs', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: true);
+      state.switchRole(UserRole.mainStoreManager);
+      await tester.pumpWidget(MagiquePosApp(initialState: state));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PosStockRestockView), findsOneWidget);
+      expect(find.byType(PosCountersTab), findsNothing);
+      expect(find.text('Cashier'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('QuickStaffRegisterDialog PIN strength & non-blank timeout sanitizer', () {
+      expect(QuickStaffRegisterDialog.validateStrongPin('0000', isSwahili: false), isNotNull);
+      expect(QuickStaffRegisterDialog.validateStrongPin('1234', isSwahili: false), isNotNull);
+      expect(QuickStaffRegisterDialog.validateStrongPin('4829', isSwahili: false), isNull);
+
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(null), 5);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(999), 5);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(30), 5);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(0), 5);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(5), 5);
+    });
+
+    testWidgets('Light and Dark theme mode toggles cleanly using Magique Logo colors', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: true);
+      state.switchRole(UserRole.waiterFloorStaff);
+
+      await tester.pumpWidget(MagiquePosApp(initialState: state));
+      await tester.pumpAndSettle();
+
+      expect(state.isPosDarkMode, isTrue);
+      await tester.tap(find.byIcon(Icons.light_mode_rounded));
+      await tester.pumpAndSettle();
+      expect(state.isPosDarkMode, isFalse);
+      expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
+    });
+
+    testWidgets('BarCashier lands on Cashier view and KitchenChef lands on Queue', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final cashierState = AppState(initialLoggedIn: true);
+      cashierState.switchRole(UserRole.barCashier);
+      await tester.pumpWidget(MagiquePosApp(initialState: cashierState));
+      await tester.pumpAndSettle();
+      expect(find.byType(PosCashierView), findsOneWidget);
+
+      final chefState = AppState(initialLoggedIn: true);
+      chefState.switchRole(UserRole.kitchenChef);
+      await tester.pumpWidget(MagiquePosApp(key: const ValueKey('chef'), initialState: chefState));
+      await tester.pumpAndSettle();
+      expect(find.byType(PosBdsQueueView), findsOneWidget);
+    });
+
+    testWidgets('Multi-role staff sees 1-tap Working today as picker after 4-digit PIN', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await LocalFirstStorageService.initialize();
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: false);
+      state.setLanguage(AppLanguage.english);
+      state.addQuickRegisteredEmployee({
+        'id': 'u-juma-multi',
+        'employeeCode': 'BAR-020',
+        'fullName': 'Juma Multi',
+        'roleName': 'FrontBarBartender',
+        'secondaryRoles': ['BarCashier'],
+        'department': 'Bar',
+      });
+      expect(state.employees.last.allRoles, ['FrontBarBartender', 'BarCashier']);
+      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+
+      await tester.pumpWidget(MagiquePosApp(key: const ValueKey('multi'), initialState: state));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Juma Multi'));
+      await tester.pump();
+      expect(find.text('Enter 4-digit PIN (auto-login)'), findsOneWidget);
+
+      for (final d in ['4', '8', '2', '9']) {
+        await tester.tap(find.text(d));
+        await tester.pump();
+      }
+      await tester.pump();
+
+      expect(find.text('Working today as:'), findsOneWidget);
+      expect(find.text('Bartender'), findsOneWidget);
+      expect(find.text('Cashier'), findsOneWidget);
+      expect(find.text('Bartender'), findsOneWidget);
+      expect(find.text('Cashier'), findsOneWidget);
     });
   });
 }

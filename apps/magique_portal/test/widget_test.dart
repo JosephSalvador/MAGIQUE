@@ -41,7 +41,7 @@ void main() {
     // Verify Main System Hub is rendered for Managing Director
     expect(find.text(s.hubTitle), findsOneWidget);
     expect(find.text(s.greetingTimeOfDay('JOSEPH')), findsOneWidget);
-    expect(find.text('Asset Management'), findsWidgets);
+    expect(find.text(s.menuAssetManagement), findsWidgets);
     expect(find.textContaining(s.menuBarStock), findsWidgets);
   });
 

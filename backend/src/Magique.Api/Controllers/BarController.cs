@@ -1,4 +1,7 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Magique.Application.Common.Interfaces;
+using Magique.Domain.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,13 +14,31 @@ namespace Magique.Api.Controllers;
 [ApiController]
 [Route("api/v1/bar")]
 [Authorize]
-public class BarController : ControllerBase
+public partial class BarController : ControllerBase
 {
     private readonly IMediator _mediator;
 
-    public BarController(IMediator mediator)
+    private readonly IMagiqueDbContext _db;
+    private readonly IStepUpPinVerifier _pins;
+
+    public BarController(IMediator mediator, IMagiqueDbContext db, IStepUpPinVerifier pins)
     {
         _mediator = mediator;
+        _db = db;
+        _pins = pins;
+    }
+
+    private async Task ConfirmAsync(Guid unit, string? pin, string action, Guid resource, params UserRole[] roles)
+    {
+        var actor = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId());
+        if (actor.AccountStatus != AccountStatus.Active || actor.IsLocked ||
+            !actor.GetAllAssignedRoles().Any(roles.Contains) ||
+            (actor.Scope != UserScope.Global && !actor.GetAllBusinessUnitIds().Contains(unit)))
+            throw new UnauthorizedAccessException("You cannot perform this action at this venue.");
+        if (string.IsNullOrWhiteSpace(pin))
+            throw new InvalidOperationException("Enter your personal PIN.");
+        await _pins.VerifyAndAuditAsync(actor.Id, pin, action, "BAR", "Bar", resource.ToString(),
+            cancellationToken: HttpContext.RequestAborted);
     }
 
     private Guid GetCurrentUserId()
@@ -31,7 +52,7 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(List<BarProductDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetProducts([FromQuery] Guid? businessUnitId, [FromQuery] string? category)
     {
-        var products = await _mediator.Send(new GetBarProductsQuery(businessUnitId, category));
+        var products = await _mediator.Send(new GetBarProductsQuery(await ScopeAsync(businessUnitId), category));
         return Ok(products);
     }
 
@@ -60,7 +81,10 @@ public class BarController : ControllerBase
             request.AllowTotSale,
             request.RequiresEmptyBottleReturn,
             request.CostPriceTzs,
-            request.TotSellingPriceTzs
+            request.TotSellingPriceTzs,
+            request.ImageUrl,
+            request.AllergenTags,
+            request.IsPopularQuickPick
         ));
         return CreatedAtAction(nameof(GetProducts), new { businessUnitId = product.BusinessUnitId }, product);
     }
@@ -97,9 +121,67 @@ public class BarController : ControllerBase
             request.MaxTabLimitTzs,
             request.TableCount,
             request.TablePrefix,
-            GetCurrentUserId()
+            GetCurrentUserId(),
+            request.ZoneMode,
+            request.AllowGuestSelfOrder
         ));
         return StatusCode(StatusCodes.Status201Created, zone);
+    }
+
+    [HttpPatch("zones/{id:guid}")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(VenueZoneDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateZone(Guid id, [FromBody] UpdateVenueZoneRequest request)
+    {
+        var zone = await _mediator.Send(new UpdateVenueZoneCommand(id, request.AllowGuestSelfOrder));
+        return Ok(zone);
+    }
+
+    [HttpPost("tables")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(VenueTableDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> AddSingleTable([FromBody] AddSingleVenueTableRequest request)
+    {
+        var table = await _mediator.Send(new AddSingleVenueTableCommand(
+            request.VenueZoneId, request.Label, request.Capacity, GetCurrentUserId()));
+        return StatusCode(StatusCodes.Status201Created, table);
+    }
+
+    [HttpPost("tables/batch")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    public async Task<IActionResult> AddTables([FromBody] AddVenueTablesRequest request)
+    {
+        var tables = await _mediator.Send(new AddVenueTablesCommand(
+            request.VenueZoneId, request.Count, request.Prefix, request.Capacity));
+        return StatusCode(StatusCodes.Status201Created, new { added = tables.Count, tables });
+    }
+
+    [HttpPatch("tables/{id:guid}")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(VenueTableDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateTable(Guid id, [FromBody] UpdateVenueTableRequest request)
+    {
+        var table = await _mediator.Send(new UpdateVenueTableCommand(id, request.Label, request.Capacity, request.IsActive));
+        return Ok(table);
+    }
+
+    [HttpPost("tables/{id:guid}/clear-status")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(VenueTableDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ClearTableStatus(Guid id, [FromBody] ClearTableStatusRequest request)
+    {
+        var table = await _mediator.Send(new UpdateTableFloorStateCommand(id, request.Action));
+        return Ok(table);
+    }
+
+    [HttpPost("tables/{id:guid}/ping")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(VenueTableDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RaiseTablePing(Guid id, [FromBody] RaiseTablePingRequest request)
+    {
+        var table = await _mediator.Send(new RaiseTableServicePingCommand(id, request.PingType));
+        return Ok(table);
     }
 
     [HttpPost("products/{id:guid}/receive")]
@@ -107,6 +189,11 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(BarProductDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ReceiveStock(Guid id, [FromBody] ReceiveBarStockRequest request)
     {
+        var product = await _db.BarProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id);
+        if (product == null) return NotFound();
+        await RequireDuty(product.BusinessUnitId);
+        await ConfirmAsync(product.BusinessUnitId, request.Pin, "BAR_STOCK_RECEIVE", id,
+            UserRole.MainStoreManager, UserRole.BarOperationsManager);
         var updated = await _mediator.Send(new ReceiveBarStockCommand(id, request.Units, request.GrnReference, GetCurrentUserId(), request.Pin));
         return Ok(updated);
     }
@@ -116,6 +203,11 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(BarProductDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> TransferToFrontBar(Guid id, [FromBody] TransferBarStockRequest request)
     {
+        var product = await _db.BarProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id);
+        if (product == null) return NotFound();
+        await RequireDuty(product.BusinessUnitId);
+        await ConfirmAsync(product.BusinessUnitId, request.Pin, "BAR_STOCK_TRANSFER", id,
+            UserRole.MainStoreManager, UserRole.BarOperationsManager);
         var updated = await _mediator.Send(new TransferToFrontBarCommand(id, request.Units, GetCurrentUserId(), request.Pin));
         return Ok(updated);
     }
@@ -125,7 +217,7 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(List<DrinkRecipeDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRecipes([FromQuery] Guid? businessUnitId)
     {
-        var recipes = await _mediator.Send(new GetDrinkRecipesQuery(businessUnitId));
+        var recipes = await _mediator.Send(new GetDrinkRecipesQuery(await ScopeAsync(businessUnitId)));
         return Ok(recipes);
     }
 
@@ -134,8 +226,7 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(DispenseResultDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> DispenseRecipe([FromBody] DispenseRecipeRequest request)
     {
-        var result = await _mediator.Send(new DispenseRecipeOrderCommand(request.DrinkRecipeId, request.Quantity, GetCurrentUserId()));
-        return Ok(result);
+        return Conflict(new { error = "Use a station ticket to dispense a recipe." });
     }
 
     [HttpPost("blind-audit")]
@@ -154,7 +245,7 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(BarWorkspaceSnapshotDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetWorkspace([FromQuery] Guid? businessUnitId)
     {
-        var snapshot = await _mediator.Send(new GetBarWorkspaceQuery(businessUnitId));
+        var snapshot = await _mediator.Send(new GetBarWorkspaceQuery(await ScopeAsync(businessUnitId)));
         return Ok(snapshot);
     }
 
@@ -166,7 +257,8 @@ public class BarController : ControllerBase
         var grn = await _mediator.Send(new SubmitBarGrnCommand(
             request.BarProductId, request.SupplierName, request.SupplierInvoiceRef,
             request.CratesReceived, request.LooseUnitsReceived, request.UnitCostTzs,
-            request.Notes, GetCurrentUserId()));
+            request.Notes, GetCurrentUserId(),
+            request.InvoiceAttachmentName, request.InvoiceAttachmentDataUrl));
         return StatusCode(StatusCodes.Status201Created, grn);
     }
 
@@ -180,7 +272,7 @@ public class BarController : ControllerBase
     }
 
     [HttpPost("restock-requests")]
-    [HasPermission(Permissions.BarRead)]
+    [HasPermission(Permissions.BarDispense)]
     [ProducesResponseType(typeof(BarRestockDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateRestockRequest([FromBody] CreateBarRestockRequest request)
     {
@@ -214,30 +306,74 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateOrder([FromBody] CreateBarOrderRequest request)
     {
+        if (request.BusinessUnitId is not Guid unit) return BadRequest(new { error = "Select a venue." });
+        var actor = await Staff(unit);
+        if (!actor.GetAllAssignedRoles().Contains(UserRole.WaiterFloorStaff))
+            return Forbid();
+        await RequireDuty(unit);
         var order = await _mediator.Send(new CreateBarOrderCommand(
             request.BusinessUnitId, request.VenueTableId, request.TableOrTabLabel,
-            request.PaymentModeOverride, request.Items, GetCurrentUserId()));
+            request.PaymentModeOverride, request.Items, GetCurrentUserId(),
+            request.ActiveOrderId, request.BarGuestProfileId));
         return StatusCode(StatusCodes.Status201Created, order);
+    }
+
+    [HttpPost("orders/{id:guid}/append")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AppendToOrder(Guid id, [FromBody] AppendBarOrderRequest request)
+    {
+        var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
+        if (bill == null || bill.WaiterUserId != GetCurrentUserId()) return Forbid();
+        var actor = await Staff(bill.BusinessUnitId);
+        if (!actor.GetAllAssignedRoles().Contains(UserRole.WaiterFloorStaff)) return Forbid();
+        await RequireDuty(bill.BusinessUnitId);
+        var order = await _mediator.Send(new CreateBarOrderCommand(
+            null, null, null, null, request.Items, GetCurrentUserId(),
+            ActiveOrderId: id, BarGuestProfileId: request.BarGuestProfileId));
+        return Ok(order);
+    }
+
+    [HttpPost("orders/{id:guid}/move-table")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> MoveOrderTable(Guid id, [FromBody] MoveBarOrderTableRequest request)
+    {
+        var order = await _mediator.Send(new MoveBarOrderTableCommand(
+            id, request.TargetVenueTableId, request.TargetTabLabel, GetCurrentUserId()));
+        return Ok(order);
     }
 
     [HttpPost("orders/quick-sale")]
     [HasPermission(Permissions.BarOrderCreate)]
-    [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> QuickCounterSale([FromBody] QuickCounterSaleRequest request)
-    {
-        var order = await _mediator.Send(new QuickCounterSaleCommand(
-            request.BarStationId, request.VenueTableId, request.TableOrTabLabel,
-            request.Items, request.PaymentMethod, request.ReferenceCode, GetCurrentUserId()));
-        return Ok(order);
-    }
+    public IActionResult QuickCounterSale([FromBody] QuickCounterSaleRequest request) =>
+        Conflict(new { error = "Send the order to the cashier. Drinks must be issued separately." });
 
     [HttpPost("orders/{id:guid}/payments")]
     [HasPermission(Permissions.BarOrderCreate)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> RecordOrderPayment(Guid id, [FromBody] RecordBarOrderPaymentRequest request)
     {
+        var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
+        if (bill == null) return NotFound();
+        if (bill.WaiterUserId == GetCurrentUserId()) return Forbid();
+        await RequireDuty(bill.BusinessUnitId);
+        if (string.IsNullOrWhiteSpace(request.PaymentMethod)) return BadRequest();
+        var cash = string.Equals(request.PaymentMethod.Trim(), "Cash", StringComparison.OrdinalIgnoreCase);
+        await ConfirmAsync(bill.BusinessUnitId, request.Pin, "BAR_PAYMENT_CONFIRM", id,
+            cash ? [UserRole.BarCashier] : [UserRole.BarCashier, UserRole.BarOperationsManager]);
+        if (!string.IsNullOrWhiteSpace(request.ClientRequestId))
+        {
+            var alreadyPaid = await _db.BarOrderPayments.AsNoTracking()
+                .AnyAsync(p => p.BarOrderId == id && p.ClientRequestId == request.ClientRequestId && !p.IsReversed);
+            if (alreadyPaid)
+            {
+                return Conflict(new { error = "Duplicate payment request already processed." });
+            }
+        }
         var order = await _mediator.Send(new RecordBarOrderPaymentCommand(
-            id, request.AmountTzs, request.PaymentMethod, request.ReferenceCode, GetCurrentUserId()));
+            id, request.AmountTzs, request.PaymentMethod, request.ReferenceCode, GetCurrentUserId(),
+            request.ClientRequestId));
         return Ok(order);
     }
 
@@ -246,6 +382,12 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> VoidOrderItem(Guid orderId, Guid itemId, [FromBody] VoidBarOrderItemRequest request)
     {
+        var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orderId);
+        if (bill == null) return NotFound();
+        var approver = await Staff(bill.BusinessUnitId);
+        if (bill.WaiterUserId == approver.Id || !approver.GetAllAssignedRoles().Any(r =>
+            r is UserRole.BarSupervisor or UserRole.BarOperationsManager)) return Forbid();
+        await RequireDuty(bill.BusinessUnitId);
         var order = await _mediator.Send(new VoidBarOrderItemCommand(
             orderId, itemId, request.Reason, request.ManagerPin, GetCurrentUserId()));
         return Ok(order);
@@ -254,8 +396,13 @@ public class BarController : ControllerBase
     [HttpPost("tickets/{id:guid}/issue")]
     [HasPermission(Permissions.BarDispense)]
     [ProducesResponseType(typeof(BarStationTicketDto), StatusCodes.Status200OK)]
-    public async Task<IActionResult> IssueStationTicket(Guid id)
+    public async Task<IActionResult> IssueStationTicket(Guid id, [FromBody] BarPinRequest request)
     {
+        var entry = await _db.BarStationTickets.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id);
+        if (entry == null) return NotFound();
+        await RequireDuty(entry.BusinessUnitId, entry.BarStationId);
+        await ConfirmAsync(entry.BusinessUnitId, request.Pin, "BAR_TICKET_ISSUE", id,
+            UserRole.FrontBarBartender, UserRole.KitchenChef);
         var ticket = await _mediator.Send(new IssueStationTicketCommand(id, GetCurrentUserId()));
         return Ok(ticket);
     }
@@ -313,8 +460,97 @@ public class BarController : ControllerBase
     [ProducesResponseType(typeof(BarReportsDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetReports([FromQuery] Guid? businessUnitId, [FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc)
     {
-        var report = await _mediator.Send(new GetBarReportsQuery(businessUnitId, fromUtc, toUtc));
+        var report = await _mediator.Send(new GetBarReportsQuery(await ScopeAsync(businessUnitId, true), fromUtc, toUtc));
         return Ok(report);
+    }
+
+    // ─── STANDALONE BAR GUEST CRM, FEEDBACK & OFFERS (ZERO INVOICE COUPLING) ──
+
+    [HttpGet("guest-config")]
+    [HasPermission(Permissions.BarRead)]
+    [ProducesResponseType(typeof(BarVenueGuestConfigDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetGuestConfig([FromQuery] Guid businessUnitId)
+    {
+        var cfg = await _mediator.Send(new GetBarVenueGuestConfigQuery(businessUnitId));
+        return Ok(cfg);
+    }
+
+    [HttpPut("guest-config")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(BarVenueGuestConfigDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpsertGuestConfig([FromBody] UpsertBarVenueGuestConfigRequest request)
+    {
+        var cfg = await _mediator.Send(new UpsertBarVenueGuestConfigCommand(
+            request.BusinessUnitId, request.VenueDisplayName, request.WifiSsid, request.WifiPassword,
+            request.LipaNambaCode, request.LipaNambaName, request.GoogleReviewUrl,
+            request.LoyaltyTargetStamps, request.LoyaltyRewardTitle, request.AllowGuestOrdering));
+        return Ok(cfg);
+    }
+
+    [HttpGet("guests")]
+    [HasPermission(Permissions.BarRead)]
+    [ProducesResponseType(typeof(List<BarGuestProfileDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetGuests(
+        [FromQuery] Guid businessUnitId,
+        [FromQuery] string? search = null,
+        [FromQuery] int? birthdayMonth = null,
+        [FromQuery] int? inactiveDays = null,
+        [FromQuery] string? favoriteCategory = null,
+        [FromQuery] bool optInOnly = false)
+    {
+        var guests = await _mediator.Send(new GetBarGuestsQuery(
+            businessUnitId, search, birthdayMonth, inactiveDays, favoriteCategory, optInOnly));
+        return Ok(guests);
+    }
+
+    [HttpPost("guests")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(BarGuestProfileDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpsertGuest([FromBody] UpsertBarGuestRequest request)
+    {
+        var guest = await _mediator.Send(new UpsertBarGuestCommand(
+            request.BusinessUnitId, request.FullName, request.PhoneNumber, request.Email,
+            request.BirthdayMonth, request.BirthdayDay, request.MarketingOptIn,
+            request.Notes, request.AttachToOrderId));
+        return Ok(guest);
+    }
+
+    [HttpPost("feedback/{id:guid}/acknowledge")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(BarGuestFeedbackDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> AcknowledgeFeedback(Guid id)
+    {
+        var fb = await _mediator.Send(new AcknowledgeBarGuestFeedbackCommand(id));
+        return Ok(fb);
+    }
+
+    [HttpGet("vouchers")]
+    [HasPermission(Permissions.BarRead)]
+    [ProducesResponseType(typeof(List<BarOfferVoucherDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetVouchers([FromQuery] Guid businessUnitId)
+    {
+        var list = await _mediator.Send(new GetBarOfferVouchersQuery(businessUnitId));
+        return Ok(list);
+    }
+
+    [HttpPost("vouchers")]
+    [HasPermission(Permissions.BarGrnManage)]
+    [ProducesResponseType(typeof(BarOfferVoucherDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> CreateVoucher([FromBody] CreateBarOfferVoucherRequest request)
+    {
+        var voucher = await _mediator.Send(new CreateBarOfferVoucherCommand(
+            request.BusinessUnitId, request.BarGuestProfileId, request.VoucherCode,
+            request.Title, request.DiscountType, request.DiscountValue, request.ValidDays));
+        return StatusCode(StatusCodes.Status201Created, voucher);
+    }
+
+    [HttpPost("orders/{orderId:guid}/redeem-voucher")]
+    [HasPermission(Permissions.BarOrderCreate)]
+    [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RedeemVoucher(Guid orderId, [FromBody] RedeemBarVoucherRequest request)
+    {
+        var order = await _mediator.Send(new RedeemBarOfferVoucherCommand(orderId, request.VoucherCode));
+        return Ok(order);
     }
 }
 
@@ -337,7 +573,10 @@ public record CreateBarProductRequest(
     bool AllowTotSale = false,
     bool RequiresEmptyBottleReturn = true,
     decimal CostPriceTzs = 0m,
-    decimal TotSellingPriceTzs = 0m
+    decimal TotSellingPriceTzs = 0m,
+    string? ImageUrl = null,
+    string? AllergenTags = null,
+    bool IsPopularQuickPick = false
 );
 
 public record CreateBarStationRequest(
@@ -345,7 +584,7 @@ public record CreateBarStationRequest(
     string Code,
     string Name,
     string StationType = "LocalBeerAndSoda",
-    string DefaultPaymentMode = "PayFirst",
+    string DefaultPaymentMode = "OpenTab",
     bool IsIndependentSettlement = false,
     string? OperatorOrVendorName = null,
     bool TracksStock = true
@@ -355,11 +594,20 @@ public record CreateVenueZoneRequest(
     Guid BusinessUnitId,
     string Code,
     string Name,
-    string PaymentMode = "PayFirst",
+    string PaymentMode = "OpenTab",
     decimal? MaxTabLimitTzs = null,
     int TableCount = 4,
-    string? TablePrefix = null
+    string? TablePrefix = null,
+    string ZoneMode = "TableTracked",
+    bool AllowGuestSelfOrder = false
 );
+
+public record AddSingleVenueTableRequest(Guid VenueZoneId, string? Label = null, int Capacity = 4);
+public record AddVenueTablesRequest(Guid VenueZoneId, int Count, string? Prefix = null, int Capacity = 4);
+public record UpdateVenueZoneRequest(bool? AllowGuestSelfOrder = null);
+public record UpdateVenueTableRequest(string? Label = null, int? Capacity = null, bool? IsActive = null);
+public record ClearTableStatusRequest(string Action = "MarkClean");
+public record RaiseTablePingRequest(string PingType = "CallWaiter");
 
 public record ReceiveBarStockRequest(int Units, string? GrnReference = null, string? Pin = null);
 public record TransferBarStockRequest(int Units, string? Pin = null);
@@ -373,7 +621,9 @@ public record SubmitBarGrnRequest(
     int CratesReceived,
     int LooseUnitsReceived,
     decimal UnitCostTzs = 0m,
-    string? Notes = null
+    string? Notes = null,
+    string? InvoiceAttachmentName = null,
+    string? InvoiceAttachmentDataUrl = null
 );
 public record ReviewBarGrnRequest(bool Approve, string? Pin = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);
@@ -384,17 +634,22 @@ public record CreateBarOrderRequest(
     Guid? VenueTableId,
     string? TableOrTabLabel,
     string? PaymentModeOverride,
-    List<CreateBarOrderItemInput> Items
+    List<CreateBarOrderItemInput> Items,
+    Guid? ActiveOrderId = null,
+    Guid? BarGuestProfileId = null
 );
+public record AppendBarOrderRequest(List<CreateBarOrderItemInput> Items, Guid? BarGuestProfileId = null);
+public record MoveBarOrderTableRequest(Guid? TargetVenueTableId, string? TargetTabLabel = null);
 public record QuickCounterSaleRequest(
     Guid BarStationId,
     Guid? VenueTableId,
     string? TableOrTabLabel,
     List<CreateBarOrderItemInput> Items,
     string PaymentMethod = "Cash",
-    string? ReferenceCode = null
+    string? ReferenceCode = null,
+    Guid? BarGuestProfileId = null
 );
-public record RecordBarOrderPaymentRequest(decimal AmountTzs, string PaymentMethod, string? ReferenceCode = null);
+public record RecordBarOrderPaymentRequest(decimal AmountTzs, string PaymentMethod, string? ReferenceCode = null, string? Pin = null, string? ClientRequestId = null);
 public record VoidBarOrderItemRequest(string Reason, string? ManagerPin = null);
 public record ReportBarBreakageRequest(Guid BarStationId, Guid BarProductId, int Quantity, string Reason, string? PhotoUrl = null);
 public record ReviewBarBreakageRequest(bool Approve, string? Pin = null);
@@ -412,3 +667,42 @@ public record CompleteShiftHandoverRequest(
     string? Pin = null,
     string? Notes = null
 );
+
+public record UpsertBarVenueGuestConfigRequest(
+    Guid BusinessUnitId,
+    string VenueDisplayName,
+    string? WifiSsid = null,
+    string? WifiPassword = null,
+    string? LipaNambaCode = null,
+    string? LipaNambaName = null,
+    string? GoogleReviewUrl = null,
+    int LoyaltyTargetStamps = 9,
+    string LoyaltyRewardTitle = "Free House Drink",
+    bool AllowGuestOrdering = false
+);
+
+public record UpsertBarGuestRequest(
+    Guid BusinessUnitId,
+    string FullName,
+    string PhoneNumber,
+    string? Email = null,
+    int? BirthdayMonth = null,
+    int? BirthdayDay = null,
+    bool MarketingOptIn = true,
+    string? Notes = null,
+    Guid? AttachToOrderId = null
+);
+
+public record CreateBarOfferVoucherRequest(
+    Guid BusinessUnitId,
+    Guid? BarGuestProfileId,
+    string? VoucherCode,
+    string Title,
+    string DiscountType = "FixedTzs",
+    decimal DiscountValue = 0m,
+    int ValidDays = 30
+);
+
+public record RedeemBarVoucherRequest(string VoucherCode);
+
+public record BarPinRequest(string? Pin);

@@ -1,0 +1,485 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:magique_core/magique_core.dart';
+import 'package:magique_ui/magique_ui.dart';
+import '../pos_brand_theme.dart';
+
+/// Manager POS Terminal Settings Dialog:
+/// - Mandatory Idle Auto-Lock Timeout (never blank, defaults to 60s)
+/// - Auto-lock right after Muhudumu sends an order (optional)
+/// - Unlink Terminal
+class PosTerminalSettingsDialog extends StatefulWidget {
+  final AppState state;
+
+  const PosTerminalSettingsDialog({super.key, required this.state});
+
+  static Future<void> show(BuildContext context, AppState state) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => PosTerminalSettingsDialog(state: state),
+    );
+  }
+
+  @override
+  State<PosTerminalSettingsDialog> createState() => _PosTerminalSettingsDialogState();
+}
+
+class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
+  late int _selectedTimeout;
+  late bool _lockAfterOrder;
+  bool _saving = false;
+  bool _updatingApp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedTimeout = LocalFirstStorageService.sanitizePosIdleTimeout(
+      widget.state.posIdleTimeoutSeconds,
+    );
+    _lockAfterOrder = widget.state.posLockAfterOrder;
+  }
+
+  String _labelForTimeout(int sec, bool sw) {
+    switch (sec) {
+      case 5:
+        return '5s';
+      case 15:
+        return '15s';
+      case 30:
+        return '30s';
+      case 60:
+        return '60s';
+      case 120:
+        return sw ? 'Dakika 2' : '2 min';
+      case 300:
+        return sw ? 'Dakika 5' : '5 min';
+      case 0:
+        return sw ? 'Zamu (Hakuna)' : 'Shift (Off)';
+      default:
+        return '60s';
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    await widget.state.setPosIdleTimeoutSeconds(_selectedTimeout);
+    await widget.state.setPosLockAfterOrder(_lockAfterOrder);
+    if (!mounted) return;
+    final sw = widget.state.isSwahili;
+    AppToast.success(
+      context,
+      sw ? 'Mipangilio ya POS imehifadhiwa' : 'POS terminal settings saved',
+    );
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _forceUpdateApp() async {
+    if (_updatingApp) return;
+    final sw = widget.state.isSwahili;
+    setState(() => _updatingApp = true);
+    try {
+      // 1-Click Windows Desktop In-Place Force Update (clears daily lock & relaunches MagiqueBar.exe)
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        final status = await platformForceUpdateDesktopPos();
+        if (!mounted) return;
+        if (status == 'LAUNCHED') {
+          AppToast.success(
+            context,
+            sw
+                ? 'Inaanzisha sasisho la POS... Programu itafunguka upya yenyewe.'
+                : 'Starting POS update... App will restart automatically.',
+          );
+          return;
+        }
+        if (status == 'RESET_ONLY') {
+          AppToast.info(
+            context,
+            sw
+                ? 'Sasisho limewezeshwa — funga na ufungue tena Magique Bar POS.'
+                : 'Update check unlocked — close and reopen Magique Bar POS.',
+          );
+          return;
+        }
+      }
+
+      final catalog = await ApiService.fetchMobileAppReleases();
+      final posRelease = catalog.apps.where((a) => a.appId == 'magique-pos').firstOrNull;
+      final downloadUrl = (posRelease != null && posRelease.downloadUrl.isNotEmpty)
+          ? posRelease.downloadUrl
+          : '${ApiService.baseUrl}/api/v1/downloads/apk/magique-pos';
+
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final result = await platformDownloadAndInstallApk(
+          downloadUrl,
+          fileName: 'magique-pos-latest.apk',
+        );
+        if (!mounted) return;
+        if (result == 'INSTALLER_LAUNCHED') {
+          AppToast.success(
+            context,
+            sw ? 'Sasisho limepakuliwa — thibitisha usakinishaji' : 'Update downloaded — confirm install prompt',
+          );
+        } else if (result == 'PERMISSION_REQUIRED') {
+          AppToast.warning(
+            context,
+            sw ? 'Ruhusu usakinishaji wa programu kwenye mipangilio ya Android' : 'Enable "Install unknown apps" permission in Android settings',
+          );
+        } else {
+          await platformOpenAndroidUrl(downloadUrl);
+          if (!mounted) return;
+          AppToast.info(
+            context,
+            sw ? 'Inafungua kiungo cha kupakua sasisho...' : 'Opening update download link...',
+          );
+        }
+      } else {
+        final desktopUrl = 'https://app.magiquegroup.com/downloads/magique-pos-setup.exe';
+        final targetUrl = kIsWeb ? 'https://app.magiquegroup.com' : desktopUrl;
+        final opened = platformOpenExternalUrl(
+          targetUrl,
+          downloadFileName: kIsWeb ? null : 'magique-pos-setup.exe',
+        );
+        if (!opened) {
+          await Clipboard.setData(ClipboardData(text: targetUrl));
+        }
+        if (!mounted) return;
+        AppToast.success(
+          context,
+          opened
+              ? (sw ? 'Inapakua toleo jipya la POS...' : 'Opening latest POS update...')
+              : (sw
+                  ? 'Kiungo cha sasisho kimenakiliwa: $targetUrl'
+                  : 'Update installer link copied: $targetUrl'),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppToast.error(
+          context,
+          sw ? 'Imeshindwa kuangalia sasisho' : 'Failed to check for updates',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingApp = false);
+    }
+  }
+
+  Future<void> _unlinkTerminal() async {
+    final sw = widget.state.isSwahili;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(sw ? 'Ondoa Muunganisho wa Mashine?' : 'Unlink This Terminal?'),
+        content: Text(
+          sw
+              ? 'Mashine hii itahitaji kuingia kwa Barua Pepe ya Meneja tena kabla ya kuonyesha wahudumu.'
+              : 'This terminal will require Manager Email/Password sign-in again before showing the staff grid.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(sw ? 'Ghairi' : 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerRed, foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(sw ? 'Ondoa' : 'Unlink'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      Navigator.of(context).pop();
+      await widget.state.unlinkPosTerminal();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sw = widget.state.isSwahili;
+    final isDark = widget.state.isPosDarkMode;
+    final accent = PosBrandTheme.accent(isDark);
+    final surface = PosBrandTheme.surface(isDark);
+    final canvas = PosBrandTheme.canvas(isDark);
+    final border = PosBrandTheme.border(isDark);
+    final ink = PosBrandTheme.ink(isDark);
+    final muted = PosBrandTheme.muted(isDark);
+
+    return Dialog(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.radiusLg,
+        side: BorderSide(color: border),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.timer_outlined, color: accent, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      sw ? 'Mipangilio ya Mashine ya POS' : 'POS Terminal Auto-Lock',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: muted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                sw
+                    ? 'Muda wa Kufunga Akaunti Kiotomatiki (haubaki wazi):'
+                    : 'Idle Auto-Lock Timeout (never blank):',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: muted),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final sec in LocalFirstStorageService.allowedPosIdleTimeouts)
+                    ChoiceChip(
+                      selected: _selectedTimeout == sec,
+                      onSelected: (_) => setState(() => _selectedTimeout = sec),
+                      label: Text(
+                        _labelForTimeout(sec, sw),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: _selectedTimeout == sec ? PosBrandTheme.onAccent(isDark) : ink,
+                        ),
+                      ),
+                      selectedColor: accent,
+                      backgroundColor: canvas,
+                      side: BorderSide(color: border),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SwitchListTile.adaptive(
+                value: _lockAfterOrder,
+                onChanged: (v) => setState(() => _lockAfterOrder = v),
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: accent,
+                title: Text(
+                  sw ? 'Funga baada ya Muhudumu kutuma oda' : 'Auto-lock right after Waiter sends order',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: ink),
+                ),
+                subtitle: Text(
+                  sw ? 'Nzuri kwa mashine moja inayotumiwa na wengi' : 'Ideal when multiple staff share one POS',
+                  style: TextStyle(fontSize: 11.5, color: muted),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: canvas,
+                  borderRadius: AppRadius.radiusMd,
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.system_update_alt_rounded, size: 18, color: accent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sw ? 'Toleo la Programu ya POS' : 'POS App Version',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: ink),
+                          ),
+                          Text(
+                            AppVersion.buildBadge,
+                            style: TextStyle(fontSize: 11, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _updatingApp ? null : _forceUpdateApp,
+                      icon: _updatingApp
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.refresh_rounded, size: 15, color: accent),
+                      label: Text(
+                        _updatingApp
+                            ? '...'
+                            : (sw ? 'Sasisha Sasa' : 'Force Update'),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: accent),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _saving ? null : _unlinkTerminal,
+                    icon: const Icon(Icons.link_off_rounded, size: 16, color: Colors.redAccent),
+                    label: Text(
+                      sw ? 'Ondoa Mashine' : 'Unlink Terminal',
+                      style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                    ),
+                  ),
+                  const Spacer(),
+                  ElevatedButton(
+                    onPressed: _saving ? null : _save,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: PosBrandTheme.onAccent(isDark),
+                    ),
+                    child: Text(
+                      sw ? 'Hifadhi' : 'Save',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Section 6: Customer QR Self-Order Table Hub Dialog.
+class PosTableQrHubDialog extends StatelessWidget {
+  final BarWorkspaceSnapshot snapshot;
+  final bool isSwahili;
+  final bool isDark;
+
+  const PosTableQrHubDialog({
+    super.key,
+    required this.snapshot,
+    required this.isSwahili,
+    this.isDark = true,
+  });
+
+  static Future<void> show(
+    BuildContext context, {
+    required BarWorkspaceSnapshot snapshot,
+    required bool isSwahili,
+    bool isDark = true,
+  }) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => PosTableQrHubDialog(snapshot: snapshot, isSwahili: isSwahili, isDark: isDark),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PosBrandTheme.accent(isDark);
+    final surface = PosBrandTheme.surface(isDark);
+    final border = PosBrandTheme.border(isDark);
+    final ink = PosBrandTheme.ink(isDark);
+    final muted = PosBrandTheme.muted(isDark);
+    final tables = snapshot.zones.expand((z) => z.tables).toList();
+
+    return Dialog(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.radiusLg,
+        side: BorderSide(color: border),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.qr_code_2_rounded, color: accent, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      isSwahili ? 'QR za Wateja (Kujihudumia)' : 'Customer QR Table Ordering',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: muted),
+                  ),
+                ],
+              ),
+              Text(
+                isSwahili
+                    ? 'Wateja wanaweza kuchanganua QR ya meza kuagiza moja kwa moja kwenda Ukarimu na Jikoni.'
+                    : 'Customers scan their table QR to browse EN/SW menu and send orders directly to Hospitality & Kitchen.',
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: tables.isEmpty
+                    ? Center(
+                        child: Text(
+                          isSwahili ? 'Hakuna meza zilizosajiliwa' : 'No venue tables configured yet',
+                          style: TextStyle(color: muted),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: tables.length,
+                        separatorBuilder: (_, __) => Divider(height: 1, color: border),
+                        itemBuilder: (ctx, i) {
+                          final t = tables[i];
+                          final url = '${ApiService.baseUrl}/guest?token=${t.qrToken}';
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              radius: 16,
+                              backgroundColor: accent.withValues(alpha: 0.16),
+                              child: Icon(Icons.table_restaurant_rounded, size: 16, color: accent),
+                            ),
+                            title: Text(
+                              t.label,
+                              style: TextStyle(fontWeight: FontWeight.w700, color: ink),
+                            ),
+                            subtitle: Text(
+                              url,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: muted),
+                            ),
+                            trailing: IconButton(
+                              tooltip: isSwahili ? 'Nakili kiungo' : 'Copy QR Link',
+                              icon: Icon(Icons.copy_rounded, size: 18, color: accent),
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: url));
+                                AppToast.success(
+                                  context,
+                                  isSwahili ? 'Kiungo cha ${t.label} kimenakiliwa' : '${t.label} QR link copied',
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

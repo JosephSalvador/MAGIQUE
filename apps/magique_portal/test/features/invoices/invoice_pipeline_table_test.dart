@@ -4,7 +4,8 @@ import 'package:magique_core/core/models/invoice_models.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_core/core/state/invoice_state.dart';
 import 'package:magique_portal/features/invoices/views/pipeline_view.dart';
-import 'package:magique_ui/shared/design_system/magique_data_table.dart';
+import 'package:magique_ui/core/theme/app_theme.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 
 void main() {
   group('InvoicePipelineView with MagiqueDataTable', () {
@@ -13,6 +14,7 @@ void main() {
 
     setUp(() {
       appState = AppState();
+      appState.setLanguage(AppLanguage.english);
       state = InvoiceState(appState);
 
       final client = const ClientProfile(
@@ -81,17 +83,21 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
 
       // Status filter chips
-      expect(find.text('ALL'), findsOneWidget);
+      expect(find.descendant(of: find.byType(ChoiceChip), matching: find.text('All')), findsOneWidget);
+      expect(find.descendant(of: find.byType(ChoiceChip), matching: find.text('Waiting')), findsOneWidget);
+      expect(find.descendant(of: find.byType(ChoiceChip), matching: find.text('Overdue')), findsOneWidget);
+      expect(find.descendant(of: find.byType(ChoiceChip), matching: find.text('Paid')), findsOneWidget);
 
       // Rows per page dropdown exists
       expect(find.text('Rows per page:'), findsOneWidget);
       expect(find.byType(DropdownButton<int>), findsOneWidget);
 
-      // Invoices render
+      // Invoices render with traffic-light status badges
       expect(find.text('Vodacom Tanzania PLC'), findsOneWidget);
+      expect(find.byType(MagiqueStatusBadge), findsWidgets);
     });
 
-    testWidgets('Tapping invoice row opens InvoiceDetailDrawer', (tester) async {
+    testWidgets('Tapping invoice row opens InvoiceDetailDrawer with traffic-light badge', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -108,10 +114,49 @@ void main() {
       await tester.tap(find.text('Vodacom Tanzania PLC'));
       await tester.pumpAndSettle();
 
-      // Slide-over drawer opens showing invoice details
-      expect(find.text('INVOICE DETAILS'), findsOneWidget);
-      expect(find.text('GRAND TOTAL'), findsOneWidget);
-      expect(find.text('Vodacom Tanzania PLC'), findsWidgets);
+      // Slide-over drawer opens showing simplified invoice details
+      final drawer = find.byType(MagiqueDetailDrawer);
+      expect(drawer, findsOneWidget);
+      expect(find.descendant(of: drawer, matching: find.text('DETAILS')), findsOneWidget);
+      expect(find.descendant(of: drawer, matching: find.text('TOTAL')), findsOneWidget);
+      expect(find.descendant(of: drawer, matching: find.text('PAID')), findsOneWidget);
+      expect(find.descendant(of: drawer, matching: find.text('BALANCE')), findsOneWidget);
+      expect(find.descendant(of: drawer, matching: find.text('Vodacom Tanzania PLC')), findsWidgets);
+    });
+
+    testWidgets('Pipeline renders traffic-light colors for Paid, Waiting, and Overdue', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final paidInv = state.createInvoice(
+        registeredClient: null,
+        walkInName: 'Paid Walkin',
+        items: const [InvoiceLineItem(id: 'p1', description: 'Audio', quantity: 1, unitPrice: 100000)],
+        type: DocumentType.taxInvoice,
+      );
+      state.registerPayment(paidInv.id, paidInv.grandTotal, 'Cash', 'REF-1', syncToApi: false);
+
+      state.createInvoice(
+        registeredClient: null,
+        walkInName: 'Overdue Walkin',
+        items: const [InvoiceLineItem(id: 'o1', description: 'Lights', quantity: 1, unitPrice: 200000)],
+        type: DocumentType.taxInvoice,
+        dueDate: DateTime.now().subtract(const Duration(days: 5)),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InvoicePipelineView(state: state),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final badges = tester.widgetList<MagiqueStatusBadge>(find.byType(MagiqueStatusBadge)).toList();
+      expect(badges.any((b) => b.status == 'Paid' && b.color == AppColors.successGreen), isTrue);
+      expect(badges.any((b) => b.status == 'Waiting' && b.color == AppColors.warningAmber), isTrue);
+      expect(badges.any((b) => b.status == 'Overdue' && b.color == AppColors.dangerRed), isTrue);
     });
 
     test('Line item discounts, credit hold, void exclusion, and credit notes work accurately', () async {

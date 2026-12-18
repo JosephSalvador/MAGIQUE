@@ -90,7 +90,8 @@ public record BarCatalogItemDto(
     bool RequiresEmptyBottleReturn = true,
     string? ImageUrl = null,
     string? AllergenTags = null,
-    bool IsPopularQuickPick = false
+    bool IsPopularQuickPick = false,
+    double SalesScore = 0
 );
 
 public record BarGrnDto(
@@ -296,6 +297,9 @@ public record BarGuestFeedbackDto(
     DateTime CreatedAt
 );
 
+public record BarStaffSummaryDto(Guid? UserId, string Name, decimal CashTzs,
+    decimal OtherTzs, decimal OutstandingTzs);
+
 public record BarReportsDto(
     DateTime FromUtc,
     DateTime ToUtc,
@@ -308,7 +312,8 @@ public record BarReportsDto(
     List<BarStationSettlementDto> StationSettlements,
     List<BarShiftSummaryDto> RecentShifts,
     List<BarHourlyBreakdownDto>? HourlyBreakdown = null,
-    List<BarStationSlaDto>? StationSlaStats = null
+    List<BarStationSlaDto>? StationSlaStats = null,
+    List<BarStaffSummaryDto>? StaffSummary = null
 );
 
 public record BarWorkspaceSnapshotDto(
@@ -364,9 +369,10 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             .Take(100)
             .ToListAsync(ct);
 
+        var currentModes = await BarCounterRules.ModesAsync(_db, stations, ct);
         var stationDtos = stations.Select(s => new BarStationDto(
             s.Id, s.BusinessUnitId, s.Code, s.Name, s.StationType.ToString(),
-            s.DefaultPaymentMode.ToString(), s.IsIndependentSettlement,
+            currentModes[s.Id].ToString(), s.IsIndependentSettlement,
             s.OperatorOrVendorName, s.TracksStock,
             activeTickets.Count(t => t.BarStationId == s.Id && t.Status == BarTicketStatus.Queued)
         )).ToList();
@@ -435,6 +441,34 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             .GroupBy(b => b.BarProductId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        // Aggregate in the database. Compare completed business days, keeping buttons stable during service.
+        var end = DateTime.UtcNow.AddHours(-3).Date.AddHours(3);
+        var month = end.AddDays(-30);
+        var week = end.AddDays(-7);
+        var weekday2 = end.AddDays(-14);
+        var weekday3 = end.AddDays(-21);
+        var weekday4 = end.AddDays(-28);
+        var demand = await (from item in _db.BarOrderItems.AsNoTracking()
+            join ticket in _db.BarStationTickets on item.BarStationTicketId equals ticket.Id
+            where (!buId.HasValue || ticket.BusinessUnitId == buId.Value) &&
+                ticket.Status == BarTicketStatus.Issued && ticket.IssuedAt >= month && ticket.IssuedAt < end &&
+                !item.IsVoided && item.BarProductId != null
+            group new { item.Quantity, ticket.IssuedAt } by new { item.BarProductId, ticket.BarStationId } into g
+            select new {
+                Product = g.Key.BarProductId!.Value, Station = g.Key.BarStationId,
+                Recent = g.Sum(x => x.IssuedAt >= week ? x.Quantity : 0),
+                Monthly = g.Sum(x => x.Quantity),
+                Comparable = g.Sum(x => (x.IssuedAt >= week && x.IssuedAt < week.AddDays(1)) ||
+                    (x.IssuedAt >= weekday2 && x.IssuedAt < weekday2.AddDays(1)) ||
+                    (x.IssuedAt >= weekday3 && x.IssuedAt < weekday3.AddDays(1)) ||
+                    (x.IssuedAt >= weekday4 && x.IssuedAt < weekday4.AddDays(1)) ? x.Quantity : 0)
+            }).ToListAsync(ct);
+        var scores = demand.ToDictionary(x => (x.Product, x.Station),
+            x => .5 * x.Recent / 7 + .3 * x.Monthly / 30 + .2 * x.Comparable / 4);
+        var venueScores = demand.GroupBy(x => x.Product).ToDictionary(
+            g => g.Key,
+            g => .5 * g.Sum(x => x.Recent) / 7.0 + .3 * g.Sum(x => x.Monthly) / 30.0 + .2 * g.Sum(x => x.Comparable) / 4.0);
+
         var productDtos = products.Select(p =>
         {
             balanceByProduct.TryGetValue(p.Id, out var prodBalances);
@@ -461,7 +495,10 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                 p.CostPriceTzs, p.PriceTzs, p.TotSellingPriceTzs,
                 p.EmptyBottleWeightGrams, p.FullBottleWeightGrams, p.PourToleranceTots,
                 p.MainStoreUnits, counterSealed, counterOpen, empties, minRop, needsRestock,
-                p.RequiresEmptyBottleReturn, p.ImageUrl, p.AllergenTags, p.IsPopularQuickPick);
+                p.RequiresEmptyBottleReturn, p.ImageUrl, p.AllergenTags, p.IsPopularQuickPick,
+                scores.TryGetValue((p.Id, p.DefaultStationId ?? Guid.Empty), out var stationScore)
+                    ? stationScore
+                    : venueScores.GetValueOrDefault(p.Id, 0d));
         }).ToList();
 
         var recipes = await _db.DrinkRecipes.AsNoTracking()
@@ -496,8 +533,9 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             .Include(r => r.BarStation)
             .Include(r => r.BarProduct)
             .Where(r => !buId.HasValue || r.BusinessUnitId == buId.Value)
+            .Where(r => r.Status == BarRestockStatus.Pending || r.Status == BarRestockStatus.Dispatched
+                || r.CreatedAt >= DateTime.UtcNow.AddDays(-2))
             .OrderByDescending(r => r.CreatedAt)
-            .Take(40)
             .ToListAsync(ct);
 
         var restockDtos = restocks.Select(r => new BarRestockDto(
@@ -623,7 +661,12 @@ public record SubmitBarGrnCommand(
 public class SubmitBarGrnCommandHandler : IRequestHandler<SubmitBarGrnCommand, BarGrnDto>
 {
     private readonly IMagiqueDbContext _db;
-    public SubmitBarGrnCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public SubmitBarGrnCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarGrnDto> Handle(SubmitBarGrnCommand request, CancellationToken ct)
     {
@@ -661,6 +704,9 @@ public class SubmitBarGrnCommandHandler : IRequestHandler<SubmitBarGrnCommand, B
 
         await _db.BarGrnReceipts.AddAsync(grn, ct);
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyGrnSubmittedAsync(
+            _notifications, grn.BusinessUnitId, grn.Id, grn.GrnNumber, grn.SupplierName, request.ActorUserId, ct);
 
         return new BarGrnDto(
             grn.Id, grn.GrnNumber, product.Id, product.Name, grn.SupplierName, grn.SupplierInvoiceRef,
@@ -777,7 +823,12 @@ public record CreateBarRestockCommand(
 public class CreateBarRestockCommandHandler : IRequestHandler<CreateBarRestockCommand, BarRestockDto>
 {
     private readonly IMagiqueDbContext _db;
-    public CreateBarRestockCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public CreateBarRestockCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarRestockDto> Handle(CreateBarRestockCommand request, CancellationToken ct)
     {
@@ -806,6 +857,9 @@ public class CreateBarRestockCommandHandler : IRequestHandler<CreateBarRestockCo
         await _db.BarRestockTransfers.AddAsync(transfer, ct);
         await _db.SaveChangesAsync(ct);
 
+        await BarNotificationEmitter.NotifyRestockRequestedAsync(
+            _notifications, transfer.BusinessUnitId, transfer.Id, product.Name, transfer.RequestedUnits, request.ActorUserId, ct);
+
         return new BarRestockDto(
             transfer.Id, transfer.TransferCode, station.Id, station.Name, product.Id, product.Name,
             transfer.RequestedUnits, transfer.IssuedUnits, transfer.EmptyBottlesReturned,
@@ -826,11 +880,13 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
 {
     private readonly IMagiqueDbContext _db;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly INotificationService? _notifications;
 
-    public FulfillBarRestockCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null)
+    public FulfillBarRestockCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null, INotificationService? notifications = null)
     {
         _db = db;
         _pinVerifier = pinVerifier;
+        _notifications = notifications;
     }
 
     public async Task<BarRestockDto> Handle(FulfillBarRestockCommand request, CancellationToken ct)
@@ -890,6 +946,9 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
         }, ct);
 
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyRestockFulfilledAsync(
+            _notifications, transfer.BusinessUnitId, transfer.Id, product.Name, transfer.IssuedUnits, request.ActorUserId, ct);
 
         return new BarRestockDto(
             transfer.Id, transfer.TransferCode, transfer.BarStationId, transfer.BarStation?.Name ?? "",
@@ -1038,7 +1097,12 @@ public record CreateBarOrderCommand(
 public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderCommand, BarOrderDto>
 {
     private readonly IMagiqueDbContext _db;
-    public CreateBarOrderCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public CreateBarOrderCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarOrderDto> Handle(CreateBarOrderCommand request, CancellationToken ct)
     {
@@ -1054,6 +1118,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
                 .FirstOrDefaultAsync(o => o.Id == request.ActiveOrderId.Value, ct)
                 ?? throw new KeyNotFoundException("Active tab order not found.");
 
+            if (existingOrder.WaiterUserId != request.WaiterUserId) throw new UnauthorizedAccessException("Only the bill owner can append items.");
             if (existingOrder.Status != BarOrderStatus.Open || existingOrder.PaymentStatus == BarPaymentStatus.Paid)
                 throw new InvalidOperationException("Cannot append items to a closed or paid order.");
         }
@@ -1071,18 +1136,24 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             ?? table?.BusinessUnitId
             ?? await _db.BarStations.Select(s => s.BusinessUnitId).FirstOrDefaultAsync(ct);
 
+        if (request.BarGuestProfileId.HasValue && !await _db.BarGuestProfiles.AnyAsync(
+            g => g.Id == request.BarGuestProfileId && g.BusinessUnitId == buId, ct))
+            throw new InvalidOperationException("Select a guest from this venue.");
+
         var stations = await _db.BarStations.AsNoTracking()
             .Where(s => s.BusinessUnitId == buId && s.IsActive).ToListAsync(ct);
         var defaultStation = stations.FirstOrDefault()
             ?? throw new InvalidOperationException("No active bar stations configured for this business unit.");
         var stationMap = stations.ToDictionary(s => s.Id);
 
-        BarPaymentMode paymentMode = existingOrder?.PaymentMode ?? table?.VenueZone?.PaymentMode ?? BarPaymentMode.PayFirst;
-        if (existingOrder == null && !string.IsNullOrWhiteSpace(request.PaymentModeOverride) &&
-            Enum.TryParse<BarPaymentMode>(request.PaymentModeOverride, true, out var parsedMode))
-        {
-            paymentMode = parsedMode;
-        }
+        if ((table != null && table.BusinessUnitId != buId) ||
+            (effectiveTableId.HasValue && table == null) ||
+            (existingOrder != null && existingOrder.BusinessUnitId != buId))
+            throw new InvalidOperationException("Select a table and order from the same venue.");
+        // Clients can request stricter payment only. Never downgrade the counter or zone.
+        var paymentMode = existingOrder?.PaymentMode ?? table?.VenueZone?.PaymentMode ?? BarPaymentMode.OpenTab;
+        if (existingOrder == null && string.Equals(request.PaymentModeOverride, "PayFirst", StringComparison.OrdinalIgnoreCase))
+            paymentMode = BarPaymentMode.PayFirst;
 
         var waiter = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.WaiterUserId, ct);
         BarOrder order;
@@ -1125,7 +1196,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 
             if (line.DrinkRecipeId.HasValue)
             {
-                var recipe = await _db.DrinkRecipes.FirstOrDefaultAsync(r => r.Id == line.DrinkRecipeId.Value, ct)
+                var recipe = await _db.DrinkRecipes.FirstOrDefaultAsync(r => r.Id == line.DrinkRecipeId.Value && r.BusinessUnitId == buId, ct)
                     ?? throw new KeyNotFoundException("Drink recipe not found.");
                 Guid stationId = recipe.DefaultStationId
                     ?? stations.FirstOrDefault(s => s.StationType == BarStationType.Cocktail)?.Id
@@ -1145,7 +1216,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             }
             else if (line.BarProductId.HasValue)
             {
-                var prod = await _db.BarProducts.FirstOrDefaultAsync(p => p.Id == line.BarProductId.Value, ct)
+                var prod = await _db.BarProducts.FirstOrDefaultAsync(p => p.Id == line.BarProductId.Value && p.BusinessUnitId == buId && p.IsActive, ct)
                     ?? throw new KeyNotFoundException("Bar product not found.");
                 Guid stationId = prod.DefaultStationId ?? defaultStation.Id;
 
@@ -1187,8 +1258,57 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             }
         }
 
-        if (newOrderItems.Count == 0)
-            throw new InvalidOperationException("No valid items were included in the order.");
+        if (newOrderItems.Count != request.Items.Count || newOrderItems.Any(i =>
+            i.UnitPriceTzs <= 0 || !stationMap.ContainsKey(i.BarStationId ?? Guid.Empty)))
+            throw new InvalidOperationException("Check product prices and active counters.");
+
+        // Reject products that are already unavailable when an order is punched.
+        // Stock is still deducted when the station issues its ticket; this check
+        // closes the stale-catalog/API path that otherwise creates impossible tickets.
+        foreach (var group in newOrderItems
+            .Where(i => i.BarProductId.HasValue && i.SaleMode != BarOrderItemSaleMode.Portion)
+            .GroupBy(i => (StationId: i.BarStationId!.Value, ProductId: i.BarProductId!.Value)))
+        {
+            if (!stationMap[group.Key.StationId].TracksStock) continue;
+            var product = await _db.BarProducts.FirstAsync(p => p.Id == group.Key.ProductId, ct);
+            if (product.TrackingMode == BarProductTrackingMode.PortionOrService) continue;
+
+            var balance = await _db.StationStockBalances.FirstOrDefaultAsync(
+                b => b.BarStationId == group.Key.StationId && b.BarProductId == group.Key.ProductId, ct);
+            var available = balance?.TotalEquivalentUnits ??
+                product.FrontBarUnits + (product.VolumeMl > 0
+                    ? Math.Min(0.99m, (decimal)product.FrontBarOpenMl / product.VolumeMl)
+                    : 0m);
+            var required = group.Sum(i => i.SaleMode switch
+            {
+                BarOrderItemSaleMode.SingleTot => (decimal)i.Quantity / Math.Max(1, product.TotsPerBottle),
+                BarOrderItemSaleMode.DoubleTot => (decimal)i.Quantity * 2m / Math.Max(1, product.TotsPerBottle),
+                _ => i.Quantity
+            });
+            if (available <= 0m || required > available + 0.0001m)
+                throw new InvalidOperationException(
+                    $"Insufficient counter stock for {product.Name}. Available: {available:0.##}, required: {required:0.##}.");
+        }
+
+        var effectiveModes = await BarCounterRules.ModesAsync(_db, stations, ct);
+        bool requiresPrepayment = newOrderItems.All(i =>
+            effectiveModes[i.BarStationId!.Value] is BarPaymentMode.PayFirst or BarPaymentMode.DepositFirst);
+        if (existingOrder == null && requiresPrepayment)
+        {
+            var firstMode = effectiveModes[newOrderItems.First().BarStationId!.Value];
+            paymentMode = order.PaymentMode = firstMode;
+            order.PaymentMethod = firstMode == BarPaymentMode.DepositFirst ? "Deposit Required" : "Pending Payment";
+        }
+
+        // A guest profile alone does not establish a credit authorization.
+        // Require prepayment until a separately approved credit facility is available.
+        if (newOrderItems.Any(i => effectiveModes[i.BarStationId!.Value] == BarPaymentMode.AuthorizedCreditOnly))
+        {
+            if (existingOrder != null)
+                throw new InvalidOperationException("This counter requires approved credit. Create a prepaid order.");
+            paymentMode = order.PaymentMode = BarPaymentMode.PayFirst;
+            order.PaymentMethod = "Authorized Credit Required";
+        }
 
         decimal projectedTotal = order.Items.Where(i => !i.IsVoided).Sum(i => i.LineTotalTzs) + newOrderItems.Sum(i => i.LineTotalTzs);
 
@@ -1202,7 +1322,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 
         // AUTO-SPLIT: Generate one BarStationTicket per unique station in this round!
         int ticketSeq = await _db.BarStationTickets.CountAsync(t => t.CreatedAt.Date == DateTime.UtcNow.Date, ct);
-        BarTicketStatus initialTicketStatus = paymentMode == BarPaymentMode.PayFirst
+        BarTicketStatus initialTicketStatus = paymentMode is BarPaymentMode.PayFirst or BarPaymentMode.DepositFirst
             ? BarTicketStatus.AwaitingPayment
             : BarTicketStatus.Queued;
 
@@ -1212,13 +1332,24 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             ticketSeq++;
             stationMap.TryGetValue(group.Key, out var st);
             string codePrefix = st?.Code.Replace("STN-", "") ?? "BAR";
+            var stationMode = effectiveModes[group.Key];
+            var ticketStatus = stationMode is BarPaymentMode.PayFirst or BarPaymentMode.DepositFirst or BarPaymentMode.AuthorizedCreditOnly
+                ? BarTicketStatus.AwaitingPayment : initialTicketStatus;
+            var ticketTotal = group.Sum(i => i.LineTotalTzs);
+            var requiredPayment = ticketStatus != BarTicketStatus.AwaitingPayment ? 0m :
+                stationMode == BarPaymentMode.DepositFirst
+                    ? decimal.Round(ticketTotal * await BarCounterRules.DepositPercentAsync(_db, st!, ct) / 100m, 2,
+                        MidpointRounding.AwayFromZero)
+                    : ticketTotal;
             var ticket = new BarStationTicket
             {
                 BusinessUnitId = buId,
                 TicketNumber = $"TKT-{codePrefix}-{ticketSeq:D4}",
                 BarOrderId = order.Id,
                 BarStationId = group.Key,
-                Status = initialTicketStatus
+                Status = ticketStatus,
+                RequiredPaymentTzs = requiredPayment,
+                RequiresCreditApproval = stationMode == BarPaymentMode.AuthorizedCreditOnly
             };
             order.Tickets.Add(ticket);
             if (existingOrder != null)
@@ -1250,6 +1381,14 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 
         await _db.SaveChangesAsync(ct);
 
+        bool hasKitchen = order.Tickets.Any(t =>
+            stationMap.TryGetValue(t.BarStationId, out var st) && st.StationType == BarStationType.Kitchen);
+        bool hasBar = order.Tickets.Any(t =>
+            !stationMap.TryGetValue(t.BarStationId, out var st) || st.StationType != BarStationType.Kitchen);
+        await BarNotificationEmitter.NotifyNewOrderAsync(
+            _notifications, buId, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "Counter",
+            hasBar, hasKitchen, request.WaiterUserId, ct);
+
         var itemDtos = order.Items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId,
             i.BarStationId.HasValue && stationMap.TryGetValue(i.BarStationId.Value, out var st) ? st.Name : "Counter",
@@ -1275,12 +1414,39 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 
 // ─── 5. CASHIER PAYMENT CONFIRMATION (UNLOCKS PAY-FIRST COUNTER TICKETS!) ────
 
+internal static class BarPaymentRules
+{
+    private static readonly string[] Methods = ["Cash", "M-Pesa", "Mixx by Yas", "Airtel Money", "Card", "HaloPesa", "Bank Transfer"];
+
+    public static async Task<(Guid Id, string Method, string? Reference)> ValidateAsync(
+        IMagiqueDbContext db, Guid unit, string method, string? reference, CancellationToken ct)
+    {
+        var name = Methods.FirstOrDefault(m => m.Equals(method?.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Choose a valid payment method.");
+        if (name == "Cash") return (Guid.NewGuid(), name, null);
+
+        var code = reference?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(code) || code.Length > 120 || code.Any(char.IsWhiteSpace))
+            throw new InvalidOperationException("Enter the transaction reference without spaces.");
+
+        // Stable primary key also prevents concurrent submissions on different tills.
+        var key = System.Text.Encoding.UTF8.GetBytes($"{unit:N}|{name}|{code}");
+        var id = new Guid(System.Security.Cryptography.SHA256.HashData(key).AsSpan(0, 16));
+        if (await db.BarOrderPayments.AnyAsync(p => p.Id == id ||
+            (p.BusinessUnitId == unit && p.PaymentMethod == name && p.ReferenceCode != null &&
+             p.ReferenceCode.Trim().ToUpper() == code), ct))
+            throw new InvalidOperationException("Reference already used. Check the previous payment.");
+        return (id, name, code);
+    }
+}
+
 public record RecordBarOrderPaymentCommand(
     Guid BarOrderId,
     decimal AmountTzs,
     string PaymentMethod, // Cash, M-Pesa, Mixx by Yas, Airtel Money, Card
     string? ReferenceCode,
-    Guid CashierUserId
+    Guid CashierUserId,
+    string? ClientRequestId = null
 ) : IRequest<BarOrderDto>;
 
 public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrderPaymentCommand, BarOrderDto>
@@ -1288,9 +1454,17 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
     private readonly IMagiqueDbContext _db;
     public RecordBarOrderPaymentCommandHandler(IMagiqueDbContext db) => _db = db;
 
-    public async Task<BarOrderDto> Handle(RecordBarOrderPaymentCommand request, CancellationToken ct)
+    public Task<BarOrderDto> Handle(RecordBarOrderPaymentCommand request, CancellationToken ct) =>
+        ApplyAsync(request, true, ct);
+
+    internal async Task<BarOrderDto> ApplyAsync(RecordBarOrderPaymentCommand request, bool commit, CancellationToken ct)
     {
         if (request.AmountTzs <= 0) throw new InvalidOperationException("Payment amount must be positive.");
+        var requestId = request.ClientRequestId?.Trim();
+        if (requestId != null && (requestId.Length == 0 || requestId.Length > 120))
+            throw new InvalidOperationException("Invalid payment request identifier.");
+        if (requestId != null && await _db.BarOrderPayments.AnyAsync(p => p.ClientRequestId == requestId, ct))
+            throw new InvalidOperationException("Payment request already processed. Refresh the bill.");
 
         var order = await _db.BarOrders
             .Include(o => o.Items)
@@ -1302,15 +1476,23 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
         if (order.Status == BarOrderStatus.Voided)
             throw new InvalidOperationException("Cannot accept payment on a voided order.");
 
+        if (request.AmountTzs > order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs - order.CashInTransitTzs ||
+            request.AmountTzs != decimal.Round(request.AmountTzs, 2))
+            throw new InvalidOperationException("Check the amount. Payment cannot exceed the remaining bill.");
+
+        var verifiedInput = await BarPaymentRules.ValidateAsync(_db, order.BusinessUnitId,
+            request.PaymentMethod, request.ReferenceCode, ct);
         var cashier = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.CashierUserId, ct);
 
         var payment = new BarOrderPayment
         {
             BusinessUnitId = order.BusinessUnitId,
             BarOrderId = order.Id,
-            PaymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "Cash" : request.PaymentMethod.Trim(),
-            ReferenceCode = request.ReferenceCode?.Trim(),
+            Id = verifiedInput.Id,
+            PaymentMethod = verifiedInput.Method,
+            ReferenceCode = verifiedInput.Reference,
             AmountTzs = request.AmountTzs,
+            ClientRequestId = requestId,
             CashierUserId = request.CashierUserId,
             CashierName = cashier?.FullName ?? "Cashier"
         };
@@ -1322,6 +1504,15 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
         order.UpdatedAt = DateTime.UtcNow;
 
         decimal netPayable = Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs);
+        // Release deposit tickets only once the combined reserved amounts are
+        // covered. Older tickets have no snapshot and require full payment.
+        var waiting = order.Tickets.Where(t => t.Status == BarTicketStatus.AwaitingPayment).ToList();
+        if (waiting.Count > 0 && waiting.All(t => t.RequiredPaymentTzs > 0) &&
+            order.PaidAmountTzs >= order.Tickets.Where(t => t.Status != BarTicketStatus.Voided)
+                .Sum(t => t.RequiredPaymentTzs))
+        {
+            foreach (var ticket in waiting) ticket.Status = BarTicketStatus.Queued;
+        }
         if (order.PaidAmountTzs >= netPayable)
         {
             order.PaymentStatus = BarPaymentStatus.Paid;
@@ -1361,7 +1552,7 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
             order.PaymentStatus = BarPaymentStatus.PartiallyPaid;
         }
 
-        await _db.SaveChangesAsync(ct);
+        if (commit) await _db.SaveChangesAsync(ct);
 
         var itemDtos = order.Items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId,
@@ -1393,7 +1584,12 @@ public record IssueStationTicketCommand(Guid TicketId, Guid ActorUserId) : IRequ
 public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTicketCommand, BarStationTicketDto>
 {
     private readonly IMagiqueDbContext _db;
-    public IssueStationTicketCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public IssueStationTicketCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarStationTicketDto> Handle(IssueStationTicketCommand request, CancellationToken ct)
     {
@@ -1438,6 +1634,12 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
         }
 
         await _db.SaveChangesAsync(ct);
+
+        if (order.WaiterUserId.HasValue && order.WaiterUserId.Value != Guid.Empty && order.WaiterUserId.Value != request.ActorUserId)
+        {
+            await BarNotificationEmitter.NotifyTicketIssuedAsync(
+                _notifications, order.WaiterUserId.Value, order.BusinessUnitId, order.Id, order.OrderNumber, station.Name, ct);
+        }
 
         var itemDtos = items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId, station.Name, i.BarStationTicketId, i.SaleMode.ToString(),
@@ -1618,11 +1820,13 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
 {
     private readonly IMagiqueDbContext _db;
     private readonly IStepUpPinVerifier? _pinVerifier;
+    private readonly INotificationService? _notifications;
 
-    public VoidBarOrderItemCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null)
+    public VoidBarOrderItemCommandHandler(IMagiqueDbContext db, IStepUpPinVerifier? pinVerifier = null, INotificationService? notifications = null)
     {
         _db = db;
         _pinVerifier = pinVerifier;
+        _notifications = notifications;
     }
 
     public async Task<BarOrderDto> Handle(VoidBarOrderItemCommand request, CancellationToken ct)
@@ -1636,6 +1840,10 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
             .FirstOrDefaultAsync(o => o.Id == request.BarOrderId, ct)
             ?? throw new KeyNotFoundException("Bar order not found.");
 
+        if (order.CashInTransitTzs > 0 || order.PaidAmountTzs > 0 ||
+            order.Tickets.Any(t => t.Status == BarTicketStatus.Issued && t.Id == order.Items
+                .FirstOrDefault(i => i.Id == request.BarOrderItemId)?.BarStationTicketId))
+            throw new InvalidOperationException("Reconcile cash and issued drinks before making adjustments.");
         var item = order.Items.FirstOrDefault(i => i.Id == request.BarOrderItemId)
             ?? throw new KeyNotFoundException("Order item not found.");
         if (item.IsVoided)
@@ -1681,6 +1889,9 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
 
         await _db.SaveChangesAsync(ct);
 
+        await BarNotificationEmitter.NotifyItemVoidedAsync(
+            _notifications, order.BusinessUnitId, order.Id, item.ItemName, request.Reason, request.ManagerUserId, ct);
+
         var itemDtos = order.Items.Select(i => new BarOrderItemDto(
             i.Id, i.BarStationId,
             order.Tickets.FirstOrDefault(t => t.Id == i.BarStationTicketId)?.BarStation?.Name ?? "Counter",
@@ -1716,7 +1927,12 @@ public record ReportBarBreakageCommand(
 public class ReportBarBreakageCommandHandler : IRequestHandler<ReportBarBreakageCommand, BarBreakageDto>
 {
     private readonly IMagiqueDbContext _db;
-    public ReportBarBreakageCommandHandler(IMagiqueDbContext db) => _db = db;
+    private readonly INotificationService? _notifications;
+    public ReportBarBreakageCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    {
+        _db = db;
+        _notifications = notifications;
+    }
 
     public async Task<BarBreakageDto> Handle(ReportBarBreakageCommand request, CancellationToken ct)
     {
@@ -1749,6 +1965,9 @@ public class ReportBarBreakageCommandHandler : IRequestHandler<ReportBarBreakage
 
         await _db.BarBreakageRecords.AddAsync(record, ct);
         await _db.SaveChangesAsync(ct);
+
+        await BarNotificationEmitter.NotifyBreakageReportedAsync(
+            _notifications, record.BusinessUnitId, record.Id, product.Name, record.Quantity, request.ActorUserId, ct);
 
         return new BarBreakageDto(
             record.Id, record.BreakageCode, station.Id, station.Name, product.Id, product.Name,
@@ -1906,6 +2125,18 @@ public class CompleteBlindShiftHandoverCommandHandler : IRequestHandler<Complete
         if (request.Lines == null || request.Lines.Count == 0)
             throw new InvalidOperationException("At least one counted line is required.");
 
+        if (request.Lines == null || request.Lines.Any(l => l.CountedEmptyBottles < 0 || l.OpenBottleGrams < 0))
+            throw new InvalidOperationException("Check the empty bottles and bottle weight.");
+        if (request.Lines is { Count: > 0 })
+        {
+            var ids = request.Lines.Select(l => l.BarProductId).Distinct().ToList();
+            if (ids.Count != request.Lines.Count || request.Lines.Any(l =>
+                l.CountedSealedUnits < 0 || l.VisualOpenFraction is < 0 or > 1))
+                throw new InvalidOperationException("Count each product once. Check quantities and bottle levels.");
+            if (await _db.BarProducts.CountAsync(p => ids.Contains(p.Id) && p.BusinessUnitId == station.BusinessUnitId, ct) != ids.Count)
+                throw new InvalidOperationException("A product does not belong to this venue. Refresh the count sheet.");
+        }
+
         if (_pinVerifier != null)
         {
             await _pinVerifier.VerifyAndAuditAsync(
@@ -1920,6 +2151,39 @@ public class CompleteBlindShiftHandoverCommandHandler : IRequestHandler<Complete
         }
 
         var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct);
+
+        // Revenue protection: block normal shift closure if outgoing employee has unresolved cash custody
+        var protectionCfg = await BarCounterRules.GetOrDefaultProtectionConfigAsync(_db, station.BusinessUnitId, ct);
+        if (protectionCfg.BlockShiftCloseWithUnresolvedCash)
+        {
+            var unresolvedCash = await _db.BarCashCustodies.AsNoTracking()
+                .Where(c => c.BusinessUnitId == station.BusinessUnitId && c.CollectorId == request.ActorUserId &&
+                            c.Received < c.Amount && c.Status != BarCashCustodyStatus.Reversed)
+                .SumAsync(c => c.Amount - c.Received, ct);
+            if (unresolvedCash > 0m)
+            {
+                _db.BarRevenueInvestigations.Add(new BarRevenueInvestigation
+                {
+                    BusinessUnitId = station.BusinessUnitId,
+                    CaseCode = $"RPC-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}",
+                    RuleCode = "UNRESOLVED_CASH_AT_SHIFT_CLOSE",
+                    Severity = BarAlertSeverity.Critical,
+                    Status = BarInvestigationStatus.Open,
+                    Title = "Shift closure blocked: unresolved cash",
+                    Description = $"{actor?.FullName ?? "Staff"} attempted shift closure at {station.Name} with TZS {unresolvedCash:N0} unhanded/unresolved cash.",
+                    AmountImpactTzs = unresolvedCash,
+                    SubjectUserId = request.ActorUserId,
+                    SubjectUserName = actor?.FullName ?? "Staff",
+                    RelatedEntityType = "BarStation",
+                    RelatedEntityId = station.Id,
+                    CreatedAtUtc = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync(ct);
+                throw new InvalidOperationException(
+                    $"Kufunga zamu kumezuiwa: bado una TZS {unresolvedCash:N0} ambazo hazijakabidhiwa kwa keshia / Shift closure blocked: TZS {unresolvedCash:N0} unresolved cash must be handed over first.");
+            }
+        }
+
         var activeShift = await _db.BarShifts
             .Include(s => s.CountLines)
             .Where(s => s.BarStationId == station.Id && s.Status == BarShiftStatus.Active)
@@ -2147,6 +2411,20 @@ public class OpenBarShiftCommandHandler : IRequestHandler<OpenBarShiftCommand, B
         var station = await _db.BarStations.FirstOrDefaultAsync(s => s.Id == request.BarStationId, ct)
             ?? throw new KeyNotFoundException("Bar station not found.");
 
+        if (request.OpeningCashFloatTzs < 0)
+            throw new InvalidOperationException("Opening cash cannot be negative.");
+        if (await _db.BarShifts.AnyAsync(s => s.BarStationId == station.Id && s.Status == BarShiftStatus.Active, ct))
+            throw new InvalidOperationException("This counter already has an open shift. Refresh and continue that shift.");
+        if (request.Lines is { Count: > 0 })
+        {
+            var ids = request.Lines.Select(l => l.BarProductId).Distinct().ToList();
+            if (ids.Count != request.Lines.Count || request.Lines.Any(l =>
+                l.CountedSealedUnits < 0 || l.VisualOpenFraction is < 0 or > 1))
+                throw new InvalidOperationException("Count each product once. Check quantities and bottle levels.");
+            if (await _db.BarProducts.CountAsync(p => ids.Contains(p.Id) && p.BusinessUnitId == station.BusinessUnitId, ct) != ids.Count)
+                throw new InvalidOperationException("A product does not belong to this venue. Refresh the count sheet.");
+        }
+
         if (_pinVerifier != null)
         {
             await _pinVerifier.VerifyAndAuditAsync(
@@ -2325,6 +2603,8 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
         if (request.Items == null || request.Items.Count == 0)
             throw new InvalidOperationException("At least one item is required for quick counter sale.");
 
+        var verifiedInput = await BarPaymentRules.ValidateAsync(_db, station.BusinessUnitId,
+            request.PaymentMethod, request.ReferenceCode, ct);
         var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct);
         int seq = await _db.BarOrders.CountAsync(o => o.CreatedAt.Date == DateTime.UtcNow.Date, ct) + 1;
 
@@ -2339,6 +2619,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
             BarGuestProfileId = request.BarGuestProfileId,
             PaymentMode = BarPaymentMode.PayFirst,
             PaymentStatus = BarPaymentStatus.Paid,
+            PaymentMethod = verifiedInput.Method,
             Status = BarOrderStatus.Completed,
             CreatedAt = DateTime.UtcNow
         };
@@ -2353,7 +2634,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
 
             if (input.BarProductId.HasValue)
             {
-                var product = await _db.BarProducts.FirstOrDefaultAsync(p => p.Id == input.BarProductId.Value, ct)
+                var product = await _db.BarProducts.FirstOrDefaultAsync(p => p.Id == input.BarProductId.Value && p.BusinessUnitId == station.BusinessUnitId && p.IsActive, ct)
                     ?? throw new KeyNotFoundException($"Bar product {input.BarProductId.Value} not found.");
 
                 if ((input.SaleMode == "SingleTot" || input.SaleMode == "DoubleTot") && !product.AllowTotSale)
@@ -2387,7 +2668,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
             else if (input.DrinkRecipeId.HasValue)
             {
                 var recipe = await _db.DrinkRecipes.Include(r => r.Ingredients)
-                    .FirstOrDefaultAsync(r => r.Id == input.DrinkRecipeId.Value, ct)
+                    .FirstOrDefaultAsync(r => r.Id == input.DrinkRecipeId.Value && r.BusinessUnitId == station.BusinessUnitId, ct)
                     ?? throw new KeyNotFoundException($"Drink recipe {input.DrinkRecipeId.Value} not found.");
 
                 decimal lineTotal = recipe.SellingPriceTzs * input.Quantity;
@@ -2407,8 +2688,8 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
             }
         }
 
-        if (orderItems.Count == 0)
-            throw new InvalidOperationException("At least one valid item is required for quick counter sale.");
+        if (orderItems.Count != request.Items.Count || orderItems.Any(item => item.UnitPriceTzs <= 0))
+            throw new InvalidOperationException("Check each item and selling price before taking payment.");
 
         if (station.TracksStock)
         {
@@ -2441,8 +2722,9 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
         {
             BusinessUnitId = station.BusinessUnitId,
             BarOrderId = order.Id,
-            PaymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "Cash" : request.PaymentMethod.Trim(),
-            ReferenceCode = request.ReferenceCode?.Trim(),
+            Id = verifiedInput.Id,
+            PaymentMethod = verifiedInput.Method,
+            ReferenceCode = verifiedInput.Reference,
             AmountTzs = totalAmount,
             CashierUserId = request.ActorUserId,
             CashierName = actor?.FullName ?? "Bartender-Cashier",
@@ -2534,7 +2816,11 @@ public class GetBarReportsQueryHandler : IRequestHandler<GetBarReportsQuery, Bar
                         o.CreatedAt >= fromUtc && o.CreatedAt <= toUtc)
             .ToListAsync(ct);
 
-        var payments = orders.SelectMany(o => o.Payments).ToList();
+        // Reconcile cash by receipt time, including tabs opened before this period.
+        var payments = await _db.BarOrderPayments.AsNoTracking()
+            .Where(p => (!buId.HasValue || p.BusinessUnitId == buId.Value) &&
+                p.PaidAt >= fromUtc && p.PaidAt <= toUtc && p.BarOrder!.Status != BarOrderStatus.Voided)
+            .ToListAsync(ct);
         var paymentBreakdown = payments
             .GroupBy(p => p.PaymentMethod)
             .Select(g => new BarPaymentBreakdownDto(g.Key, g.Count(), g.Sum(x => x.AmountTzs)))
@@ -2638,10 +2924,22 @@ public class GetBarReportsQueryHandler : IRequestHandler<GetBarReportsQuery, Bar
             return new BarStationSlaDto(s.Id, s.Name, stTickets.Count, avgMins);
         }).ToList();
 
+        // Collections follow the cashier. Open balances follow the responsible waiter.
+        var staff = payments.Select(p => new BarStaffSummaryDto(p.CashierUserId, p.CashierName,
+                p.PaymentMethod == "Cash" ? p.AmountTzs : 0m,
+                p.PaymentMethod == "Cash" ? 0m : p.AmountTzs, 0m))
+            .Concat(orders.Where(o => o.PaymentStatus != BarPaymentStatus.Paid)
+                .Select(o => new BarStaffSummaryDto(o.WaiterUserId, o.WaiterName ?? "Unassigned", 0m, 0m,
+                    Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs))))
+            .GroupBy(row => row.UserId)
+            .Select(g => new BarStaffSummaryDto(g.Key, g.First().Name, g.Sum(x => x.CashTzs),
+                g.Sum(x => x.OtherTzs), g.Sum(x => x.OutstandingTzs)))
+            .OrderByDescending(x => x.OutstandingTzs).ThenBy(x => x.Name).ToList();
+
         return new BarReportsDto(
             fromUtc, toUtc, totalSales, totalCollected, openTabsBalance,
             breakageCost, shrinkageCost, paymentBreakdown, settlements, shiftDtos,
-            hourlyBreakdown, stationSlaStats);
+            hourlyBreakdown, stationSlaStats, staff);
     }
 }
 

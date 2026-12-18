@@ -37,23 +37,45 @@ public class NotificationService : INotificationService
         string? targetTab = null,
         string? entityId = null,
         string? dedupeKey = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? excludeActorUserId = null)
     {
         if (roles.Count == 0) return 0;
 
-        var recipientsQuery = _dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.AccountStatus == AccountStatus.Active && !u.IsLocked && roles.Contains(u.Role));
-
+        string? targetCategory = null;
         if (businessUnitId.HasValue)
         {
-            recipientsQuery = recipientsQuery.Where(u =>
-                u.Scope == UserScope.Global || u.BusinessUnitId == businessUnitId.Value);
+            targetCategory = await _dbContext.BusinessUnits
+                .AsNoTracking()
+                .Where(b => b.Id == businessUnitId.Value)
+                .Select(b => b.Category)
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
-        var recipients = await recipientsQuery
-            .Select(u => new { u.Id, u.Email })
+        var activeUsers = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.AccountStatus == AccountStatus.Active && !u.IsLocked)
             .ToListAsync(cancellationToken);
+
+        var roleSet = roles.ToHashSet();
+        var recipients = activeUsers
+            .Where(u =>
+            {
+                if (excludeActorUserId.HasValue && u.Id == excludeActorUserId.Value) return false;
+                if (!u.GetAllAssignedRoles().Any(r => roleSet.Contains(r))) return false;
+                if (!businessUnitId.HasValue) return true;
+
+                if (u.Scope == UserScope.Global) return true;
+                if (u.Scope == UserScope.Category &&
+                    !string.IsNullOrWhiteSpace(targetCategory) &&
+                    string.Equals(u.AssignedCategory, targetCategory, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+                return u.GetAllBusinessUnitIds().Contains(businessUnitId.Value);
+            })
+            .Select(u => new { u.Id, u.Email })
+            .ToList();
 
         if (recipients.Count == 0) return 0;
 

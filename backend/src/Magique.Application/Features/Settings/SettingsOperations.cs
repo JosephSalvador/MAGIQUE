@@ -879,7 +879,9 @@ public record UpdateBusinessUnitCommand(
     string? TaxIdentificationNumber,
     string? VrnNumber,
     string Currency,
-    bool IsActive
+    bool IsActive,
+    string? Category = null,
+    List<string>? EnabledModules = null
 ) : IRequest<bool>;
 
 public class UpdateBusinessUnitCommandHandler : IRequestHandler<UpdateBusinessUnitCommand, bool>
@@ -903,6 +905,18 @@ public class UpdateBusinessUnitCommandHandler : IRequestHandler<UpdateBusinessUn
         bu.VrnNumber = request.VrnNumber?.Trim();
         bu.Currency = string.IsNullOrWhiteSpace(request.Currency) ? "TZS" : request.Currency.Trim().ToUpperInvariant();
         bu.IsActive = request.IsActive;
+        if (!string.IsNullOrWhiteSpace(request.Category))
+        {
+            bu.Category = request.Category.Trim();
+        }
+        if (request.EnabledModules != null)
+        {
+            var parsedMods = request.EnabledModules
+                .Select(m => Enum.TryParse<AppModule>(m, true, out var parsed) ? (AppModule?)parsed : null)
+                .Where(m => m.HasValue)
+                .Select(m => m!.Value);
+            bu.SetEnabledModules(parsedMods);
+        }
         bu.UpdatedAt = DateTime.UtcNow;
 
         await _dbContext.SaveChangesAsync(cancellationToken);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
@@ -27,6 +28,7 @@ class MinimalGatePassDialog extends StatelessWidget {
   final List<GatePassItemPreview> items;
   final String issuedBy;
   final VoidCallback? onPrint;
+  final AppLanguage language;
 
   const MinimalGatePassDialog({
     super.key,
@@ -38,6 +40,7 @@ class MinimalGatePassDialog extends StatelessWidget {
     required this.items,
     this.issuedBy = 'Store Operations',
     this.onPrint,
+    this.language = AppLanguage.english,
   });
 
   static Future<void> show({
@@ -50,6 +53,7 @@ class MinimalGatePassDialog extends StatelessWidget {
     required List<GatePassItemPreview> items,
     String issuedBy = 'Store Operations',
     VoidCallback? onPrint,
+    AppLanguage language = AppLanguage.english,
   }) {
     return showDialog(
       context: context,
@@ -62,36 +66,36 @@ class MinimalGatePassDialog extends StatelessWidget {
         items: items,
         issuedBy: issuedBy,
         onPrint: onPrint,
+        language: language,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = '${issuedAt.day.toString().padLeft(2, '0')}/${issuedAt.month.toString().padLeft(2, '0')}/${issuedAt.year} ${issuedAt.hour.toString().padLeft(2, '0')}:${issuedAt.minute.toString().padLeft(2, '0')}';
+    final sw = language == AppLanguage.swahili;
+    final dateStr =
+        '${issuedAt.day.toString().padLeft(2, '0')}/${issuedAt.month.toString().padLeft(2, '0')}/${issuedAt.year} ${issuedAt.hour.toString().padLeft(2, '0')}:${issuedAt.minute.toString().padLeft(2, '0')}';
     final returnStr = expectedReturnDate != null
         ? '${expectedReturnDate!.day.toString().padLeft(2, '0')}/${expectedReturnDate!.month.toString().padLeft(2, '0')}/${expectedReturnDate!.year}'
-        : 'Open Return';
+        : (sw ? 'Wazi' : 'Open');
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusXl),
       contentPadding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       content: SizedBox(
-        width: Responsive.dialogWidth(context, maxWidth: 480),
+        width: Responsive.dialogWidth(context, maxWidth: 460),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Dark Header Card
+            // Header
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    Color(0xFF071120),
-                    Color(0xFF0E1F38),
-                  ],
+                  colors: [Color(0xFF071120), Color(0xFF0E1F38)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -112,13 +116,13 @@ class MinimalGatePassDialog extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'MAGIQUE GROUP · GATE PASS',
-                          style: TextStyle(
+                        Text(
+                          sw ? 'PASI YA GETINI' : 'MAGIQUE GROUP · GATE PASS',
+                          style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
+                            letterSpacing: 1.0,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -136,19 +140,18 @@ class MinimalGatePassDialog extends StatelessWidget {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
             ),
 
-            // Pass Content
             Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Metadata Box
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
@@ -158,24 +161,23 @@ class MinimalGatePassDialog extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        _buildMetaRow('Custodian', custodian, isBold: true),
+                        _buildMetaRow(sw ? 'Mpokeaji' : 'With Staff', custodian, isBold: true),
                         const SizedBox(height: 6),
-                        _buildMetaRow('Project / Purpose', gigName),
+                        _buildMetaRow(sw ? 'Tukio' : 'Event', gigName),
                         const SizedBox(height: 6),
-                        _buildMetaRow('Issued At', dateStr),
+                        _buildMetaRow(sw ? 'Imetolewa' : 'Issued', dateStr),
                         const SizedBox(height: 6),
-                        _buildMetaRow('Expected In', returnStr, highlight: true),
+                        _buildMetaRow(sw ? 'Kurudi' : 'Return', returnStr, highlight: true),
                       ],
                     ),
                   ),
                   const SizedBox(height: 16),
 
-                  // Equipment Items List
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'EQUIPMENT (${items.length} ${items.length == 1 ? 'ITEM' : 'ITEMS'})',
+                        sw ? 'VIFAA (${items.length})' : 'ASSETS (${items.length})',
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -183,9 +185,9 @@ class MinimalGatePassDialog extends StatelessWidget {
                           letterSpacing: 0.5,
                         ),
                       ),
-                      const Text(
-                        'QTY',
-                        style: TextStyle(
+                      Text(
+                        sw ? 'IDADI' : 'QTY',
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           color: AppColors.textSecondary,
@@ -226,16 +228,13 @@ class MinimalGatePassDialog extends StatelessWidget {
                                     children: [
                                       Text(
                                         items[i].name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 12.5,
-                                        ),
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       if (items[i].serialNumber != null && items[i].serialNumber!.isNotEmpty)
                                         Text(
-                                          'SN: ${items[i].serialNumber}',
+                                          items[i].serialNumber!,
                                           style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
                                         ),
                                     ],
@@ -252,29 +251,27 @@ class MinimalGatePassDialog extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 16),
 
-                  // Verification Seal & QR Box
+                  // Approved Green Seal
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.successBg,
+                      color: AppColors.successGreenBg,
                       borderRadius: AppRadius.radiusMd,
                       border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
-                        // Compact QR Icon / Simulation
                         Container(
-                          width: 48,
-                          height: 48,
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: AppRadius.radiusSm,
                             border: Border.all(color: AppColors.borderLight),
                           ),
-                          child: const Icon(Icons.qr_code_2_rounded, size: 36, color: AppColors.textPrimary),
+                          child: const Icon(Icons.qr_code_2_rounded, size: 32, color: AppColors.textPrimary),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -282,12 +279,12 @@ class MinimalGatePassDialog extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
-                                children: const [
-                                  Icon(Icons.check_circle_rounded, size: 14, color: AppColors.successGreen),
-                                  SizedBox(width: 4),
+                                children: [
+                                  const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.successGreen),
+                                  const SizedBox(width: 4),
                                   Text(
-                                    'SYSTEM AUTHORIZED',
-                                    style: TextStyle(
+                                    sw ? 'IMEIDHINISHWA' : 'APPROVED PASS',
+                                    style: const TextStyle(
                                       color: AppColors.successGreen,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w800,
@@ -298,8 +295,8 @@ class MinimalGatePassDialog extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Issued by $issuedBy · Show this screen to security gate guard.',
-                                style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                                issuedBy,
+                                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -324,18 +321,21 @@ class MinimalGatePassDialog extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: waybillNumber));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Copied $waybillNumber to clipboard'),
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 14),
-                    label: const Text('Copy #', style: TextStyle(fontSize: 11.5)),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: waybillNumber));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(sw ? 'Imenakiliwa: $waybillNumber' : 'Copied $waybillNumber'),
+                            duration: const Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 15),
+                      label: Text(sw ? 'Nakili #' : 'Copy #', style: const TextStyle(fontSize: 12)),
+                    ),
                   ),
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -343,22 +343,31 @@ class MinimalGatePassDialog extends StatelessWidget {
                     runSpacing: 8,
                     children: [
                       if (onPrint != null)
-                        TextButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            onPrint!();
-                          },
-                          icon: const Icon(Icons.print_rounded, size: 14),
-                          label: const Text('Print', style: TextStyle(fontSize: 11.5)),
+                        SizedBox(
+                          height: 48,
+                          child: TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              onPrint!();
+                            },
+                            icon: const Icon(Icons.print_rounded, size: 15),
+                            label: Text(sw ? 'Chapa' : 'Print', style: const TextStyle(fontSize: 12)),
+                          ),
                         ),
-                      ElevatedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryBlue,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                          ),
+                          child: Text(
+                            sw ? 'Sawa' : 'Done',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
                         ),
-                        child: const Text('Done', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       ),
                     ],
                   ),
@@ -375,10 +384,7 @@ class MinimalGatePassDialog extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-        ),
+        Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
         const SizedBox(width: 8),
         Flexible(
           child: Text(

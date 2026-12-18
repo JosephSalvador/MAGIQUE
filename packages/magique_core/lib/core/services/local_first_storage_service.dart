@@ -16,6 +16,12 @@ class LocalFirstStorageService {
   static const String keyOutboxQueue = 'magique_offline_outbox_queue_v1';
   static const String keyAuthSession = 'magique_offline_auth_session_v1';
   static const String keyLastSyncTime = 'magique_offline_last_sync_time_v1';
+  static const String keyPosTerminalConfig = 'magique_pos_terminal_config_v1';
+  static const String keyPosStaffUsageCounts = 'magique_pos_staff_usage_v1';
+  static const String keyPreferredLanguage = 'magique_preferred_language_v1';
+
+  static const int defaultPosIdleTimeoutSeconds = 5;
+  static const List<int> allowedPosIdleTimeouts = [5];
 
   static SharedPreferences? _prefs;
 
@@ -95,6 +101,22 @@ class LocalFirstStorageService {
     } catch (_) {}
   }
 
+  static Future<void> savePreferredLanguage(String languageCode) async {
+    try {
+      final prefs = await _instance;
+      await prefs.setString(keyPreferredLanguage, languageCode);
+    } catch (_) {}
+  }
+
+  static Future<String?> loadPreferredLanguage() async {
+    try {
+      final prefs = await _instance;
+      return prefs.getString(keyPreferredLanguage);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // --- Outbox Queue Persistence ---
 
   static Future<void> saveOutboxQueue(List<Map<String, dynamic>> serializedQueue) async {
@@ -137,6 +159,100 @@ class LocalFirstStorageService {
     } catch (_) {
       return null;
     }
+  }
+
+  // --- Shared POS Terminal Configuration (Never-Blank Timeout & Provisioning) ---
+
+  static int sanitizePosIdleTimeout(int? seconds) {
+    if (seconds == null || !allowedPosIdleTimeouts.contains(seconds)) {
+      return defaultPosIdleTimeoutSeconds;
+    }
+    return seconds;
+  }
+
+  static Future<void> savePosTerminalConfig({
+    required bool provisioned,
+    String terminalCode = 'POS-BAR-01',
+    String? businessUnitId,
+    int? idleTimeoutSeconds,
+    bool lockAfterOrder = false,
+    bool darkMode = true,
+  }) async {
+    try {
+      final prefs = await _instance;
+      final cleanCode = terminalCode.trim().isEmpty ? 'POS-BAR-01' : terminalCode.trim();
+      final payload = {
+        'provisioned': provisioned,
+        'terminalCode': cleanCode,
+        'businessUnitId': businessUnitId,
+        'idleTimeoutSeconds': sanitizePosIdleTimeout(idleTimeoutSeconds),
+        'lockAfterOrder': lockAfterOrder,
+        'darkMode': darkMode,
+        'updatedAt': DateTime.now().toIso8601String(),
+      };
+      await prefs.setString(keyPosTerminalConfig, jsonEncode(payload));
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>> loadPosTerminalConfig() async {
+    try {
+      final prefs = await _instance;
+      final raw = prefs.getString(keyPosTerminalConfig);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        return {
+          'provisioned': decoded['provisioned'] == true,
+          'terminalCode': (decoded['terminalCode']?.toString().trim().isNotEmpty ?? false)
+              ? decoded['terminalCode'].toString().trim()
+              : 'POS-BAR-01',
+          'businessUnitId': decoded['businessUnitId']?.toString(),
+          'idleTimeoutSeconds': sanitizePosIdleTimeout(
+            decoded['idleTimeoutSeconds'] is int
+                ? decoded['idleTimeoutSeconds'] as int
+                : int.tryParse(decoded['idleTimeoutSeconds']?.toString() ?? ''),
+          ),
+          'lockAfterOrder': decoded['lockAfterOrder'] == true,
+          'darkMode': decoded['darkMode'] != false,
+        };
+      }
+    } catch (_) {}
+    return {
+      'provisioned': false,
+      'terminalCode': 'POS-BAR-01',
+      'businessUnitId': null,
+      'idleTimeoutSeconds': defaultPosIdleTimeoutSeconds,
+      'lockAfterOrder': false,
+      'darkMode': true,
+    };
+  }
+
+  static Future<Map<String, int>> loadPosStaffUsageCounts() async {
+    try {
+      final prefs = await _instance;
+      final raw = prefs.getString(keyPosStaffUsageCounts);
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      return decoded.map((k, v) => MapEntry(k, (v is int) ? v : (int.tryParse('$v') ?? 0)));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> incrementPosStaffUsage(String staffKey) async {
+    if (staffKey.trim().isEmpty) return;
+    try {
+      final prefs = await _instance;
+      final counts = await loadPosStaffUsageCounts();
+      counts[staffKey] = (counts[staffKey] ?? 0) + 1;
+      await prefs.setString(keyPosStaffUsageCounts, jsonEncode(counts));
+    } catch (_) {}
+  }
+
+  static Future<void> clearPosTerminalConfig() async {
+    try {
+      final prefs = await _instance;
+      await prefs.remove(keyPosTerminalConfig);
+    } catch (_) {}
   }
 
   /// Wipes all local cache on explicit factory reset or sign-out

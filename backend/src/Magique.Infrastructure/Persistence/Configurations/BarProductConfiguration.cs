@@ -10,6 +10,8 @@ public class BarProductConfiguration : IEntityTypeConfiguration<BarProduct>
     {
         builder.ToTable("bar_products", DbSchemas.Hospitality);
 
+        builder.Property(p => p.MainStoreUnits).IsConcurrencyToken();
+        builder.Property(p => p.FrontBarUnits).IsConcurrencyToken();
         builder.HasKey(b => b.Id);
 
         builder.Property(b => b.Code).IsRequired().HasMaxLength(64);
@@ -25,6 +27,8 @@ public class BarProductConfiguration : IEntityTypeConfiguration<BarProduct>
         builder.Property(b => b.PriceTzs).HasColumnType("numeric(18,2)");
         builder.Property(b => b.TotSellingPriceTzs).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
         builder.Property(b => b.PourToleranceTots).HasColumnType("numeric(6,2)").HasDefaultValue(2.0m);
+        builder.Property(b => b.ImageUrl).HasMaxLength(1024);
+        builder.Property(b => b.AllergenTags).HasMaxLength(240);
 
         builder.HasOne<BusinessUnit>()
             .WithMany()

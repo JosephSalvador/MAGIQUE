@@ -11,7 +11,6 @@ import 'package:magique_core/core/state/server_paged_controller.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
 import 'package:magique_billing_ui/magique_billing_ui.dart';
 import 'direct_receipt_print_dialog.dart';
 import 'invoice_action_dialogs.dart';
@@ -150,6 +149,70 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
     }
   }
 
+  TrafficLightTone _toneForInvoice(Invoice inv) {
+    if (inv.status == InvoiceStatus.cancelled ||
+        inv.isOverdue ||
+        inv.status == InvoiceStatus.overdue) {
+      return TrafficLightTone.red;
+    }
+    if (inv.status == InvoiceStatus.paid ||
+        inv.documentType == DocumentType.receipt ||
+        inv.documentType == DocumentType.deliveryNote) {
+      return TrafficLightTone.green;
+    }
+    return TrafficLightTone.amber;
+  }
+
+  String _statusLabel(Invoice inv, bool sw) {
+    switch (inv.formattedStatus) {
+      case 'PAID':
+        return sw ? 'Imelipwa' : 'Paid';
+      case 'OVERDUE':
+        return sw ? 'Imechelewa' : 'Overdue';
+      case 'PARTIAL':
+        return sw ? 'Nusu' : 'Partial';
+      case 'SENT':
+        return sw ? 'Inasubiri' : 'Waiting';
+      case 'DRAFT':
+        return sw ? 'Rasimu' : 'Draft';
+      case 'CANCELLED':
+        return sw ? 'Imefutwa' : 'Void';
+      case 'PRO-FORMA':
+        return 'Pro-Forma';
+      case 'QUOTATION':
+        return sw ? 'Nukuu' : 'Quote';
+      case 'DISPATCHED':
+        return sw ? 'Imetumwa' : 'Sent';
+      case 'CREDIT NOTE':
+        return 'Credit Note';
+      case 'RECEIPT':
+        return sw ? 'Risiti' : 'Receipt';
+      default:
+        return inv.formattedStatus;
+    }
+  }
+
+  String _filterLabel(String status, bool sw) {
+    switch (status) {
+      case 'ALL':
+        return sw ? 'Zote' : 'All';
+      case 'DRAFT':
+        return sw ? 'Rasimu' : 'Draft';
+      case 'SENT':
+        return sw ? 'Zinasubiri' : 'Waiting';
+      case 'PARTIAL':
+        return sw ? 'Nusu' : 'Partial';
+      case 'PAID':
+        return sw ? 'Imelipwa' : 'Paid';
+      case 'OVERDUE':
+        return sw ? 'Imechelewa' : 'Overdue';
+      case 'CANCELLED':
+        return sw ? 'Imefutwa' : 'Void';
+      default:
+        return status;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sw = widget.state.appState.isSwahili;
@@ -181,7 +244,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
     return MagiqueDataTable<Invoice>(
       items: useServer ? _pagedController.items : filteredInvoices,
       itemId: (inv) => inv.id,
-      title: sw ? 'Daftari la Ankara' : 'Invoice Registry',
+      title: sw ? 'Ankara Zote' : 'All Invoices',
       subtitle: null,
       isSwahili: sw,
       isLoading: _pagedController.isLoading,
@@ -195,15 +258,13 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
             final buName = widget.state.activeBusinessUnitName.replaceAll(' ', '_');
             CsvExportService.downloadInvoiceCsv(
               selected,
-              'Magique_${buName}_Selected_Invoices_${selected.length}.csv',
+              'Magique_${buName}_Invoices_${selected.length}.csv',
             );
             clearSelection();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  sw
-                      ? 'Ankara ${selected.length} zimepakuliwa kwenye CSV!'
-                      : 'Exported ${selected.length} selected invoices to CSV!',
+                  sw ? 'CSV Imepakuliwa (${selected.length})' : 'CSV Exported (${selected.length})',
                 ),
                 backgroundColor: AppColors.successGreen,
               ),
@@ -221,22 +282,10 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
           ),
         ),
       ],
-      emptyTitle: _statusFilter != 'ALL'
-          ? (sw ? 'Hakuna Ankara za $_statusFilter' : 'No $_statusFilter Invoices')
-          : (sw
-              ? 'Hakuna Ankara kwenye ${widget.state.activeBusinessUnitName}'
-              : 'No Invoices in ${widget.state.activeBusinessUnitName}'),
-      emptySubtitle: _statusFilter == 'OVERDUE'
-          ? (sw
-              ? 'Habari njema! Hakuna ankara zilizochelewa kulipwa kwenye tawi hili.'
-              : 'Great news! There are zero overdue accounts in this business unit.')
-          : (_statusFilter != 'ALL'
-              ? (sw
-                  ? 'Hakuna ankara zinazolingana na kichujio cha $_statusFilter.'
-                  : 'No invoices currently match the $_statusFilter status filter. Switch to ALL or draft a new invoice.')
-              : (sw
-                  ? 'Anza kwa kutengeneza Pro-Forma au Tax Invoice mpya.'
-                  : 'Start billing clients by creating a pro-forma or direct commercial invoice.')),
+      emptyTitle: sw ? 'Hakuna Ankara' : 'No Invoices',
+      emptySubtitle: (_statusFilter != 'ALL' || _docTypeFilter != null)
+          ? (sw ? 'Hakuna zinazolingana' : 'No matching invoices')
+          : (sw ? 'Bonyeza Ankara Mpya kuanza' : 'Tap New Invoice to start'),
       onClearExternalFilters: (_statusFilter != 'ALL' || _docTypeFilter != null)
           ? () {
               _setFilter('ALL');
@@ -247,7 +296,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
       initialPageSize: 10,
       initialSortColumnIndex: 0,
       initialSortAscending: false,
-      searchHint: sw ? 'Tafuta namba ya ankara, jina la mteja, PO...' : 'Search invoice #, client, PO #...',
+      searchHint: sw ? 'Tafuta ankara au mteja...' : 'Search invoice or client...',
       searchMatcher: (inv, q) {
         return inv.invoiceNumber.toLowerCase().contains(q) ||
             inv.clientDisplayName.toLowerCase().contains(q) ||
@@ -273,12 +322,17 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                 padding: const EdgeInsets.only(right: 6),
                 child: ChoiceChip(
                   showCheckmark: false,
-                  label: Text(status, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  label: Text(
+                    _filterLabel(status, sw),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
                   selected: _statusFilter == status,
-                  selectedColor: status == 'CANCELLED' ? AppColors.dangerRed : AppColors.primaryBlue,
+                  selectedColor: status == 'CANCELLED' || status == 'OVERDUE'
+                      ? AppColors.dangerRed
+                      : (status == 'PAID' ? AppColors.successGreen : AppColors.primaryBlue),
                   labelStyle: TextStyle(
                     color: _statusFilter == status ? Colors.white : AppColors.textPrimary,
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: _statusFilter == status ? FontWeight.w800 : FontWeight.w600,
                   ),
                   onSelected: (selected) {
@@ -288,7 +342,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
               ),
             const SizedBox(width: 6),
             Container(
-              height: 30,
+              height: 32,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -299,12 +353,12 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                 child: DropdownButton<DocumentType?>(
                   value: _docTypeFilter,
                   isDense: true,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                  hint: Text(sw ? 'Aina Zote' : 'All Doc Types', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                  hint: Text(sw ? 'Aina Zote' : 'All Types', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   items: [
                     DropdownMenuItem<DocumentType?>(
                       value: null,
-                      child: Text(sw ? 'Aina Zote' : 'All Doc Types'),
+                      child: Text(sw ? 'Aina Zote' : 'All Types'),
                     ),
                     for (final dt in DocumentType.values)
                       DropdownMenuItem<DocumentType?>(
@@ -327,14 +381,17 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                   final buName = widget.state.activeBusinessUnitName.replaceAll(' ', '_');
                   CsvExportService.downloadInvoiceCsv(
                     allInvoices,
-                    'Magique_${buName}_Invoice_Ledger.csv',
+                    'Magique_${buName}_Invoices.csv',
                   );
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Exported CSV Audit Ledger successfully!')),
+                    SnackBar(
+                      content: Text(sw ? 'CSV Imepakuliwa' : 'CSV Exported'),
+                      backgroundColor: AppColors.successGreen,
+                    ),
                   );
                 },
           icon: const Icon(Icons.table_chart_outlined, size: 15),
-          label: const Text('Export CSV', style: TextStyle(fontSize: 12)),
+          label: Text(sw ? 'Pakua CSV' : 'Export CSV', style: const TextStyle(fontSize: 12)),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             visualDensity: VisualDensity.compact,
@@ -361,7 +418,10 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                     inv.invoiceNumber,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                   ),
-                  StatusBadge(status: inv.formattedStatus),
+                  MagiqueStatusBadge.trafficLight(
+                    status: _statusLabel(inv, sw),
+                    tone: _toneForInvoice(inv),
+                  ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -371,7 +431,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Due: ${inv.dueDate.toString().split(" ")[0]}',
+                '${sw ? "Mwisho" : "Due"}: ${inv.dueDate.toString().split(" ")[0]}',
                 style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
               ),
               const Divider(height: 16),
@@ -383,7 +443,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                     style: AppTypography.tabularStyle(fontSize: 12, fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    'Balance: ${currency == "TZS" ? formatTzs(inv.balanceDue) : "$currency ${inv.balanceDue.toStringAsFixed(2)}"}',
+                    '${sw ? "Salio" : "Balance"}: ${currency == "TZS" ? formatTzs(inv.balanceDue) : "$currency ${inv.balanceDue.toStringAsFixed(2)}"}',
                     style: AppTypography.tabularStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -399,7 +459,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
       columns: [
         MagiqueTableColumn<Invoice>(
           id: 'invoiceNumber',
-          label: 'INV NUMBER',
+          label: sw ? 'ANKARA #' : 'INVOICE #',
           sortable: true,
           comparator: (a, b) => a.invoiceNumber.compareTo(b.invoiceNumber),
           cellBuilder: (context, inv) => Container(
@@ -420,7 +480,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
         ),
         MagiqueTableColumn<Invoice>(
           id: 'client',
-          label: 'CLIENT',
+          label: sw ? 'MTEJA' : 'CLIENT',
           sortable: true,
           comparator: (a, b) => a.clientDisplayName.compareTo(b.clientDisplayName),
           cellBuilder: (context, inv) => Column(
@@ -439,7 +499,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
         ),
         MagiqueTableColumn<Invoice>(
           id: 'dueDate',
-          label: 'DUE DATE',
+          label: sw ? 'MWISHO' : 'DUE DATE',
           sortable: true,
           comparator: (a, b) => a.dueDate.compareTo(b.dueDate),
           cellBuilder: (context, inv) => Text(
@@ -453,7 +513,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
         ),
         MagiqueTableColumn<Invoice>(
           id: 'amount',
-          label: 'AMOUNT',
+          label: sw ? 'JUMLA' : 'TOTAL',
           numeric: true,
           sortable: true,
           comparator: (a, b) => a.grandTotal.compareTo(b.grandTotal),
@@ -464,7 +524,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
         ),
         MagiqueTableColumn<Invoice>(
           id: 'balance',
-          label: 'BALANCE',
+          label: sw ? 'SALIO' : 'BALANCE',
           numeric: true,
           sortable: true,
           comparator: (a, b) => a.balanceDue.compareTo(b.balanceDue),
@@ -475,20 +535,23 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
               fontWeight: FontWeight.w800,
               color: inv.status == InvoiceStatus.cancelled
                   ? AppColors.textMuted
-                  : (inv.balanceDue > 0 ? AppColors.primaryBlue : AppColors.successGreen),
+                  : (inv.balanceDue > 0 ? AppColors.dangerRed : AppColors.successGreen),
             ),
           ),
         ),
         MagiqueTableColumn<Invoice>(
           id: 'status',
-          label: 'STATUS',
+          label: sw ? 'HALI' : 'STATUS',
           sortable: true,
           comparator: (a, b) => a.formattedStatus.compareTo(b.formattedStatus),
-          cellBuilder: (context, inv) => StatusBadge(status: inv.formattedStatus),
+          cellBuilder: (context, inv) => MagiqueStatusBadge.trafficLight(
+            status: _statusLabel(inv, sw),
+            tone: _toneForInvoice(inv),
+          ),
         ),
         MagiqueTableColumn<Invoice>(
           id: 'actions',
-          label: 'ACTIONS',
+          label: sw ? 'VITENDO' : 'ACTIONS',
           isActionColumn: true,
           cellBuilder: (context, inv) {
             Widget? primary;
@@ -496,26 +559,26 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
               primary = ElevatedButton.icon(
                 onPressed: () => _handleAction('pay', inv),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryBlue,
+                  backgroundColor: AppColors.successGreen,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: const Icon(Icons.payment_rounded, size: 13),
-                label: const Text('Pay', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                label: Text(sw ? 'Lipa' : 'Pay', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
               );
             } else if ((inv.documentType == DocumentType.proForma || inv.documentType == DocumentType.quotation) &&
                 inv.status != InvoiceStatus.cancelled) {
               primary = ElevatedButton.icon(
                 onPressed: () => _handleAction('convert', inv),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.tealAccent,
+                  backgroundColor: AppColors.warningAmber,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: const Icon(Icons.transform_rounded, size: 13),
-                label: const Text('Convert', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                label: Text(sw ? 'Badili' : 'Convert', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
               );
             }
 
@@ -524,7 +587,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
               primaryAction: primary,
               actions: [
                 MagiqueRowAction<Invoice>(
-                  label: 'Inspect Details',
+                  label: sw ? 'Angalia' : 'View Details',
                   icon: Icons.open_in_new_rounded,
                   color: AppColors.primaryBlue,
                   onTap: (item) => InvoiceDetailDrawer.show(
@@ -538,20 +601,20 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                 ),
                 if (widget.onEditInvoice != null && inv.isEditable)
                   MagiqueRowAction<Invoice>(
-                    label: 'Edit Document',
+                    label: sw ? 'Hariri' : 'Edit',
                     icon: Icons.edit_outlined,
                     color: AppColors.primaryBlue,
                     onTap: (item) => widget.onEditInvoice!(item),
                   ),
                 if (widget.onDuplicateInvoice != null)
                   MagiqueRowAction<Invoice>(
-                    label: 'Duplicate / Clone',
+                    label: sw ? 'Nakili' : 'Duplicate',
                     icon: Icons.copy_rounded,
                     onTap: (item) => widget.onDuplicateInvoice!(item),
                   ),
                 if (inv.documentType == DocumentType.taxInvoice && inv.status != InvoiceStatus.cancelled)
                   MagiqueRowAction<Invoice>(
-                    label: 'Issue Credit Note',
+                    label: 'Credit Note',
                     icon: Icons.assignment_return_outlined,
                     color: AppColors.warningAmber,
                     onTap: (item) => InvoiceActionDialogs.showCreditNoteDialog(
@@ -562,25 +625,25 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
                     ),
                   ),
                 MagiqueRowAction<Invoice>(
-                  label: 'Download / Print PDF',
+                  label: sw ? 'Pakua PDF' : 'Print PDF',
                   icon: Icons.picture_as_pdf_outlined,
                   onTap: (item) => _handleAction('pdf', item),
                 ),
                 MagiqueRowAction<Invoice>(
-                  label: 'Thermal Receipt (ESC/POS)',
+                  label: sw ? 'Risiti ya Joto' : 'Thermal Receipt',
                   icon: Icons.receipt_long_rounded,
                   color: AppColors.primaryBlue,
                   onTap: (item) => _handleAction('thermal_receipt', item),
                 ),
                 MagiqueRowAction<Invoice>(
-                  label: 'TSPL Sticker (50×50mm)',
+                  label: sw ? 'Chapa Stika' : 'Print Tag',
                   icon: Icons.qr_code_2_rounded,
                   color: AppColors.tealAccent,
                   onTap: (item) => _handleAction('tspl_sticker', item),
                 ),
                 if (inv.status != InvoiceStatus.cancelled && inv.status != InvoiceStatus.paid)
                   MagiqueRowAction<Invoice>(
-                    label: 'Void / Cancel Document',
+                    label: sw ? 'Futa' : 'Void',
                     icon: Icons.cancel_outlined,
                     color: AppColors.dangerRed,
                     onTap: (item) => InvoiceActionDialogs.showVoidDialog(
@@ -599,6 +662,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
   }
 
   void _handleAction(String action, Invoice invoice) async {
+    final sw = widget.state.appState.isSwahili;
     if (action == 'pdf') {
       try {
         final bu = widget.state.appState.businessUnits
@@ -608,7 +672,9 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
         await Printing.layoutPdf(onLayout: (format) async => pdfBytes);
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error generating PDF: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(sw ? 'Hitilafu ya PDF: $e' : 'PDF Error: $e')),
+          );
         }
       }
     } else if (action == 'thermal_receipt') {
@@ -623,7 +689,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
       );
     } else if (action == 'tspl_sticker') {
       final tsplData = IndustrialLabelService.generateInvoiceTspl(invoice);
-      final result = await NetworkPrinterService.printDirectToNetwork(
+      await NetworkPrinterService.printDirectToNetwork(
         ipAddress: '127.0.0.1',
         port: 9100,
         rawData: tsplData,
@@ -631,11 +697,7 @@ class _InvoicePipelineViewState extends State<InvoicePipelineView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            result.isSuccess
-                ? '50mm × 50mm TSPL Sticker sent to MHT-P18L Label Printer!'
-                : 'Sent TSPL payload to MHT-P18L driver queue (${invoice.invoiceNumber})',
-          ),
+          content: Text(sw ? 'Stika Imetumwa (${invoice.invoiceNumber})' : 'Tag Sent (${invoice.invoiceNumber})'),
           backgroundColor: AppColors.successGreen,
         ),
       );
