@@ -347,8 +347,71 @@ void main() {
       expect(find.text('Working today as:'), findsOneWidget);
       expect(find.text('Bartender'), findsOneWidget);
       expect(find.text('Cashier'), findsOneWidget);
-      expect(find.text('Bartender'), findsOneWidget);
-      expect(find.text('Cashier'), findsOneWidget);
+    });
+
+    testWidgets('POS staff grid excludes Portal/high-level roles and offers dedicated Manager / Portal Gateway', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await LocalFirstStorageService.initialize();
+      await tester.binding.setSurfaceSize(const Size(1024, 768));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final state = AppState(initialLoggedIn: false);
+      state.setLanguage(AppLanguage.english);
+      state.addQuickRegisteredEmployee({
+        'id': 'u-waiter-1',
+        'employeeCode': 'BAR-101',
+        'fullName': 'Asha Waiter',
+        'roleName': 'WaiterFloorStaff',
+        'department': 'Waiter',
+      });
+      state.addQuickRegisteredEmployee({
+        'id': 'u-mgr-1',
+        'employeeCode': 'MGR-001',
+        'fullName': 'Bar Manager Portal',
+        'roleName': 'BarOperationsManager',
+        'department': 'Management',
+      });
+      state.addQuickRegisteredEmployee({
+        'id': 'u-sup-1',
+        'employeeCode': 'SUP-001',
+        'fullName': 'Supervisor Portal',
+        'roleName': 'BarSupervisor',
+        'department': 'Management',
+      });
+      state.addQuickRegisteredEmployee({
+        'id': 'u-md-1',
+        'employeeCode': 'DIR-001',
+        'fullName': 'Director Portal',
+        'roleName': 'ManagingDirector',
+        'department': 'Executive',
+      });
+      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+
+      await tester.pumpWidget(MagiquePosApp(key: const ValueKey('portal-gateway'), initialState: state));
+      await tester.pumpAndSettle();
+
+      // Floor staff appears; high-level / portal staff are NOT listed on the public grid
+      expect(find.text('Asha Waiter'), findsOneWidget);
+      expect(find.text('Bar Manager Portal'), findsNothing);
+      expect(find.text('Supervisor Portal'), findsNothing);
+      expect(find.text('Director Portal'), findsNothing);
+      expect(find.text('Managers'), findsNothing);
+
+      // Dedicated Manager / Portal Gateway opens cleanly with Email and Code + PIN modes
+      await tester.tap(find.text('Manager / Portal').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Manager / Portal Gateway'), findsOneWidget);
+      expect(find.text('Portal Email'), findsOneWidget);
+      expect(find.text('Code + PIN'), findsOneWidget);
+
+      await tester.tap(find.text('Code + PIN'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter POS with PIN'), findsOneWidget);
+
+      await tester.tap(find.text('Back to Staff Grid'));
+      await tester.pumpAndSettle();
+      expect(find.text('Asha Waiter'), findsOneWidget);
     });
   });
 }
