@@ -37,8 +37,6 @@ class _PosShellState extends State<PosShell> {
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
         role == UserRole.mainStoreManager ||
-        role == UserRole.groupBarManager ||
-        role == UserRole.directorOfOperations ||
         widget.state.currentPersona.isGroupOwner;
   }
 
@@ -46,7 +44,6 @@ class _PosShellState extends State<PosShell> {
     final role = widget.state.currentRole;
     return role == UserRole.managingDirector ||
         role == UserRole.barOperationsManager ||
-        role == UserRole.groupBarManager ||
         widget.state.currentPersona.isGroupOwner;
   }
 
@@ -55,8 +52,6 @@ class _PosShellState extends State<PosShell> {
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
         role == UserRole.mainStoreManager ||
-        role == UserRole.groupBarManager ||
-        role == UserRole.directorOfOperations ||
         widget.state.currentPersona.isGroupOwner;
   }
 
@@ -195,7 +190,7 @@ class _PosShellState extends State<PosShell> {
 
   Future<void> _loadWorkspace() async {
     if (mounted) setState(() => _loading = true);
-    final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId));
+    final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: widget.state.selectedBusinessUnitId);
     if (!mounted) return;
     setState(() {
       if (wsJson != null) {
@@ -311,8 +306,6 @@ class _PosShellState extends State<PosShell> {
 
     final activeIdx = _selectedIndex.clamp(0, tabs.length - 1);
     final activeTabId = tabs[activeIdx].id;
-    final accent = isBartender || isKitchen ? const Color(0xffffcc70)
-        : isManagerOrSupervisor ? const Color(0xffbbd8ff) : const Color(0xff95f0d7);
     final isDark = widget.state.isPosDarkMode;
     final palette = BarPosPalette.of(isDark);
 
@@ -360,7 +353,7 @@ class _PosShellState extends State<PosShell> {
                   padding: const EdgeInsets.all(14),
                   child: PosCountersTab(
                     snapshot: _snapshot,
-                    fallbackBusinessUnitId: (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
+                    fallbackBusinessUnitId: widget.state.selectedBusinessUnitId,
                     isSwahili: sw,
                     canVoidItems: _canVoidItems,
                     canManageCatalog: _canManageShift,
@@ -537,7 +530,7 @@ class _PosShellState extends State<PosShell> {
               builder: (_) => BarOfflineTillScreen(sw: sw),
             )),
           ),
-          BarDutyButton(snapshot: _snapshot, venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
+          BarDutyButton(snapshot: _snapshot, venue: _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId,
               sw: sw, refresh: _loadWorkspace),
           if (_canManageShift)
             IconButton(
@@ -546,7 +539,7 @@ class _PosShellState extends State<PosShell> {
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
               icon: const Icon(Icons.shield_outlined, size: 19, color: Colors.amberAccent),
               onPressed: () {
-                final unitId = _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId);
+                final unitId = _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId;
                 Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -713,9 +706,6 @@ class _PosShellState extends State<PosShell> {
                 ? Row(
                     children: [
                       NavigationRail(
-                        indicatorColor:accent,
-                        selectedIconTheme:const IconThemeData(color:Color(0xff10243b)),
-                        groupAlignment:-1,
                         backgroundColor: PosBrandTheme.surface(isDark),
                         selectedIndex: activeIdx,
                         onDestinationSelected: (i) => setState(() => _selectedIndex = i),
@@ -739,10 +729,6 @@ class _PosShellState extends State<PosShell> {
       bottomNavigationBar: (isWide || tabs.length <= 1)
           ? null
           : NavigationBar(
-              indicatorColor:accent,
-              animationDuration:const Duration(milliseconds:100),
-              labelBehavior:tabs.length>4 && MediaQuery.sizeOf(context).width<400
-                ? NavigationDestinationLabelBehavior.onlyShowSelected : NavigationDestinationLabelBehavior.alwaysShow,
               selectedIndex: activeIdx,
               onDestinationSelected: (i) => setState(() => _selectedIndex = i),
               destinations: [

@@ -19,13 +19,15 @@ void main() {
     test('resolves collisions using location tag then numeric suffix', () async {
       final state = AppState(initialLoggedIn: true);
 
-      // Register initial MQ-EVENTS unit (production starts with empty businessUnits)
-      await state.registerBusinessUnit(
-        name: 'Magique Events & Sound Ltd',
-        code: 'MQ-EVENTS',
-        businessType: 'Events',
-        officeLocation: 'Mikocheni',
-      );
+      // Ensure initial MQ-EVENTS unit exists (empty in production release builds)
+      if (!state.businessUnits.any((b) => b.code.toUpperCase() == 'MQ-EVENTS')) {
+        await state.registerBusinessUnit(
+          name: 'Magique Events & Sound Ltd',
+          code: 'MQ-EVENTS',
+          businessType: 'Events',
+          officeLocation: 'Mikocheni',
+        );
+      }
 
       expect(
         state.generateCompanyCode('Magique Events Arusha', location: 'Arusha'),

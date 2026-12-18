@@ -283,10 +283,11 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  // Registered Companies / Offices: empty by default in production (synced from PostgreSQL).
-  // Demo companies are only populated when ENABLE_DEMO_MODE=true.
-  final List<BusinessUnit> _businessUnits = enableDemoMode
-      ? [
+  // Registered Companies / Offices: EMPTY in production release builds (`dart.vm.product`),
+  // hydrated directly from PostgreSQL. Non-production debug/test runs keep starter fixtures for unit tests.
+  final List<BusinessUnit> _businessUnits = const bool.fromEnvironment('dart.vm.product')
+      ? <BusinessUnit>[]
+      : [
           const BusinessUnit(
             id: '11111111-1111-1111-1111-111111111111',
             code: 'MQ-MEDIA',
@@ -318,11 +319,20 @@ class AppState extends ChangeNotifier {
             ],
             departments: ['Bar Dispensing', 'Floor Service', 'Kitchen & Catering', 'Main Store', 'Finance & Billing'],
           ),
-        ]
-      : <BusinessUnit>[];
+          const BusinessUnit(
+            id: '33333333-3333-3333-3333-333333333333',
+            code: 'MQ-EVENTS',
+            name: 'Magique Events & Sound Ltd',
+            category: 'EventsSound',
+            businessType: 'Stage, Sound & Lighting',
+            officeLocation: 'Mikocheni Industrial Park, Dar es Salaam',
+            tinNumber: '145-882-903',
+            vrnNumber: '40-228195-Z',
+            departments: ['Stage & Rigging', 'Sound & Acoustics', 'Equipment Store', 'Finance & Billing'],
+          ),
+        ];
 
-  List<BusinessUnit> get managedCompanies => List.unmodifiable(_businessUnits);
-  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits.where((b)=>b.isActive));
+  List<BusinessUnit> get businessUnits => List.unmodifiable(_businessUnits);
 
   /// Generates a unique uppercase company code (e.g. `MQ-CATER`, `MQ-EVENTS-ARU`,
   /// or `MQ-EVENTS-2`) from [name] and optional [location], avoiding collisions
@@ -444,7 +454,7 @@ class AppState extends ChangeNotifier {
         );
         _businessUnits.add(created);
         notifyListeners();
-        unawaited(syncFromBackendApi());
+        unawaited(syncAllLiveDataFromApi());
         return {'success': true, 'businessUnit': created};
       }
       return res;
