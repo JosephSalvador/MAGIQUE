@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import '../bar_ui_kit.dart';
+import 'package:magique_hardware/services/bar_bill.dart';
 
 typedef _Bill = Map<String, dynamic>;
 
@@ -258,8 +259,32 @@ class _StaffBillsState extends State<StaffBills> {
                                               b['id']: chosen.length == 1
                                                   ? pay
                                                   : b['due']
-                                          }
+                                          },
+                                          'collectorId':
+                                              ApiService.currentUserId,
                                         });
+                                    if (res['success'] == true &&
+                                        res['receiptOrderIds'] is List &&
+                                        BarBill.windows) {
+                                      for (final id in res['receiptOrderIds']) {
+                                        final receipt =
+                                            await ApiService.barControls(
+                                                widget.venue,
+                                                action: 'till/receipt',
+                                                body: {
+                                              'stationId': widget.venue,
+                                              'ticketId': id,
+                                              'collectorId':
+                                                  ApiService.currentUserId
+                                            });
+                                        if (receipt['billSnapshot'] != null) {
+                                          await BarBill.printPaymentReceipt(
+                                              widget.venue,
+                                              receipt['billSnapshot']
+                                                  as String);
+                                        }
+                                      }
+                                    }
                                     if (!ctx.mounted) return;
                                     if (res['success'] == true) {
                                       Navigator.pop(ctx, true);

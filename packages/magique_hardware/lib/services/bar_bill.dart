@@ -32,7 +32,8 @@ class BarBill {
       .toStringAsFixed(n % 1 == 0 ? 0 : 2)
       .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
 
-  static Future<Uint8List> pdf(Map<String, dynamic> b, int copy, {void Function(PdfPageFormat)? measured}) async {
+  static Future<Uint8List> pdf(Map<String, dynamic> b, int copy,
+      {void Function(PdfPageFormat)? measured}) async {
     final doc = pw.Document();
     final items = b['items'] as List;
     final logo = b['magical'] == true
@@ -69,7 +70,7 @@ class BarBill {
               else
                 label(b['venue'], bold: true, size: 12),
               if (copy > 0) label('COPY #$copy', bold: true, size: 12),
-              label(b['paid'] == true ? 'PAID / IMELIPWA' : "CUSTOMER'S BILL",
+              label(b['receipt'] == true ? (b['paid'] == true ? 'PAID / IMELIPWA' : 'PAYMENT RECEIVED / MALIPO YAMEPOKELEWA') : (b['paid'] == true ? 'PAID / IMELIPWA' : "CUSTOMER'S BILL"),
                   bold: true, size: 11),
               if (b['sequence'] > 1)
                 label('NYONGEZA / ADDITION #${b['sequence']}', bold: true),
@@ -82,7 +83,13 @@ class BarBill {
                 row("${i['qty']}    ${i['name']}", money(i['amount'])),
               line(),
               row('SUBTOTAL', money(b['total'])),
-              if (b['paid'] != true)
+              if (b['receipt'] == true) ...[
+                row('PAID', '${money(b['paidAmount'] ?? 0)}', bold: true),
+                row('BALANCE', '${money(b['balance'])}/=', bold: true),
+                for (final p in (b['payments'] as List? ?? const []))
+                  row(p['paymentMethod'].toString(), money(p['amountTzs']),
+                      bold: true),
+              ] else if (b['paid'] != true)
                 row('TOTAL DUE', '${money(b['balance'])}/=', bold: true),
               line(),
               row('Customer', '__________________________'),
@@ -95,12 +102,38 @@ class BarBill {
                 label('THE LOUNGE EXPERIENCE', bold: true, size: 8),
               ],
             ])));
-    final result=await doc.save();
-    final pageHeight=doc.document.pdfPageList.pages.single.pageFormat.height;
-    if(!pageHeight.isFinite)throw StateError('Invalid paper height');
+    final result = await doc.save();
+    final pageHeight = doc.document.pdfPageList.pages.single.pageFormat.height;
+    if (!pageHeight.isFinite) throw StateError('Invalid paper height');
     // Windows drivers rotate pages wider than they are tall.
-    measured?.call(PdfPageFormat(80*PdfPageFormat.mm,pageHeight.clamp(81*PdfPageFormat.mm,double.infinity).toDouble()));
+    measured?.call(PdfPageFormat(80 * PdfPageFormat.mm,
+        pageHeight.clamp(81 * PdfPageFormat.mm, double.infinity).toDouble()));
     return result;
+  }
+
+  static Future<void> printPaymentReceipt(
+      String venue, String billSnapshot) async {
+    if (!windows) return;
+    final cfg = await settings(venue);
+    final station = cfg['station']?.toString();
+    if (station == null || cfg['printer'] == null)
+      throw StateError('Choose a counter printer');
+    final printer =
+        (await printers()).where((p) => p.url == cfg['printer']).firstOrNull;
+    if (printer == null || !printer.isAvailable)
+      throw StateError('Printer offline');
+    final b = jsonDecode(billSnapshot) as Map<String, dynamic>;
+    b['venue'] = venue;
+    b['magical'] = venue.toLowerCase() == 'magical lounge';
+    late PdfPageFormat paper;
+    final bytes = await pdf(b, 0, measured: (f) => paper = f);
+    final sent = await Printing.directPrintPdf(
+        printer: printer,
+        name: 'PAID ${b['number']}',
+        format: paper,
+        dynamicLayout: false,
+        onLayout: (_) => bytes);
+    if (!sent) throw StateError('Check printer');
   }
 
   static final Set<String> _busy = {};
@@ -134,7 +167,7 @@ class BarBill {
         b['magical'] =
             job['venue'].toString().trim().toLowerCase() == 'magical lounge';
         late PdfPageFormat paper;
-        final bytes = await pdf(b, job['copy'],measured:(f)=>paper=f);
+        final bytes = await pdf(b, job['copy'], measured: (f) => paper = f);
         final sent = await Printing.directPrintPdf(
             printer: printer,
             name: b['number'],
