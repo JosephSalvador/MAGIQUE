@@ -10,6 +10,7 @@ import 'pos_cashier_dialog.dart';
 class PosCashierView extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool isSwahili;
+  final bool canConfirmPayments;
   final VoidCallback onRefresh;
   final void Function(String message, {bool isError}) onNotify;
 
@@ -17,6 +18,7 @@ class PosCashierView extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.isSwahili,
+    this.canConfirmPayments = true,
     required this.onRefresh,
     required this.onNotify,
   });
@@ -184,7 +186,7 @@ class _PosCashierViewState extends State<PosCashierView> {
               isActionColumn: true,
               cellBuilder: (ctx, o) {
                 final isPaid = o.paymentStatus == 'Paid';
-                if (isPaid) {
+                if (isPaid || !widget.canConfirmPayments) {
                   return SizedBox(
                     height: 48,
                     child: OutlinedButton(
@@ -272,7 +274,7 @@ class _PosCashierViewState extends State<PosCashierView> {
           ),
         ],
       ),
-      footerActions: isPaid
+      footerActions: (isPaid || !widget.canConfirmPayments)
           ? null
           : [
               SizedBox(

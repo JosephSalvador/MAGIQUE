@@ -422,6 +422,10 @@ class _PosShellState extends State<PosShell> {
             child: PosCashierView(
               snapshot: _snapshot,
               isSwahili: sw,
+              canConfirmPayments: widget.state.currentRole == UserRole.barCashier ||
+                  widget.state.currentRole == UserRole.barOperationsManager ||
+                  widget.state.currentRole == UserRole.barSupervisor ||
+                  widget.state.currentPersona.isGroupOwner,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             ),
