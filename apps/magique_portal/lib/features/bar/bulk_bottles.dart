@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'sheet_stub.dart' if (dart.library.js_interop) 'sheet_web.dart';
+import 'product_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -13,46 +16,73 @@ List<Map<String, dynamic>> parseBottles(String input, bool sw) {
         .split(line.contains('\t') ? '\t' : ',')
         .map((v) => v.trim())
         .toList();
-    if (rows.isEmpty &&
-        c.length == 6 &&
-        ['code', 'kodi'].contains(c.first.toLowerCase()) &&
-        ['name', 'jina'].contains(c[1].toLowerCase())) {
+    if (c.join('|') == columns.join('|') ||
+        (c.length == 6 &&
+            c.first.toLowerCase() == 'code' &&
+            c[1].toLowerCase() == 'name')) {
       continue;
-    }
-    if (rows.length >= 50) {
-      throw FormatException(sw ? 'Mwisho bidhaa 50' : 'Maximum 50 products');
     }
     final bad = FormatException(
         (sw ? 'Hakiki mstari ' : 'Check row ') + (i + 1).toString());
-    if (c.length != 6 ||
-        c.any((v) => v.isEmpty) ||
-        c[0].length > 64 ||
-        c[1].length > 120 ||
-        c[2].length > 80) {
+    if (rows.length >= 50) {
+      throw FormatException(sw ? 'Mwisho bidhaa 50' : 'Maximum 50 products');
+    }
+    if (c.length == 6 && int.tryParse(c[3]) != null) {
+      if (!seen.add('old:${c.first.toUpperCase()}')) throw bad;
+      c.removeAt(0);
+      c.insert(2, 'Unit');
+      c.insert(3, 'BTL');
+      c.add(c.removeAt(4));
+    }
+    if (c.length < 6 || c.length > 11 || c.take(6).any((v) => v.isEmpty)) {
       throw bad;
     }
-    final ml = int.tryParse(c[3]) ?? 0,
-        price = int.tryParse(c[4]) ?? 0,
-        cost = int.tryParse(c[5]) ?? -1;
-    if (ml < 1 ||
+    while (c.length < 11) {
+      c.add('');
+    }
+    int number(int index, [int fallback = 0]) {
+      if (c[index].isEmpty) return fallback;
+      final n = num.tryParse(c[index]);
+      if (n == null || !n.isFinite || n < 0 || n > 999999999 || n != n.toInt()) {
+        throw bad;
+      }
+      return n.toInt();
+    }
+
+    final type = ['Unit', 'Tot', 'Portion', 'Service']
+        .where((v) => v.toLowerCase() == c[2].toLowerCase())
+        .firstOrNull;
+    final price = number(4),
+        ml = number(6),
+        pack = number(7, 1),
+        tots = number(8),
+        totPrice = number(9);
+    if (type == null ||
+        price == 0 ||
         ml > 100000 ||
-        price < 1 ||
-        price > 999999999 ||
-        cost < 0 ||
-        cost > 999999999) {
+        pack < 1 ||
+        pack > 10000 ||
+        tots > 1000 ||
+        (type == 'Tot' && (ml == 0 || tots == 0 || totPrice == 0)) ||
+        !['', 'yes', 'no'].contains(c[10].toLowerCase()) ||
+        (type != 'Unit' && c[10].toLowerCase() == 'yes')) {
       throw bad;
     }
-    if (!seen.add(c[0].toUpperCase())) {
-      throw FormatException(
-          (sw ? 'Namba imerudiwa ' : 'Duplicate code ') + c[0]);
+    if (!seen.add([c[0], c[3], ml].join('|').toUpperCase())) {
+      throw FormatException('Duplicate / Imerudiwa • ${c[0]}');
     }
     rows.add({
-      'code': c[0],
-      'name': c[1],
-      'category': c[2],
-      'volumeMl': ml,
+      'name': c[0],
+      'category': c[1],
+      'type': type,
+      'unit': c[3],
       'priceTzs': price,
-      'costPriceTzs': cost
+      'costPriceTzs': number(5),
+      'volumeMl': ml,
+      'pack': pack,
+      'tots': tots,
+      'totPrice': totPrice,
+      'returnBottle': c[10].toLowerCase() == 'yes'
     });
   }
   if (rows.isEmpty) {
@@ -131,8 +161,7 @@ class _BulkState extends State<BulkBottles> {
         canPop: !busy,
         child: AlertDialog(
             scrollable: true,
-            title:
-                Text(sw ? 'Ongeza vinywaji vya chupa' : 'Add bottled drinks'),
+            title: Text(sw ? 'Ongeza bidhaa nyingi' : 'Bulk add products'),
             content: SizedBox(
                 width: 520,
                 child: Column(
@@ -154,23 +183,58 @@ class _BulkState extends State<BulkBottles> {
                               ? null
                               : (v) => setState(() => station = v)),
                       Text(sw
-                          ? 'Chupa nzima • Stoo inaanza 0 • Bila kurejesha chupa'
-                          : 'Whole bottles • Zero opening stock • No bottle returns'),
-                      const SizedBox(height: 12),
+                          ? 'Kodi zinatengenezwa moja kwa moja • Stoo inaanza 0'
+                          : 'Automatic codes • Opening stock 0'),
                       if (rows == null) ...[
+                        if (kIsWeb) ...[
+                          OutlinedButton.icon(
+                              onPressed: downloadTemplate,
+                              icon: const Icon(Icons.download),
+                              label: Text(sw
+                                  ? 'Pakua Excel'
+                                  : 'Download Excel template')),
+                          FilledButton.icon(
+                              icon: const Icon(Icons.upload_file),
+                              label: Text(sw ? 'Pakia Excel' : 'Upload Excel'),
+                              onPressed: () {
+                                void fail() {
+                                  if (mounted) {
+                                    setState(() => error = sw
+                                        ? 'Tumia faili la mfano (.xlsx), chini ya MB 2'
+                                        : 'Use the .xlsx template under 2 MB');
+                                  }
+                                }
+
+                                pickSheet((bytes) {
+                                  if (!mounted) return;
+                                  try {
+                                    input.clear(); input.text = readSheet(bytes);
+                                    if (station != null) {
+                                      submit();
+                                    } else {
+                                      setState(() => error = sw
+                                          ? 'Chagua kaunta kisha hakiki'
+                                          : 'Select counter then review');
+                                    }
+                                  } on FormatException catch (e) {
+                                    setState(() => error = e.message);
+                                  }
+                                }, fail);
+                              }),
+                        ],
                         Text(sw
-                            ? 'Bandika kutoka Excel (1–50). Bei kwa TZS bila koma.'
-                            : 'Paste 1–50 rows from Excel. TZS without thousands separators.'),
-                        SelectableText(sw
-                            ? 'Kodi, Jina, Aina, ml, Bei ya kuuza, Gharama'
-                            : 'Code, Name, Category, ml, Sale price, Cost'),
+                            ? 'Jaza Products pekee, mistari 1–50. Au bandika hapa.'
+                            : 'Fill Products only, 1–50 rows. Or paste below.'),
+                        const SelectableText(
+                            'Name, Category, Type, Unit, Sale TZS, Cost TZS'),
                         TextField(
                             controller: input,
                             minLines: 4,
                             maxLines: 8,
                             decoration: const InputDecoration(
                                 border: OutlineInputBorder(),
-                                hintText: 'S01,Serengeti,Beer,500,4000,2500')),
+                                hintText:
+                                    'Chips,Food,Portion,PLATE,5000,2000')),
                       ] else ...[
                         Text(
                             rows!.length.toString() +
@@ -183,15 +247,15 @@ class _BulkState extends State<BulkBottles> {
                                 ListTile(
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(
-                                        [r['code'], r['name']].join(' · ')),
+                                        [r['name'], r['unit']].join(' · ')),
                                     subtitle: Text([
                                       r['category'],
+                                      r['type'],
                                       '${r['volumeMl']} ml',
                                       (sw ? 'Gharama ' : 'Cost ') +
                                           r['costPriceTzs'].toString()
                                     ].join(' · ')),
-                                    trailing:
-                                        Text('${r['priceTzs']} TZS'))
+                                    trailing: Text('${r['priceTzs']} TZS'))
                             ])),
                         TextField(
                             controller: pin,
