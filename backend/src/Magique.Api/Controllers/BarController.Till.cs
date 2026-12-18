@@ -10,17 +10,40 @@ namespace Magique.Api.Controllers;
 
 public partial class BarController
 {
-    public record TillAction(Guid StationId, Guid? TicketId, string? Token, string? Pin, string? Reason);
+    public record TillAction(Guid StationId, Guid? TicketId, string? Token, string? Pin, string? Reason, Guid? CollectorId);
 
     [HttpPost("controls/{unit:guid}/till/{actionName}")]
-    [HasPermission(Permissions.BarDispense)]
+    [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> TillActionAsync(Guid unit, string actionName, TillAction input, CancellationToken ct)
     {
         var actor = await Staff(unit);
-        await RequireDuty(unit, input.StationId);
+        await RequireDuty(unit);
         var roles = actor.GetAllAssignedRoles();
-        if (!roles.Any(r => r is UserRole.FrontBarBartender or UserRole.KitchenChef)) return Forbid();
+        var cashier = roles.Any(r => r is UserRole.BarCashier or UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.ManagingDirector or UserRole.ExecutiveOwner);
+        var bartender = roles.Any(r => r is UserRole.FrontBarBartender or UserRole.KitchenChef);
+        if (actionName == "receipt" && !cashier) return Forbid();
+        if (actionName != "receipt" && !bartender) return Forbid();
         async Task<string> Venue() => await _db.BusinessUnits.Where(u => u.Id == unit).Select(u => u.Name).SingleAsync(ct);
+        if (actionName == "receipt")
+        {
+            var order = await _db.BarOrders.AsNoTracking().Include(o => o.Items).Include(o => o.Tickets).Include(o => o.Payments)
+                .SingleOrDefaultAsync(o => o.BusinessUnitId == unit && o.Id == input.TicketId, ct);
+            if (order == null || input.CollectorId != GetCurrentUserId()) return NotFound();
+            var issued = order.Tickets.Where(t => t.Status == BarTicketStatus.Issued).Select(t => t.Id).ToHashSet();
+            var delivered = order.Items.Where(i => !i.IsVoided && i.BarStationTicketId.HasValue && issued.Contains(i.BarStationTicketId.Value)).Sum(i => i.LineTotalTzs);
+            var payments = order.Payments.Where(p => !p.IsReversed && p.CashierUserId == GetCurrentUserId()).OrderBy(p => p.PaidAt).ToList();
+            if (payments.Count == 0) return NotFound();
+            var venue = await Venue();
+            var items = order.Items.Where(i => !i.IsVoided && i.BarStationTicketId.HasValue && issued.Contains(i.BarStationTicketId.Value))
+                .GroupBy(i => i.ItemName).Select(g => new { qty = g.Sum(i => i.Quantity), name = g.Key, amount = g.Sum(i => i.LineTotalTzs) });
+            return Ok(new { venue, copy = 0, billSnapshot = System.Text.Json.JsonSerializer.Serialize(new {
+                number = order.ReceiptNumber ?? order.OrderNumber, table = order.TableOrTabLabel, waiter = order.WaiterName, time = DateTime.UtcNow,
+                sequence = 1, paid = order.PaymentStatus == BarPaymentStatus.Paid, receipt = true, total = delivered,
+                balance = Math.Max(0m, delivered - order.PaidAmountTzs), paidAmount = order.PaidAmountTzs,
+                payments = payments.Select(p => new { paymentMethod = p.PaymentMethod, amountTzs = p.AmountTzs, p.ReferenceCode, p.PaidAt }),
+                items
+            }) });
+        }
         var query = _db.BarStationTickets.Where(t => t.BusinessUnitId == unit && t.BarStationId == input.StationId);
         if (actionName == "bind")
         {
@@ -117,14 +140,14 @@ public partial class BarController
     }
 
     public record BundlePayment(Guid RequestId, Dictionary<Guid, decimal> Amounts, string Pin, string Method,
-        decimal Cash, string? Reference);
+        decimal Cash, string? Reference, Guid? CollectorId);
 
     [HttpPost("controls/{unit:guid}/settle")]
     [HasPermission(Permissions.BarOrderCreate)]
     public async Task<IActionResult> Settle(Guid unit, BundlePayment input, CancellationToken ct)
     {
         await RequireDuty(unit);
-        if (input.RequestId == Guid.Empty || input.Amounts == null || input.Amounts.Count is 0 or > 200 ||
+        if (input.CollectorId != GetCurrentUserId() || input.RequestId == Guid.Empty || input.Amounts == null || input.Amounts.Count is 0 or > 200 ||
             input.Amounts.Values.Any(v => v <= 0 || decimal.Round(v,2) != v) || input.Cash < 0 ||
             input.Cash > input.Amounts.Values.Sum() || input.Method is not ("Cash" or "M-Pesa" or "Card") ||
             (input.Method == "Cash" && input.Cash != input.Amounts.Values.Sum())) return BadRequest();
@@ -133,7 +156,7 @@ public partial class BarController
         var db = (DbContext)_db;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var ids = input.Amounts.Keys.ToArray();
-        var bills = await _db.BarOrders.Include(o => o.Items).Include(o => o.Tickets)
+        var bills = await _db.BarOrders.Include(o => o.Items).Include(o => o.Tickets).Include(o => o.Payments)
             .Where(o => o.BusinessUnitId == unit && ids.Contains(o.Id)).OrderBy(o => o.Id).ToListAsync(ct);
         if (bills.Count != ids.Length || bills.Select(o => o.WaiterUserId).Distinct().Count() != 1 ||
             bills.Any(o => o.Status != BarOrderStatus.Open || input.Amounts[o.Id] > Collectable(o) ||
@@ -157,6 +180,7 @@ public partial class BarController
             }
         }
         await tx.CommitAsync(ct);
-        return Ok(new { success = true });
+        var receipts = bills.Where(o => o.Payments.Any(p => p.CashierUserId == GetCurrentUserId() && !p.IsReversed)).Select(o => o.Id).ToList();
+        return Ok(new { success = true, receiptOrderIds = receipts });
     }
 }

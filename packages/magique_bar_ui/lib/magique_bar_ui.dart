@@ -24,3 +24,5 @@ export 'widgets/shift_unmasked_card.dart';
 export 'tabs/bar_enterprise_oversight_tab.dart';
 export 'widgets/bar_duty_panel.dart';
 export 'widgets/bar_offline_till_screen.dart';
+
+export 'package:magique_hardware/services/bar_bill.dart';

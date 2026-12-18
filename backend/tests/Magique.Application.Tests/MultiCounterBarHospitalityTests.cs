@@ -177,7 +177,7 @@ public class MultiCounterBarHospitalityTests
         var ctl=new Magique.Api.Controllers.BarController(null!,db,null!);
         ctl.ControllerContext=new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext=new DefaultHttpContext {User=new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[]{new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier,staff.Id.ToString())},"test"))}};
         await db.SaveChangesAsync();
-        var input=new Magique.Api.Controllers.BarController.TillAction(stnBeer.Id,null,null,null,null);
+        var input=new Magique.Api.Controllers.BarController.TillAction(stnBeer.Id,null,null,null,null,null);
         await Assert.ThrowsAsync<InvalidOperationException>(()=>ctl.TillActionAsync(buId,"claim",input,default));
         db.BarDuties.Add(new BarDuty{StationId=stnBeer.Id,EmployeeId=staff.Id,ManagerId=manager.Id,BusinessUnitId=buId,AcceptedAt=DateTime.UtcNow,FromUtc=DateTime.UtcNow.AddHours(-1),UntilUtc=DateTime.UtcNow.AddHours(1)});
         await db.SaveChangesAsync();

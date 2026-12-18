@@ -45,7 +45,8 @@ class PosCashierPaymentDialog extends StatefulWidget {
   }
 
   @override
-  State<PosCashierPaymentDialog> createState() => _PosCashierPaymentDialogState();
+  State<PosCashierPaymentDialog> createState() =>
+      _PosCashierPaymentDialogState();
 }
 
 class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
@@ -69,7 +70,9 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     if (_paymentKey != key) {
       _paymentKey = key;
       final random = Random.secure();
-      _paymentRequestId = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      _paymentRequestId = List.generate(
+              16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+          .join();
     }
     return _paymentRequestId!;
   }
@@ -100,21 +103,25 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
       _applyingVoucher = true;
       _error = null;
     });
-    final res = await ApiService.redeemBarVoucher(orderId: widget.order.id, voucherCode: code);
+    final res = await ApiService.redeemBarVoucher(
+        orderId: widget.order.id, voucherCode: code);
     if (!mounted) return;
     setState(() => _applyingVoucher = false);
     if (res['success'] == true && res['data'] is Map<String, dynamic>) {
-      final updated = BarOrderModel.fromJson(res['data'] as Map<String, dynamic>);
+      final updated =
+          BarOrderModel.fromJson(res['data'] as Map<String, dynamic>);
       setState(() {
         _balanceDue = updated.balanceDueTzs;
         _appliedVoucher = updated.appliedVoucherCode;
         _amtCtrl.text = _balanceDue.toStringAsFixed(0);
       });
       widget.onSuccess();
-      widget.onNotify(widget.isSwahili ? 'Vocha imekubaliwa' : 'Voucher applied');
+      widget
+          .onNotify(widget.isSwahili ? 'Vocha imekubaliwa' : 'Voucher applied');
     } else {
       setState(() {
-        _error = res['error']?.toString() ?? (widget.isSwahili ? 'Vocha batili' : 'Invalid voucher');
+        _error = res['error']?.toString() ??
+            (widget.isSwahili ? 'Vocha batili' : 'Invalid voucher');
       });
     }
   }
@@ -123,7 +130,8 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     if (_submitting) return;
     final sw = widget.isSwahili;
     final amt = double.tryParse(_amtCtrl.text.trim()) ?? double.nan;
-    if (_method != 'Cash' && _referenceForm.currentState?.validate() != true) return;
+    if (_method != 'Cash' && _referenceForm.currentState?.validate() != true)
+      return;
     if (amt > _balanceDue) {
       setState(() => _error = sw
           ? 'Kiasi kimezidi deni. Salio ni ${BarClassic.tzs(_balanceDue)}.'
@@ -131,7 +139,8 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
       return;
     }
     if (!amt.isFinite || amt <= 0) {
-      setState(() => _error = sw ? 'Weka kiasi sahihi.' : 'Enter valid amount.');
+      setState(
+          () => _error = sw ? 'Weka kiasi sahihi.' : 'Enter valid amount.');
       return;
     }
     setState(() {
@@ -156,7 +165,9 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
       orderId: widget.order.id,
       amountTzs: amt,
       paymentMethod: _method,
-      referenceCode: (_method == 'Cash' || _refCtrl.text.trim().isEmpty) ? null : _refCtrl.text.trim(),
+      referenceCode: (_method == 'Cash' || _refCtrl.text.trim().isEmpty)
+          ? null
+          : _refCtrl.text.trim(),
     );
 
     // Frictionless CRM: if cashier entered optional guest phone, upsert guest profile automatically
@@ -182,14 +193,41 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     if (res['success'] == true) {
       Navigator.pop(context);
       widget.onSuccess();
+      if (widget.businessUnitId != null &&
+          BarBill.windows) {
+        final receipt = await ApiService.barControls(widget.businessUnitId!,
+            action: 'till/receipt',
+            body: {
+              'stationId': widget.businessUnitId,
+              'ticketId': widget.order.id,
+              'collectorId': ApiService.currentUserId
+            });
+        if (receipt['billSnapshot'] != null) {
+          try {
+            await BarBill.printPaymentReceipt(
+                widget.businessUnitId!, receipt['billSnapshot'] as String);
+          } catch (_) {
+            widget.onNotify(
+                sw
+                    ? 'Malipo yamehifadhiwa. Chagua printa kwenye POS.'
+                    : 'Payment saved. Choose the printer on POS.',
+                isError: true);
+          }
+        }
+      }
       widget.onNotify(
         sw
-            ? (guestPhone.length >= 9 ? 'Malipo sawa ($_method) · ${widget.order.orderNumber} · Mgeni ameongezwa CRM' : 'Malipo sawa ($_method) · ${widget.order.orderNumber}')
-            : (guestPhone.length >= 9 ? 'Paid ($_method) · ${widget.order.orderNumber} · Guest saved to CRM' : 'Paid ($_method) · ${widget.order.orderNumber}'),
+            ? (guestPhone.length >= 9
+                ? 'Malipo sawa ($_method) · ${widget.order.orderNumber} · Mgeni ameongezwa CRM'
+                : 'Malipo sawa ($_method) · ${widget.order.orderNumber}')
+            : (guestPhone.length >= 9
+                ? 'Paid ($_method) · ${widget.order.orderNumber} · Guest saved to CRM'
+                : 'Paid ($_method) · ${widget.order.orderNumber}'),
       );
     } else {
       setState(() {
-        _error = res['error']?.toString() ?? (sw ? 'Malipo yameshindwa' : 'Payment failed');
+        _error = res['error']?.toString() ??
+            (sw ? 'Malipo yameshindwa' : 'Payment failed');
       });
     }
   }
@@ -200,7 +238,9 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     final order = widget.order;
 
     return MagiqueStepFormScaffold(
-      title: sw ? 'Pokea Malipo · ${shortOrder(order.orderNumber)}' : 'Collect Payment · ${shortOrder(order.orderNumber)}',
+      title: sw
+          ? 'Pokea Malipo · ${shortOrder(order.orderNumber)}'
+          : 'Collect Payment · ${shortOrder(order.orderNumber)}',
       subtitle: '${order.tableOrTabLabel} · ${BarClassic.tzs(_balanceDue)}',
       icon: Icons.payments_rounded,
       iconColor: AppColors.successGreen,
@@ -220,18 +260,25 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
             decoration: BoxDecoration(
               color: AppColors.successBg,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.successGreen.withValues(alpha: 0.3)),
+              border: Border.all(
+                  color: AppColors.successGreen.withValues(alpha: 0.3)),
             ),
             child: Row(
               children: [
                 Text(
                   sw ? 'Jumla ya Kulipa:' : 'Balance Due:',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary),
                 ),
                 const Spacer(),
                 Text(
                   BarClassic.tzs(_balanceDue),
-                  style: AppTypography.tabularStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.successGreen),
+                  style: AppTypography.tabularStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.successGreen),
                 ),
               ],
             ),
@@ -242,7 +289,11 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
               alignment: Alignment.centerLeft,
               child: Chip(
                 backgroundColor: AppColors.successBg,
-                label: Text('🎟️ $_appliedVoucher', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.successGreen)),
+                label: Text('🎟️ $_appliedVoucher',
+                    style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.successGreen)),
               ),
             )
           else
@@ -252,10 +303,13 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
                   child: TextField(
                     controller: _voucherCtrl,
                     decoration: InputDecoration(
-                      labelText: sw ? 'Vocha ya Punguzo (Hiari)' : 'Voucher (Optional)',
+                      labelText: sw
+                          ? 'Vocha ya Punguzo (Hiari)'
+                          : 'Voucher (Optional)',
                       hintText: 'VIP-4821',
                       isDense: true,
-                      border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                      border:
+                          OutlineInputBorder(borderRadius: AppRadius.radiusSm),
                     ),
                   ),
                 ),
@@ -264,7 +318,8 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
                   height: 46,
                   child: OutlinedButton(
                     onPressed: _applyingVoucher ? null : _redeemVoucher,
-                    child: Text(_applyingVoucher ? '...' : (sw ? 'Tumia' : 'Apply')),
+                    child: Text(
+                        _applyingVoucher ? '...' : (sw ? 'Tumia' : 'Apply')),
                   ),
                 ),
               ],
@@ -272,18 +327,25 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
           const SizedBox(height: 16),
           Text(
             sw ? 'Njia ya Malipo' : 'Payment Method',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+            style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary),
           ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: ['Cash', 'M-Pesa', 'Mixx by Yas', 'Airtel Money', 'Card'].map((m) {
+            children: ['Cash', 'M-Pesa', 'Mixx by Yas', 'Airtel Money', 'Card']
+                .map((m) {
               final active = _method == m;
               return ChoiceChip(
                 label: Text(
                   m == 'Cash' ? (sw ? 'Taslimu (Cash)' : 'Cash') : m,
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: active ? Colors.white : BarClassic.ink),
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: active ? Colors.white : BarClassic.ink),
                 ),
                 selected: active,
                 selectedColor: AppColors.primaryBlue,
@@ -299,9 +361,11 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
           TextField(
             controller: _amtCtrl,
             keyboardType: TextInputType.number,
-            style: AppTypography.tabularStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            style: AppTypography.tabularStyle(
+                fontSize: 16, fontWeight: FontWeight.w800),
             decoration: InputDecoration(
-              labelText: sw ? 'Kiasi Kilichopokelewa (TZS)' : 'Amount Received (TZS)',
+              labelText:
+                  sw ? 'Kiasi Kilichopokelewa (TZS)' : 'Amount Received (TZS)',
               prefixText: 'TZS ',
               border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
@@ -309,29 +373,33 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
           if (_method != 'Cash') ...[
             const SizedBox(height: 12),
             Form(
-                key: _referenceForm,
-                child: TextFormField(
-                  controller: _refCtrl,
-                  textCapitalization: TextCapitalization.characters,
-                  validator: (value) {
-                    final code = value?.trim() ?? '';
-                    if (code.isEmpty) return null;
-                    if (code.length > 120 || RegExp(r'\s').hasMatch(code)) {
-                      return sw ? 'Weka namba bila nafasi' : 'Enter a reference without spaces';
-                    }
-                    return null;
-                  },
-                  decoration: InputDecoration(
-                    labelText: sw ? 'Namba ya muamala (Hiari)' : 'Transaction reference (Optional)',
-                    helperText: sw
-                        ? 'Hakikisha pesa imeingia kwenye akaunti ya biashara kabla ya kuendelea.'
-                        : 'Check the business account for the payment before continuing.',
-                    helperMaxLines: 4,
-                    border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-                  ),
+              key: _referenceForm,
+              child: TextFormField(
+                controller: _refCtrl,
+                textCapitalization: TextCapitalization.characters,
+                validator: (value) {
+                  final code = value?.trim() ?? '';
+                  if (code.isEmpty) return null;
+                  if (code.length > 120 || RegExp(r'\s').hasMatch(code)) {
+                    return sw
+                        ? 'Weka namba bila nafasi'
+                        : 'Enter a reference without spaces';
+                  }
+                  return null;
+                },
+                decoration: InputDecoration(
+                  labelText: sw
+                      ? 'Namba ya muamala (Hiari)'
+                      : 'Transaction reference (Optional)',
+                  helperText: sw
+                      ? 'Hakikisha pesa imeingia kwenye akaunti ya biashara kabla ya kuendelea.'
+                      : 'Check the business account for the payment before continuing.',
+                  helperMaxLines: 4,
+                  border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
                 ),
               ),
-            ],
+            ),
+          ],
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(12),
@@ -345,11 +413,17 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.loyalty_outlined, size: 16, color: AppColors.primaryBlue),
+                    const Icon(Icons.loyalty_outlined,
+                        size: 16, color: AppColors.primaryBlue),
                     const SizedBox(width: 6),
                     Text(
-                      sw ? 'Stempu & Ufuatiliaji wa Mteja (Hiari)' : 'Guest Loyalty & CRM (Optional)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+                      sw
+                          ? 'Stempu & Ufuatiliaji wa Mteja (Hiari)'
+                          : 'Guest Loyalty & CRM (Optional)',
+                      style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryBlue),
                     ),
                   ],
                 ),
@@ -364,7 +438,8 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
                           labelText: sw ? 'Simu ya Mteja' : 'Guest Phone',
                           hintText: '07XX XXX XXX',
                           isDense: true,
-                          border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                          border: OutlineInputBorder(
+                              borderRadius: AppRadius.radiusSm),
                         ),
                       ),
                     ),
@@ -375,7 +450,8 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
                         decoration: InputDecoration(
                           labelText: sw ? 'Jina (Hiari)' : 'Name (Optional)',
                           isDense: true,
-                          border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                          border: OutlineInputBorder(
+                              borderRadius: AppRadius.radiusSm),
                         ),
                       ),
                     ),
