@@ -241,7 +241,8 @@ void main() {
       expect(find.text('Vanessa'), findsOneWidget);
       expect(find.text('Kelvin Assets'), findsNothing);
       expect(find.text('Muhudumu'), findsNothing);
-      expect(find.text('Service Staff'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('Waiters'), findsOneWidget);
       expect(find.text('Most Used'), findsOneWidget);
       expect(find.text('CLR'), findsOneWidget);
       expect(state.posIdleTimeoutSeconds, 60);

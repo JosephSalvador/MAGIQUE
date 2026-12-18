@@ -556,8 +556,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                 ('all', sw ? 'Wote' : 'All'),
                 ('waiter', sw ? 'Wahudumu' : 'Waiters'),
                 ('bartender', sw ? 'Bartender' : 'Bartenders'),
-                ('cashier', sw ? 'Keshia' : 'Cashier'),
-                ('manager', sw ? 'Meneja' : 'Manager'),
+                ('cashier', sw ? 'Keshia' : 'Cashiers'),
+                ('manager', sw ? 'Meneja' : 'Managers'),
               ])
                 ChoiceChip(
                   selected: !_showMostlyUsedOnly && _roleFilter == f.$1,

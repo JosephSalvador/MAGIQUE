@@ -18,6 +18,8 @@ void main() {
       await tester.ensureVisible(find.text('M-Pesa'));
       await tester.tap(find.text('M-Pesa'));
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'BAD REF');
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(ElevatedButton));
       await tester.pumpAndSettle();
       expect(find.text(sw ? 'Weka namba bila nafasi' : 'Enter a reference without spaces'), findsOneWidget);
