@@ -305,7 +305,9 @@ public partial class BarController : ControllerBase
         if (product == null) return NotFound();
         await RequireDuty(product.BusinessUnitId);
         await ConfirmAsync(product.BusinessUnitId, request.Pin, "BAR_STOCK_RECEIVE", id,
-            UserRole.MainStoreManager, UserRole.BarOperationsManager);
+            UserRole.MainStoreManager, UserRole.BarOperationsManager,
+            UserRole.GroupBarManager, UserRole.DirectorOfOperations,
+            UserRole.ManagingDirector, UserRole.ExecutiveOwner);
         var updated = await _mediator.Send(new ReceiveBarStockCommand(id, request.Units, request.GrnReference, GetCurrentUserId(), request.Pin));
         return Ok(updated);
     }
@@ -319,7 +321,9 @@ public partial class BarController : ControllerBase
         if (product == null) return NotFound();
         await RequireDuty(product.BusinessUnitId);
         await ConfirmAsync(product.BusinessUnitId, request.Pin, "BAR_STOCK_TRANSFER", id,
-            UserRole.MainStoreManager, UserRole.BarOperationsManager);
+            UserRole.MainStoreManager, UserRole.BarOperationsManager,
+            UserRole.GroupBarManager, UserRole.DirectorOfOperations,
+            UserRole.ManagingDirector, UserRole.ExecutiveOwner);
         var updated = await _mediator.Send(new TransferToFrontBarCommand(id, request.Units, GetCurrentUserId(), request.Pin));
         return Ok(updated);
     }

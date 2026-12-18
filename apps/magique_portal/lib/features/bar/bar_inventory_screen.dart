@@ -281,7 +281,10 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               snapshot: _snapshot,
               isSwahili: sw,
               canAcceptRestockDelivery: widget.state.currentRole == UserRole.frontBarBartender,
-              canRequestRestock: widget.state.currentRole == UserRole.frontBarBartender || _isManagerOrStore,
+              canRequestRestock: widget.state.currentRole == UserRole.frontBarBartender ||
+                  widget.state.currentRole == UserRole.barOperationsManager ||
+                  widget.state.currentRole == UserRole.barSupervisor ||
+                  widget.state.currentPersona.isGroupOwner,
               canIssueTickets: widget.state.currentRole == UserRole.frontBarBartender ||
                   widget.state.currentRole == UserRole.kitchenChef,
               onRefresh: _loadWorkspace,

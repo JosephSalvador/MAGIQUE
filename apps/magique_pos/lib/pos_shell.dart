@@ -431,7 +431,10 @@ class _PosShellState extends State<PosShell> {
               snapshot: _snapshot,
               isSwahili: sw,
               canAcceptRestockDelivery: isBartender,
-              canRequestRestock: isBartender || _canManageShift,
+              canRequestRestock: isBartender ||
+                  widget.state.currentRole == UserRole.barOperationsManager ||
+                  widget.state.currentRole == UserRole.barSupervisor ||
+                  widget.state.currentPersona.isGroupOwner,
               canIssueTickets: isBartender || isKitchen,
               initialStationFilterMode: _queueFilterMode,
               onRefresh: _loadWorkspace,
