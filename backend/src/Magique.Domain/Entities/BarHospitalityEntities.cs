@@ -219,6 +219,12 @@ public class BarStationTicket
     public BarTicketStatus Status { get; set; } = BarTicketStatus.AwaitingPayment;
     public Guid? IssuedByUserId { get; set; }
     public string? IssuedByName { get; set; }
+    public string? BillSnapshot { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public string? PrintToken { get; set; }
+    public string? PrintHistory { get; set; }
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public string? PrepPhase { get; set; }
     public int PrintedCount { get; set; } = 0;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? IssuedAt { get; set; }

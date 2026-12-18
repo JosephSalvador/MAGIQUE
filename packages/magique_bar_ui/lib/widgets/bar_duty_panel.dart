@@ -354,6 +354,8 @@ class _DutyState extends State<_DutyPage> {
 
   Future<void> _toggleStaffDuty(_Row staffRow, bool nextOnDuty) async {
     if (busy) return;
+    final pin=await BarClassic.promptPin(context,title:t('Thibitisha zamu','Confirm duty change'),isSwahili:sw);
+    if(pin==null||!mounted)return;
     setState(() {
       busy = true;
       error = null;
@@ -364,7 +366,7 @@ class _DutyState extends State<_DutyPage> {
       body: {
         'id': staffRow['id'],
         'employeeId': staffRow['id'],
-        'pin': '',
+        'pin': pin,
         'isOnDuty': nextOnDuty,
         if (!nextOnDuty) 'reason': t('Amezuiwa na Meneja', 'Set off-duty by Manager'),
       },
@@ -392,6 +394,8 @@ class _DutyState extends State<_DutyPage> {
 
   Future<void> _runBulkShift(String shiftType, {int durationHours = 8}) async {
     if (busy || _checkedStaff.isEmpty) return;
+    final pin=await BarClassic.promptPin(context,title:t('Thibitisha zamu','Confirm duty change'),isSwahili:sw);
+    if(pin==null||!mounted)return;
     setState(() {
       busy = true;
       error = null;
@@ -401,7 +405,7 @@ class _DutyState extends State<_DutyPage> {
       action: 'bulk-assign',
       body: {
         'id': counter ?? '00000000-0000-0000-0000-000000000000',
-        'pin': '',
+        'pin': pin,
         'employeeIds': _checkedStaff.toList(),
         'shiftType': shiftType,
         'hours': durationHours,
@@ -429,6 +433,8 @@ class _DutyState extends State<_DutyPage> {
 
   Future<void> _runBulkDuty(bool nextOnDuty) async {
     if (busy || _checkedStaff.isEmpty) return;
+    final pin=await BarClassic.promptPin(context,title:t('Thibitisha zamu','Confirm duty change'),isSwahili:sw);
+    if(pin==null||!mounted)return;
     setState(() {
       busy = true;
       error = null;
@@ -438,7 +444,7 @@ class _DutyState extends State<_DutyPage> {
       action: 'bulk-duty',
       body: {
         'id': '00000000-0000-0000-0000-000000000000',
-        'pin': '',
+        'pin': pin,
         'employeeIds': _checkedStaff.toList(),
         'isOnDuty': nextOnDuty,
       },
@@ -1098,7 +1104,7 @@ class _DutyState extends State<_DutyPage> {
                                                               border: Border.all(color: onDuty ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA)),
                                                             ),
                                                             child: Text(
-                                                              onDuty ? t('Zamu Hai', 'On Duty') : t('Amezuiwa', 'Blocked'),
+                                                              onDuty ? t('Zamu Hai', 'On Duty') : s['hasShift']==false ? t('Panga zamu','Assign shift') : t('Amezuiwa', 'Blocked'),
                                                               style: TextStyle(
                                                                 fontSize: 11.5,
                                                                 fontWeight: FontWeight.w700,

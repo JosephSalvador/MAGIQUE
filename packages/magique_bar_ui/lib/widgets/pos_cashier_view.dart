@@ -5,6 +5,7 @@ import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import '../bar_ui_kit.dart';
 import 'pos_cashier_dialog.dart';
+import 'staff_bills.dart';
 
 /// Cashier & Bill Settlement Console.
 class PosCashierView extends StatefulWidget {
@@ -53,6 +54,8 @@ class _PosCashierViewState extends State<PosCashierView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if(widget.snapshot.businessUnitId!=null) StaffBills(key:ValueKey(widget.snapshot.businessUnitId),
+          venue:widget.snapshot.businessUnitId!,sw:sw,cashier:widget.canConfirmPayments,refresh:widget.onRefresh),
         MagiqueInteractiveKpiStrip(
           cards: [
             MagiqueInteractiveKpiCard(

@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'counter_desk.dart';
+import 'package:magique_hardware/services/bar_bill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/core/models/bar_models.dart';
@@ -121,6 +124,12 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     if (pin == null || !mounted) return;
     final res = await ApiService.issueBarStationTicket(ticketId: ticket.id, pin: pin);
     if (res['success'] == true) {
+      final venue=widget.snapshot.businessUnitId;
+      if(venue!=null && BarBill.windows){
+        unawaited(BarBill.dispatch(venue,ticket.stationId).catchError((Object e){
+          if(mounted) widget.onNotify('Kagua printa / Check printer',isError:true);
+        }));
+      }
       await widget.onRefresh();
       widget.onNotify(
         widget.isSwahili ? '${shortOrder(ticket.orderNumber)} tayari' : '${shortOrder(ticket.orderNumber)} ready',
@@ -282,6 +291,8 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: AppSpacing.sm),
+        if(kIsWeb&&widget.canIssueTickets&&widget.snapshot.businessUnitId!=null&&widget.snapshot.stations.isNotEmpty)
+          CounterDesk(key:ValueKey(widget.snapshot.businessUnitId),snapshot:widget.snapshot,sw:sw,refresh:widget.onRefresh),
         MagiqueInteractiveKpiStrip(
           cards: [
             MagiqueInteractiveKpiCard(
@@ -618,7 +629,7 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                             shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
                           ),
                           icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
-                          label: Text(sw ? 'Tayari' : 'Ready', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          label: Text(sw ? 'TOA' : 'ISSUE', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                         ),
                       )
                     : const Text('—', style: TextStyle(color: AppColors.textMuted)),

@@ -386,13 +386,15 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             activeTickets.Count(t => t.BarStationId == s.Id && t.Status == BarTicketStatus.Queued)
         )).ToList();
 
+        var recent = _db.BarOrders.Where(o => (!buId.HasValue || o.BusinessUnitId == buId.Value) &&
+                o.Status != BarOrderStatus.Open && o.CreatedAt >= DateTime.UtcNow.AddHours(-18))
+            .OrderByDescending(o => o.CreatedAt).Take(60).Select(o => o.Id);
         var openOrders = await _db.BarOrders.AsNoTracking()
             .Include(o => o.Items)
             .Include(o => o.Tickets)
             .Where(o => (!buId.HasValue || o.BusinessUnitId == buId.Value) &&
-                        (o.Status == BarOrderStatus.Open || o.PaymentStatus != BarPaymentStatus.Paid || o.CreatedAt >= DateTime.UtcNow.AddHours(-18)))
+                        (o.Status == BarOrderStatus.Open || recent.Contains(o.Id)))
             .OrderByDescending(o => o.CreatedAt)
-            .Take(60)
             .ToListAsync(ct);
 
         var zones = await _db.VenueZones.AsNoTracking()
@@ -1629,6 +1631,7 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
         var station = ticket.BarStation!;
         var items = order.Items.Where(i => i.BarStationTicketId == ticket.Id && !i.IsVoided).ToList();
 
+        if (items.Count == 0) throw new InvalidOperationException("No items to issue.");
         // Deduct station stock for tracked counters (Beer, Spirits, Cocktail)
         if (station.TracksStock)
         {
@@ -1646,6 +1649,18 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
 
         // If paid & all tickets issued, complete order
         var allTickets = await _db.BarStationTickets.Where(t => t.BarOrderId == order.Id).ToListAsync(ct);
+        // Freeze the hand-off in the same transaction as the stock deduction.
+        var issued = allTickets.Where(t => t.Status == BarTicketStatus.Issued).Select(t => t.Id).ToHashSet();
+        var delivered = order.Items.Where(i => !i.IsVoided && i.BarStationTicketId.HasValue &&
+            issued.Contains(i.BarStationTicketId.Value)).Sum(i => i.LineTotalTzs);
+        ticket.BillSnapshot = System.Text.Json.JsonSerializer.Serialize(new {
+            number = order.ReceiptNumber ?? order.OrderNumber, table = order.TableOrTabLabel,
+            waiter = order.WaiterName, counter = station.Name, time = ticket.IssuedAt,
+            sequence = issued.Count, paid = order.PaymentStatus == BarPaymentStatus.Paid,
+            total = items.Sum(i => i.LineTotalTzs),
+            balance = Math.Max(0m, Math.Min(delivered, order.TotalAmountTzs - order.DiscountTzs) - order.PaidAmountTzs),
+            items = items.Select(i => new { name = i.ItemName, qty = i.Quantity, amount = i.LineTotalTzs })
+        });
         if (order.PaymentStatus == BarPaymentStatus.Paid &&
             allTickets.All(t => t.Id == ticket.Id || t.Status == BarTicketStatus.Issued || t.Status == BarTicketStatus.Voided))
         {

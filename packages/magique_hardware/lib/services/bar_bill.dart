@@ -1,0 +1,152 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:magique_core/core/services/api_service.dart';
+
+class BarBill {
+  static bool get windows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  static Future<List<Printer>> printers() => Printing.listPrinters();
+  static Future<Map<String, dynamic>> settings(String venue) async {
+    final prefs = await SharedPreferences.getInstance();
+    return jsonDecode(prefs.getString('barPrinter.$venue') ?? '{}');
+  }
+
+  static Future<void> configure(
+      String venue, String station, Printer? printer) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        'barPrinter.$venue',
+        jsonEncode({
+          'station': station,
+          'printer': printer?.url,
+          'name': printer?.name
+        }));
+  }
+
+  static String money(num n) => n
+      .toStringAsFixed(n % 1 == 0 ? 0 : 2)
+      .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
+
+  static Future<Uint8List> pdf(Map<String, dynamic> b, int copy, {void Function(PdfPageFormat)? measured}) async {
+    final doc = pw.Document();
+    final items = b['items'] as List;
+    final logo = b['magical'] == true
+        ? pw.MemoryImage((await rootBundle
+                .load('packages/magique_hardware/assets/lounge.png'))
+            .buffer
+            .asUint8List())
+        : null;
+    final when = DateTime.parse(b['time'])
+        .toUtc()
+        .add(const Duration(hours: 3))
+        .toIso8601String()
+        .substring(0, 16)
+        .replaceFirst('T', ' ');
+    pw.Widget label(Object? text, {bool bold = false, double size = 9}) =>
+        pw.Text(
+            (text ?? '').toString().replaceAll(RegExp(r'[^\x20-\x7e]'), '?'),
+            style: pw.TextStyle(
+                fontSize: size,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal));
+    pw.Widget row(String left, String right, {bool bold = false}) =>
+        pw.Row(children: [
+          pw.Expanded(child: label(left, bold: bold)),
+          label(right, bold: bold)
+        ]);
+    pw.Widget line() => pw.Divider(height: 7, thickness: 0.6);
+    final page = PdfPageFormat(80 * PdfPageFormat.mm, double.infinity,
+        marginAll: 4 * PdfPageFormat.mm);
+    doc.addPage(pw.Page(
+        pageFormat: page,
+        build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
+              if (logo != null)
+                pw.Image(logo, width: 45, height: 45)
+              else
+                label(b['venue'], bold: true, size: 12),
+              if (copy > 0) label('COPY #$copy', bold: true, size: 12),
+              label(b['paid'] == true ? 'PAID / IMELIPWA' : "CUSTOMER'S BILL",
+                  bold: true, size: 11),
+              if (b['sequence'] > 1)
+                label('NYONGEZA / ADDITION #${b['sequence']}', bold: true),
+              row(b['number'], b['table'] ?? '', bold: true),
+              row(b['waiter'] ?? '', when),
+              line(),
+              row('QTY   ITEM', 'TZS', bold: true),
+              line(),
+              for (final i in items)
+                row("${i['qty']}    ${i['name']}", money(i['amount'])),
+              line(),
+              row('SUBTOTAL', money(b['total'])),
+              if (b['paid'] != true)
+                row('TOTAL DUE', '${money(b['balance'])}/=', bold: true),
+              line(),
+              row('Customer', '__________________________'),
+              pw.SizedBox(height: 6),
+              row('Note', '__________________________'),
+              line(),
+              if (b['magical'] == true) ...[
+                if (b['paid'] != true)
+                  label('M-PESA   LIPA NAMBA 36201460', bold: true),
+                label('THE LOUNGE EXPERIENCE', bold: true, size: 8),
+              ],
+            ])));
+    final result=await doc.save();
+    final pageHeight=doc.document.pdfPageList.pages.single.pageFormat.height;
+    if(!pageHeight.isFinite)throw StateError('Invalid paper height');
+    // Windows drivers rotate pages wider than they are tall.
+    measured?.call(PdfPageFormat(80*PdfPageFormat.mm,pageHeight.clamp(81*PdfPageFormat.mm,double.infinity).toDouble()));
+    return result;
+  }
+
+  static final Set<String> _busy = {};
+  static Future<void> dispatch(String venue, String station,
+      {Map<String, dynamic>? copy}) async {
+    if (!windows || !_busy.add(station)) {
+      if (copy != null) throw StateError('Printer busy');
+      return;
+    }
+    try {
+      final cfg = await settings(venue);
+      if (cfg['station'] != station || cfg['printer'] == null) return;
+      final printer =
+          (await printers()).where((p) => p.url == cfg['printer']).firstOrNull;
+      if (printer == null || !printer.isAvailable)
+        throw StateError('Printer offline');
+      Future<Map<String, dynamic>> call(
+          String action, Map<String, dynamic> args) async {
+        final res = await ApiService.barControls(venue,
+            action: 'till/$action', body: {'stationId': station, ...args});
+        if (res['error'] != null) throw StateError(res['error']);
+        return res;
+      }
+
+      for (int n = 0; n < 8; n++) {
+        final job =
+            copy == null ? await call('claim', {}) : await call('copy', copy);
+        if (job['empty'] == true) break;
+        final b = jsonDecode(job['billSnapshot']);
+        b['venue'] = job['venue'];
+        b['magical'] =
+            job['venue'].toString().trim().toLowerCase() == 'magical lounge';
+        late PdfPageFormat paper;
+        final bytes = await pdf(b, job['copy'],measured:(f)=>paper=f);
+        final sent = await Printing.directPrintPdf(
+            printer: printer,
+            name: b['number'],
+            format: paper,
+            dynamicLayout: false,
+            onLayout: (_) => bytes);
+        if (!sent) throw StateError('Check printer / Kagua printa');
+        await call('ack', {'ticketId': job['id'], 'token': job['printToken']});
+        if (copy != null) break;
+      }
+    } finally {
+      _busy.remove(station);
+    }
+  }
+}

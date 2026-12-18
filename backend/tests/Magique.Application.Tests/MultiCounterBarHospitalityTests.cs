@@ -172,10 +172,40 @@ public class MultiCounterBarHospitalityTests
         Assert.Equal("Paid", paidOrder.PaymentStatus);
         Assert.All(paidOrder.Tickets, t => Assert.Equal("Queued", t.Status));
 
+        var staff = new EmployeeUser { Role=UserRole.FrontBarBartender, BusinessUnitId=buId,AccountStatus=AccountStatus.Active,FullName="Test",EmployeeCode="TEST",Email="test@example.test" };
+        db.Users.Add(staff);
+        var ctl=new Magique.Api.Controllers.BarController(null!,db,null!);
+        ctl.ControllerContext=new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext=new DefaultHttpContext {User=new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[]{new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier,staff.Id.ToString())},"test"))}};
+        await db.SaveChangesAsync();
+        var input=new Magique.Api.Controllers.BarController.TillAction(stnBeer.Id,null,null,null,null);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>ctl.TillActionAsync(buId,"claim",input,default));
+        db.BarDuties.Add(new BarDuty{StationId=stnBeer.Id,EmployeeId=staff.Id,ManagerId=manager.Id,BusinessUnitId=buId,AcceptedAt=DateTime.UtcNow,FromUtc=DateTime.UtcNow.AddHours(-1),UntilUtc=DateTime.UtcNow.AddHours(1)});
+        await db.SaveChangesAsync();
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await ctl.TillActionAsync(buId,"queue",input,default));
         // 4. Counters issue tickets -> Beer deducts 4 whole bottles, Spirits deducts 2/23 tot fraction!
         foreach (var t in paidOrder.Tickets)
         {
             var issued = await issueHandler.Handle(new IssueStationTicketCommand(t.Id, manager.Id), CancellationToken.None);
+            var stored = await db.BarStationTickets.SingleAsync(x => x.Id == t.Id);
+            Assert.Equal(0, stored.PrintedCount);
+            if(t.BarStationId==stnBeer.Id){
+                await ctl.TillActionAsync(buId,"claim",input,default);
+                Assert.NotNull(stored.PrintToken);
+                var token=stored.PrintToken;
+                await ctl.TillActionAsync(buId,"claim",input,default);
+                Assert.Equal(token,stored.PrintToken);
+                await ctl.TillActionAsync(buId,"ack",input with { TicketId=t.Id,Token=token },default);
+                Assert.Equal(1,stored.PrintedCount);
+                Assert.Null(stored.PrintToken);
+                await ctl.TillActionAsync(buId,"claim",input,default);
+                Assert.Null(stored.PrintToken);
+            }
+            using var bill = System.Text.Json.JsonDocument.Parse(stored.BillSnapshot!);
+            Assert.True(bill.RootElement.GetProperty("paid").GetBoolean());
+            Assert.Equal(0m, bill.RootElement.GetProperty("balance").GetDecimal());
+            Assert.NotEmpty(bill.RootElement.GetProperty("items").EnumerateArray());
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                issueHandler.Handle(new IssueStationTicketCommand(t.Id, manager.Id), CancellationToken.None));
             Assert.Equal("Issued", issued.Status);
         }
 
