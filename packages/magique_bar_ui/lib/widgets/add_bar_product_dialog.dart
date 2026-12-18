@@ -525,8 +525,8 @@ class _AddBarProductDialogState extends State<AddBarProductDialog> {
                   Expanded(
                     child: Text(
                       sw
-                          ? 'Chakula hakihitaji kuhesabiwa Stoo Kuu. Kila oda inatumwa moja kwa moja Jikoni kuandaliwa.'
-                          : 'Food is prepared fresh in the Kitchen on order and does not track Main Store stock.',
+                          ? 'Chakula kinaandaliwa jikoni baada ya oda. Mfumo haufuatilii stock ya vyakula au viambato.'
+                          : 'Food is prepared in the Kitchen on order. Food and ingredient stock are not tracked.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -591,8 +591,8 @@ class _AddBarProductDialogState extends State<AddBarProductDialog> {
             _trackingMode == 'Portion' ||
             _category == 'Food' ||
             _category == 'Shisha')
-          MapEntry(sw ? 'Stoo' : 'Stock',
-              sw ? 'Jikoni (Kwa Oda)' : 'Kitchen (Made to Order)')
+          MapEntry(sw ? 'Uandaaji' : 'Preparation',
+              sw ? 'Jikoni (kwa oda)' : 'Kitchen (made to order)')
         else
           MapEntry(sw ? 'Stoo ya Mwanzo' : 'Starting Stock',
               '$_savedStock $_unitType'),

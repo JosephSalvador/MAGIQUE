@@ -43,6 +43,7 @@ To keep planning and design artifacts modular, maintainable, and formally govern
 | **`DOC-MBOS-007`** | **Hardware Peripherals & Offline Sync** | Client & Hardware Design | Workstation hardware binding, zero-click HID barcode scanner, TSPL/ZPL labels, ESC/POS & offline queue | [Open `DOC-MBOS-007`](./docs/07_HARDWARE_PERIPHERALS_AND_OFFLINE_SYNC.md) |
 | **`DOC-MBOS-008`** | **Deployment, Infrastructure & DR** | Operations & DevOps | Local Docker, Azure Container Apps + Cloudflare Pages/R2, Linux VPS + Caddy, CI/CD & AES-256 backups | [Open `DOC-MBOS-008`](./docs/08_DEPLOYMENT_INFRASTRUCTURE_AND_DR.md) |
 | **`DOC-MBOS-009`** | **Quality Assurance & Testing Strategy** | Verification & QA | CI quality gates, 16 backend xUnit test suites, 15 Flutter test suites & pre-release checklist | [Open `DOC-MBOS-009`](./docs/09_QUALITY_ASSURANCE_AND_TESTING_STRATEGY.md) |
+| **`PLAN-MBOS-KITCHEN-001`** | **Kitchen Order & Printing Implementation Plan** | Implementation Planning | Kitchen order routing, ticket printing, amendments, offline behavior & rollout; food stock excluded | [Open Kitchen Plan](./docs/KITCHEN_IMPLEMENTATION_PLAN.md) |
 
 ---
 

@@ -72,7 +72,7 @@ public class MultiCounterBarHospitalityTests
 
         var stnBeer = new BarStation { BusinessUnitId = bu.Id, Code = "STN-BEER", Name = "Local Beer & Soda", StationType = BarStationType.LocalBeerAndSoda, TracksStock = true };
         var stnSpirits = new BarStation { BusinessUnitId = bu.Id, Code = "STN-SPIRITS", Name = "Pombe Kali", StationType = BarStationType.Spirits, TracksStock = true };
-        var stnJiko = new BarStation { BusinessUnitId = bu.Id, Code = "STN-JIKO", Name = "Jiko", StationType = BarStationType.Kitchen, IsIndependentSettlement = true, OperatorOrVendorName = "Kitchen Ops", TracksStock = false };
+        var stnJiko = new BarStation { BusinessUnitId = bu.Id, Code = "STN-JIKO", Name = "Jiko", StationType = BarStationType.Kitchen, IsIndependentSettlement = true, OperatorOrVendorName = "Kitchen Ops", TracksStock = true };
         var stnShisha = new BarStation { BusinessUnitId = bu.Id, Code = "STN-SHISHA", Name = "Shisha VIP", StationType = BarStationType.Shisha, IsIndependentSettlement = true, OperatorOrVendorName = "Shisha Partner", TracksStock = false };
 
         var mainZone = new VenueZone { BusinessUnitId = bu.Id, Code = "ZN-MAIN", Name = "Main Floor", PaymentMode = BarPaymentMode.PayFirst };
@@ -147,6 +147,17 @@ public class MultiCounterBarHospitalityTests
         Assert.Equal(124000m, order.TotalAmountTzs);
         Assert.Equal(4, order.Tickets.Count); // Auto-split into 4 counter tickets!
         Assert.All(order.Tickets, t => Assert.Equal("AwaitingPayment", t.Status));
+        Assert.Contains(order.Items, i => i.BarProductId == kuku.Id && i.Quantity == 1);
+        Assert.DoesNotContain(db.BarStockMovements.Local, m => m.BarProductId == kuku.Id);
+        Assert.DoesNotContain(db.StationStockBalances.Local, b => b.BarProductId == kuku.Id);
+
+        // Kitchen stock configuration must never decrement food, even when enabled by mistake.
+        var kitchenTicket = order.Tickets.First(t => t.BarStationId == stnJiko.Id);
+        kitchenTicket.Status = BarTicketStatus.Queued;
+        var issueKitchenHandler = new IssueStationTicketCommandHandler(db);
+        await issueKitchenHandler.Handle(new IssueStationTicketCommand(kitchenTicket.Id, manager.Id), CancellationToken.None);
+        Assert.DoesNotContain(db.BarStockMovements.Local, m => m.BarProductId == kuku.Id);
+        Assert.DoesNotContain(db.StationStockBalances.Local, b => b.BarProductId == kuku.Id);
 
         // 2. Counter tries to issue Beer ticket BEFORE payment -> MUST BE BLOCKED!
         var beerTicket = order.Tickets.First(t => t.BarStationId == stnBeer.Id);

@@ -1649,8 +1649,11 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
         var items = order.Items.Where(i => i.BarStationTicketId == ticket.Id && !i.IsVoided).ToList();
 
         if (items.Count == 0) throw new InvalidOperationException("No items to issue.");
-        // Deduct station stock for tracked counters (Beer, Spirits, Cocktail)
-        if (station.TracksStock)
+        // Kitchen tickets are made-to-order. Food and kitchen items are never
+        // decremented from beverage inventory, even if a station is configured
+        // to track stock accidentally. Stock deduction is limited to beverage
+        // stations; product-level guards below still exclude service items.
+        if (station.TracksStock && station.StationType != BarStationType.Kitchen)
         {
             foreach (var item in items)
             {
@@ -1706,6 +1709,11 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
 
 internal static class BarStationStockHelper
 {
+    private static bool IsKitchenFood(BarProduct product) =>
+        product.Category.Equals("Food", StringComparison.OrdinalIgnoreCase) ||
+        product.Category.Equals("Chipsi", StringComparison.OrdinalIgnoreCase) ||
+        product.Category.Equals("Kitchen", StringComparison.OrdinalIgnoreCase);
+
     public static async Task DeductOrderItemAsync(
         IMagiqueDbContext db, Guid stationId, BarOrderItem item,
         string orderRef, Guid orderId, Guid actorId, CancellationToken ct)
@@ -1727,7 +1735,8 @@ internal static class BarStationStockHelper
         else if (item.BarProductId.HasValue)
         {
             var prod = await db.BarProducts.FirstOrDefaultAsync(p => p.Id == item.BarProductId.Value, ct);
-            if (prod == null || prod.TrackingMode == BarProductTrackingMode.PortionOrService) return;
+            if (prod == null || IsKitchenFood(prod) ||
+                prod.TrackingMode == BarProductTrackingMode.PortionOrService) return;
 
             if (item.SaleMode == BarOrderItemSaleMode.SingleTot)
                 await DeductProductFromStationAsync(db, stationId, prod, item.Quantity * 1.0m, 0, orderRef, orderId, actorId, ct);
@@ -1759,7 +1768,8 @@ internal static class BarStationStockHelper
         else if (item.BarProductId.HasValue)
         {
             var prod = await db.BarProducts.FirstOrDefaultAsync(p => p.Id == item.BarProductId.Value, ct);
-            if (prod == null || prod.TrackingMode == BarProductTrackingMode.PortionOrService) return;
+            if (prod == null || IsKitchenFood(prod) ||
+                prod.TrackingMode == BarProductTrackingMode.PortionOrService) return;
 
             if (item.SaleMode == BarOrderItemSaleMode.SingleTot)
                 await RestoreProductToStationAsync(db, stationId, prod, item.Quantity * 1.0m, 0, orderRef, orderId, actorId, ct);
@@ -2749,7 +2759,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
         if (orderItems.Count != request.Items.Count || orderItems.Any(item => item.UnitPriceTzs <= 0))
             throw new InvalidOperationException("Check each item and selling price before taking payment.");
 
-        if (station.TracksStock)
+        if (station.TracksStock && station.StationType != BarStationType.Kitchen)
         {
             foreach (var item in orderItems)
             {
