@@ -30,13 +30,19 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
             child: ReportsSettlementTab(
               reports: reports,
               fallbackShifts: [],
               isSwahili: false,
+              selectedRange: DateTimeRange(
+                start: DateTime(2026, 1, 1),
+                end: DateTime(2026, 1, 1),
+              ),
+              isRefreshing: false,
+              onRangeChanged: (_) {},
             ),
           ),
         ),
