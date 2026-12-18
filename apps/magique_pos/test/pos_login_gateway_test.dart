@@ -6,7 +6,7 @@ import 'package:magique_pos/pos_login_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('POS login excludes high-level/Portal roles from staff list and provides Manager / Portal Gateway', (tester) async {
+  testWidgets('POS gateway hides high-role names while allowing manual login', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await LocalFirstStorageService.initialize();
     await tester.binding.setSurfaceSize(const Size(1024, 768));
@@ -27,6 +27,13 @@ void main() {
       'fullName': 'Juma Bar',
       'roleName': 'FrontBarBartender',
       'department': 'Bar',
+    });
+    state.addQuickRegisteredEmployee({
+      'id': 'u-cashier-1',
+      'employeeCode': 'CASH-001',
+      'fullName': 'Cashier Portal',
+      'roleName': 'BarCashier',
+      'department': 'Cashier',
     });
     state.addQuickRegisteredEmployee({
       'id': 'u-mgr-1',
@@ -64,6 +71,9 @@ void main() {
     // Frontline service staff are shown; high-level/Portal staff are excluded
     expect(find.text('Asha Waiter'), findsOneWidget);
     expect(find.text('Juma Bar'), findsOneWidget);
+    expect(find.text('Cashier Portal'), findsNothing);
+    expect(find.text('Cashiers'), findsNothing);
+    expect(find.text('Keshia'), findsNothing);
     expect(find.text('Bar Manager Portal'), findsNothing);
     expect(find.text('Supervisor Portal'), findsNothing);
     expect(find.text('Director Portal'), findsNothing);
@@ -80,9 +90,10 @@ void main() {
     await tester.tap(find.text('Code + PIN'));
     await tester.pumpAndSettle();
     expect(find.text('Enter POS with PIN'), findsOneWidget);
-    expect(find.textContaining('Bar Manager Portal'), findsOneWidget);
-    expect(find.textContaining('Supervisor Portal'), findsOneWidget);
-    expect(find.textContaining('Director Portal'), findsOneWidget);
+    expect(find.text('Staff Code or Email'), findsOneWidget);
+    expect(find.textContaining('Bar Manager Portal'), findsNothing);
+    expect(find.textContaining('Supervisor Portal'), findsNothing);
+    expect(find.textContaining('Director Portal'), findsNothing);
 
     await tester.tap(find.text('Back to Staff Grid'));
     await tester.pumpAndSettle();

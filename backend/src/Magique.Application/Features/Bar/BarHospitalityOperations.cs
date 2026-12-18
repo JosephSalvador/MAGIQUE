@@ -2947,12 +2947,12 @@ public class GetBarReportsQueryHandler : IRequestHandler<GetBarReportsQuery, Bar
             .Include(s => s.BarStation)
             .Include(s => s.CountLines)
             .Where(s => (!buId.HasValue || s.BusinessUnitId == buId.Value) &&
-                        s.OpenedAt >= fromUtc.AddDays(-7))
+                        s.OpenedAt >= fromUtc.AddDays(-7) && s.OpenedAt <= toUtc)
             .OrderByDescending(s => s.OpenedAt)
             .Take(20)
             .ToListAsync(ct);
 
-        decimal shrinkageCost = shifts.Where(s => s.ClosedAt >= fromUtc).Sum(s => s.TotalVarianceCostTzs);
+        decimal shrinkageCost = shifts.Where(s => s.ClosedAt.HasValue && s.ClosedAt.Value >= fromUtc && s.ClosedAt.Value <= toUtc).Sum(s => s.TotalVarianceCostTzs);
 
         var shiftDtos = shifts.Select(s => new BarShiftSummaryDto(
             s.Id, s.ShiftCode, s.BarStationId, s.BarStation?.Name ?? "",

@@ -370,7 +370,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     );
   }
 
-  String _roleFilter = 'all'; // 'all' | 'waiter' | 'bartender' | 'cashier' | 'kitchen'
+  String _roleFilter = 'all'; // 'all' | 'waiter' | 'bartender' | 'kitchen'
 
   static bool _isPortalOrHighRole(String rawRole) {
     final norm = rawRole.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
@@ -383,6 +383,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         norm.contains('mainstore') ||
         norm.contains('accountant') ||
         norm.contains('auditor') ||
+        norm.contains('cashier') ||
+        norm.contains('keshia') ||
         norm.contains('departmenthead') ||
         norm.contains('assetstore') ||
         norm.contains('requester');
@@ -392,16 +394,14 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final norm = rawRole.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
     return norm.contains('waiter') ||
         norm.contains('bartender') ||
-        norm.contains('barcashier') ||
-        norm.contains('cashier') ||
         norm.contains('kitchen') ||
         norm.contains('chef');
   }
 
   bool _isBarEligible(EmployeeAccount emp) {
-    // Only Active frontline service staff appear on the public POS terminal grid.
-    // High-level / Portal-capable roles (Managers, Supervisors, Directors, Owners, Store Managers, Admins)
-    // are intentionally excluded from the staff grid and enter via the dedicated Manager / Portal Gateway.
+    // The shared terminal grid is for waiters, bartenders, and kitchen staff.
+    // Cashier and portal/management roles use the separate gateway, even when
+    // the same account also has a frontline role.
     if (emp.status.toLowerCase() != 'active') return false;
     final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
     if (roles.any(_isPortalOrHighRole)) return false;
@@ -418,24 +418,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     return true;
   }
 
-  List<EmployeeAccount> _managementGatewayStaff() {
-    final buId = widget.state.posBusinessUnitId;
-    final staff = widget.state.employees.where((emp) {
-      if (emp.status.toLowerCase() != 'active') return false;
-      final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
-      if (!roles.any(_isPortalOrHighRole)) return false;
-      if (buId != null &&
-          buId.isNotEmpty &&
-          emp.businessUnitId != null &&
-          emp.businessUnitId!.isNotEmpty) {
-        return emp.businessUnitId == buId;
-      }
-      return true;
-    }).toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return staff;
-  }
-
   bool _matchesRoleFilter(EmployeeAccount emp) {
     if (_roleFilter == 'all') return true;
     final role = emp.roleTitle.toLowerCase().replaceAll(' ', '');
@@ -444,8 +426,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         return role.contains('waiter');
       case 'bartender':
         return role.contains('bartender');
-      case 'cashier':
-        return role.contains('cashier');
       case 'kitchen':
         return role.contains('kitchen') || role.contains('chef');
       default:
@@ -457,7 +437,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final role = emp.roleTitle.toLowerCase();
     if (role.contains('waiter') ||
         role.contains('bartender') ||
-        role.contains('barcashier') ||
         role.contains('kitchen') ||
         role.contains('chef')) {
       return 2;
@@ -674,7 +653,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                 ('all', sw ? 'Wote' : 'All'),
                 ('waiter', sw ? 'Wahudumu' : 'Waiters'),
                 ('bartender', sw ? 'Bartender' : 'Bartenders'),
-                ('cashier', sw ? 'Keshia' : 'Cashiers'),
                 ('kitchen', sw ? 'Jikoni' : 'Kitchen'),
               ])
                 ChoiceChip(
@@ -1177,8 +1155,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                                     Text(
                                       isProvisioned
                                           ? (sw
-                                              ? 'Kuingia POS kwa Mameneja, Wasimamizi & Watumiaji wa Portal'
-                                              : 'Dedicated POS entry for Managers, Supervisors & Portal Staff')
+                                              ? 'Kuingia tofauti kwa Mameneja, Makashia & Watumiaji wa Portal'
+                                              : 'Separate sign-in for managers, cashiers & portal staff')
                                           : (sw ? 'Washa Kituo cha POS' : 'Provision Terminal'),
                                       style: TextStyle(fontSize: 12, color: muted),
                                     ),
@@ -1227,63 +1205,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                             const SizedBox(height: 14),
                           ],
                           if (isProvisioned && _gatewayTab == 1) ...[
-                            Builder(
-                              builder: (_) {
-                                final managementStaff = _managementGatewayStaff();
-                                if (managementStaff.isEmpty) return const SizedBox.shrink();
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      sw ? 'Chagua Mfanyakazi wa Portal' : 'Select Portal Staff',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        color: muted,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        for (final emp in managementStaff)
-                                          ActionChip(
-                                            avatar: CircleAvatar(
-                                              radius: 12,
-                                              backgroundColor: accent.withValues(alpha: 0.14),
-                                              child: Text(
-                                                emp.name.trim().isEmpty
-                                                    ? '?'
-                                                    : emp.name.trim().substring(0, 1).toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: accent,
-                                                ),
-                                              ),
-                                            ),
-                                            label: Text(
-                                              '${emp.name} · ${emp.code}',
-                                              style: const TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            onPressed: () {
-                                              setState(() {
-                                                _gatewayCodeCtrl.text = emp.code;
-                                                _gatewayPinCtrl.clear();
-                                              });
-                                            },
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                  ],
-                                );
-                              },
-                            ),
                             TextField(
                               controller: _gatewayCodeCtrl,
                               style: TextStyle(color: ink),

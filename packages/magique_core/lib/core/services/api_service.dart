@@ -2664,11 +2664,22 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>?> fetchBarReports({String? businessUnitId}) async {
+  static Future<Map<String, dynamic>?> fetchBarReports({
+    String? businessUnitId,
+    DateTime? fromUtc,
+    DateTime? toUtc,
+  }) async {
     try {
-      final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';
+      final queryParameters = <String, String>{
+        if (businessUnitId != null && businessUnitId.isNotEmpty)
+          'businessUnitId': businessUnitId,
+        if (fromUtc != null) 'fromUtc': fromUtc.toUtc().toIso8601String(),
+        if (toUtc != null) 'toUtc': toUtc.toUtc().toIso8601String(),
+      };
+      final uri = Uri.parse('$baseUrl/api/v1/bar/reports')
+          .replace(queryParameters: queryParameters);
       final response = await _authenticatedRequest(() => http
-          .get(Uri.parse('$baseUrl/api/v1/bar/reports$query'), headers: _headers())
+          .get(uri, headers: _headers())
           .timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;

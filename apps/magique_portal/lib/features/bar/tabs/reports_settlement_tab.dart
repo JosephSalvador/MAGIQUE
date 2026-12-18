@@ -10,12 +10,18 @@ class ReportsSettlementTab extends StatefulWidget {
   final BarReportsModel? reports;
   final List<BarShiftSummaryModel> fallbackShifts;
   final bool isSwahili;
+  final DateTimeRange selectedRange;
+  final bool isRefreshing;
+  final ValueChanged<DateTimeRange> onRangeChanged;
 
   const ReportsSettlementTab({
     super.key,
     required this.reports,
     required this.fallbackShifts,
     required this.isSwahili,
+    required this.selectedRange,
+    required this.isRefreshing,
+    required this.onRangeChanged,
   });
 
   @override
@@ -24,6 +30,52 @@ class ReportsSettlementTab extends StatefulWidget {
 
 class _ReportsSettlementTabState extends State<ReportsSettlementTab> {
   int _viewMode = 0; // 0 = Muhtasari (Summary), 1 = Undani (Detailed)
+
+  String _formatRange(BuildContext context) {
+    final localizations = MaterialLocalizations.of(context);
+    final start = localizations.formatMediumDate(widget.selectedRange.start);
+    final end = localizations.formatMediumDate(widget.selectedRange.end);
+    return start == end ? start : '$start – $end';
+  }
+
+  Future<void> _chooseRange(String choice) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    late DateTimeRange range;
+    switch (choice) {
+      case 'today':
+        range = DateTimeRange(start: today, end: now);
+        break;
+      case 'yesterday':
+        final yesterday = today.subtract(const Duration(days: 1));
+        range = DateTimeRange(start: yesterday, end: today.subtract(const Duration(milliseconds: 1)));
+        break;
+      case '7days':
+        range = DateTimeRange(start: today.subtract(const Duration(days: 6)), end: now);
+        break;
+      case '30days':
+        range = DateTimeRange(start: today.subtract(const Duration(days: 29)), end: now);
+        break;
+      default:
+        final selected = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2018),
+          lastDate: today,
+          initialDateRange: DateTimeRange(
+            start: widget.selectedRange.start,
+            end: widget.selectedRange.end.isAfter(today) ? today : widget.selectedRange.end,
+          ),
+          helpText: widget.isSwahili ? 'Chagua kipindi cha ripoti' : 'Choose report period',
+          saveText: widget.isSwahili ? 'TUMIA' : 'APPLY',
+        );
+        if (selected == null) return;
+        range = DateTimeRange(
+          start: DateTime(selected.start.year, selected.start.month, selected.start.day),
+          end: DateTime(selected.end.year, selected.end.month, selected.end.day, 23, 59, 59, 999),
+        );
+    }
+    widget.onRangeChanged(range);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +127,41 @@ class _ReportsSettlementTabState extends State<ReportsSettlementTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            PopupMenuButton<String>(
+              onSelected: _chooseRange,
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'today', child: Text(sw ? 'Leo' : 'Today')),
+                PopupMenuItem(value: 'yesterday', child: Text(sw ? 'Jana' : 'Yesterday')),
+                PopupMenuItem(value: '7days', child: Text(sw ? 'Siku 7 zilizopita' : 'Last 7 days')),
+                PopupMenuItem(value: '30days', child: Text(sw ? 'Siku 30 zilizopita' : 'Last 30 days')),
+                PopupMenuItem(value: 'custom', child: Text(sw ? 'Chagua tarehe…' : 'Choose dates…')),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.borderLight),
+                  borderRadius: BorderRadius.circular(10),
+                  color: Theme.of(context).colorScheme.surface,
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.date_range_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Text('${sw ? 'Kipindi' : 'Period'}: ${_formatRange(context)}'),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_drop_down, size: 20),
+                ]),
+              ),
+            ),
+            if (widget.isRefreshing)
+              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          ],
+        ),
+        const SizedBox(height: 12),
         if (r != null && r.receipts.isNotEmpty)
           ExpansionTile(
             leading: const Icon(Icons.receipt_long),

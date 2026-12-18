@@ -81,6 +81,13 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   bool _isOfflineFallback = false;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   BarReportsModel? _reports;
+  DateTimeRange _reportRange = DateTimeRange(
+    start: DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day),
+    end: DateTime.now(),
+  );
+  bool _reportsLoading = false;
+  bool _reportsFailed = false;
+  int _reportRequestId = 0;
 
   bool get _isManagerOrStore {
     final role = widget.state.currentRole;
@@ -93,15 +100,30 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       widget.state.currentRole == UserRole.managingDirector ||
       widget.state.currentRole == UserRole.barOperationsManager ||
       widget.state.currentRole == UserRole.barSupervisor ||
-      widget.state.currentRole == UserRole.inventoryAuditor;
+      widget.state.currentRole == UserRole.inventoryAuditor ||
+      widget.state.currentPersona.isGroupOwner;
 
   int _resolveAuthorizedScreen(int requested) {
-    if ((requested == 3 ||
-            requested == 4 ||
-            requested == 7 ||
-            requested == 8) &&
-        !_isManagerOrStore) return 0;
-    if ((requested == 5 || requested == 6) && !_canAuditOrReport) return 0;
+    final role = widget.state.currentRole;
+    if (_isManagerOrStore) {
+      if ((requested == 5 || requested == 6) && !_canAuditOrReport) return 3;
+      return requested.clamp(0, 8);
+    }
+
+    // Portal staff should land only on the work their role handles. Managers
+    // retain the full venue workspace; directors and auditors get reporting.
+    if (role == UserRole.managingDirector || role == UserRole.inventoryAuditor) {
+      return 6;
+    }
+    if (role == UserRole.barSupervisor) {
+      return const [0, 1, 2, 5, 6].contains(requested) ? requested : 6;
+    }
+    if (role == UserRole.barCashier) return 1;
+    if (role == UserRole.frontBarBartender) {
+      return requested == 0 || requested == 2 ? requested : 2;
+    }
+    if (role == UserRole.kitchenChef) return 2;
+    if (role == UserRole.waiterFloorStaff) return 0;
     return requested.clamp(0, 8);
   }
 
@@ -111,6 +133,10 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_touch);
     HardwareKeyboard.instance.addHandler(_key);
     _reset();
+    if (widget.state.currentRole == UserRole.managingDirector ||
+        widget.state.currentPersona.isGroupOwner) {
+      _reportSection = 1;
+    }
     _activeScreen = _resolveAuthorizedScreen(widget.state.subScreenIndex);
     _loadWorkspace();
   }
@@ -130,7 +156,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     final wsJson = await ApiService.fetchBarWorkspace();
     Map<String, dynamic>? repJson;
     if (_canAuditOrReport) {
-      repJson = await ApiService.fetchBarReports();
+      repJson = await _fetchReports();
     }
     if (!mounted) return;
     setState(() {
@@ -143,17 +169,43 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       }
       if (repJson != null) {
         _reports = BarReportsModel.fromJson(repJson);
+        _reportsFailed = false;
+      } else if (_canAuditOrReport) {
+        _reportsFailed = true;
       }
+      _reportsLoading = false;
       _loading = false;
     });
   }
 
   Future<void> _loadReportsOnly() async {
     if (!_canAuditOrReport) return;
-    final repJson = await ApiService.fetchBarReports();
-    if (mounted && repJson != null) {
-      setState(() => _reports = BarReportsModel.fromJson(repJson));
-    }
+    final requestId = ++_reportRequestId;
+    setState(() { _reportsLoading = true; _reportsFailed = false; });
+    final repJson = await _fetchReports();
+    if (!mounted || requestId != _reportRequestId) return;
+    setState(() {
+      if (repJson != null) {
+        _reports = BarReportsModel.fromJson(repJson);
+      } else {
+        _reportsFailed = true;
+      }
+      _reportsLoading = false;
+    });
+  }
+
+  Future<Map<String, dynamic>?> _fetchReports() => ApiService.fetchBarReports(
+        fromUtc: DateTime(_reportRange.start.year, _reportRange.start.month,
+                _reportRange.start.day).toUtc(),
+        toUtc: _reportRange.end.toUtc(),
+      );
+
+  void _changeReportRange(DateTimeRange range) {
+    setState(() {
+      _reportRange = range;
+      _reports = null;
+    });
+    _loadReportsOnly();
   }
 
   void _notify(String message, {bool isError = false}) {
@@ -243,7 +295,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       case 5:
         return sw ? 'Zamu (Fungua & Funga)' : 'Shifts';
       case 6:
-        return s.barShiftCash;
+        return sw ? 'Ripoti za Baa' : 'Bar Reports';
       case 7:
         return s.barGuestsTab;
       case 8:
@@ -555,10 +607,31 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (_reportSection == 0)
-                  ReportsSettlementTab(
+                  _reportsLoading && _reports == null
+                      ? const Center(child: Padding(
+                          padding: EdgeInsets.all(36),
+                          child: CircularProgressIndicator(),
+                        ))
+                      : _reportsFailed && _reports == null
+                          ? Center(child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Text(sw ? 'Ripoti hazikupatikana.' : 'Reports could not be loaded.'),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  onPressed: _loadReportsOnly,
+                                  icon: const Icon(Icons.refresh),
+                                  label: Text(sw ? 'Jaribu tena' : 'Try again'),
+                                ),
+                              ]),
+                            ))
+                          : ReportsSettlementTab(
                     reports: _reports,
                     fallbackShifts: _snapshot.recentShifts,
                     isSwahili: sw,
+                    selectedRange: _reportRange,
+                    isRefreshing: _reportsLoading,
+                    onRangeChanged: _changeReportRange,
                   )
                 else
                   BarEnterpriseOversightTab(
