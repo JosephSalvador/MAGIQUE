@@ -34,6 +34,8 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
   }
 
   Future<void> _checkForUpdate() async {
+    // This banner is strictly for Android APK releases; Windows Desktop uses its native MagiqueBar.exe updater.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     final catalog = await ApiService.fetchMobileAppReleases();
     if (!mounted) return;
     final match = catalog.findApp(widget.appId);
