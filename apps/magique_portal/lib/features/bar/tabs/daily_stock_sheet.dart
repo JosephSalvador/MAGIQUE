@@ -26,6 +26,34 @@ class DailyStockSheet extends StatelessWidget {
   final void Function(String, {bool isError}) notify;
   final VoidCallback receive, closeShift;
 
+  static Future<void> openCatalog({
+    required BuildContext context,
+    required String unit,
+    required BarWorkspaceSnapshot snapshot,
+    required bool sw,
+    required Future<void> Function() refresh,
+    required void Function(String, {bool isError}) notify,
+  }) async {
+    final sheet = DailyStockSheet(
+      unit: unit,
+      snapshot: snapshot,
+      sw: sw,
+      refresh: refresh,
+      notify: notify,
+      receive: () {},
+      closeShift: () {},
+    );
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SheetDialog(sheet: sheet, mode: _Mode.catalog),
+    );
+    if (result != null) {
+      notify(result);
+      await refresh();
+    }
+  }
+
   Future<void> _open(BuildContext context, _Mode mode) async {
     final result = await showDialog<String>(
         context: context,

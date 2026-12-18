@@ -18,6 +18,7 @@ import 'tabs/reports_settlement_tab.dart';
 import 'tabs/stock_restock_tab.dart';
 import 'tabs/bar_guests_offers_tab.dart';
 import 'tabs/bar_receive_stock_tab.dart';
+import 'tabs/daily_stock_sheet.dart';
 import 'tabs/bar_venue_setup_tab.dart';
 
 /// Standalone Router for Bar Screens.
@@ -144,6 +145,52 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     );
   }
 
+  Future<void> _openExcelProducts(String unit, bool sw) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(sw ? 'Ongeza bidhaa kwa Excel' : 'Add products from Excel'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.inventory_2_outlined),
+            title: Text(sw ? 'Orodha ya stock sheet (bidhaa 338)' : 'Stock sheet list (338 products)'),
+            subtitle: Text(sw ? 'Kagua orodha; bidhaa mpya zinaanza na stock 0.' : 'Review the list; new products start at 0 stock.'),
+            onTap: () => Navigator.pop(context, 'stock-sheet'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.upload_file_outlined),
+            title: Text(sw ? 'Pakia Excel yako' : 'Upload your Excel template'),
+            subtitle: Text(sw ? 'Kwa bidhaa mpya zisizo kwenye orodha.' : 'For custom products outside the stock sheet list.'),
+            onTap: () => Navigator.pop(context, 'upload'),
+          ),
+        ]),
+      ),
+    );
+    if (choice == 'stock-sheet' && mounted) {
+      await DailyStockSheet.openCatalog(
+        context: context,
+        unit: unit,
+        snapshot: _snapshot,
+        sw: sw,
+        refresh: _loadWorkspace,
+        notify: _notify,
+      );
+    } else if (choice == 'upload' && mounted) {
+      final count = await showDialog<int>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => BulkBottles(
+          unit: unit,
+          sw: sw,
+          stations: _snapshot.stations.where((s) => s.businessUnitId == unit).toList(),
+        ),
+      );
+      if (count == null || !mounted) return;
+      _notify(sw ? 'Bidhaa $count zimeongezwa' : 'Added $count products');
+      await _loadWorkspace();
+    }
+  }
+
   String _activeTitle(AppStrings s) {
     final sw = widget.state.isSwahili;
     switch (_activeScreen) {
@@ -224,21 +271,12 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
-                if (_activeScreen == 3 && _isManagerOrStore && resolvedBusinessUnitId != null)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.playlist_add),
-                    label: Text(sw ? 'Ongeza nyingi' : 'Bulk add'),
-                    onPressed: () async {
-                      final count = await showDialog<int>(
-                        context: context, barrierDismissible: false,
-                        builder: (_) => BulkBottles(unit: resolvedBusinessUnitId, sw: sw,
-                          stations: _snapshot.stations.where((s) => s.businessUnitId == resolvedBusinessUnitId).toList()),
-                      );
-                      if (count == null || !mounted) return;
-                      _notify(sw ? 'Bidhaa $count zimeongezwa' : 'Added $count products');
-                      await _loadWorkspace();
-                    },
-                  ),
+              if (_activeScreen == 3 && _isManagerOrStore && resolvedBusinessUnitId != null)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.playlist_add),
+                  label: Text(sw ? 'Bidhaa za Excel' : 'Excel products'),
+                  onPressed: () => _openExcelProducts(resolvedBusinessUnitId, sw),
+                ),
               if (_isManagerOrStore && resolvedBusinessUnitId != null)
                 ElevatedButton.icon(
                   onPressed: () => AddBarProductDialog.show(
