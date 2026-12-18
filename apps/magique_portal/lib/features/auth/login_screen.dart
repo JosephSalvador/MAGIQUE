@@ -1148,7 +1148,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.android_rounded, size: 19, color: AppColors.primaryBlue),
+              const Icon(Icons.devices_rounded, size: 19, color: AppColors.primaryBlue),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -1163,7 +1163,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const Text(
-                      'POS · Ops · Client',
+                      'iPhone · Android · Windows',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textSecondary,
