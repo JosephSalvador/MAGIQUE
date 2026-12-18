@@ -261,6 +261,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
               canManageCatalog: _isManagerOrStore,
+              canPlaceOrder: widget.state.currentRole == UserRole.waiterFloorStaff ||
+                  widget.state.currentRole == UserRole.frontBarBartender,
               canCloseOrder: _isManagerOrStore ||
                   widget.state.currentRole == UserRole.barCashier ||
                   widget.state.currentRole == UserRole.barSupervisor,
@@ -280,6 +282,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               isSwahili: sw,
               canAcceptRestockDelivery: widget.state.currentRole == UserRole.frontBarBartender,
               canRequestRestock: widget.state.currentRole == UserRole.frontBarBartender || _isManagerOrStore,
+              canIssueTickets: widget.state.currentRole == UserRole.frontBarBartender ||
+                  widget.state.currentRole == UserRole.kitchenChef,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )

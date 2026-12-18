@@ -309,30 +309,17 @@ class BarReceiveStockTab extends StatefulWidget {
                                         ],
                                       ),
                                       const SizedBox(height: 6),
-                                      if (prod.isCrateAndUnit)
-                                        _compactQtyBox(
-                                          label: sw
-                                              ? 'Kreti (x${prod.unitsPerCrate}) · Jumla: ${crates * prod.unitsPerCrate} ${prod.unitType}'
-                                              : 'Crates (x${prod.unitsPerCrate}) · Total: ${crates * prod.unitsPerCrate} ${prod.unitType}',
-                                          value: crates,
-                                          onChanged: (v) => setPanel(() =>
-                                              lines[prod.id] = (
-                                                crates: v,
-                                                loose: 0,
-                                              )),
-                                        )
-                                      else
-                                        _compactQtyBox(
-                                          label: sw
-                                              ? 'Chupa (${prod.unitType})'
-                                              : 'Units (${prod.unitType})',
-                                          value: loose,
-                                          onChanged: (v) => setPanel(() =>
-                                              lines[prod.id] = (
-                                                crates: 0,
-                                                loose: v,
-                                              )),
-                                        ),
+                                      _compactQtyBox(
+                                        label: sw
+                                            ? 'Idadi (${prod.unitType})'
+                                            : 'Qty (${prod.unitType})',
+                                        value: (crates * prod.unitsPerCrate) + loose,
+                                        onChanged: (v) => setPanel(() =>
+                                            lines[prod.id] = (
+                                              crates: 0,
+                                              loose: v,
+                                            )),
+                                      ),
                                     ],
                                   ),
                                 );
@@ -359,8 +346,8 @@ class BarReceiveStockTab extends StatefulWidget {
                             InkWell(
                               onTap: () => setPanel(() {
                                 lines[p.id] = (
-                                  crates: p.isCrateAndUnit ? 1 : 0,
-                                  loose: p.isCrateAndUnit ? 0 : 1,
+                                  crates: 0,
+                                  loose: 1,
                                 );
                               }),
                               borderRadius: BorderRadius.circular(8),

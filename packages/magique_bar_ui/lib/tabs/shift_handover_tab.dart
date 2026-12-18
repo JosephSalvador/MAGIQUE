@@ -230,13 +230,9 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
     setState(() {
       for (final item in stationItems) {
         final line = _inputs.putIfAbsent(item.id, () => _BlindLineState());
-        if (item.isCrateAndUnit && item.unitsPerCrate > 1) {
-          line.cratesCount = item.counterSealedUnits ~/ item.unitsPerCrate;
-          line.looseCount = item.counterSealedUnits % item.unitsPerCrate;
-        } else {
-          line.cratesCount = 0;
-          line.looseCount = item.counterSealedUnits;
-        }
+        // Single fast counting mode: always count in bottles/units (no split crates + loose)
+        line.cratesCount = 0;
+        line.looseCount = item.counterSealedUnits;
         line.touched = true;
       }
     });
@@ -745,7 +741,6 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
                       comparator: (a, b) => a.name.compareTo(b.name),
                       cellBuilder: (ctx, item) {
                         final catStyle = BarClassic.categoryStyle(item.category);
-                        final hasCrates = item.unitsPerCrate > 1 && !item.isBottleAndTot;
                         return Row(
                           children: [
                             Container(
@@ -769,9 +764,7 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    hasCrates
-                                        ? (sw ? 'Kreti 1 = ${item.unitsPerCrate}' : '1 crate = ${item.unitsPerCrate}')
-                                        : item.code,
+                                    item.code,
                                     style: const TextStyle(fontSize: 10.5, color: BarClassic.muted),
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -1112,10 +1105,9 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
 
   Future<void> _openItemCountPanel(BarCatalogItem item, bool sw, {required bool isOpeningMode}) async {
     final st = _inputs.putIfAbsent(item.id, () => _BlindLineState());
-    final hasCrates = item.unitsPerCrate > 1 && !item.isBottleAndTot;
     final showEmpties = !isOpeningMode && item.requiresEmptyBottleReturn;
 
-    int crates = st.cratesCount;
+    int crates = 0;
     int loose = st.looseCount;
     int empties = st.emptyCount;
     double fraction = st.sliderFraction;
@@ -1148,9 +1140,7 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              hasCrates
-                                  ? (sw ? 'Kreti 1 = ${item.unitsPerCrate} · Jumla: $totalSealed ${item.unitType}' : '1 crate = ${item.unitsPerCrate} · Total: $totalSealed ${item.unitType}')
-                                  : '${sw ? 'Jumla' : 'Total'}: $totalSealed ${item.unitType}',
+                              '${sw ? 'Jumla' : 'Total'}: $totalSealed ${item.unitType}',
                               style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
                             ),
                           ],
@@ -1170,26 +1160,9 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (hasCrates) ...[
-                          MagiqueQuickStepper(
-                            value: crates,
-                            min: 0,
-                            presets: const [1, 2, 5],
-                            label: sw ? 'Kreti (×${item.unitsPerCrate})' : 'Crates (×${item.unitsPerCrate})',
-                            onChanged: (v) => setPanel(() => crates = v),
-                          ),
-                          const SizedBox(height: 14),
-                          MagiqueQuickStepper(
-                            value: loose,
-                            min: 0,
-                            presets: const [1, 6, 12],
-                            label: sw ? 'Moja moja' : 'Loose',
-                            onChanged: (v) => setPanel(() => loose = v),
-                          ),
-                        ] else
-                          MagiqueQuickStepper(
-                            value: loose,
-                            min: 0,
+                        MagiqueQuickStepper(
+                          value: loose,
+                          min: 0,
                             presets: const [1, 6, 12],
                             label: sw ? 'Zilizofungwa' : 'Sealed',
                             onChanged: (v) => setPanel(() => loose = v),

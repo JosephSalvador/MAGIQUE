@@ -379,6 +379,10 @@ class _PosShellState extends State<PosShell> {
                     snapshot: _snapshot,
                     isSwahili: sw,
                     canManageCatalog: _canManageShift,
+                    canPlaceOrder: widget.state.currentRole == UserRole.waiterFloorStaff ||
+                        widget.state.currentRole == UserRole.frontBarBartender,
+                    canCloseOrder: _canManageShift ||
+                        widget.state.currentRole == UserRole.barCashier,
                     onRefresh: _loadWorkspace,
                     onNotify: _notify,
                     onOrderSubmitted: () {
@@ -428,6 +432,7 @@ class _PosShellState extends State<PosShell> {
               isSwahili: sw,
               canAcceptRestockDelivery: isBartender,
               canRequestRestock: isBartender || _canManageShift,
+              canIssueTickets: isBartender || isKitchen,
               initialStationFilterMode: _queueFilterMode,
               onRefresh: _loadWorkspace,
               onNotify: _notify,

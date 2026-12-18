@@ -20,7 +20,7 @@ class BarVisualFloorMap extends StatefulWidget {
   final Map<String, String> localReservations; // tableId -> "19:30 · Juma"
   final void Function(VenueTableModel table, VenueZoneModel zone) onSelectTable;
   final VoidCallback onSelectBarCounter;
-  final VoidCallback onNewQuickOrder;
+  final VoidCallback? onNewQuickOrder;
   final void Function(VenueTableModel table)? onToggleReserve;
 
   const BarVisualFloorMap({
@@ -31,7 +31,7 @@ class BarVisualFloorMap extends StatefulWidget {
     this.localReservations = const {},
     required this.onSelectTable,
     required this.onSelectBarCounter,
-    required this.onNewQuickOrder,
+    this.onNewQuickOrder,
     this.onToggleReserve,
   });
 
@@ -157,22 +157,23 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                       ),
                       onSelected: (_) => setState(() { _selectedZoneId = z.id; _start = 0; }),
                     ),
-                  ElevatedButton.icon(
-                    onPressed: widget.onNewQuickOrder,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.white,
-                      elevation: 2,
-                      shadowColor: AppColors.primaryBlue.withValues(alpha: 0.35),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  if (widget.onNewQuickOrder != null)
+                    ElevatedButton.icon(
+                      onPressed: widget.onNewQuickOrder,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                        foregroundColor: Colors.white,
+                        elevation: 2,
+                        shadowColor: AppColors.primaryBlue.withValues(alpha: 0.35),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                      label: Text(
+                        sw ? 'Oda Mpya' : 'New Order',
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                      ),
                     ),
-                    icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                    label: Text(
-                      sw ? 'Oda Mpya' : 'New Order',
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-                    ),
-                  ),
                 ],
               ),
             ],

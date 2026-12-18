@@ -14,6 +14,7 @@ class PosBdsQueueView extends StatefulWidget {
   final bool isSwahili;
   final bool canAcceptRestockDelivery;
   final bool canRequestRestock;
+  final bool canIssueTickets;
   final String initialStationFilterMode;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
@@ -24,6 +25,7 @@ class PosBdsQueueView extends StatefulWidget {
     required this.isSwahili,
     this.canAcceptRestockDelivery = false,
     this.canRequestRestock = false,
+    this.canIssueTickets = true,
     this.initialStationFilterMode = 'ALL',
     required this.onRefresh,
     required this.onNotify,
@@ -598,28 +600,29 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                 return MagiqueStatusBadge.trafficLight(status: label, tone: tone);
               },
             ),
-            MagiqueTableColumn<BarStationTicketModel>(
-              id: 'actions',
-              label: sw ? 'HATUA' : 'ACTION',
-              isActionColumn: true,
-              cellBuilder: (ctx, t) => t.status == 'Queued'
-                  ? SizedBox(
-                      height: 48,
-                      child: ElevatedButton.icon(
-                        onPressed: () => _issueTicket(t),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.successGreen,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+            if (widget.canIssueTickets)
+              MagiqueTableColumn<BarStationTicketModel>(
+                id: 'actions',
+                label: sw ? 'HATUA' : 'ACTION',
+                isActionColumn: true,
+                cellBuilder: (ctx, t) => t.status == 'Queued'
+                    ? SizedBox(
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _issueTicket(t),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.successGreen,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(borderRadius: AppRadius.radiusSm),
+                          ),
+                          icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
+                          label: Text(sw ? 'Tayari' : 'Ready', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                         ),
-                        icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
-                        label: Text(sw ? 'Tayari' : 'Ready', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                      ),
-                    )
-                  : const Text('—', style: TextStyle(color: AppColors.textMuted)),
-            ),
+                      )
+                    : const Text('—', style: TextStyle(color: AppColors.textMuted)),
+              ),
           ],
         ),
       ],

@@ -17,6 +17,7 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
   final bool isSwahili;
   final bool darkMode;
   final bool canManageCatalog;
+  final bool canPlaceOrder;
   final bool canCloseOrder;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
@@ -29,6 +30,7 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
     required this.isSwahili,
     this.darkMode = false,
     this.canManageCatalog = false,
+    this.canPlaceOrder = false,
     this.canCloseOrder = true,
     required this.onRefresh,
     required this.onNotify,
@@ -79,7 +81,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     if (_claimingTable) return;
     final sw = widget.isSwahili;
 
-    if (ApiService.hasActiveSession) {
+    if (widget.canPlaceOrder && ApiService.hasActiveSession) {
       setState(() => _claimingTable = true);
       final claim = await ApiService.claimBarTable(table.id);
       if (!mounted) return;
@@ -106,8 +108,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       _showCockpit = true;
     });
 
-    // Fast 1-tap order creation: jump straight to adding drinks/items when opening a fresh table
-    if (!table.hasOpenTab && _cart.isEmpty) {
+    // Fast 1-tap order creation: jump straight to adding drinks/items ONLY if user can place orders
+    if (widget.canPlaceOrder && !table.hasOpenTab && _cart.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openAddDishPanel();
       });
@@ -578,7 +580,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         localReservations: _localReservations,
         onSelectTable: _openTableInCockpit,
         onSelectBarCounter: () => _openBarCounterInCockpit(takeaway: false),
-        onNewQuickOrder: () => _openBarCounterInCockpit(takeaway: false),
+        onNewQuickOrder: widget.canPlaceOrder ? () => _openBarCounterInCockpit(takeaway: false) : null,
         onToggleReserve: _toggleReservation,
       );
     }
@@ -712,24 +714,25 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                   ),
                 ],
               ),
-              ElevatedButton.icon(
-                onPressed: _openAddDishPanel,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryBlue,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+              if (widget.canPlaceOrder)
+                ElevatedButton.icon(
+                  onPressed: _openAddDishPanel,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: Text(
+                    sw ? 'ONGEZA' : 'ADD ITEM',
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
                 ),
-                icon: const Icon(Icons.add_rounded, size: 17),
-                label: Text(
-                  sw ? 'ONGEZA' : 'ADD ITEM',
-                  style: const TextStyle(
-                      fontSize: 12.5, fontWeight: FontWeight.w800),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 8),
