@@ -29,6 +29,8 @@ class _PosShellState extends State<PosShell> {
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   ShiftAuditMode _shiftMode = ShiftAuditMode.close;
   Timer? _idleTimer;
+  Timer? _workspaceSyncTimer;
+  bool _isSyncingWorkspace = false;
   int _idleSecondsRemaining = 60;
   String? _lastActiveUserId;
 
@@ -100,6 +102,11 @@ class _PosShellState extends State<PosShell> {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_handleGlobalPointer);
     HardwareKeyboard.instance.addHandler(_handleGlobalKey);
     _loadWorkspace();
+    _workspaceSyncTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && widget.state.isLoggedIn) {
+        _loadWorkspace(silent: true);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         MandatoryCredentialDialogs.checkAndPrompt(context, widget.state, pinOnly: true);
@@ -156,6 +163,7 @@ class _PosShellState extends State<PosShell> {
   @override
   void dispose() {
     _idleTimer?.cancel();
+    _workspaceSyncTimer?.cancel();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_handleGlobalPointer);
     HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
     widget.state.removeListener(_onAppStateChanged);
@@ -171,6 +179,7 @@ class _PosShellState extends State<PosShell> {
       _lastActiveUserId = widget.state.currentUserId;
       _selectedIndex = _resolveDefaultTabIndex();
       _resetIdleTimer();
+      _loadWorkspace(silent: true);
       MandatoryCredentialDialogs.checkAndPrompt(context, widget.state, pinOnly: true);
     }
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
@@ -188,20 +197,26 @@ class _PosShellState extends State<PosShell> {
     _notify('${item.title}${item.message.isNotEmpty ? ': ${item.message}' : ''}');
   }
 
-  Future<void> _loadWorkspace() async {
-    if (mounted) setState(() => _loading = true);
-    final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: widget.state.selectedBusinessUnitId);
-    if (!mounted) return;
-    setState(() {
-      if (wsJson != null) {
-        _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
-        _isOfflineFallback = false;
-      } else {
-        _snapshot = BarClassic.offlineFallback();
-        _isOfflineFallback = true;
-      }
-      _loading = false;
-    });
+  Future<void> _loadWorkspace({bool silent = false}) async {
+    if (_isSyncingWorkspace) return;
+    _isSyncingWorkspace = true;
+    if (!silent && mounted) setState(() => _loading = true);
+    try {
+      final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: widget.state.selectedBusinessUnitId);
+      if (!mounted) return;
+      setState(() {
+        if (wsJson != null) {
+          _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
+          _isOfflineFallback = false;
+        } else if (!silent) {
+          _snapshot = BarClassic.offlineFallback();
+          _isOfflineFallback = true;
+        }
+        _loading = false;
+      });
+    } finally {
+      _isSyncingWorkspace = false;
+    }
   }
 
   void _notify(String message, {bool isError = false}) {
