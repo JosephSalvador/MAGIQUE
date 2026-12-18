@@ -4,8 +4,6 @@ import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/magique_ui.dart';
-import '../guest/guest_qr_hub_screen.dart';
-import '../utils/bar_qr_pdf_printer.dart';
 
 /// Standalone Bar Guest Database, Loyalty, QR Hub Settings & Promo Offers
 /// (Completely separate from Invoice ClientProfile).
@@ -606,22 +604,6 @@ class _BarGuestsOffersTabState extends State<BarGuestsOffersTab> {
                       onPressed: _openGuestConfigDialog,
                       icon: const Icon(Icons.settings_outlined, size: 16),
                       label: Text(sw ? 'Mipangilio' : 'Settings'),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: () => BarQrPdfPrinter.printTableQrPack(snapshot: widget.snapshot, isSwahili: sw),
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 16),
-                    label: Text(sw ? 'Chapa QR' : 'Print QR'),
-                  ),
-                  if (cfg != null && cfg.venueQrToken.isNotEmpty)
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => GuestQrHubScreen(qrToken: cfg.venueQrToken)),
-                        );
-                      },
-                      icon: const Icon(Icons.phone_iphone_rounded, size: 16),
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
-                      label: Text(sw ? 'Ukurasa wa Mgeni' : 'Guest View'),
                     ),
                 ],
               ),

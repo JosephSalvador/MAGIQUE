@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'package:magique_core/core/models/bar_models.dart';
-import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/magique_ui.dart';
-import '../guest/guest_qr_hub_screen.dart';
-import '../utils/bar_qr_pdf_printer.dart';
 
 /// Dedicated Venue Configuration Screen (`Ukumbi, Kaunta & QR Moja`):
 /// 1. Top Card: ONE Universal Venue QR Code (works across all tables, rooms & bar counter).
@@ -35,207 +31,19 @@ class BarVenueSetupTab extends StatefulWidget {
 
 class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
   int _section = 0; // 0 = Meza & Vyumba (Zones/Tables), 1 = Kaunta & Jiko (Stations)
-  Map<String, dynamic>? _guestCfg;
-  bool _togglingQr = false;
 
   String? get _buId =>
       widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId;
 
   @override
-  void initState() {
-    super.initState();
-    _loadGuestConfig();
-  }
-
-  Future<void> _loadGuestConfig() async {
-    final buId = _buId;
-    if (buId == null || buId.isEmpty) return;
-    final json = await ApiService.fetchBarGuestConfig(buId);
-    if (mounted && json != null) {
-      setState(() => _guestCfg = json);
-    }
-  }
-
-  Future<void> _toggleUniversalQrOrdering(bool enabled) async {
-    final buId = _buId;
-    if (buId == null || _togglingQr) return;
-    setState(() => _togglingQr = true);
-    final cfg = _guestCfg;
-    final res = await ApiService.upsertBarGuestConfig(
-      businessUnitId: buId,
-      venueDisplayName: (cfg?['venueDisplayName'] ?? 'Magique Lounge').toString(),
-      wifiSsid: (cfg?['wifiSsid'] ?? '').toString(),
-      wifiPassword: (cfg?['wifiPassword'] ?? '').toString(),
-      lipaNambaCode: (cfg?['lipaNambaCode'] ?? '').toString(),
-      lipaNambaName: (cfg?['lipaNambaName'] ?? '').toString(),
-      googleReviewUrl: (cfg?['googleReviewUrl'] ?? '').toString(),
-      loyaltyTargetStamps: (cfg?['loyaltyTargetStamps'] as num?)?.toInt() ?? 9,
-      loyaltyRewardTitle: (cfg?['loyaltyRewardTitle'] ?? 'Free Drink').toString(),
-      allowGuestOrdering: enabled,
-    );
-    for (final z in widget.snapshot.zones) {
-      await ApiService.updateBarZoneGuestOrdering(
-        zoneId: z.id,
-        allowGuestSelfOrder: enabled,
-      );
-    }
-    await _loadGuestConfig();
-    await widget.onRefresh();
-    if (mounted) setState(() => _togglingQr = false);
-    if (res['success'] == true) {
-      widget.onNotify(widget.isSwahili
-          ? (enabled
-              ? 'Oda za QR zimewashwa kwa ukumbi mzima!'
-              : 'QR sasa inaonyesha menyu pekee.')
-          : (enabled
-              ? 'Universal QR ordering enabled!'
-              : 'Universal QR set to menu-only.'));
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
     final buId = _buId;
-    final cfg = _guestCfg;
-    final qrOrderingOn = (cfg?['allowGuestOrdering'] == true) ||
-        widget.snapshot.zones.any((z) => z.allowGuestSelfOrder);
-    final qrToken = (cfg?['venueQrToken'] ?? '').toString();
-    final qrUrl = qrToken.isEmpty
-        ? ''
-        : '${Uri.base.origin}/#/guest/$qrToken';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. ONE UNIVERSAL VENUE QR CARD
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Wrap(
-            spacing: 16,
-            runSpacing: 14,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBlueTint,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.qr_code_2_rounded,
-                        size: 28, color: AppColors.primaryBlue),
-                  ),
-                  const SizedBox(width: 14),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          sw
-                              ? 'QR Code MOJA ya Menyu & Oda (${cfg?['venueDisplayName'] ?? "Ukumbi Mzima"})'
-                              : 'ONE Universal Venue QR (${cfg?['venueDisplayName'] ?? "All Areas"})',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          sw
-                              ? 'Chapisha QR hii moja popote. Mteja akiscan anaona menyu na kuagiza moja kwa moja (kuchagua meza au chumba ni hiari yake).'
-                              : 'Print this single QR anywhere. Guests scan once to view the menu and order directly (table/room selection is optional).',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        sw ? 'Ruhusu Oda za QR' : 'Allow QR Orders',
-                        style: const TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w800),
-                      ),
-                      if (widget.canManageSetup)
-                        Switch.adaptive(
-                          value: qrOrderingOn,
-                          onChanged:
-                              _togglingQr ? null : _toggleUniversalQrOrdering,
-                        ),
-                    ],
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => BarQrPdfPrinter.printTableQrPack(
-                      snapshot: widget.snapshot,
-                      isSwahili: sw,
-                      universalOnly: true,
-                      universalQrToken: qrToken,
-                      venueTitle: cfg?['venueDisplayName']?.toString(),
-                    ),
-                    icon: const Icon(Icons.print_outlined, size: 16),
-                    label: Text(sw ? 'Chapisha QR Moja' : 'Print Universal QR'),
-                  ),
-                  if (qrUrl.isNotEmpty)
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: qrUrl));
-                        widget.onNotify(sw
-                            ? 'Link ya QR Moja imenakiliwa!'
-                            : 'Universal QR link copied!');
-                      },
-                      icon: const Icon(Icons.link_rounded, size: 16),
-                      label: Text(sw ? 'Nakili Link' : 'Copy Link'),
-                    ),
-                  if (qrToken.isNotEmpty)
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                GuestQrHubScreen(qrToken: qrToken),
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryBlue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                      ),
-                      icon: const Icon(Icons.phone_iphone_rounded, size: 16),
-                      label: Text(sw ? 'Angalia Menyu' : 'Preview Menu'),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 18),
-
-        // 2. SEPARATED TABLE SWITCHER + SINGLE MATCHING CTA BUTTON
+        // SEPARATED TABLE SWITCHER + SINGLE MATCHING CTA BUTTON (QR features hidden for now)
         Wrap(
           spacing: 12,
           runSpacing: 10,

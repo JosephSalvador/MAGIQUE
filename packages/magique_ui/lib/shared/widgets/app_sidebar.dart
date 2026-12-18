@@ -320,7 +320,7 @@ class AppSidebar extends StatelessWidget {
                       ),
                       _SidebarSubItem(
                         index: 8,
-                        label: state.isSwahili ? 'Ukumbi, Kaunta & QR' : 'Floor, Counters & QR',
+                        label: state.isSwahili ? 'Ukumbi & Kaunta' : 'Floor & Counters',
                         isVisible: isBarManagerOrStore,
                       ),
                     ],

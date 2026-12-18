@@ -138,7 +138,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       case 7:
         return s.barGuestsTab;
       case 8:
-        return sw ? 'Ukumbi, Kaunta & QR' : 'Floor, Counters & QR';
+        return sw ? 'Ukumbi & Kaunta' : 'Floor & Counters';
       default:
         return s.menuBarStock;
     }
