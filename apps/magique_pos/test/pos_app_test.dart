@@ -245,7 +245,7 @@ void main() {
       expect(find.text('Waiters'), findsOneWidget);
       expect(find.text('Most Used'), findsOneWidget);
       expect(find.text('CLR'), findsOneWidget);
-      expect(state.posIdleTimeoutSeconds, 60);
+      expect(state.posIdleTimeoutSeconds, 30);
     });
 
     testWidgets('Role-Smart Landing routes FrontBarBartender directly to Queue with Bar/Jikoni filter', (tester) async {
@@ -271,8 +271,9 @@ void main() {
       expect(QuickStaffRegisterDialog.validateStrongPin('1234', isSwahili: false), isNotNull);
       expect(QuickStaffRegisterDialog.validateStrongPin('4829', isSwahili: false), isNull);
 
-      expect(LocalFirstStorageService.sanitizePosIdleTimeout(null), 60);
-      expect(LocalFirstStorageService.sanitizePosIdleTimeout(999), 60);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(null), 30);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(999), 30);
+      expect(LocalFirstStorageService.sanitizePosIdleTimeout(60), 60);
       expect(LocalFirstStorageService.sanitizePosIdleTimeout(30), 30);
       expect(LocalFirstStorageService.sanitizePosIdleTimeout(0), 0);
     });
