@@ -286,6 +286,13 @@ class BarCatalogItem {
   bool get isBottleAndTot => trackingMode == 'BottleAndTot';
   bool get isCrateAndUnit => trackingMode == 'CrateAndUnit';
   bool get isPortion => trackingMode == 'PortionOrService';
+
+  /// A product is out of stock at the selling counter when there are no sealed
+  /// units and no open spirit fraction left. Portion/service items are made to
+  /// order and are never treated as out of stock here.
+  bool get isOutOfStock =>
+      !isPortion && counterSealedUnits <= 0 && counterOpenFraction <= 0;
+
   bool get supportsScale =>
       emptyBottleWeightGrams != null &&
       fullBottleWeightGrams != null &&

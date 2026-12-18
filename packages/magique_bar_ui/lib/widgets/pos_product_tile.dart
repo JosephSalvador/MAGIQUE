@@ -12,6 +12,7 @@ class PosProductTile extends StatelessWidget {
   final VoidCallback onTap;
   final bool darkMode;
   final int inCartQuantity;
+  final bool isSwahili;
 
   const PosProductTile({
     super.key,
@@ -19,6 +20,7 @@ class PosProductTile extends StatelessWidget {
     required this.onTap,
     this.darkMode = false,
     this.inCartQuantity = 0,
+    this.isSwahili = false,
   });
 
   @override
@@ -27,17 +29,17 @@ class PosProductTile extends StatelessWidget {
     final palette = BarPosPalette.of(darkMode);
     final style = BarClassic.categoryStyle(p.category);
     final isLowStock = p.counterSealedUnits <= p.minReorderPoint && !p.isPortion;
-    final isOut = !p.isPortion && p.counterSealedUnits <= 0 && p.counterOpenFraction <= 0;
+    final isOut = p.isOutOfStock;
     final hasInCart = inCartQuantity > 0;
     final stockTone = isOut
         ? TrafficLightTone.red
         : (isLowStock ? TrafficLightTone.amber : TrafficLightTone.green);
 
     return Material(
-      color: palette.surface,
+      color: isOut ? palette.subtleSurface : palette.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        onTap: onTap,
+        onTap: isOut ? null : onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
           constraints: const BoxConstraints(minHeight: 96),

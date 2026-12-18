@@ -245,3 +245,56 @@ class BarClassic {
     );
   }
 }
+
+/// Pure stock math shared by both POS ordering screens.
+///
+/// POS sells from counter stock. Main-store units are replenishment stock and
+/// must not be offered for immediate sale. Portion/service items are made to
+/// order, so they are never blocked by this guard.
+class PosStockGuard {
+  const PosStockGuard._();
+
+  static double availableUnits(BarCatalogItem product) {
+    if (product.isPortion) return double.infinity;
+    return product.counterSealedUnits + product.counterOpenFraction;
+  }
+
+  /// Converts a POS sale line into equivalent whole units/bottles consumed.
+  static double unitsForSale(
+    BarCatalogItem product,
+    String saleMode,
+    int quantity,
+  ) {
+    if (quantity <= 0 || product.isPortion) return 0;
+    final totsPerBottle = product.totsPerBottle > 0 ? product.totsPerBottle : 25;
+    switch (saleMode) {
+      case 'SingleTot':
+        return quantity / totsPerBottle;
+      case 'DoubleTot':
+        return quantity * 2 / totsPerBottle;
+      default:
+        return quantity.toDouble();
+    }
+  }
+
+  static bool canAdd({
+    required BarCatalogItem product,
+    required String saleMode,
+    required int quantity,
+    required double alreadyCommitted,
+  }) {
+    if (product.isPortion) return true;
+    final needed = alreadyCommitted + unitsForSale(product, saleMode, quantity);
+    return needed <= availableUnits(product) + 0.0001;
+  }
+
+  static bool exceedsAvailable({
+    required BarCatalogItem product,
+    required String saleMode,
+    required int quantity,
+  }) {
+    if (product.isPortion) return false;
+    return unitsForSale(product, saleMode, quantity) >
+        availableUnits(product) + 0.0001;
+  }
+}

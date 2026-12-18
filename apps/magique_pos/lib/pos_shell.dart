@@ -39,6 +39,11 @@ class _PosShellState extends State<PosShell> {
 
   bool get _canManageShift {
     final role = widget.state.currentRole;
+    return _canManageBarOperations || role == UserRole.mainStoreManager;
+  }
+
+  bool get _canManageBarOperations {
+    final role = widget.state.currentRole;
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
         role == UserRole.mainStoreManager ||
@@ -755,6 +760,40 @@ class _PosShellState extends State<PosShell> {
                   ],
                 ),
               ),
+              if (!isWide)
+                PopupMenuItem(
+                  value: 'refresh',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.refresh_rounded, size: 18, color: AppColors.textPrimary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          s.refreshLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (!isWide)
+                PopupMenuItem(
+                  value: 'lock',
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_person_rounded, size: 18, color: PosBrandTheme.logoSky),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          sw ? 'Funga / Badili Mhudumu' : 'Lock / Switch Staff',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'lang',
                 child: Row(
@@ -799,7 +838,10 @@ class _PosShellState extends State<PosShell> {
                       NavigationRail(
                         backgroundColor: PosBrandTheme.surface(isDark),
                         selectedIndex: activeIdx,
-                        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+                        onDestinationSelected: (i) => setState(() {
+                          _selectedIndex = i;
+                          _resetIdleTimer();
+                        }),
                         labelType: NavigationRailLabelType.all,
                         destinations: [
                           for (final tab in tabs)
@@ -830,6 +872,9 @@ class _PosShellState extends State<PosShell> {
                   ),
               ],
             ),
+          ],
+        ),
+      ),
     );
   }
 

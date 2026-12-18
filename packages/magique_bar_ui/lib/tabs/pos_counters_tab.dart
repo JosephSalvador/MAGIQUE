@@ -76,6 +76,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
     required String stationName,
     required double unitPrice,
   }) {
+    if (!_canSell(productId, saleMode, 1)) return;
     final key = '${productId ?? recipeId}::$saleMode';
     setState(() {
       if (_cart.containsKey(key)) {
@@ -98,6 +99,15 @@ class _PosCountersTabState extends State<PosCountersTab> {
 
   Future<void> _submitOrder() async {
     if (_cart.isEmpty || _submitting) return;
+    if (_cartExceedsStock()) {
+      widget.onNotify(
+        widget.isSwahili
+            ? 'Baadhi ya bidhaa zimeisha stokoo. Onda kwenye kikapu.'
+            : 'Some items exceed available counter stock. Remove them from the cart.',
+        isError: true,
+      );
+      return;
+    }
     setState(() => _submitting = true);
     final itemsPayload = _cart.values
         .map((e) => {
@@ -144,6 +154,15 @@ class _PosCountersTabState extends State<PosCountersTab> {
   }
 
   void _onProductTileTapped(BarCatalogItem p) {
+    if (p.isOutOfStock) {
+      widget.onNotify(
+        widget.isSwahili
+            ? '${p.name} imeisha stokoo, haiuzwi.'
+            : '${p.name} is out of stock and cannot be sold.',
+        isError: true,
+      );
+      return;
+    }
     if (p.allowTotSale) {
       PosSpiritModal.show(
         context,
@@ -350,6 +369,9 @@ class _PosCountersTabState extends State<PosCountersTab> {
     }
 
     final products = widget.snapshot.products.where((p) {
+      // Keep sold-out items out of the selling catalog entirely. The stock
+      // guard below still protects the cart if stock changes after loading.
+      if (p.isOutOfStock) return false;
       if (_selectedCategory != null && _selectedCategory != 'All' && p.category != _selectedCategory) {
         return false;
       }
@@ -567,6 +589,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
                 itemBuilder: (ctx, i) => PosProductTile(
                   product: products[i],
                   darkMode: widget.darkMode,
+                  isSwahili: sw,
                   inCartQuantity: _inCartQuantityFor(products[i].id),
                   onTap: () => _onProductTileTapped(products[i]),
                 ),
@@ -595,6 +618,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
           if (!_cart.containsKey(key)) return;
           final item = _cart[key]!;
           if (delta > 0) {
+            if (!_canSell(item.productId, item.saleMode, 1)) return;
             item.quantity += 1;
           } else {
             if (item.quantity > 1) {

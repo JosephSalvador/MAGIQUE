@@ -2079,6 +2079,35 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> addBarTables({
+    required String venueZoneId,
+    required int count,
+    required String prefix,
+    int capacity = 4,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+            Uri.parse('$baseUrl/api/v1/bar/tables/batch'),
+            headers: _headers(),
+            body: jsonEncode({
+              'venueZoneId': venueZoneId,
+              'count': count,
+              'prefix': prefix.trim(),
+              'capacity': capacity,
+            }),
+          ).timeout(const Duration(seconds: 12)));
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {
+        'success': false,
+        'error': _extractError(response, 'Failed to add tables to this zone')
+      };
+    } catch (_) {
+      return {'success': false, 'error': 'Network error adding tables.'};
+    }
+  }
+
   static Future<Map<String, dynamic>> updateBarTable({
     required String tableId,
     String? label,
@@ -2214,6 +2243,20 @@ class ApiService {
       return {'success': false, 'error': _extractError(response, 'Failed to review GRN')};
     } catch (_) {
       return {'success': false, 'error': 'Network error reviewing GRN.'};
+    }
+  }
+
+  static Future<Map<String,dynamic>> stockSheet(String unit, {String action='', Map<String,dynamic>? body}) async {
+    try {
+      final url = Uri.parse('$baseUrl/api/v1/bar/stock-sheet$action');
+      final response = await _authenticatedRequest(() => (body == null
+        ? http.get(url.replace(queryParameters:{'businessUnitId':unit}), headers:_headers())
+        : http.post(url, headers:_headers(), body:jsonEncode({...body,'businessUnitId':unit})))
+        .timeout(const Duration(seconds:30)));
+      if(response.statusCode == 200) return jsonDecode(response.body);
+      return {'error':_extractError(response,'Could not update stock. Refresh and try again.')};
+    } catch (_) {
+      return {'error':'Connection interrupted. Refresh and check stock before retrying.'};
     }
   }
 

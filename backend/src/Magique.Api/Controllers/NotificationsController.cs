@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Magique.Application.Common.Interfaces;
 using Magique.Application.Features.Notifications;
+using Magique.Domain.Enums;
 
 namespace Magique.Api.Controllers;
 
@@ -27,6 +28,27 @@ public class NotificationsController : ControllerBase
     {
         _mediator = mediator;
         _broadcaster = broadcaster;
+    }
+
+    public record BroadcastRequest(string Title, string Message, NotificationSeverity Severity = NotificationSeverity.Info);
+
+    /// <summary>Send an in-app announcement to all active, unlocked accounts.</summary>
+    [HttpPost("broadcast")]
+    [Authorize(Roles = "SystemAdministrator,ManagingDirector")]
+    public async Task<IActionResult> Broadcast([FromBody] BroadcastRequest request,
+        [FromServices] INotificationService notifications, CancellationToken cancellationToken)
+    {
+        if (GetCurrentUserId() == Guid.Empty || User.FindFirstValue("scope") != nameof(UserScope.Global))
+            return Forbid();
+        if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 150 ||
+            string.IsNullOrWhiteSpace(request.Message) || request.Message.Trim().Length > 2000 ||
+            !Enum.IsDefined(request.Severity))
+            return BadRequest(new { message = "Provide a title (up to 150 characters), message (up to 2000 characters) and valid severity." });
+
+        var count = await notifications.NotifyRolesAsync(Enum.GetValues<UserRole>(), null,
+            "SYSTEM_ANNOUNCEMENT", request.Severity, request.Title.Trim(), request.Message.Trim(),
+            AppModule.SystemHub, cancellationToken: cancellationToken);
+        return Ok(new { recipientCount = count });
     }
 
     private Guid GetCurrentUserId()

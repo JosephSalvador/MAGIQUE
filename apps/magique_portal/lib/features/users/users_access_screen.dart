@@ -1788,7 +1788,7 @@ class _UsersAccessScreenState extends State<UsersAccessScreen> {
                                   }
                                 },
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
 
                         if (isLoadingOptions)
                           const Padding(

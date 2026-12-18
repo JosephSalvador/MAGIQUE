@@ -328,6 +328,10 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             )
           else if (_activeScreen == 3)
             StockRestockTab(
+              onCloseShift: () {
+                setState(() => _shiftMode = ShiftAuditMode.close);
+                widget.state.setSubScreen(5);
+              },
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,

@@ -554,8 +554,9 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             .Include(r => r.BarStation)
             .Include(r => r.BarProduct)
             .Where(r => !buId.HasValue || r.BusinessUnitId == buId.Value)
+            .Where(r => r.Status == BarRestockStatus.Pending || r.Status == BarRestockStatus.Dispatched
+                || r.CreatedAt >= DateTime.UtcNow.AddDays(-2))
             .OrderByDescending(r => r.CreatedAt)
-            .Take(40)
             .ToListAsync(ct);
 
         var restockDtos = restocks.Select(r => new BarRestockDto(

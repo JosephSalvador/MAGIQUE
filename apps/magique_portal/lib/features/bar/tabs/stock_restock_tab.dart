@@ -8,6 +8,7 @@ import 'bar_receive_stock_tab.dart';
 /// Dedicated **Menyu & Stoo** screen (single-table, zero sub-tabs).
 /// Stock receiving lives on `BarReceiveStockTab` and venue/QR setup lives on `BarVenueSetupTab`.
 class StockRestockTab extends StatefulWidget {
+  final VoidCallback onCloseShift;
   final BarWorkspaceSnapshot snapshot;
   final String? fallbackBusinessUnitId;
   final bool isSwahili;
@@ -16,6 +17,7 @@ class StockRestockTab extends StatefulWidget {
   final void Function(String message, {bool isError}) onNotify;
 
   const StockRestockTab({
+    required this.onCloseShift,
     super.key,
     required this.snapshot,
     this.fallbackBusinessUnitId,

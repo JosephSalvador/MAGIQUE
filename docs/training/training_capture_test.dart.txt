@@ -1,0 +1,76 @@
+﻿import 'dart:io';
+import 'package:magique_core/core/state/domain_states.dart';
+import '../../magique_pos/lib/pos_shell.dart';
+import '../../magique_pos/lib/pos_login_screen.dart';
+import '../../magique_ops/lib/ops_shell.dart';
+import '../../magique_client/lib/client_shell.dart';
+import 'package:flutter/services.dart';
+import 'package:magique_portal/features/auth/login_screen.dart';
+import 'package:magique_portal/features/bar/tabs/bar_receive_stock_tab.dart';
+import 'package:magique_portal/features/bar/tabs/bar_venue_setup_tab.dart';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:magique_core/core/state/app_state.dart';
+import 'package:magique_core/core/models/app_models.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_portal/features/users/widgets/add_staff_dialog.dart';
+import 'package:magique_portal/features/bar/tabs/stock_restock_tab.dart';
+import 'package:magique_bar_ui/magique_bar_ui.dart';
+BarWorkspaceSnapshot sample() => BarWorkspaceSnapshot.fromJson({
+ 'businessUnitId':'training',
+ 'stations':[{'id':'s1','businessUnitId':'training','code':'BAR','name':'Main Bar','stationType':'LocalBeerAndSoda'}],
+ 'zones':[{'id':'z1','code':'Z1','name':'Lounge','paymentMode':'OpenTab','tables':[
+  {'id':'t1','venueZoneId':'z1','label':'Table 1','capacity':4},
+  {'id':'t2','venueZoneId':'z1','label':'Table 2','capacity':4},
+  {'id':'t3','venueZoneId':'z1','label':'Table 3','capacity':6}]}],
+ 'products':[
+  {'id':'p1','businessUnitId':'training','defaultStationId':'s1','stationName':'Main Bar','code':'B01','name':'Lager','category':'Beer','priceTzs':5000,'costPriceTzs':3500,'mainStoreUnits':72,'counterSealedUnits':24},
+  {'id':'p2','businessUnitId':'training','defaultStationId':'s1','stationName':'Main Bar','code':'S01','name':'Orange Soda','category':'SoftDrink','priceTzs':3000,'costPriceTzs':1800,'mainStoreUnits':48,'counterSealedUnits':12}
+ ]
+});
+AppState trainingState() {
+ final state=AppState();
+ state.setLanguage(AppLanguage.english);
+ return state;
+}
+void main() {
+ testWidgets('capture training screens', (tester) async {
+  final font=FontLoader('Training')..addFont(Future.value(ByteData.sublistView(File('C:/Windows/Fonts/arial.ttf').readAsBytesSync())));
+  await font.load();
+  final ahem=FontLoader('Ahem')..addFont(Future.value(ByteData.sublistView(File('C:/Windows/Fonts/arial.ttf').readAsBytesSync()))); await ahem.load();
+  final bold=FontLoader('TrainingBold')..addFont(Future.value(ByteData.sublistView(File('C:/Windows/Fonts/arialbd.ttf').readAsBytesSync())));
+  await bold.load();
+  final icons=FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File('C:/dev/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf').readAsBytesSync())));
+  await icons.load();
+  await tester.binding.setSurfaceSize(const Size(1100,900));
+  final key=GlobalKey();
+  Future<void> capture(String name, Widget child) async {
+   await tester.pumpWidget(MaterialApp(theme:ThemeData(useMaterial3:true,fontFamily:"Training"),home: Scaffold(body: RepaintBoundary(key:key, child:child))));
+   await tester.pump();
+   await tester.runAsync(() async {
+    final boundary=key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final image=await boundary.toImage();
+    final bytes=await image.toByteData(format:ui.ImageByteFormat.png);
+    await File('../../docs/training/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+   });
+  }
+  await capture('floor-map',BarFloorAndCockpitScreen(snapshot:sample(),isSwahili:false,onRefresh:() async {},onNotify:(message,{isError=false}) {}));
+  await capture('pos-login',PosLoginScreen(state:trainingState()));
+  await capture('pos-floor',PosShell(state:trainingState()..switchRole(UserRole.waiterFloorStaff)));
+  await capture('ops',OpsShell(state:trainingState()..switchRole(UserRole.assetStoreKeeper)));
+  await capture('client',ClientShell(clientSlice:ClientPortalSlice(),isSwahili:false,onLanguageChanged:(_) {}));
+  await capture('portal-login',LoginScreen(state:trainingState()));
+  await capture('receive',SingleChildScrollView(child:BarReceiveStockTab(snapshot:sample(),isSwahili:false,canApprove:true,onRefresh:() async {},onNotify:(message,{isError=false}) {})));
+  await capture('venue',SingleChildScrollView(child:BarVenueSetupTab(snapshot:sample(),isSwahili:false,onRefresh:() async {},onNotify:(message,{isError=false}) {})));
+  await capture('staff',Center(child:SizedBox(width:560,height:840,child:Material(child:AddStaffDialog(state:trainingState(),onStaffAdded:() async {})))));
+  await capture('product',Center(child:SizedBox(width:540,height:840,child:Material(child:AddBarProductDialog(businessUnitId:'training',stations:const [],isSwahili:false,onSuccess:() async {},onNotify:(message,{isError=false}) {})))));
+  await capture('stock',SingleChildScrollView(child:StockRestockTab(snapshot:sample(),isSwahili:false,canManageGrnAndRestock:true,onRefresh:() async {},onNotify:(message,{isError=false}) {})));
+ });
+}
+
+
+
+
+

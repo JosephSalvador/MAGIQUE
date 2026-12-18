@@ -141,6 +141,37 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// One-off catalog maintenance. Never migrate, reseed users or start the web host here.
+if (args is ["lounge-catalog-preview"] or ["lounge-catalog-import"])
+{
+    using var catalogScope = app.Services.CreateScope();
+    var db = catalogScope.ServiceProvider.GetRequiredService<MagiqueDbContext>();
+    var unit = await db.BusinessUnits.Where(b => b.Code == "MQ-LOUNGE" && b.IsActive)
+        .Select(b => new { b.Id, b.Name }).SingleAsync();
+    var applyCatalog = args[0] == "lounge-catalog-import";
+    foreach (var counter in await db.BarStations.Where(s => s.BusinessUnitId == unit.Id && s.IsActive)
+        .Select(s => new {s.Name, s.StationType, s.TracksStock}).ToListAsync())
+        Console.WriteLine($"Counter: {counter.Name} / {counter.StationType} / stock={counter.TracksStock}");
+    if (!applyCatalog)
+    {
+        var names = await db.BarProducts.Where(p => p.BusinessUnitId == unit.Id).Select(p => p.Name).ToListAsync();
+        Console.WriteLine($"Catalog sample: {names.Count} items, {string.Join(", ", names.Take(20))}");
+    }
+    var prices = Magique.Api.Controllers.MagicalItem.Rows
+        .GroupBy(i => Magique.Api.Controllers.BarController.CatalogKey(i.Name))
+        .Where(g => g.All(i => i.Price > 0) && g.Select(i => i.Price).Distinct().Count() == 1)
+        .SelectMany(g => g).ToDictionary(i => i.Number, i => i.Price);
+    var result = await Magique.Api.Controllers.BarController.ImportLoungeAsync(db, unit.Id,
+        applyCatalog ? prices : null, CancellationToken.None);
+    var json = System.Text.Json.JsonSerializer.SerializeToElement(result);
+    var items = json.GetProperty("preview").EnumerateArray().ToArray();
+    Console.WriteLine($"Lounge catalog: {unit.Name}, {items.Length} unique, " +
+        $"{items.Count(i => i.GetProperty("matched").GetBoolean())} existing, " +
+        $"{items.Count(i => i.GetProperty("price").GetDecimal() == 0)} price checks, " +
+        $"{json.GetProperty("added")} added.");
+    return;
+}
+
 // 7. Database Auto-Migration & Controlled Master Data Seeding
 using (var scope = app.Services.CreateScope())
 {

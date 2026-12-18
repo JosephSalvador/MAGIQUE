@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Magique.Application.Tests" />
     <ProjectReference Include="..\Magique.Application\Magique.Application.csproj" />
     <ProjectReference Include="..\Magique.Infrastructure\Magique.Infrastructure.csproj" />
   </ItemGroup>

@@ -4,6 +4,7 @@ import 'package:magique_core/core/models/invoice_models.dart';
 import 'package:magique_core/magique_core.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'package:printing/printing.dart';
+import 'client_notifications.dart';
 
 /// Dedicated External Corporate Client Portal & Mobile Shell.
 /// Shows strictly client-scoped KYC, issued Tax Invoices / Pro-Formas / Receipts,
@@ -175,6 +176,7 @@ class _ClientShellState extends State<ClientShell> {
           ],
         ),
         actions: [
+          ClientNotifications(swahili: sw),
           IconButton(
             tooltip: s.refreshLabel,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),

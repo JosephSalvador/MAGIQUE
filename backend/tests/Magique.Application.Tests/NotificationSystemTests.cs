@@ -18,6 +18,29 @@ namespace Magique.Application.Tests;
 
 public class NotificationSystemTests
 {
+    [Fact]
+    public async Task GlobalAnnouncement_ReachesActiveAccountsAcrossRolesAndUnits()
+    {
+        using var context = CreateInMemoryDbContext();
+        var (service, broadcaster, _) = CreateNotificationStack(context);
+        var active = new EmployeeUser { Id = Guid.NewGuid(), EmployeeCode = "A", Email = "a@example.com",
+            FullName = "Active", Role = UserRole.ManagingDirector, Scope = UserScope.Global, AccountStatus = AccountStatus.Active };
+        var staff = new EmployeeUser { Id = Guid.NewGuid(), EmployeeCode = "B", Email = "b@example.com",
+            FullName = "Staff", Role = UserRole.WaiterFloorStaff, Scope = UserScope.BusinessUnit, AccountStatus = AccountStatus.Active };
+        var locked = new EmployeeUser { Id = Guid.NewGuid(), EmployeeCode = "C", Email = "c@example.com",
+            FullName = "Locked", Role = UserRole.WaiterFloorStaff, AccountStatus = AccountStatus.Active, IsLocked = true };
+        context.Users.AddRange(active, staff, locked);
+        await context.SaveChangesAsync();
+        var (connection, reader) = broadcaster.Subscribe(staff.Id);
+        var count = await service.NotifyRolesAsync(Enum.GetValues<UserRole>(), null, "SYSTEM_ANNOUNCEMENT",
+            NotificationSeverity.Info, "Notice", "Maintenance tonight", AppModule.SystemHub);
+        Assert.Equal(2, count);
+        Assert.Equal(2, await context.Notifications.CountAsync());
+        Assert.True(reader.TryRead(out var notification));
+        Assert.Equal("SYSTEM_ANNOUNCEMENT", notification!.Type);
+        broadcaster.Unsubscribe(staff.Id, connection);
+    }
+
     private sealed class CapturingExternalDispatcher : IExternalNotificationDispatcher
     {
         public List<(NotificationDto Notification, string? Email, IReadOnlyList<string> Tokens)> Sent { get; } = new();
