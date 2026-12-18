@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart' show shortOrder;
 import 'package:flutter/services.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -175,7 +176,7 @@ class _GuestQrHubScreenState extends State<GuestQrHubScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text('${b['orderNumber']} · ${b['tableOrTabLabel']}',
+                                Text('${shortOrder(b['receiptNumber'] ?? b['orderNumber'])} · ${b['tableOrTabLabel']}',
                                     style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
                                 MagiqueStatusBadge.trafficLight(
                                   status: (b['paymentStatus'] ?? '').toString(),
@@ -760,7 +761,7 @@ class _GuestQrHubScreenState extends State<GuestQrHubScreen> {
         _savedOrderId = bill['orderId'].toString();
         _foundBills = [bill];
       });
-      _toast(_sw ? 'Oda imetumwa! (${bill['orderNumber']})' : 'Order sent! (${bill['orderNumber']})');
+      _toast(_sw ? 'Oda imetumwa! (${shortOrder(bill['receiptNumber'] ?? bill['orderNumber'])})' : 'Order sent! (${shortOrder(bill['receiptNumber'] ?? bill['orderNumber'])})');
     } else {
       _toast(res['error']?.toString() ?? (_sw ? 'Imeshindwa' : 'Order failed'), error: true);
     }
@@ -881,8 +882,8 @@ class _GuestQrHubScreenState extends State<GuestQrHubScreen> {
                         children: [
                           Text(
                             _sw
-                                ? 'Oda Yako: ${_foundBills.first['orderNumber'] ?? ''}'
-                                : 'Your Order: ${_foundBills.first['orderNumber'] ?? ''}',
+                                ? 'Oda Yako: ${shortOrder(_foundBills.first['receiptNumber'] ?? _foundBills.first['orderNumber'])}'
+                                : 'Your Order: ${shortOrder(_foundBills.first['receiptNumber'] ?? _foundBills.first['orderNumber'])}',
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: AppColors.primaryBlue),
                           ),
                           Text(

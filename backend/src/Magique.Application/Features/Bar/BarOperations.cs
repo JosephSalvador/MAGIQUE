@@ -470,10 +470,9 @@ public class DispenseRecipeOrderCommandHandler : IRequestHandler<DispenseRecipeO
             ?? throw new KeyNotFoundException("Drink recipe not found.");
 
         // Create persisted POS order in hospitality.bar_orders + hospitality.bar_order_items
-        var orderCount = await _dbContext.BarOrders.CountAsync(cancellationToken) + 1;
         var barOrder = new BarOrder
         {
-            OrderNumber = $"BAR-{DateTime.UtcNow:yyyyMMdd}-{orderCount:D4}",
+            OrderNumber = $"BAR-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}",
             BusinessUnitId = recipe.BusinessUnitId,
             BartenderUserId = request.ActorUserId,
             TotalAmountTzs = recipe.SellingPriceTzs * request.Quantity,

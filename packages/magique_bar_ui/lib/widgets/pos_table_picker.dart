@@ -332,7 +332,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${tab.tabLabel} · ${tab.orderNumber}',
+                              '${tab.tabLabel} · ${shortOrder(tab.orderNumber)}',
                               style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: BarClassic.ink),
                             ),
                             Text(

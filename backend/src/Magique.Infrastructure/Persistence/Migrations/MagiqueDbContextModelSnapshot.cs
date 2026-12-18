@@ -1485,6 +1485,7 @@ namespace Magique.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Magique.Domain.Entities.BarOrder", b =>
                 {
+                    b.Property<string>("ReceiptNumber").ValueGeneratedOnAdd().HasColumnType("text");
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");

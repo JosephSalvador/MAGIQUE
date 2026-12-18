@@ -75,6 +75,51 @@ class _ReportsSettlementTabState extends State<ReportsSettlementTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (r != null && r.receipts.isNotEmpty)
+          ExpansionTile(
+            leading: const Icon(Icons.receipt_long),
+            title: Text(sw ? 'Oda na risiti' : 'Orders and receipts'),
+            children: [
+              SizedBox(
+                height: 300,
+                child: ListView.builder(
+                  primary: false,
+                  itemCount: r.receipts.length,
+                  itemBuilder: (_, index) {
+                    final row = r.receipts[index];
+                    return ListTile(
+                      title: Text(row['reference'].toString()),
+                      subtitle: Text("${row['venue']} · ${row['label']} · ${row['paymentStatus']}"),
+                      trailing: Text(BarClassic.tzs(row['amountTzs'] as num)),
+                      onTap: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          scrollable: true,
+                          title: SelectableText(row['reference'].toString()),
+                          content: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text("${row['venue']} · ${row['label']}"),
+                              const Divider(),
+                              for (final item in row['items'] ?? const [])
+                                Text("${item['quantity']} × ${item['itemName']}   ${BarClassic.tzs(item['lineTotalTzs'])}"),
+                              const Divider(),
+                              Text("${sw ? 'Punguzo' : 'Discount'}  ${BarClassic.tzs(row['discount'] ?? 0)}"),
+                              Text("${sw ? 'Jumla' : 'Total'}  ${BarClassic.tzs(row['amountTzs'])}"),
+                              Text("${sw ? 'Imelipwa' : 'Paid'}  ${BarClassic.tzs(row['paid'] ?? 0)}"),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Funga' : 'Close')),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         // 0. Mode Switcher: Muhtasari (Summary) vs Undani (Detailed)
         Wrap(
           spacing: 10,

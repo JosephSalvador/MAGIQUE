@@ -266,8 +266,8 @@ public class RunRevenueProtectionScanCommandHandler : IRequestHandler<RunRevenue
             var bal = Math.Max(0m, tab.TotalAmountTzs - tab.DiscountTzs - tab.PaidAmountTzs);
             if (bal <= 0) continue;
             TryAdd("OPEN_TAB_TIME_LIMIT", BarAlertSeverity.Warning,
-                $"Open tab exceeded time limit: {tab.OrderNumber}",
-                $"Tab {tab.TableOrTabLabel ?? tab.OrderNumber} has been open since {tab.CreatedAt:HH:mm} UTC with TZS {bal:N0} unpaid.",
+                $"Open tab exceeded time limit: {tab.ReceiptNumber ?? tab.OrderNumber}",
+                $"Tab {tab.TableOrTabLabel ?? tab.ReceiptNumber ?? tab.OrderNumber} has been open since {tab.CreatedAt:HH:mm} UTC with TZS {bal:N0} unpaid.",
                 bal, tab.WaiterUserId, tab.WaiterName, "BarOrder", tab.Id);
         }
 

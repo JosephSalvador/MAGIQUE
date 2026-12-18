@@ -505,14 +505,14 @@ public class MoveBarOrderTableCommandHandler : IRequestHandler<MoveBarOrderTable
             i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided)).ToList();
 
         var ticketDtos = order.Tickets.Select(t => new BarStationTicketDto(
-            t.Id, t.TicketNumber, order.Id, order.OrderNumber, order.TableOrTabLabel ?? "",
+            t.Id, t.TicketNumber, order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "",
             order.WaiterName ?? "", order.PaymentMode.ToString(), order.PaymentStatus.ToString(),
             t.BarStationId, t.BarStation?.Name ?? "Counter", t.Status.ToString(),
             t.IssuedByName, t.CreatedAt, t.IssuedAt,
             itemDtos.Where(i => i.BarStationTicketId == t.Id).ToList())).ToList();
 
         return new BarOrderDto(
-            order.Id, order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
+            order.Id, order.ReceiptNumber ?? order.OrderNumber, order.TableOrTabLabel ?? "", order.WaiterName ?? "",
             order.PaymentMode.ToString(), order.PaymentStatus.ToString(), order.Status.ToString(),
             order.TotalAmountTzs, order.PaidAmountTzs,
             Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs),
