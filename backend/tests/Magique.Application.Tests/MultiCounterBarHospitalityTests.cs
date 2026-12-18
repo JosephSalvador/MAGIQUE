@@ -557,4 +557,52 @@ public class MultiCounterBarHospitalityTests
         var modes = await BarCounterRules.ModesAsync(db, [seed.stnBeer], ct);
         Assert.Equal(seed.stnBeer.DefaultPaymentMode, modes[seed.stnBeer.Id]);
     }
+
+    [Fact]
+    public async Task VenueZone_CanAddMoreTables_SafelyMinimizeIdleTables_AndReactivate()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        var audit = CreateAudit(db);
+        var ct = CancellationToken.None;
+        var zoneId = seed.mainTable.VenueZoneId;
+
+        // 1. Add 3 more tables to existing Main Floor zone
+        var addHandler = new AddBatchVenueTablesCommandHandler(db, audit);
+        var added = await addHandler.Handle(new AddBatchVenueTablesCommand(zoneId, 3, "T", 4, seed.manager.Id), ct);
+        Assert.Equal(3, added.Count);
+
+        var activeAfterAdd = await db.VenueTables.Where(t => t.VenueZoneId == zoneId && t.IsActive).ToListAsync(ct);
+        Assert.Equal(4, activeAfterAdd.Count); // 1 seeded + 3 added
+
+        // 2. Open an unpaid tab on seed.mainTable so it cannot be minimized
+        await new CreateBarOrderCommandHandler(db).Handle(
+            new(seed.buId, seed.mainTable.Id, seed.mainTable.Label, "OpenTab",
+                [new(seed.kili.Id, null, "WholeUnit", 1)], seed.manager.Id), ct);
+
+        // Trying to explicitly remove the occupied table must throw
+        var reduceHandler = new ReduceVenueTablesCommandHandler(db, audit);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            reduceHandler.Handle(new ReduceVenueTablesCommand(zoneId, null, [seed.mainTable.Id], seed.manager.Id), ct));
+
+        // Trying to minimize more than the 3 idle tables must throw
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            reduceHandler.Handle(new ReduceVenueTablesCommand(zoneId, 4, null, seed.manager.Id), ct));
+
+        // 3. Minimize 2 idle tables safely (removes highest-numbered idle tables)
+        var reduced = await reduceHandler.Handle(new ReduceVenueTablesCommand(zoneId, 2, null, seed.manager.Id), ct);
+        Assert.Equal(2, reduced.RemovedCount);
+        Assert.Equal(2, reduced.RemainingCount);
+
+        var activeAfterReduce = await db.VenueTables.Where(t => t.VenueZoneId == zoneId && t.IsActive).ToListAsync(ct);
+        Assert.Equal(2, activeAfterReduce.Count);
+        Assert.Contains(activeAfterReduce, t => t.Id == seed.mainTable.Id);
+
+        // 4. Adding 2 tables back cleanly reactivates the minimized slots without duplicate-label collisions
+        var readded = await addHandler.Handle(new AddBatchVenueTablesCommand(zoneId, 2, "T", 6, seed.manager.Id), ct);
+        Assert.Equal(2, readded.Count);
+        Assert.All(readded, t => Assert.Equal(6, t.Capacity));
+        var activeFinal = await db.VenueTables.Where(t => t.VenueZoneId == zoneId && t.IsActive).CountAsync(ct);
+        Assert.Equal(4, activeFinal);
+    }
 }
