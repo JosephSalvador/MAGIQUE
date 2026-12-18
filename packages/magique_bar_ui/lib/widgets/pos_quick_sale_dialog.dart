@@ -161,13 +161,14 @@ class _PosQuickSaleDialogState extends State<PosQuickSaleDialog> {
                   textCapitalization: TextCapitalization.characters,
                   validator: (value) {
                     final code = value?.trim() ?? '';
-                    if (code.isEmpty || code.length > 120 || RegExp(r'\s').hasMatch(code)) {
+                    if (code.isEmpty) return null;
+                    if (code.length > 120 || RegExp(r'\s').hasMatch(code)) {
                       return sw ? 'Weka namba bila nafasi' : 'Enter a reference without spaces';
                     }
                     return null;
                   },
                   decoration: InputDecoration(
-                    labelText: sw ? 'Namba ya muamala' : 'Transaction reference',
+                    labelText: sw ? 'Namba ya muamala (Hiari)' : 'Transaction reference (Optional)',
                     helperText: sw
                         ? 'Hakikisha pesa imeingia kwenye akaunti ya biashara kabla ya kuendelea.'
                         : 'Check the business account for the payment before continuing.',
@@ -192,7 +193,7 @@ class _PosQuickSaleDialogState extends State<PosQuickSaleDialog> {
               if (_method != 'Cash' && _referenceForm.currentState?.validate() != true) return;
               Navigator.pop(context, {
                 'method': _method,
-                'referenceCode': _method == 'Cash' ? null : _refCtrl.text.trim(),
+                'referenceCode': (_method == 'Cash' || _refCtrl.text.trim().isEmpty) ? null : _refCtrl.text.trim(),
               });
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.successGreen, foregroundColor: Colors.white, elevation: 0),

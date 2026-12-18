@@ -1420,7 +1420,9 @@ internal static class BarPaymentRules
         if (name == "Cash") return (Guid.NewGuid(), name, null);
 
         var code = reference?.Trim().ToUpperInvariant();
-        if (string.IsNullOrEmpty(code) || code.Length > 120 || code.Any(char.IsWhiteSpace))
+        if (string.IsNullOrEmpty(code))
+            return (Guid.NewGuid(), name, null);
+        if (code.Length > 120 || code.Any(char.IsWhiteSpace))
             throw new InvalidOperationException("Enter the transaction reference without spaces.");
 
         // Stable primary key also prevents concurrent submissions on different tills.

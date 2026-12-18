@@ -495,12 +495,11 @@ public partial class BarController : ControllerBase
     {
         var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
         if (bill == null) return NotFound();
-        if (bill.WaiterUserId == GetCurrentUserId()) return Forbid();
         await RequireDuty(bill.BusinessUnitId);
         if (string.IsNullOrWhiteSpace(request.PaymentMethod)) return BadRequest();
-        var cash = string.Equals(request.PaymentMethod.Trim(), "Cash", StringComparison.OrdinalIgnoreCase);
         await ConfirmAsync(bill.BusinessUnitId, request.Pin, "BAR_PAYMENT_CONFIRM", id,
-            cash ? [UserRole.BarCashier] : [UserRole.BarCashier, UserRole.BarOperationsManager]);
+            UserRole.BarCashier, UserRole.BarOperationsManager, UserRole.BarSupervisor,
+            UserRole.ManagingDirector, UserRole.ExecutiveOwner);
         if (!string.IsNullOrWhiteSpace(request.ClientRequestId))
         {
             var alreadyPaid = await _db.BarOrderPayments.AsNoTracking()

@@ -159,7 +159,7 @@ public class MultiCounterBarHospitalityTests
         var payHandler = new RecordBarOrderPaymentCommandHandler(db);
         foreach (var attempt in new[] {
             new RecordBarOrderPaymentCommand(order.Id, 124001m, "Cash", null, manager.Id),
-            new RecordBarOrderPaymentCommand(order.Id, 100m, "M-Pesa", " ", manager.Id),
+            new RecordBarOrderPaymentCommand(order.Id, 100m, "M-Pesa", "BAD REF", manager.Id),
             new RecordBarOrderPaymentCommand(order.Id, 100m, "Unknown", null, manager.Id)
         })
             await Assert.ThrowsAsync<InvalidOperationException>(() => payHandler.Handle(attempt, CancellationToken.None));

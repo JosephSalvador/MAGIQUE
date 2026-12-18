@@ -156,7 +156,7 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
       orderId: widget.order.id,
       amountTzs: amt,
       paymentMethod: _method,
-      referenceCode: _method == 'Cash' ? null : _refCtrl.text.trim(),
+      referenceCode: (_method == 'Cash' || _refCtrl.text.trim().isEmpty) ? null : _refCtrl.text.trim(),
     );
 
     // Frictionless CRM: if cashier entered optional guest phone, upsert guest profile automatically
@@ -315,13 +315,14 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
                   textCapitalization: TextCapitalization.characters,
                   validator: (value) {
                     final code = value?.trim() ?? '';
-                    if (code.isEmpty || code.length > 120 || RegExp(r'\s').hasMatch(code)) {
+                    if (code.isEmpty) return null;
+                    if (code.length > 120 || RegExp(r'\s').hasMatch(code)) {
                       return sw ? 'Weka namba bila nafasi' : 'Enter a reference without spaces';
                     }
                     return null;
                   },
                   decoration: InputDecoration(
-                    labelText: sw ? 'Namba ya muamala' : 'Transaction reference',
+                    labelText: sw ? 'Namba ya muamala (Hiari)' : 'Transaction reference (Optional)',
                     helperText: sw
                         ? 'Hakikisha pesa imeingia kwenye akaunti ya biashara kabla ya kuendelea.'
                         : 'Check the business account for the payment before continuing.',
