@@ -189,25 +189,48 @@ public class GetCompanyOnboardingOptionsQueryHandler
 
     public static bool CanAdminAssignRole(UserRole adminRole, UserRole targetRole)
     {
-        if (adminRole == UserRole.ManagingDirector)
+        // Tier 1: ExecutiveOwner & ManagingDirector sit at the top and can assign any role
+        if (adminRole is UserRole.ExecutiveOwner or UserRole.ManagingDirector)
         {
             return true;
         }
+        // Tier 2: SystemAdministrator & DirectorOfOperations cannot escalate to top executives
         if (adminRole == UserRole.SystemAdministrator)
         {
-            // Anti-privilege-escalation: SystemAdministrator cannot grant ManagingDirector or promote to SystemAdministrator
-            return targetRole != UserRole.ManagingDirector && targetRole != UserRole.SystemAdministrator;
+            return targetRole is not (UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator);
         }
+        if (adminRole == UserRole.DirectorOfOperations)
+        {
+            return targetRole is not (UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator or UserRole.DirectorOfOperations);
+        }
+        // Tier 3: Category Overseer (GroupBarManager) can assign venue managers & all bar/hospitality staff
+        if (adminRole == UserRole.GroupBarManager)
+        {
+            return targetRole is UserRole.BarOperationsManager
+                or UserRole.BarSupervisor
+                or UserRole.MainStoreManager
+                or UserRole.FrontBarBartender
+                or UserRole.BarCashier
+                or UserRole.KitchenChef
+                or UserRole.WaiterFloorStaff
+                or UserRole.EmployeeRequester;
+        }
+        // Tier 4: Venue / Department Managers can assign their direct operational staff
         if (adminRole == UserRole.BarOperationsManager)
         {
-            return targetRole is UserRole.WaiterFloorStaff
-                or UserRole.FrontBarBartender
+            return targetRole is UserRole.BarSupervisor
                 or UserRole.MainStoreManager
+                or UserRole.FrontBarBartender
+                or UserRole.BarCashier
+                or UserRole.KitchenChef
+                or UserRole.WaiterFloorStaff
                 or UserRole.EmployeeRequester;
         }
         if (adminRole == UserRole.DepartmentHead)
         {
-            return targetRole == UserRole.EmployeeRequester;
+            return targetRole is UserRole.EmployeeRequester
+                or UserRole.AssetStoreKeeper
+                or UserRole.MainStoreManager;
         }
         return false;
     }
@@ -225,12 +248,17 @@ public class GetCompanyOnboardingOptionsQueryHandler
             (UserRole.AssetStoreKeeper, "Asset Store Keeper", "Assets & Store", "BusinessUnit", isProductionOrEvents || !isHospitality),
             (UserRole.MainStoreManager, "Main Store Manager", "Inventory & Store", "BusinessUnit", true),
             (UserRole.BarOperationsManager, "Bar Operations Manager", "Hospitality & Bar", "BusinessUnit", isHospitality),
+            (UserRole.BarSupervisor, "Bar Supervisor", "Hospitality & Bar", "BusinessUnit", isHospitality),
             (UserRole.FrontBarBartender, "Front Bar Bartender", "Hospitality & Bar", "BusinessUnit", isHospitality),
+            (UserRole.BarCashier, "Bar Cashier", "Hospitality & Bar", "BusinessUnit", isHospitality),
+            (UserRole.KitchenChef, "Kitchen / Chef", "Hospitality & Bar", "BusinessUnit", isHospitality),
             (UserRole.WaiterFloorStaff, "Waiter / Floor Staff", "Hospitality & Bar", "BusinessUnit", isHospitality),
+            (UserRole.GroupBarManager, "Group Bar Manager (All Bars)", "Hospitality & Bar", "Category", isHospitality),
             (UserRole.AccountantBilling, "Accountant / Billing", "Finance", "BusinessUnit", true),
             (UserRole.InventoryAuditor, "Inventory Auditor", "Audit & Compliance", "Global", true),
+            (UserRole.DirectorOfOperations, "Director of Operations", "Executive Governance", "Global", true),
             (UserRole.SystemAdministrator, "System Administrator", "IT & Security", "Global", true),
-            (UserRole.ManagingDirector, "Managing Director / Owner", "Executive Governance", "Global", true),
+            (UserRole.ManagingDirector, "Managing Director", "Executive Governance", "Global", true),
         };
 
         var callerRole = adminRole ?? UserRole.SystemAdministrator;
