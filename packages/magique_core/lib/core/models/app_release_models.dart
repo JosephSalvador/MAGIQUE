@@ -141,7 +141,7 @@ class AppReleasesCatalog {
     final isStaging = cleanBase.contains('staging') || cleanBase.contains('localhost');
     final portalWeb = isStaging
         ? 'https://staging.magique-business-os.pages.dev'
-        : 'https://magique.joberthix.xyz';
+        : 'https://app.magiquegroup.com';
     final clientWeb = isStaging
         ? 'https://staging.magique-client-portal.pages.dev'
         : 'https://clients.joberthix.xyz';

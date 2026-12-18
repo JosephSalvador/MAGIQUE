@@ -121,7 +121,7 @@ public static class AppReleaseCatalog
             .ToDictionary(a => a.AppId.Trim().ToLowerInvariant(), a => a, StringComparer.OrdinalIgnoreCase);
 
         var portalWebUrl = channel == "prod"
-            ? "https://magique.joberthix.xyz"
+            ? "https://app.magiquegroup.com"
             : "https://staging.magique-business-os.pages.dev";
         var clientWebUrl = channel == "prod"
             ? "https://clients.joberthix.xyz"

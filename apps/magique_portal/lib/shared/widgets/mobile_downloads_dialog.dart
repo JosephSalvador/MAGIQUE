@@ -119,6 +119,25 @@ class _MobileDownloadsDialogState extends State<MobileDownloadsDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const SizedBox(height: 4),
+                    Text('iPhone / iPad', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(sw
+                        ? 'Fungua app.magiquegroup.com kwenye Safari. Bonyeza Shiriki → Ongeza kwenye Skrini ya Mwanzo → Washa “Open as Web App” ikiwa ipo → Ongeza.'
+                        : 'Open app.magiquegroup.com in Safari. Tap Share → Add to Home Screen → enable “Open as Web App” if shown → Add.'),
+                    TextButton.icon(
+                      onPressed: () => _copyLink('https://app.magiquegroup.com/', 'Magique'),
+                      icon: const Icon(Icons.copy),
+                      label: Text(sw ? 'Nakili kiungo cha iPhone' : 'Copy iPhone link'),
+                    ),
+                    for (final app in _catalog.apps)
+                      if (app.appId == 'magique-pos' && app.available)
+                        FilledButton.icon(
+                          onPressed: () => _triggerApkDownload(app),
+                          icon: const Icon(Icons.android),
+                          label: Text(sw ? 'Pakua POS kwa Android' : 'Download Android POS'),
+                        ),
+                    const SizedBox(height: 8),
                     FilledButton.icon(
                       onPressed: () async {
                         final opened = await platformOpenExternalUrl(
@@ -440,7 +459,7 @@ class _AppReleaseCard extends StatelessWidget {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: onDownloadApk,
+                  onPressed: item.available ? onDownloadApk : null,
                   icon: const Icon(Icons.download_rounded, size: 16),
                   label: Text(
                     isSwahili ? 'Pakua APK' : 'Download APK',
@@ -459,7 +478,7 @@ class _AppReleaseCard extends StatelessWidget {
               const SizedBox(width: 6),
               IconButton(
                 tooltip: isSwahili ? 'Nakili' : 'Copy',
-                onPressed: onCopyLink,
+                onPressed: item.available ? onCopyLink : null,
                 icon: const Icon(Icons.copy_rounded, size: 17, color: AppColors.textSecondary),
                 style: IconButton.styleFrom(
                   backgroundColor: AppColors.cardSurface,
