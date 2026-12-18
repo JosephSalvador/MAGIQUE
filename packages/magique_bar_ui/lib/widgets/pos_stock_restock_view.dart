@@ -88,14 +88,34 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             }
           },
           child: step == 0
-              ? MagiqueQuickStepper(
-                  label: sw ? 'Idadi ya Kuleta Kaunta' : 'Qty for Counter',
-                  unitLabel: item.unitType,
-                  value: qty,
-                  min: 1,
-                  presets: presets,
-                  additivePresets: false,
-                  onChanged: (v) => setDlg(() => qty = v),
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _FastCountBlock(
+                      label: sw ? 'Idadi ya Kuleta Kaunta' : 'Qty for Counter',
+                      value: qty,
+                      presets: presets,
+                      isSwahili: sw,
+                      onChanged: (v) => setDlg(() => qty = v),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue.withOpacity(0.1),
+                        foregroundColor: AppColors.primaryBlue,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      onPressed: () {
+                        setDlg(() {
+                          // Smart Auto-Fill: Fill to 2x minReorderPoint
+                          final shortage = (item.minReorderPoint * 2) - item.counterSealedUnits;
+                          qty = shortage > 0 ? shortage : 1;
+                        });
+                      },
+                      icon: const Icon(Icons.auto_awesome),
+                      label: Text(sw ? 'Jaza Kaunta Moja kwa Moja' : 'Auto-Fill Counter to Target'),
+                    ),
+                  ],
                 )
               : step == 1
                   ? Container(
@@ -271,23 +291,22 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
                     ),
                     const SizedBox(height: 14),
                     if (selected.isCrateAndUnit)
-                      MagiqueQuickStepper(
+                      _FastCountBlock(
                         label: sw ? 'Kreti (x${selected.unitsPerCrate})' : 'Crates (x${selected.unitsPerCrate})',
                         value: crates,
-                        min: 0,
                         presets: const [1, 2, 5, 10],
+                        isSwahili: sw,
                         onChanged: (v) => setDlg(() {
                           crates = v;
                           loose = 0;
                         }),
                       )
                     else
-                      MagiqueQuickStepper(
+                      _FastCountBlock(
                         label: sw ? 'Chupa (${selected.unitType})' : 'Units (${selected.unitType})',
-                        unitLabel: selected.unitType,
                         value: loose,
-                        min: 0,
-                        presets: const [1, 6, 12],
+                        presets: const [1, 6, 12, 24],
+                        isSwahili: sw,
                         onChanged: (v) => setDlg(() {
                           crates = 0;
                           loose = v;
@@ -515,6 +534,115 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             ),
           ),
       ],
+    );
+  }
+}
+class _FastCountBlock extends StatelessWidget {
+  final int value;
+  final List<int> presets;
+  final String label;
+  final bool isSwahili;
+  final ValueChanged<int> onChanged;
+
+  const _FastCountBlock({
+    required this.value,
+    required this.presets,
+    required this.label,
+    required this.isSwahili,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderLight),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          )
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                value.toString(),
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primaryBlue,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in presets)
+                InkWell(
+                  onTap: () => onChanged(value + p),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      '+$p',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryBlue,
+                      ),
+                    ),
+                  ),
+                ),
+              InkWell(
+                onTap: () => onChanged(0),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.withOpacity(0.3)),
+                  ),
+                  child: Text(
+                    isSwahili ? 'Futa' : 'Clear',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

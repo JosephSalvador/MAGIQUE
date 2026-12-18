@@ -1,45 +1,50 @@
 import 'package:flutter/material.dart';
-import 'package:magique_core/core/models/bar_models.dart';
-import 'package:magique_core/core/services/api_service.dart';
-import 'package:magique_ui/core/theme/app_theme.dart';
-import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
-import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
-import '../bar_ui_kit.dart';
+import 'package:magique_core/magique_core.dart';
+import 'package:magique_ui/magique_ui.dart';
 
-/// Step-by-step Right Panel form for receiving supplier stock into the main store.
 class BarGrnDialog extends StatefulWidget {
-  final List<BarCatalogItem> products;
-  final BarCatalogItem? initialItem;
   final bool isSwahili;
-  final Future<void> Function() onSuccess;
-  final void Function(String message, {bool isError}) onNotify;
+  final List<BarCatalogItem> products;
+  final List<Map<String, dynamic>> availableVendors;
+  final Future<void> Function(
+    String productId,
+    int crates,
+    int loose,
+    double unitCost,
+    String supplierName,
+    String? receiptRef,
+  ) onSubmit;
 
   const BarGrnDialog({
     super.key,
-    required this.products,
-    this.initialItem,
     required this.isSwahili,
-    required this.onSuccess,
-    required this.onNotify,
+    required this.products,
+    this.availableVendors = const [],
+    required this.onSubmit,
   });
 
   static Future<void> show({
     required BuildContext context,
-    required List<BarCatalogItem> products,
-    BarCatalogItem? initialItem,
     required bool isSwahili,
-    required Future<void> Function() onSuccess,
-    required void Function(String message, {bool isError}) onNotify,
+    required List<BarCatalogItem> products,
+    List<Map<String, dynamic>> availableVendors = const [],
+    required Future<void> Function(
+      String productId,
+      int crates,
+      int loose,
+      double unitCost,
+      String supplierName,
+      String? receiptRef,
+    ) onSubmit,
   }) {
-    return MagiqueFormPanel.show<void>(
+    return showDialog(
       context: context,
-      width: 540,
-      builder: (_) => BarGrnDialog(
-        products: products,
-        initialItem: initialItem,
+      barrierDismissible: false,
+      builder: (c) => BarGrnDialog(
         isSwahili: isSwahili,
-        onSuccess: onSuccess,
-        onNotify: onNotify,
+        products: products,
+        availableVendors: availableVendors,
+        onSubmit: onSubmit,
       ),
     );
   }
@@ -51,152 +56,151 @@ class BarGrnDialog extends StatefulWidget {
 class _BarGrnDialogState extends State<BarGrnDialog> {
   int _step = 0;
   String? _error;
+  bool _isSubmitting = false;
+
   late BarCatalogItem _selected;
-  List<Map<String, dynamic>> _vendors = const [
-    {'id': 'general', 'name': 'Msambazaji wa Jumla (General Supplier)', 'isDefaultGeneral': true},
-  ];
-  String _selectedSupplierName = 'Msambazaji wa Jumla (General Supplier)';
+  int _cratesReceived = 0;
+  int _looseReceived = 0;
+
   final _receiptCtrl = TextEditingController();
-  late int _cratesReceived;
-  late int _looseReceived;
-  late final TextEditingController _costCtrl;
-  bool _submitting = false;
+  final _costCtrl = TextEditingController();
+  final _totalCostCtrl = TextEditingController();
+
+  List<Map<String, dynamic>> _vendors = [];
+  String _selectedSupplierName = 'General Supplier';
 
   @override
   void initState() {
     super.initState();
-    _selected = widget.initialItem ??
-        (widget.products.isNotEmpty
-            ? widget.products.first
-            : BarCatalogItem(
-                id: '',
-                businessUnitId: '',
-                stationName: '',
-                code: '',
-                name: 'No Products',
-                category: 'Other',
-                unitType: 'Bottle',
-                trackingMode: 'CrateAndUnit',
-                priceTzs: 0,
-                mainStoreUnits: 0,
-                counterSealedUnits: 0,
-              ));
-    _cratesReceived = _selected.isCrateAndUnit ? 2 : 0;
-    _looseReceived = _selected.isCrateAndUnit ? 0 : 6;
-    _costCtrl =
-        TextEditingController(text: _selected.costPriceTzs.toStringAsFixed(0));
-    _loadVendors();
-  }
+    _selected = (widget.products.isNotEmpty
+        ? widget.products.first
+        : BarCatalogItem(
+            id: '',
+            businessUnitId: '',
+            stationName: '',
+            code: '',
+            name: 'No Products',
+            category: '',
+            unitType: 'BTL',
+            trackingMode: 'CrateAndUnit',
+            priceTzs: 0,
+            mainStoreUnits: 0,
+            counterSealedUnits: 0,
+          ));
+    if (_selected.isCrateAndUnit) {
+      _cratesReceived = 1;
+    } else {
+      _looseReceived = 1;
+    }
+    _costCtrl.text = _selected.costPriceTzs.toStringAsFixed(0);
+    _calculateTotalCost();
 
-  Future<void> _loadVendors() async {
-    final list = await ApiService.fetchFinanceVendors(
-      businessUnitId: _selected.businessUnitId.isEmpty ? null : _selected.businessUnitId,
-    );
-    if (!mounted || list.isEmpty) return;
-    setState(() {
-      _vendors = list;
-      if (!_vendors.any((v) => v['name']?.toString() == _selectedSupplierName)) {
-        _selectedSupplierName = _vendors.first['name']?.toString() ?? 'Msambazaji wa Jumla (General Supplier)';
-      }
-    });
+    _vendors = List<Map<String, dynamic>>.from(widget.availableVendors);
+    if (_vendors.isEmpty) {
+      _vendors.add({'name': 'TBL'});
+      _vendors.add({'name': 'SBL'});
+      _vendors.add({'name': 'Coca-Cola Kwanza'});
+      _vendors.add({'name': 'Pepsi / SBC'});
+      _vendors.add({'name': 'General Supplier'});
+    }
+    final existing = _vendors.where((v) => v['name'].toString().toLowerCase().contains('tbl')).firstOrNull;
+    if (existing != null) {
+      _selectedSupplierName = existing['name'].toString();
+    } else {
+      _selectedSupplierName = _vendors.first['name'].toString();
+    }
   }
 
   @override
   void dispose() {
     _receiptCtrl.dispose();
     _costCtrl.dispose();
+    _totalCostCtrl.dispose();
     super.dispose();
   }
 
-  int get _totalUnits =>
-      (_cratesReceived * _selected.unitsPerCrate) + _looseReceived;
+  int get _totalUnits => (_cratesReceived * _selected.unitsPerCrate) + _looseReceived;
+
+  void _calculateTotalCost() {
+    final unitCost = double.tryParse(_costCtrl.text) ?? 0;
+    _totalCostCtrl.text = (unitCost * _totalUnits).toStringAsFixed(0);
+  }
+
+  void _calculateUnitCost() {
+    if (_totalUnits == 0) return;
+    final totalCost = double.tryParse(_totalCostCtrl.text) ?? 0;
+    _costCtrl.text = (totalCost / _totalUnits).toStringAsFixed(0);
+  }
 
   void _handleNext() {
-    final sw = widget.isSwahili;
-    if (_selected.id.isEmpty) {
-      setState(() => _error = sw ? 'Chagua bidhaa kwanza.' : 'Select an item first.');
-      return;
+    if (_step == 0) {
+      if (_selected.id.isEmpty) {
+        setState(() => _error = widget.isSwahili ? 'Chagua bidhaa kwanza.' : 'Please select an item first.');
+        return;
+      }
+      if (_totalUnits <= 0) {
+        setState(() => _error = widget.isSwahili ? 'Weka idadi inayopokelewa.' : 'Enter received quantity.');
+        return;
+      }
+      setState(() {
+        _error = null;
+        _step = 1;
+      });
     }
-    if (_cratesReceived <= 0 && _looseReceived <= 0) {
-      setState(() => _error = sw
-          ? 'Weka idadi ya kreti au chupa kwanza.'
-          : 'Enter at least 1 crate or loose unit.');
-      return;
-    }
-    setState(() {
-      _error = null;
-      _step = 1;
-    });
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
-    final sw = widget.isSwahili;
-    if (_selectedSupplierName.trim().isEmpty) {
-      setState(() => _error =
-          sw ? 'Chagua msambazaji.' : 'Select a supplier.');
+    final unitCost = double.tryParse(_costCtrl.text.trim()) ?? 0;
+    if (unitCost <= 0) {
+      setState(() => _error = widget.isSwahili ? 'Weka bei ya kununua.' : 'Enter unit purchase cost.');
       return;
     }
 
     setState(() {
-      _submitting = true;
+      _isSubmitting = true;
       _error = null;
     });
 
-    final res = await ApiService.submitBarGrn(
-      barProductId: _selected.id,
-      supplierName: _selectedSupplierName.trim(),
-      supplierInvoiceRef:
-          _receiptCtrl.text.trim().isEmpty ? null : _receiptCtrl.text.trim(),
-      cratesReceived: _cratesReceived,
-      looseUnitsReceived: _looseReceived,
-      unitCostTzs:
-          double.tryParse(_costCtrl.text.trim()) ?? _selected.costPriceTzs,
-    );
-
-    if (!mounted) return;
-    setState(() => _submitting = false);
-
-    if (res['success'] == true) {
-      await widget.onSuccess();
-      if (!mounted) return;
-      setState(() => _step = 2);
-      widget.onNotify(sw ? 'Mzigo umepokelewa' : 'Stock received');
-    } else {
-      setState(() {
-        _error = res['error']?.toString() ??
-            (sw ? 'Imeshindwa kupokea mzigo.' : 'Failed to receive stock.');
-      });
+    try {
+      await widget.onSubmit(
+        _selected.id,
+        _cratesReceived,
+        _looseReceived,
+        unitCost,
+        _selectedSupplierName.trim(),
+        _receiptCtrl.text.trim().isEmpty ? null : _receiptCtrl.text.trim(),
+      );
+      if (mounted) {
+        setState(() => _step = 2);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
-    final s = BarClassic.strings(sw);
 
-    return MagiqueStepFormScaffold(
-      title: sw ? 'Pokea Mzigo (Stoo Kuu)' : 'Receive Stock',
-      subtitle: sw
-          ? 'Ingiza mzigo mpya kutoka kwa msambazaji'
-          : 'Record incoming stock delivery',
-      icon: Icons.local_shipping_rounded,
-      iconColor: AppColors.primaryBlue,
-      steps: sw
-          ? const ['Bidhaa & Idadi', 'Msambazaji & Risiti', 'Tayari']
-          : const ['Item & Quantity', 'Supplier & Slip', 'Done'],
-      nextLabel: sw ? 'Endelea' : 'Next',
+    final s = MagiqueStepWizardConfig(
+      title: sw ? 'Pokea Mzigo (GRN)' : 'Receive Stock (GRN)',
+      steps: [
+        sw ? 'Bidhaa' : 'Item',
+        sw ? 'Ankara' : 'Invoice',
+        sw ? 'Kamilisha' : 'Finish',
+      ],
       currentStep: _step,
-      errorMessage: _error,
-      isSubmitting: _submitting,
-      submitLabel: sw ? 'Hifadhi Mzigo' : 'Confirm Receipt',
-      addAnotherLabel: sw ? 'Pokea Mzigo Mwingine' : 'Receive Another',
-      onClose: () => Navigator.of(context).pop(),
-      onBack: () => setState(() {
-        _error = null;
-        _step = (_step - 1).clamp(0, 2);
-      }),
-      onStepTap: (idx) => setState(() {
+      isSubmitting: _isSubmitting,
+      errorText: _error,
+      onClose: () => Navigator.pop(context),
+      onStepTapped: (idx) => setState(() {
+        if (idx > _step) return;
         _error = null;
         _step = idx;
       }),
@@ -206,12 +210,16 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
         _step = 0;
         _error = null;
         _receiptCtrl.clear();
+        _cratesReceived = _selected.isCrateAndUnit ? 1 : 0;
+        _looseReceived = _selected.isCrateAndUnit ? 0 : 1;
       }),
-      child: _buildStepBody(sw, s.deliveryReceiptRef),
+      child: _buildStepBody(sw),
     );
+
+    return MagiqueStepWizard(config: s);
   }
 
-  Widget _buildStepBody(bool sw, String deliveryReceiptRef) {
+  Widget _buildStepBody(bool sw) {
     if (_step == 0) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,7 +229,7 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: sw ? 'Bidhaa *' : 'Item *',
-              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+              border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
             items: widget.products
                 .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
@@ -234,32 +242,39 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
                   _cratesReceived = found.isCrateAndUnit ? 1 : 0;
                   _looseReceived = found.isCrateAndUnit ? 0 : 1;
                   _costCtrl.text = found.costPriceTzs.toStringAsFixed(0);
+                  _calculateTotalCost();
                 });
               }
             },
           ),
           const SizedBox(height: 16),
           if (_selected.isCrateAndUnit)
-            MagiqueQuickStepper(
+            _FastCountBlock(
               value: _cratesReceived,
-              min: 0,
               presets: const [1, 2, 5, 10],
               label: sw
                   ? 'Kreti (x${_selected.unitsPerCrate})'
                   : 'Crates (x${_selected.unitsPerCrate})',
-              onChanged: (v) => setState(() {
-                _cratesReceived = v;
-              }),
+              isSwahili: sw,
+              onChanged: (v) {
+                setState(() {
+                  _cratesReceived = v;
+                  _calculateTotalCost();
+                });
+              },
             ),
-          MagiqueQuickStepper(
-              value: _looseReceived,
-              min: 0,
-              presets: const [1, 6, 12],
-              label: sw ? 'Chupa (${_selected.unitType})' : 'Units (${_selected.unitType})',
-              onChanged: (v) => setState(() {
+          _FastCountBlock(
+            value: _looseReceived,
+            presets: const [1, 6, 12, 24],
+            label: sw ? 'Rejareja (${_selected.unitType})' : 'Loose (${_selected.unitType})',
+            isSwahili: sw,
+            onChanged: (v) {
+              setState(() {
                 _looseReceived = v;
-              }),
-            ),
+                _calculateTotalCost();
+              });
+            },
+          ),
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(12),
@@ -309,8 +324,8 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
             initialValue: _selectedSupplierName,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: sw ? 'Msambazaji (kutoka Fedha) *' : 'Supplier (from Finance) *',
-              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+              labelText: sw ? 'Msambazaji *' : 'Supplier *',
+              border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
             items: vendorNames
                 .map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)))
@@ -322,21 +337,41 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
           const SizedBox(height: 14),
           TextField(
             controller: _receiptCtrl,
-            decoration: InputDecoration(
-              labelText: deliveryReceiptRef,
+            decoration: const InputDecoration(
+              labelText: 'Invoice / Receipt Ref',
               hintText: 'INV-001 / RCP-001',
               border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
             ),
           ),
           const SizedBox(height: 14),
-          TextField(
-            controller: _costCtrl,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: sw ? 'Bei ya Kununua kwa Chupa (TZS)' : 'Unit Cost (TZS)',
-              prefixText: 'TZS ',
-              border: OutlineInputBorder(borderRadius: AppRadius.radiusSm),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _totalCostCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (v) => _calculateUnitCost(),
+                  decoration: InputDecoration(
+                    labelText: sw ? 'Gharama ya Jumla' : 'Total Invoice Cost',
+                    prefixText: 'TZS ',
+                    border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _costCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (v) => _calculateTotalCost(),
+                  decoration: InputDecoration(
+                    labelText: sw ? 'Bei ya Chupa Moja' : 'Unit Cost',
+                    prefixText: 'TZS ',
+                    border: const OutlineInputBorder(borderRadius: AppRadius.radiusSm),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       );
@@ -354,6 +389,116 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
         if (_receiptCtrl.text.trim().isNotEmpty)
           MapEntry(sw ? 'Namba ya Risiti' : 'Receipt Ref', _receiptCtrl.text.trim()),
       ],
+    );
+  }
+}
+
+class _FastCountBlock extends StatelessWidget {
+  final int value;
+  final List<int> presets;
+  final String label;
+  final bool isSwahili;
+  final ValueChanged<int> onChanged;
+
+  const _FastCountBlock({
+    required this.value,
+    required this.presets,
+    required this.label,
+    required this.isSwahili,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderLight),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          )
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                value.toString(),
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primaryBlue,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in presets)
+                InkWell(
+                  onTap: () => onChanged(value + p),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.primaryBlue.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      '+$p',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryBlue,
+                      ),
+                    ),
+                  ),
+                ),
+              InkWell(
+                onTap: () => onChanged(0),
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.withOpacity(0.3)),
+                  ),
+                  child: Text(
+                    isSwahili ? 'Futa' : 'Clear',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
