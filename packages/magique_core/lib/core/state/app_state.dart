@@ -3131,23 +3131,25 @@ class AppState extends ChangeNotifier {
   // Invoicing (Clean Real State)
   final List<InvoiceRecord> invoices = [];
 
-  // Users & Access with Multi-Business & Holding Queue
-  final List<EmployeeAccount> employees = [
-    EmployeeAccount(
-      id: '0b5f3394-3c11-447c-87d5-940555df472f',
-      code: 'EMP-000',
-      name: 'Joseph Mutayoba',
-      email: 'josephmutayoba662@gmail.com',
-      roleTitle: 'Managing Director / Owner',
-      department: 'Executive Governance',
-      lastLogin: 'Active now',
-      status: 'Active',
-      accountStatus: AccountStatus.active,
-      scope: UserScope.global,
-      businessUnitName: 'Magique Group Holding',
-      officeLocation: 'Group HQ, Masaki',
-    ),
-  ];
+  // Users & Access with Multi-Business & Holding Queue (empty in production release builds; hydrated from PostgreSQL)
+  final List<EmployeeAccount> employees = const bool.fromEnvironment('dart.vm.product')
+      ? <EmployeeAccount>[]
+      : [
+          EmployeeAccount(
+            id: '0b5f3394-3c11-447c-87d5-940555df472f',
+            code: 'EMP-000',
+            name: 'Joseph Mutayoba',
+            email: 'josephmutayoba662@gmail.com',
+            roleTitle: 'Managing Director / Owner',
+            department: 'Executive Governance',
+            lastLogin: 'Active now',
+            status: 'Active',
+            accountStatus: AccountStatus.active,
+            scope: UserScope.global,
+            businessUnitName: 'Magique Group Holding',
+            officeLocation: 'Group HQ, Masaki',
+          ),
+        ];
 
   void toggleEmployeeStatus(String id) {
     final emp = employees.firstWhere((e) => e.id == id);

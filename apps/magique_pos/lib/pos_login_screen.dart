@@ -57,6 +57,34 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     );
   }
 
+  Future<void> _forceUpdateWithoutLogin() async {
+    final sw = widget.state.isSwahili;
+    final status = await platformForceUpdateDesktopPos();
+    if (!mounted) return;
+    if (status == 'LAUNCHED') {
+      AppToast.success(
+        context,
+        sw ? 'Inaanzisha sasisho la POS... Programu itafunguka upya.' : 'Updating POS... App will restart automatically.',
+      );
+      return;
+    }
+    if (status == 'RESET_ONLY') {
+      AppToast.info(
+        context,
+        sw ? 'Funga na ufungue tena Magique Bar POS kupata sasisho.' : 'Close and reopen Magique Bar POS to install the update.',
+      );
+      return;
+    }
+    final url = '${ApiService.baseUrl}/api/v1/downloads/apk/magique-pos';
+    final androidRes = await platformDownloadAndInstallApk(url, fileName: 'magique-pos-latest.apk');
+    if (!mounted) return;
+    if (androidRes == 'INSTALLER_LAUNCHED') {
+      AppToast.success(context, sw ? 'Sasisho limepakuliwa — thibitisha usakinishaji' : 'Update downloaded — confirm install');
+    } else {
+      AppToast.info(context, sw ? 'Sasisho linapatikana kwenye toleo jipya la POS' : 'Check latest POS update on your device');
+    }
+  }
+
   Future<void> _handlePasswordLogin() async {
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
@@ -453,6 +481,15 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
+            icon: Icon(
+              Icons.system_update_alt_rounded,
+              color: PosBrandTheme.accent(isDark),
+              size: 20,
+            ),
+            onPressed: _forceUpdateWithoutLogin,
           ),
           IconButton(
             tooltip: isDark ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'),
@@ -916,6 +953,15 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  IconButton(
+                                    tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
+                                    icon: Icon(
+                                      Icons.system_update_alt_rounded,
+                                      color: accent,
+                                      size: 20,
+                                    ),
+                                    onPressed: _forceUpdateWithoutLogin,
+                                  ),
                                   IconButton(
                                     tooltip: isDark ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'),
                                     icon: Icon(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_service.dart';
 
 /// Local-First Storage Service for Magique Business OS.
 /// High-reliability local persistence layer ensuring 100% offline resilience for:
@@ -25,6 +26,16 @@ class LocalFirstStorageService {
 
   static SharedPreferences? _prefs;
 
+  /// Isolates local cache keys per backend environment (e.g. api_magiquegroup_com vs localhost_5206)
+  /// so local-dev test data can NEVER leak into a production POS or Portal build on the same PC.
+  static String _envScoped(String key) {
+    final uri = Uri.tryParse(ApiService.baseUrl);
+    final hostTag = (uri != null && uri.host.isNotEmpty)
+        ? '${uri.host}${uri.hasPort ? '_${uri.port}' : ''}'.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
+        : 'default';
+    return '${hostTag}_$key';
+  }
+
   static Future<SharedPreferences> get _instance async {
     _prefs ??= await SharedPreferences.getInstance();
     return _prefs!;
@@ -41,7 +52,7 @@ class LocalFirstStorageService {
     try {
       final prefs = await _instance;
       final encoded = jsonEncode(items);
-      await prefs.setString(key, encoded);
+      await prefs.setString(_envScoped(key), encoded);
     } catch (_) {
       // Graceful error recovery if storage quota exceeded
     }
@@ -50,7 +61,7 @@ class LocalFirstStorageService {
   static Future<List<Map<String, dynamic>>?> loadList(String key) async {
     try {
       final prefs = await _instance;
-      final raw = prefs.getString(key);
+      final raw = prefs.getString(_envScoped(key));
       if (raw == null || raw.isEmpty) return null;
       final decoded = jsonDecode(raw);
       if (decoded is List) {
