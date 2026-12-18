@@ -233,6 +233,16 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             throw new UnauthorizedAccessException($"Invalid Security PIN. {remaining} attempt(s) remaining before account lockout.");
         }
 
+        // 3b. Opt-out Duty Enforcement: Everyone is ON DUTY by default unless blocked off-duty by Manager
+        if (user.IsBarDutyBlocked)
+        {
+            var reasonText = string.IsNullOrWhiteSpace(user.BarDutyBlockReason)
+                ? string.Empty
+                : $" ({user.BarDutyBlockReason})";
+            throw new UnauthorizedAccessException(
+                $"Umezuiwa kuingia zamu na Meneja{reasonText}. / You have been set OFF DUTY by your Manager{reasonText}.");
+        }
+
         // 4. Resolve active role for this shift (multi-role support: strictly scoped to SelectedRole)
         var assignedRoles = user.GetAllAssignedRoles();
         var activeRole = user.Role;

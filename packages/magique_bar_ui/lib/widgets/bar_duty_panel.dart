@@ -152,6 +152,44 @@ class _DutyState extends State<_DutyPage> {
     await load();
   }
 
+  Future<void> _toggleStaffDuty(_Row staffRow, bool nextOnDuty) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final res = await ApiService.barControls(
+      widget.unit,
+      action: 'toggle-duty',
+      body: {
+        'id': staffRow['id'],
+        'employeeId': staffRow['id'],
+        'pin': '',
+        'isOnDuty': nextOnDuty,
+        if (!nextOnDuty) 'reason': t('Amezuiwa na Meneja', 'Set off-duty by Manager'),
+      },
+    );
+    if (!mounted) return;
+    if (res['success'] != true) {
+      setState(() {
+        busy = false;
+        error = res['error']?.toString() ?? t('Imeshindikana kubadili hali ya zamu', 'Failed to update duty status');
+      });
+      return;
+    }
+    final name = (staffRow['fullName'] ?? '').toString();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          nextOnDuty
+              ? t('$name amerudishwa kwenye zamu', '$name is back ON DUTY')
+              : t('$name amezuiwa asiwe zamu', '$name set OFF DUTY (blocked)'),
+        ),
+      ),
+    );
+    await load();
+  }
+
   Future<double?> amount(String label, {num? initial, num? max}) async {
     String raw = initial != null && initial > 0 ? initial.toInt().toString() : '';
     return showDialog<double>(
@@ -382,9 +420,32 @@ class _DutyState extends State<_DutyPage> {
                               padding: const EdgeInsets.all(16),
                               children: [
                                 heading(t('Zamu yangu', 'My shift')),
-                                if (!busy && rows('duties').isEmpty)
-                                  Text(t('Hujapangiwa zamu. Muone meneja.',
-                                      'No shift assigned. Ask your manager.')),
+                                if (!busy)
+                                  Card(
+                                    color: data['onDuty'] == false ? Colors.red.shade50 : Colors.green.shade50,
+                                    child: ListTile(
+                                      leading: Icon(
+                                        data['onDuty'] == false ? Icons.block_rounded : Icons.check_circle_rounded,
+                                        color: data['onDuty'] == false ? Colors.red.shade700 : Colors.green.shade700,
+                                      ),
+                                      title: Text(
+                                        data['onDuty'] == false
+                                            ? t('Umezuiwa Zamu (Off Duty)', 'Blocked Off-Duty')
+                                            : t('Upo Kwenye Zamu (Kiotomatiki)', 'On Duty (Default Active)'),
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: data['onDuty'] == false ? Colors.red.shade900 : Colors.green.shade900,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        data['onDuty'] == false
+                                            ? ((data['blockReason']?.toString().isNotEmpty == true)
+                                                ? data['blockReason'].toString()
+                                                : t('Meneja amekuzuia kwa sasa. Wasiliana naye.', 'Your Manager has set you off-duty.'))
+                                            : t('Wafanyakazi wote wapo kwenye zamu moja kwa moja.', 'All active staff are on duty by default.'),
+                                      ),
+                                    ),
+                                  ),
                                 for (final duty in rows('duties'))
                                   Card(
                                       child: ListTile(
@@ -452,6 +513,77 @@ class _DutyState extends State<_DutyPage> {
                                     ),
                                 ],
                                 if (data['manage'] == true) ...[
+                                  heading(t('Jedwali la Zamu (Wafanyakazi Wote)', 'Staff Duty Control (On-Duty by Default)')),
+                                  Text(
+                                    t(
+                                      'Kila mfanyakazi yupo kwenye zamu kiotomatiki. Zima swichi ili kumzuia mfanyakazi asiwe zamu.',
+                                      'Every staff member is ON DUTY by default. Turn off the switch to block someone off-duty.',
+                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Card(
+                                    clipBehavior: Clip.antiAlias,
+                                    child: rows('staff').isEmpty
+                                        ? Padding(
+                                            padding: const EdgeInsets.all(16),
+                                            child: Text(t('Hakuna wafanyakazi wengine kwenye baa hii bado.', 'No other staff assigned to this venue yet.')),
+                                          )
+                                        : SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            child: DataTable(
+                                              headingRowHeight: 40,
+                                              dataRowMinHeight: 48,
+                                              dataRowMaxHeight: 56,
+                                              columnSpacing: 20,
+                                              columns: [
+                                                DataColumn(label: Text(t('Mfanyakazi', 'Staff'), style: const TextStyle(fontWeight: FontWeight.w800))),
+                                                DataColumn(label: Text(t('Cheo', 'Role'), style: const TextStyle(fontWeight: FontWeight.w800))),
+                                                DataColumn(label: Text(t('Hali ya Zamu', 'Duty Status'), style: const TextStyle(fontWeight: FontWeight.w800))),
+                                                DataColumn(label: Text(t('Zamu / Zuia', 'Allow / Block'), style: const TextStyle(fontWeight: FontWeight.w800))),
+                                              ],
+                                              rows: [
+                                                for (final s in rows('staff'))
+                                                  DataRow(
+                                                    cells: [
+                                                      DataCell(Text((s['fullName'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w700))),
+                                                      DataCell(Text((s['role'] ?? '').toString())),
+                                                      DataCell(
+                                                        Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                          decoration: BoxDecoration(
+                                                            color: (s['isOnDuty'] != false) ? Colors.green.shade50 : Colors.red.shade50,
+                                                            borderRadius: BorderRadius.circular(20),
+                                                            border: Border.all(
+                                                              color: (s['isOnDuty'] != false) ? Colors.green.shade300 : Colors.red.shade300,
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            (s['isOnDuty'] != false)
+                                                                ? t('Zamu Hai', 'On Duty')
+                                                                : t('Amezuiwa', 'Blocked'),
+                                                            style: TextStyle(
+                                                              fontSize: 11.5,
+                                                              fontWeight: FontWeight.w800,
+                                                              color: (s['isOnDuty'] != false) ? Colors.green.shade800 : Colors.red.shade800,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      DataCell(
+                                                        Switch(
+                                                          value: s['isOnDuty'] != false,
+                                                          activeThumbColor: Colors.green.shade700,
+                                                          onChanged: busy ? null : (val) => _toggleStaffDuty(s, val),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                  ),
+                                  const SizedBox(height: 16),
                                   heading(t('Panga zamu au malipo',
                                       'Assign staff or set payment rules')),
                                   DropdownButtonFormField<String>(

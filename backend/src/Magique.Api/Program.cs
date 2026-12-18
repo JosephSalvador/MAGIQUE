@@ -180,6 +180,8 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PendingInitialPassword"" VARCHAR(64);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""PendingInitialPin"" VARCHAR(16);
                 ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""MustChangePassword"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""IsBarDutyBlocked"" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE iam.users ADD COLUMN IF NOT EXISTS ""BarDutyBlockReason"" VARCHAR(240);
                 ALTER TABLE hospitality.bar_products ADD COLUMN IF NOT EXISTS ""RequiresEmptyBottleReturn"" BOOLEAN NOT NULL DEFAULT TRUE;
                 ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OpeningCashFloatTzs"" NUMERIC(18,2) NOT NULL DEFAULT 0;
                 ALTER TABLE hospitality.bar_shifts ADD COLUMN IF NOT EXISTS ""OvernightVarianceUnits"" NUMERIC(18,4) NOT NULL DEFAULT 0;

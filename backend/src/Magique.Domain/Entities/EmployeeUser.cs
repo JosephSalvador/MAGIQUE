@@ -98,6 +98,10 @@ public class EmployeeUser
     public bool PinResetDue { get; set; } = false;
     public bool MustChangePassword { get; set; } = false;
 
+    // Bar/POS Duty Opt-Out: Every active staff member is ON DUTY by default; Manager can block specific staff off-duty.
+    public bool IsBarDutyBlocked { get; set; } = false;
+    public string? BarDutyBlockReason { get; set; }
+
     // One-time Initial Credentials: viewable by staff-invite admins ONLY until first login/change, then wiped.
     public string? PendingInitialPassword { get; set; }
     public string? PendingInitialPin { get; set; }

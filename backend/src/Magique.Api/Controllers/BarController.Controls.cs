@@ -36,14 +36,19 @@ public partial class BarController
 
     private async Task RequireDuty(Guid unit, Guid? station = null)
     {
-        var now = DateTime.UtcNow;
+        // Opt-out duty model: every active staff member is ON DUTY by default unless explicitly blocked off-duty by a Manager.
         var user = GetCurrentUserId();
-        var hasDuty = await _db.BarDuties.AnyAsync(x => x.EmployeeId == user && x.BusinessUnitId == unit &&
-            (!station.HasValue || station == x.StationId) && x.AcceptedAt != null && x.FromUtc <= now &&
-            (x.ExtendedUntilUtc ?? x.UntilUtc) > now);
-        if (!hasDuty)
+        var actor = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == user)
+            .Select(u => new { u.IsBarDutyBlocked, u.BarDutyBlockReason })
+            .SingleAsync();
+        if (actor.IsBarDutyBlocked)
         {
-            throw new InvalidOperationException("Anza zamu kwanza / Start your assigned shift first.");
+            var reasonText = string.IsNullOrWhiteSpace(actor.BarDutyBlockReason)
+                ? string.Empty
+                : $" ({actor.BarDutyBlockReason})";
+            throw new InvalidOperationException(
+                $"Umezuiwa kufanya zamu na Meneja{reasonText}. / You are currently set OFF DUTY by your Manager{reasonText}.");
         }
     }
 
@@ -67,7 +72,16 @@ public partial class BarController
         var staff = manage ? (await _db.Users.AsNoTracking().Where(x => x.AccountStatus == AccountStatus.Active &&
             !x.IsLocked && x.Id != actor.Id && (x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
             .Where(x => x.GetAllBusinessUnitIds().Contains(unit))
-            .Select(x => new { x.Id, x.FullName, role = x.Role.ToString() }).ToList() : null;
+            .OrderBy(x => x.FullName)
+            .Select(x => new
+            {
+                x.Id,
+                x.FullName,
+                x.EmployeeCode,
+                role = x.Role.ToString(),
+                isOnDuty = !x.IsBarDutyBlocked,
+                blockReason = x.BarDutyBlockReason
+            }).ToList() : null;
 
         var bills = collect ? await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
             o.WaiterUserId == actor.Id && o.Status == BarOrderStatus.Open &&
@@ -121,7 +135,20 @@ public partial class BarController
                 o.Tickets.Any(t => t.RequiresCreditApproval && t.Status == BarTicketStatus.AwaitingPayment))
                 .Select(o => new { o.Id, o.OrderNumber, o.BarGuestProfileId }).ToListAsync()
             : null;
-        return Ok(new { manage, cashier, collect, staff, duties, bills, held, waiterSummary, creditOrders });
+        return Ok(new
+        {
+            manage,
+            cashier,
+            collect,
+            onDuty = !actor.IsBarDutyBlocked,
+            blockReason = actor.BarDutyBlockReason,
+            staff,
+            duties,
+            bills,
+            held,
+            waiterSummary,
+            creditOrders
+        });
     }
 
     [HttpPost("controls/{unit:guid}/{actionName}")]
@@ -134,6 +161,27 @@ public partial class BarController
         var id = input.Id;
         if (actionName == "approve-credit")
             return await ApproveCredit(id, new ApproveBarCreditRequest(input.Pin, input.Amount, input.Reason ?? ""), ct);
+        if (actionName == "toggle-duty")
+        {
+            var callerRoles = actor.GetAllAssignedRoles();
+            if (!callerRoles.Any(r => r is UserRole.BarOperationsManager or UserRole.ManagingDirector
+                or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations or UserRole.GroupBarManager))
+            {
+                return Forbid();
+            }
+            var targetId = input.EmployeeId ?? id;
+            var target = await _db.Users.SingleOrDefaultAsync(x => x.Id == targetId, ct);
+            if (target == null || target.Id == actor.Id || !target.GetAllBusinessUnitIds().Contains(unit))
+                return BadRequest(new { error = "Staff member not found in this venue." });
+
+            bool nextOnDuty = input.IsOnDuty ?? target.IsBarDutyBlocked;
+            target.IsBarDutyBlocked = !nextOnDuty;
+            target.BarDutyBlockReason = target.IsBarDutyBlocked ? input.Reason?.Trim() : null;
+            target.UpdatedAt = now;
+            await _db.SaveChangesAsync(ct);
+
+            return Ok(new { success = true, employeeId = target.Id, isOnDuty = nextOnDuty });
+        }
         if (actionName is "assign" or "policy" or "extend")
         {
             if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 500)
@@ -366,5 +414,6 @@ public record BarControlRequest(
     decimal? DepositMinPercent = null,
     string? PaymentMethod = null,
     string? ReferenceCode = null,
-    string? ClientRequestId = null
+    string? ClientRequestId = null,
+    bool? IsOnDuty = null
 );
