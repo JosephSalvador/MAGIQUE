@@ -314,36 +314,50 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     );
   }
 
+  String _roleFilter = 'all'; // 'all' | 'waiter' | 'bartender' | 'cashier' | 'manager'
+
   bool _isBarEligible(EmployeeAccount emp) {
+    // Only Active staff accounts appear on the POS terminal grid
+    if (emp.status.toLowerCase() != 'active') return false;
     final role = emp.roleTitle.toLowerCase().replaceAll(' ', '');
-    final dept = emp.department.toLowerCase();
-    final isBarRole = role.contains('waiter') ||
+    // Strictly POS/Bar operational roles only — exclude Owner, Admin, Accountant, Auditor, Back-Office
+    final isPosRole = role.contains('waiter') ||
         role.contains('bartender') ||
         role.contains('barcashier') ||
-        role.contains('kitchenchef') ||
+        role.contains('cashier') ||
+        role.contains('kitchen') ||
+        role.contains('chef') ||
         role.contains('barsupervisor') ||
         role.contains('baroperations') ||
         role.contains('barmanager') ||
-        role.contains('managingdirector') ||
-        role.contains('systemadmin');
-    if (!isBarRole) return false;
+        role.contains('mainstore');
+    if (!isPosRole) return false;
+    // Strictly lock to this terminal's venue when provisioned
     final buId = widget.state.posBusinessUnitId;
     if (buId != null &&
         buId.isNotEmpty &&
         emp.businessUnitId != null &&
-        emp.businessUnitId!.isNotEmpty &&
-        !role.contains('managingdirector') &&
-        !role.contains('systemadmin')) {
-      return emp.businessUnitId == buId ||
-          dept.contains('bar') ||
-          dept.contains('hospitality') ||
-          dept.contains('floor') ||
-          dept.contains('waiter') ||
-          dept.contains('cashier') ||
-          dept.contains('kitchen') ||
-          dept.contains('jikoni');
+        emp.businessUnitId!.isNotEmpty) {
+      return emp.businessUnitId == buId;
     }
     return true;
+  }
+
+  bool _matchesRoleFilter(EmployeeAccount emp) {
+    if (_roleFilter == 'all') return true;
+    final role = emp.roleTitle.toLowerCase().replaceAll(' ', '');
+    switch (_roleFilter) {
+      case 'waiter':
+        return role.contains('waiter');
+      case 'bartender':
+        return role.contains('bartender') || role.contains('kitchen') || role.contains('chef');
+      case 'cashier':
+        return role.contains('cashier');
+      case 'manager':
+        return role.contains('manager') || role.contains('supervisor') || role.contains('store');
+      default:
+        return true;
+    }
   }
 
   int _barPriority(EmployeeAccount emp) {
@@ -361,7 +375,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
   List<EmployeeAccount> _filteredStaff() {
     final usage = widget.state.posStaffUsageCounts;
     final eligible = widget.state.employees
-        .where((e) => e.status != 'Deactivated' && _isBarEligible(e))
+        .where((e) => _isBarEligible(e) && _matchesRoleFilter(e))
         .toList();
 
     eligible.sort((a, b) {
@@ -534,29 +548,43 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              ChoiceChip(
-                selected: !_showMostlyUsedOnly,
-                onSelected: (_) => setState(() => _showMostlyUsedOnly = false),
-                label: Text(
-                  sw ? 'Wahudumu' : 'Service Staff',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: !_showMostlyUsedOnly
-                        ? PosBrandTheme.onAccent(isDark)
-                        : PosBrandTheme.ink(isDark),
+              for (final f in [
+                ('all', sw ? 'Wote' : 'All'),
+                ('waiter', sw ? 'Wahudumu' : 'Waiters'),
+                ('bartender', sw ? 'Bartender' : 'Bartenders'),
+                ('cashier', sw ? 'Keshia' : 'Cashier'),
+                ('manager', sw ? 'Meneja' : 'Manager'),
+              ])
+                ChoiceChip(
+                  selected: !_showMostlyUsedOnly && _roleFilter == f.$1,
+                  onSelected: (_) => setState(() {
+                    _showMostlyUsedOnly = false;
+                    _roleFilter = f.$1;
+                  }),
+                  label: Text(
+                    f.$2,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: (!_showMostlyUsedOnly && _roleFilter == f.$1)
+                          ? PosBrandTheme.onAccent(isDark)
+                          : PosBrandTheme.ink(isDark),
+                    ),
                   ),
+                  selectedColor: accent,
+                  backgroundColor: PosBrandTheme.surface(isDark),
+                  side: BorderSide(color: PosBrandTheme.border(isDark)),
                 ),
-                selectedColor: accent,
-                backgroundColor: PosBrandTheme.surface(isDark),
-                side: BorderSide(color: PosBrandTheme.border(isDark)),
-              ),
-              const SizedBox(width: 8),
               ChoiceChip(
                 selected: _showMostlyUsedOnly,
-                onSelected: (_) => setState(() => _showMostlyUsedOnly = true),
+                onSelected: (_) => setState(() {
+                  _showMostlyUsedOnly = true;
+                  _roleFilter = 'all';
+                }),
                 avatar: Icon(
                   Icons.star_rounded,
                   size: 16,

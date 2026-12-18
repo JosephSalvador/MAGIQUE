@@ -22,6 +22,9 @@ class BarVisualFloorMap extends StatefulWidget {
   final VoidCallback onSelectBarCounter;
   final VoidCallback? onNewQuickOrder;
   final void Function(VenueTableModel table)? onToggleReserve;
+  final String? currentUserName;
+  final bool showBarCounter;
+  final bool bartenderCounterOnly;
 
   const BarVisualFloorMap({
     super.key,
@@ -33,6 +36,9 @@ class BarVisualFloorMap extends StatefulWidget {
     required this.onSelectBarCounter,
     this.onNewQuickOrder,
     this.onToggleReserve,
+    this.currentUserName,
+    this.showBarCounter = true,
+    this.bartenderCounterOnly = false,
   });
 
   @override
@@ -42,6 +48,18 @@ class BarVisualFloorMap extends StatefulWidget {
 class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
   String? _selectedZoneId;
   int _start = 0;
+  String _tableFilter = 'all'; // 'all' | 'taken' | 'free' | 'mine'
+
+  bool _isTableTaken(VenueTableModel t) =>
+      t.hasOpenTab || t.floorStatus == 'Occupied' || t.isCurrentlyLocked;
+
+  bool _isMyTable(VenueTableModel t) {
+    final me = (widget.currentUserName ?? '').trim().toLowerCase();
+    if (me.isEmpty) return false;
+    if (t.activeTabs.any((tab) => tab.waiterName.trim().toLowerCase() == me)) return true;
+    if (t.isCurrentlyLocked && (t.lockedByName ?? '').trim().toLowerCase() == me) return true;
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,9 +70,19 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
         : (zones.where((z) => z.id == _selectedZoneId).firstOrNull ??
             (zones.isNotEmpty ? zones.first : null));
 
-    final visibleTables = activeZone?.tables ?? const <VenueTableModel>[];
+    final allZoneTables = activeZone?.tables ?? const <VenueTableModel>[];
+    final takenCount = allZoneTables.where(_isTableTaken).length;
+    final freeCount = allZoneTables.length - takenCount;
+    final myCount = allZoneTables.where(_isMyTable).length;
+
+    final visibleTables = allZoneTables.where((t) {
+      if (_tableFilter == 'taken') return _isTableTaken(t);
+      if (_tableFilter == 'free') return !_isTableTaken(t);
+      if (_tableFilter == 'mine') return _isMyTable(t);
+      return true;
+    }).toList();
     final offset = _start < visibleTables.length ? _start : 0;
-    final occupiedCount = visibleTables.where((t) => t.hasOpenTab || t.floorStatus == 'Occupied').length;
+    final occupiedCount = takenCount;
     final activeWaiters = widget.snapshot.activeOrders
         .map((o) => o.waiterName.trim())
         .where((w) => w.isNotEmpty)
@@ -181,6 +209,46 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
 
           const SizedBox(height: 14),
 
+          // Status Legend + Quick Table Filters (All / Taken / Free / Mine)
+          if (!widget.bartenderCounterOnly) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ChoiceChip(
+                  selected: _tableFilter == 'all',
+                  onSelected: (_) => setState(() { _tableFilter = 'all'; _start = 0; }),
+                  label: Text('${sw ? 'Zote' : 'All'} (${allZoneTables.length})',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+                ChoiceChip(
+                  selected: _tableFilter == 'taken',
+                  onSelected: (_) => setState(() { _tableFilter = 'taken'; _start = 0; }),
+                  selectedColor: AppColors.primaryBlueTint,
+                  label: Text('${sw ? 'Zinazotumika' : 'Taken'} ($takenCount)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+                ChoiceChip(
+                  selected: _tableFilter == 'free',
+                  onSelected: (_) => setState(() { _tableFilter = 'free'; _start = 0; }),
+                  selectedColor: const Color(0xFFDCFCE7),
+                  label: Text('${sw ? 'Wazi' : 'Free'} ($freeCount)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+                if ((widget.currentUserName ?? '').trim().isNotEmpty)
+                  ChoiceChip(
+                    selected: _tableFilter == 'mine',
+                    onSelected: (_) => setState(() { _tableFilter = 'mine'; _start = 0; }),
+                    selectedColor: const Color(0xFFFEF3C7),
+                    label: Text('${sw ? 'Meza Zangu' : 'My Tables'} ($myCount)',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+
           // Status Legend Strip (Crystal clear for any staff)
           Wrap(
             spacing: 16,
@@ -257,9 +325,19 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                   0,
                   (acc, o) => acc + o.balanceDueTzs,
                 ),
-                horizontal: !isWide,
+                horizontal: !isWide || widget.bartenderCounterOnly,
                 onTap: widget.onSelectBarCounter,
               );
+
+              // Bartender focuses strictly on the Bar Counter (Kaunta) without floor table clutter
+              if (widget.bartenderCounterOnly) {
+                return barStrip;
+              }
+
+              // Waiters see Floor Tables only (Bar Counter belongs to Bartenders)
+              if (!widget.showBarCounter) {
+                return tablesArea;
+              }
 
               if (isWide) {
                 return Row(
@@ -485,7 +563,10 @@ class _LeVeauTableSeatCard extends StatelessWidget {
                               ),
                             Text(
                               !needsService && table.activeTabs.isNotEmpty && table.activeTabs.first.waiterName.isNotEmpty
-                                  ? table.activeTabs.first.waiterName : statusText,
+                                  ? '👤 ${table.activeTabs.first.waiterName}'
+                                  : (!needsService && table.isCurrentlyLocked && (table.lockedByName ?? '').isNotEmpty
+                                      ? '🔒 ${table.lockedByName}'
+                                      : statusText),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

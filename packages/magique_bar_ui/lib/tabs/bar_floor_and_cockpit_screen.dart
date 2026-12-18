@@ -19,6 +19,9 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
   final bool canManageCatalog;
   final bool canPlaceOrder;
   final bool canCloseOrder;
+  final String? currentUserName;
+  final bool showBarCounter;
+  final bool bartenderCounterOnly;
   final Future<void> Function() onRefresh;
   final void Function(String message, {bool isError}) onNotify;
   final VoidCallback? onOrderSubmitted;
@@ -32,6 +35,9 @@ class BarFloorAndCockpitScreen extends StatefulWidget {
     this.canManageCatalog = false,
     this.canPlaceOrder = false,
     this.canCloseOrder = true,
+    this.currentUserName,
+    this.showBarCounter = true,
+    this.bartenderCounterOnly = false,
     required this.onRefresh,
     required this.onNotify,
     this.onOrderSubmitted,
@@ -582,6 +588,9 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         onSelectBarCounter: () => _openBarCounterInCockpit(takeaway: false),
         onNewQuickOrder: widget.canPlaceOrder ? () => _openBarCounterInCockpit(takeaway: false) : null,
         onToggleReserve: _toggleReservation,
+        currentUserName: widget.currentUserName,
+        showBarCounter: widget.showBarCounter,
+        bartenderCounterOnly: widget.bartenderCounterOnly,
       );
     }
 

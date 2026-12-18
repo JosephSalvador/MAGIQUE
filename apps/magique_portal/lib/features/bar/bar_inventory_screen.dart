@@ -266,6 +266,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               canCloseOrder: _isManagerOrStore ||
                   widget.state.currentRole == UserRole.barCashier ||
                   widget.state.currentRole == UserRole.barSupervisor,
+              currentUserName: widget.state.currentPersona.name,
+              showBarCounter: widget.state.currentRole != UserRole.waiterFloorStaff,
+              bartenderCounterOnly: widget.state.currentRole == UserRole.frontBarBartender,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )

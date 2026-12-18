@@ -383,6 +383,9 @@ class _PosShellState extends State<PosShell> {
                         widget.state.currentRole == UserRole.frontBarBartender,
                     canCloseOrder: _canManageShift ||
                         widget.state.currentRole == UserRole.barCashier,
+                    currentUserName: widget.state.currentPersona.name,
+                    showBarCounter: widget.state.currentRole != UserRole.waiterFloorStaff,
+                    bartenderCounterOnly: widget.state.currentRole == UserRole.frontBarBartender,
                     onRefresh: _loadWorkspace,
                     onNotify: _notify,
                     onOrderSubmitted: () {
