@@ -70,11 +70,23 @@ class AppSidebar extends StatelessWidget {
         canDispatch;
 
     // Bar Inventory privileges
-    final isBarManagerOrStore = persona.role == UserRole.mainStoreManager ||
-        persona.role == UserRole.barOperationsManager ||
+    final isBarVenueManager = persona.role == UserRole.barOperationsManager ||
         persona.isGroupOwner;
-    final canViewBarVariance = isBarManagerOrStore || persona.role == UserRole.inventoryAuditor;
-    final canConductBarAudit = isBarManagerOrStore || persona.role == UserRole.inventoryAuditor;
+    final isBarManagerOrStore = persona.role == UserRole.mainStoreManager ||
+        isBarVenueManager;
+    final canSuperviseBar = isBarVenueManager || persona.role == UserRole.barSupervisor;
+    final canViewBarVariance = canSuperviseBar ||
+        persona.role == UserRole.inventoryAuditor ||
+        persona.role == UserRole.managingDirector;
+    final canConductBarAudit = canSuperviseBar;
+    final canViewBarOrders = isBarManagerOrStore ||
+        persona.role == UserRole.barSupervisor ||
+        persona.role == UserRole.waiterFloorStaff ||
+        persona.role == UserRole.frontBarBartender;
+    final canViewBarCashier = canSuperviseBar || persona.role == UserRole.barCashier;
+    final canViewBarQueue = canSuperviseBar ||
+        persona.role == UserRole.frontBarBartender ||
+        persona.role == UserRole.kitchenChef;
 
     // Users & Access privileges
     final canViewUsers = persona.hasCapability(UserCapability.viewStaffList) || persona.isGroupOwner;
@@ -281,17 +293,17 @@ class AppSidebar extends StatelessWidget {
                       _SidebarSubItem(
                         index: 0,
                         label: state.isSwahili ? 'Oda' : 'Order',
-                        isVisible: true,
+                        isVisible: canViewBarOrders,
                       ),
                       _SidebarSubItem(
                         index: 1,
                         label: s.barCashierTab,
-                        isVisible: true,
+                        isVisible: canViewBarCashier,
                       ),
                       _SidebarSubItem(
                         index: 2,
                         label: state.isSwahili ? 'Foleni ya Baa' : 'Bar Queue',
-                        isVisible: true,
+                        isVisible: canViewBarQueue,
                       ),
                       _SidebarSubItem(
                         index: 3,
@@ -316,12 +328,12 @@ class AppSidebar extends StatelessWidget {
                       _SidebarSubItem(
                         index: 7,
                         label: s.barGuestsTab,
-                        isVisible: isBarManagerOrStore,
+                        isVisible: isBarVenueManager,
                       ),
                       _SidebarSubItem(
                         index: 8,
                         label: state.isSwahili ? 'Ukumbi & Kaunta' : 'Floor & Counters',
-                        isVisible: isBarManagerOrStore,
+                        isVisible: isBarVenueManager,
                       ),
                     ],
                   ),
