@@ -328,6 +328,46 @@ class _StockRestockTabState extends State<StockRestockTab> {
     );
   }
 
+  Future<void> _confirmHideFromPos(BarCatalogItem p) async {
+    final sw = widget.isSwahili;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(sw ? 'Ondoa "${p.name}" kwenye POS?' : 'Remove "${p.name}" from POS?'),
+        content: Text(
+          sw
+              ? 'Bidhaa hii haitaonekana tena kwenye skrini ya kuuzia ya POS wala menyu ya QR, lakini kumbukumbu za mauzo na stoo zitabaki salama.'
+              : 'This product will immediately disappear from the POS selling screen and Guest QR menu, while preserving all past sales and stock records.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(sw ? 'Ghairi' : 'Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerRed, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(sw ? 'Ondoa kwenye POS' : 'Remove from POS'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final res = await ApiService.setBarProductPosVisibility(p.id, isActive: false);
+    if (!mounted) return;
+    if (res['success'] == true) {
+      widget.onNotify(
+        sw ? '"${p.name}" imeondolewa kwenye POS' : '"${p.name}" removed from POS',
+      );
+      await widget.onRefresh();
+    } else {
+      widget.onNotify(
+        res['error']?.toString() ?? (sw ? 'Imeshindwa kuondoa bidhaa' : 'Failed to remove product'),
+        isError: true,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
@@ -643,9 +683,11 @@ class _StockRestockTabState extends State<StockRestockTab> {
               id: 'action',
               label: sw ? 'HATUA' : 'ACTION',
               cellBuilder: (ctx, p) {
-                if (p.isPortion) return const Text('—', style: TextStyle(color: AppColors.textMuted));
-                if (p.needsRestock) {
-                  return ElevatedButton(
+                Widget primaryBtn;
+                if (p.isPortion) {
+                  primaryBtn = const Text('—', style: TextStyle(color: AppColors.textMuted));
+                } else if (p.needsRestock) {
+                  primaryBtn = ElevatedButton(
                     onPressed: () => _requestRestockDialog(p),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryBlue,
@@ -655,24 +697,39 @@ class _StockRestockTabState extends State<StockRestockTab> {
                     ),
                     child: Text(sw ? 'Jaza Kaunta' : 'Restock', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   );
-                }
-                if (!widget.canManageGrnAndRestock) {
+                } else if (!widget.canManageGrnAndRestock) {
                   return const Text('—', style: TextStyle(color: AppColors.textMuted));
+                } else {
+                  primaryBtn = OutlinedButton(
+                    onPressed: () => BarReceiveStockTab.openReceivePanel(
+                      context: context,
+                      snapshot: widget.snapshot,
+                      businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
+                      isSwahili: sw,
+                      onRefresh: widget.onRefresh,
+                      onNotify: widget.onNotify,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      side: const BorderSide(color: AppColors.borderLight),
+                    ),
+                    child: Text(sw ? '+ Pokea' : '+ Receive', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  );
                 }
-                return OutlinedButton(
-                  onPressed: () => BarReceiveStockTab.openReceivePanel(
-                    context: context,
-                    snapshot: widget.snapshot,
-                    businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
-                    isSwahili: sw,
-                    onRefresh: widget.onRefresh,
-                    onNotify: widget.onNotify,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    side: const BorderSide(color: AppColors.borderLight),
-                  ),
-                  child: Text(sw ? '+ Pokea' : '+ Receive', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                if (!widget.canManageGrnAndRestock) return primaryBtn;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    primaryBtn,
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: sw ? 'Ondoa kwenye POS' : 'Remove from POS',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                      icon: const Icon(Icons.visibility_off_outlined, size: 17, color: AppColors.dangerRed),
+                      onPressed: () => _confirmHideFromPos(p),
+                    ),
+                  ],
                 );
               },
             ),

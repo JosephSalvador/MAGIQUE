@@ -89,6 +89,21 @@ public partial class BarController : ControllerBase
         return CreatedAtAction(nameof(GetProducts), new { businessUnitId = product.BusinessUnitId }, product);
     }
 
+    [HttpPatch("products/{id:guid}/pos-visibility")]
+    [HasPermission(Permissions.BarGrnManage)]
+    public async Task<IActionResult> SetProductPosVisibility(Guid id, [FromBody] SetBarProductPosVisibilityRequest request, CancellationToken ct)
+    {
+        var product = await _db.BarProducts.SingleOrDefaultAsync(p => p.Id == id && !p.IsDeleted, ct);
+        if (product == null) return NotFound(new { message = "Bar product not found." });
+
+        await ScopeAsync(product.BusinessUnitId);
+        product.IsActive = request.IsActive;
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+
+        return Ok(new { id = product.Id, name = product.Name, isActive = product.IsActive });
+    }
+
     [HttpPost("stations")]
     [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(BarStationDto), StatusCodes.Status201Created)]
@@ -591,6 +606,8 @@ public partial class BarController : ControllerBase
         return Ok(order);
     }
 }
+
+public record SetBarProductPosVisibilityRequest(bool IsActive);
 
 public record CreateBarProductRequest(
     Guid BusinessUnitId,

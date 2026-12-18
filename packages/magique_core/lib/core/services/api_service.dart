@@ -1684,6 +1684,25 @@ class ApiService {
 
   // --- Bar Inventory & Drink Recipes Endpoints ---
 
+  static Future<Map<String, dynamic>> setBarProductPosVisibility(
+    String productId, {
+    required bool isActive,
+  }) async {
+    try {
+      final response = await _authenticatedRequest(() => http.patch(
+            Uri.parse('$baseUrl/api/v1/bar/products/$productId/pos-visibility'),
+            headers: _headers(),
+            body: jsonEncode({'isActive': isActive}),
+          ).timeout(const Duration(seconds: 12)));
+      if (response.statusCode == 200) {
+        return {'success': true, 'data': jsonDecode(response.body)};
+      }
+      return {'success': false, 'error': _extractError(response, 'Failed to update product POS visibility')};
+    } catch (e) {
+      return {'success': false, 'error': 'Network error: $e'};
+    }
+  }
+
   static Future<List<Map<String, dynamic>>?> fetchBarProducts({String? businessUnitId}) async {
     try {
       final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';
