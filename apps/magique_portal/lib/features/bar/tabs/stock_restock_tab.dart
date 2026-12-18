@@ -328,6 +328,103 @@ class _StockRestockTabState extends State<StockRestockTab> {
     );
   }
 
+  Future<void> _openHiddenProductsDialog(String? buId) async {
+    final sw = widget.isSwahili;
+    List<Map<String, dynamic>> hidden = await ApiService.fetchHiddenBarProducts(businessUnitId: buId);
+    if (!mounted) return;
+    bool restoring = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Row(
+            children: [
+              const Icon(Icons.visibility_outlined, size: 20, color: AppColors.primaryBlue),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  sw ? 'Bidhaa Zilizofichwa (${hidden.length})' : 'Hidden Products (${hidden.length})',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: hidden.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      sw ? 'Hakuna bidhaa iliyofichwa kwenye POS.' : 'No hidden products found.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                  )
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: hidden.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final item = hidden[i];
+                        final id = item['id'].toString();
+                        final name = (item['name'] ?? '').toString();
+                        final cat = (item['category'] ?? '').toString();
+                        final price = (item['sellingPriceTzs'] as num?)?.toDouble() ?? 0;
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                          subtitle: Text('$cat · ${BarClassic.tzs(price)}', style: const TextStyle(fontSize: 12)),
+                          trailing: FilledButton.icon(
+                            onPressed: restoring
+                                ? null
+                                : () async {
+                                    setDlg(() => restoring = true);
+                                    final res = await ApiService.setBarProductPosVisibility(id, isActive: true);
+                                    if (!ctx.mounted) return;
+                                    if (res['success'] == true) {
+                                      setDlg(() {
+                                        hidden = hidden.where((e) => e['id'].toString() != id).toList();
+                                        restoring = false;
+                                      });
+                                      widget.onNotify(sw ? '$name imerudishwa kwenye POS' : '$name restored to POS');
+                                      await widget.onRefresh();
+                                    } else {
+                                      setDlg(() => restoring = false);
+                                      widget.onNotify(
+                                        res['error']?.toString() ?? (sw ? 'Imeshindikana kurudisha' : 'Restore failed'),
+                                        isError: true,
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.restore_rounded, size: 15),
+                            label: Text(sw ? 'Rudisha POS' : 'Restore', style: const TextStyle(fontSize: 12)),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.successGreen,
+                              foregroundColor: Colors.white,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(sw ? 'Funga' : 'Close')),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _confirmHideFromPos(BarCatalogItem p) async {
     final sw = widget.isSwahili;
     final confirmed = await showDialog<bool>(
@@ -552,6 +649,22 @@ class _StockRestockTabState extends State<StockRestockTab> {
           ],
         ),
         const SizedBox(height: AppSpacing.base),
+
+        if (widget.canManageGrnAndRestock)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: OutlinedButton.icon(
+                onPressed: () => _openHiddenProductsDialog(buId),
+                icon: const Icon(Icons.visibility_outlined, size: 16),
+                label: Text(
+                  sw ? 'Bidhaa Zilizofichwa (Rudisha POS)' : 'Hidden Products (Restore)',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
 
         if (widget.snapshot.products.isEmpty && widget.snapshot.stations.isEmpty) ...[
           BarStarterSetupCard(

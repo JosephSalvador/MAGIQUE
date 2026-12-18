@@ -89,6 +89,27 @@ public partial class BarController : ControllerBase
         return CreatedAtAction(nameof(GetProducts), new { businessUnitId = product.BusinessUnitId }, product);
     }
 
+    [HttpGet("products/hidden")]
+    [HasPermission(Permissions.BarGrnManage)]
+    public async Task<IActionResult> GetHiddenProducts([FromQuery] Guid? businessUnitId, CancellationToken ct)
+    {
+        var buId = await ScopeAsync(businessUnitId, allowGroup: true);
+        var hidden = await _db.BarProducts.AsNoTracking()
+            .Where(p => !p.IsActive && !p.IsDeleted && (!buId.HasValue || p.BusinessUnitId == buId.Value))
+            .OrderByDescending(p => p.UpdatedAt)
+            .Select(p => new
+            {
+                p.Id,
+                p.Name,
+                p.Category,
+                sellingPriceTzs = p.PriceTzs,
+                p.CostPriceTzs,
+                p.UpdatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(hidden);
+    }
+
     [HttpPatch("products/{id:guid}/pos-visibility")]
     [HasPermission(Permissions.BarGrnManage)]
     public async Task<IActionResult> SetProductPosVisibility(Guid id, [FromBody] SetBarProductPosVisibilityRequest request, CancellationToken ct)

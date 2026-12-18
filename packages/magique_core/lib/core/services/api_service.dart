@@ -1703,6 +1703,21 @@ class ApiService {
     }
   }
 
+  static Future<List<Map<String, dynamic>>> fetchHiddenBarProducts({String? businessUnitId}) async {
+    try {
+      final query = (businessUnitId != null && businessUnitId.isNotEmpty) ? '?businessUnitId=$businessUnitId' : '';
+      final response = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/products/hidden$query'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (response.statusCode == 200) {
+        return (jsonDecode(response.body) as List<dynamic>).cast<Map<String, dynamic>>();
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Atomically claims a short-lived (90s) lease on a table so two waiters cannot open the same table simultaneously.
   static Future<Map<String, dynamic>> claimBarTable(String tableId) async {
     try {
