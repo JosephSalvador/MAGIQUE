@@ -71,7 +71,7 @@ class AppSidebar extends StatelessWidget {
 
     // Bar Inventory privileges
     final isBarVenueManager = persona.role == UserRole.barOperationsManager ||
-        persona.isGroupOwner;
+        persona.role == UserRole.systemAdministrator;
     final isBarManagerOrStore = persona.role == UserRole.mainStoreManager ||
         isBarVenueManager;
     final canSuperviseBar = isBarVenueManager || persona.role == UserRole.barSupervisor;
