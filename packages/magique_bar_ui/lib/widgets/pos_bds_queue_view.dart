@@ -14,6 +14,7 @@ import '../bar_ui_kit.dart';
 /// Counter Drink & Kitchen Queue View.
 class PosBdsQueueView extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
+  final String? venueName;
   final bool isSwahili;
   final bool canAcceptRestockDelivery;
   final bool canRequestRestock;
@@ -25,6 +26,7 @@ class PosBdsQueueView extends StatefulWidget {
   const PosBdsQueueView({
     super.key,
     required this.snapshot,
+    this.venueName,
     required this.isSwahili,
     this.canAcceptRestockDelivery = false,
     this.canRequestRestock = false,
@@ -146,7 +148,7 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     try {
       final printer = await BarBill.stationPrinter(ticket.stationId);
       if (printer == null) throw StateError('Printer unavailable');
-      await BarBill.printStationTicket(ticket, printer);
+      await BarBill.printStationTicket(ticket, printer, venueName: widget.venueName);
       if (mounted) widget.onNotify(widget.isSwahili ? 'Oda imetumwa kwa printer.' : 'Ticket sent to printer.');
     } catch (_) {
       if (mounted) widget.onNotify(widget.isSwahili ? 'Kagua printer iliyowekwa kwenye POS.' : 'Check the POS printer setup.', isError: true);

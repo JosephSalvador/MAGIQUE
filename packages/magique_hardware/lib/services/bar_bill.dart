@@ -10,6 +10,13 @@ import 'package:magique_core/core/models/bar_models.dart';
 import 'workstation_hardware_store.dart';
 
 class BarBill {
+  static bool _isMagicalLounge(Object? venue) =>
+      venue.toString().trim().toLowerCase() == 'magical lounge';
+
+  static Future<pw.MemoryImage> _loungeLogo() async {
+    final asset = await rootBundle.load('packages/magique_hardware/assets/lounge.png');
+    return pw.MemoryImage(asset.buffer.asUint8List());
+  }
   static Future<void> testPrinter(Printer printer) async {
     final doc = pw.Document();
     final format = PdfPageFormat(80 * PdfPageFormat.mm, 70 * PdfPageFormat.mm);
@@ -28,14 +35,17 @@ class BarBill {
     return (await printers()).where((p) => p.url == route && p.isAvailable).firstOrNull;
   }
 
-  static Future<void> printStationTicket(BarStationTicketModel ticket, Printer printer) async {
+  static Future<void> printStationTicket(BarStationTicketModel ticket, Printer printer,
+      {String? venueName}) async {
     final doc = pw.Document();
+    final logo = _isMagicalLounge(venueName) ? await _loungeLogo() : null;
     final width = (await WorkstationHardwareStore.instance.load()).receiptPaperWidthMm;
     final format = PdfPageFormat(width * PdfPageFormat.mm,
         (65 + ticket.items.length * 12) * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
     doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
+        if (logo != null) pw.Center(child: pw.Image(logo, width: 46, height: 46)),
         pw.Text('ORDER / ODA', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
         pw.Text(ticket.stationName, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
         pw.Text('${ticket.orderNumber} · ${ticket.tableOrTabLabel}'),
@@ -97,7 +107,8 @@ class BarBill {
       void Function(PdfPageFormat)? measured}) async {
     final doc = pw.Document();
     final items = b['items'] as List;
-    final logo = b['magical'] == true
+    final magical = b['magical'] == true || _isMagicalLounge(b['venue']);
+    final logo = magical
         ? pw.MemoryImage((await rootBundle
                 .load('packages/magique_hardware/assets/lounge.png'))
             .buffer
@@ -131,7 +142,7 @@ class BarBill {
               else
                 label(b['venue'], bold: true, size: 12),
               if (copy > 0) label('COPY #$copy', bold: true, size: 12),
-              label(b['receipt'] == true ? (b['paid'] == true ? 'PAID / IMELIPWA' : 'PAYMENT RECEIVED / MALIPO YAMEPOKELEWA') : (b['paid'] == true ? 'PAID / IMELIPWA' : "CUSTOMER'S BILL"),
+              label(b['receipt'] == true ? 'PAYMENT RECEIPT / RISITI YA MALIPO' : "CUSTOMER'S BILL / BILI YA MTEJA",
                   bold: true, size: 11),
               if (b['amended'] == true)
                 label('ADJUSTED ORDER / ODA IMEREKEBISHWA', bold: true, size: 9),
@@ -152,7 +163,7 @@ class BarBill {
               line(),
               row('SUBTOTAL', money(b['total'])),
               if (b['receipt'] == true) ...[
-                row('PAID', '${money(b['paidAmount'] ?? 0)}', bold: true),
+                row('PAYMENT / MALIPO', '${money(b['paidAmount'] ?? 0)}', bold: true),
                 row('BALANCE', '${money(b['balance'])}/=', bold: true),
                 for (final p in (b['payments'] as List? ?? const []))
                   row(p['paymentMethod'].toString(), money(p['amountTzs']),
@@ -164,7 +175,7 @@ class BarBill {
               pw.SizedBox(height: 6),
               row('Note', '__________________________'),
               line(),
-              if (b['magical'] == true) ...[
+              if (magical) ...[
                 if (b['paid'] != true)
                   label('M-PESA   LIPA NAMBA 36201460', bold: true),
                 label('THE LOUNGE EXPERIENCE', bold: true, size: 8),

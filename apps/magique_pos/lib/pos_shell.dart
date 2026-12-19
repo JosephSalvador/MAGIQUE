@@ -26,6 +26,9 @@ class PosShell extends StatefulWidget {
 }
 
 class _PosShellState extends State<PosShell> {
+  String? get _printVenueName => widget.state.businessUnits
+      .where((b) => b.id == _snapshot.businessUnitId).firstOrNull?.name ??
+      widget.state.currentPersona.businessUnitName;
   bool _printingStationTickets = false;
 
   Future<void> _printStationTickets(BarWorkspaceSnapshot snapshot) async {
@@ -40,7 +43,7 @@ class _PosShellState extends State<PosShell> {
         if (printer == null) continue;
         if (!await ApiService.claimStationPrint(ticket.id)) continue;
         try {
-          await BarBill.printStationTicket(ticket, printer);
+          await BarBill.printStationTicket(ticket, printer, venueName: _printVenueName);
         } catch (_) {
           if (mounted) _notify('Check printer · ${ticket.ticketNumber}', isError: true);
         }
@@ -480,6 +483,7 @@ class _PosShellState extends State<PosShell> {
             padding: const EdgeInsets.all(14),
             child: PosBdsQueueView(
               snapshot: _snapshot,
+              venueName: _printVenueName,
               isSwahili: sw,
               canAcceptRestockDelivery: isBartender,
               canRequestRestock: isBartender ||
