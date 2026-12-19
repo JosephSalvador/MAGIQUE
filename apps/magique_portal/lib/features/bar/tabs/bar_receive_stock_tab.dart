@@ -55,9 +55,11 @@ class BarReceiveStockTab extends StatefulWidget {
     if (!context.mounted) return;
 
     String selectedSupplier = vendors.isNotEmpty
-        ? (vendors.first['name'] ?? 'Msambazaji wa Jumla (General Supplier)').toString()
+        ? (vendors.first['name'] ?? 'Msambazaji wa Jumla (General Supplier)')
+            .toString()
         : 'Msambazaji wa Jumla (General Supplier)';
     final receiptCtrl = TextEditingController();
+    final searchCtrl = TextEditingController();
     PickedSlipFile? slip;
     int step = 0;
     String? errorMsg;
@@ -86,7 +88,9 @@ class BarReceiveStockTab extends StatefulWidget {
           final availableToPick = stockItems.where((p) {
             if (lines.containsKey(p.id)) return false;
             if (itemSearch.trim().isEmpty) return true;
-            return p.name.toLowerCase().contains(itemSearch.trim().toLowerCase());
+            final query = itemSearch.trim().toLowerCase();
+            return p.name.toLowerCase().contains(query) ||
+                p.code.toLowerCase().contains(query);
           }).toList();
 
           return MagiqueStepFormScaffold(
@@ -140,6 +144,7 @@ class BarReceiveStockTab extends StatefulWidget {
               int okCount = 0;
               int totalBtl = 0;
               String? lastErr;
+              final savedIds = <String>[];
               for (final entry in validEntries) {
                 final prod = stockItems.firstWhere((p) => p.id == entry.key);
                 final res = await ApiService.submitBarGrn(
@@ -155,6 +160,7 @@ class BarReceiveStockTab extends StatefulWidget {
                   invoiceAttachmentDataUrl: slip?.dataUrl,
                 );
                 if (res['success'] == true) {
+                  savedIds.add(entry.key);
                   okCount++;
                   totalBtl += (entry.value.crates * prod.unitsPerCrate) +
                       entry.value.loose;
@@ -163,11 +169,23 @@ class BarReceiveStockTab extends StatefulWidget {
                 }
               }
 
-              setPanel(() => submitting = false);
+              setPanel(() {
+                submitting = false;
+                for (final id in savedIds) {
+                  lines.remove(id);
+                }
+              });
+              if (savedIds.isNotEmpty) await onRefresh();
+              if (savedIds.length != validEntries.length) {
+                setPanel(() => errorMsg = lastErr ??
+                    (sw
+                        ? 'Baadhi ya bidhaa hazikuhifadhiwa.'
+                        : 'Some items could not be saved.'));
+                return;
+              }
               if (okCount > 0) {
                 savedLinesCount = okCount;
                 savedTotalBottles = totalBtl;
-                await onRefresh();
                 setPanel(() => step = 2);
                 onNotify(sw
                     ? 'Mzigo wa bidhaa $okCount umehifadhiwa Stoo Kuu!'
@@ -299,8 +317,8 @@ class BarReceiveStockTab extends StatefulWidget {
                                           IconButton(
                                             visualDensity:
                                                 VisualDensity.compact,
-                                            onPressed: () => setPanel(() =>
-                                                lines.remove(entry.key)),
+                                            onPressed: () => setPanel(
+                                                () => lines.remove(entry.key)),
                                             icon: const Icon(
                                                 Icons.delete_outline_rounded,
                                                 size: 18,
@@ -313,12 +331,13 @@ class BarReceiveStockTab extends StatefulWidget {
                                         label: sw
                                             ? 'Idadi (${prod.unitType})'
                                             : 'Qty (${prod.unitType})',
-                                        value: (crates * prod.unitsPerCrate) + loose,
-                                        onChanged: (v) => setPanel(() =>
-                                            lines[prod.id] = (
-                                              crates: 0,
-                                              loose: v,
-                                            )),
+                                        value: (crates * prod.unitsPerCrate) +
+                                            loose,
+                                        onChanged: (v) =>
+                                            setPanel(() => lines[prod.id] = (
+                                                  crates: 0,
+                                                  loose: v,
+                                                )),
                                       ),
                                     ],
                                   ),
@@ -329,11 +348,12 @@ class BarReceiveStockTab extends StatefulWidget {
 
                           // Search & Tap to Add Delivered Item
                           TextField(
+                            controller: searchCtrl,
                             onChanged: (v) => setPanel(() => itemSearch = v),
                             decoration: InputDecoration(
                               hintText: sw
-                                  ? 'Tafuta bidhaa iliyofika kuiongeza...'
-                                  : 'Search delivered item to add...',
+                                  ? 'Tafuta bidhaa kwa jina au code...'
+                                  : 'Search product by name or code...',
                               prefixIcon:
                                   const Icon(Icons.search_rounded, size: 18),
                               isDense: true,
@@ -349,6 +369,8 @@ class BarReceiveStockTab extends StatefulWidget {
                                   crates: 0,
                                   loose: 1,
                                 );
+                                searchCtrl.clear();
+                                itemSearch = '';
                               }),
                               borderRadius: BorderRadius.circular(8),
                               child: Container(
@@ -387,8 +409,7 @@ class BarReceiveStockTab extends StatefulWidget {
                         ],
                       )
                     : MagiqueStepDoneView(
-                        title:
-                            sw ? 'Mzigo Umepokelewa!' : 'Delivery Recorded!',
+                        title: sw ? 'Mzigo Umepokelewa!' : 'Delivery Recorded!',
                         subtitle: sw
                             ? 'Stoo Kuu imesasishwa moja kwa moja.'
                             : 'Main Store stock updated.',
@@ -408,6 +429,7 @@ class BarReceiveStockTab extends StatefulWidget {
       ),
     );
     receiptCtrl.dispose();
+    searchCtrl.dispose();
   }
 
   static Widget _compactQtyBox({
@@ -536,8 +558,8 @@ class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
               iconColor: AppColors.successGreen,
               iconBg: AppColors.successBg,
               isSelected: _statusFilter == 'APPROVED',
-              onTap: () => setState(() =>
-                  _statusFilter = _statusFilter == 'APPROVED' ? 'ALL' : 'APPROVED'),
+              onTap: () => setState(() => _statusFilter =
+                  _statusFilter == 'APPROVED' ? 'ALL' : 'APPROVED'),
             ),
             MagiqueInteractiveKpiCard(
               label: sw ? 'Inasubiri Idhini' : 'Awaiting Approval',
@@ -546,8 +568,8 @@ class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
               iconColor: AppColors.warningAmber,
               iconBg: AppColors.warningBg,
               isSelected: _statusFilter == 'PENDING',
-              onTap: () => setState(() =>
-                  _statusFilter = _statusFilter == 'PENDING' ? 'ALL' : 'PENDING'),
+              onTap: () => setState(() => _statusFilter =
+                  _statusFilter == 'PENDING' ? 'ALL' : 'PENDING'),
             ),
           ],
         ),
@@ -565,7 +587,8 @@ class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
               g.supplierName.toLowerCase().contains(q) ||
               g.grnNumber.toLowerCase().contains(q) ||
               (g.supplierInvoiceRef ?? '').toLowerCase().contains(q),
-          emptyTitle: sw ? 'Hakuna mzigo uliopokelewa bado' : 'No deliveries yet',
+          emptyTitle:
+              sw ? 'Hakuna mzigo uliopokelewa bado' : 'No deliveries yet',
           emptySubtitle: sw
               ? 'Bonyeza "+ Pokea Mzigo" juu kulia kurekodi mzigo mpya.'
               : 'Click "+ Receive Stock" top right to record a delivery.',
@@ -655,8 +678,7 @@ class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
                       TextButton(
                         onPressed: () => _reviewReceipt(g, false),
                         child: Text(sw ? 'Kataa' : 'Reject',
-                            style:
-                                const TextStyle(color: AppColors.dangerRed)),
+                            style: const TextStyle(color: AppColors.dangerRed)),
                       ),
                       ElevatedButton(
                         onPressed: () => _reviewReceipt(g, true),
