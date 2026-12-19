@@ -682,6 +682,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
         });
       },
       onClear: () => setState(() => _cart.clear()),
+      onRemoveItem: (key) => setState(() => _cart.remove(key)),
       onPayAndPour: ([cash]) => _submitOrder(),
       onSendToTab: _submitOrder,
     );

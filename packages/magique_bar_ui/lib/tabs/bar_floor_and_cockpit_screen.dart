@@ -340,6 +340,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         });
       },
       onClear: () => setState(() => _cart.clear()),
+      onRemoveItem: (key) => setState(() => _cart.remove(key)),
       onPayAndPour: ([cash]) => _submitDraftToTab(),
       onSendToTab: _submitDraftToTab,
       isTakeaway: _isTakeaway,

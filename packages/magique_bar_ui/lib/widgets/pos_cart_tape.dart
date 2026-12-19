@@ -38,6 +38,7 @@ class PosCartTape extends StatelessWidget {
   final bool isSwahili;
   final bool submitting;
   final void Function(String key, int delta) onUpdateQty;
+  final void Function(String key)? onRemoveItem;
   final VoidCallback onClear;
   final void Function([double? cashGiven]) onPayAndPour;
   final VoidCallback onSendToTab;
@@ -58,6 +59,7 @@ class PosCartTape extends StatelessWidget {
     required this.isSwahili,
     required this.submitting,
     required this.onUpdateQty,
+    this.onRemoveItem,
     required this.onClear,
     required this.onPayAndPour,
     required this.onSendToTab,
@@ -175,22 +177,6 @@ class PosCartTape extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (cart.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: onClear,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                    alignment: Alignment.center,
-                    child: Tooltip(
-                      message: sw ? 'Futa cart' : 'Clear cart',
-                      child: const Icon(Icons.delete_outline, color: AppColors.dangerRed, size: 22),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
           Divider(height: 18, color: palette.border),
@@ -241,6 +227,11 @@ class PosCartTape extends StatelessWidget {
                                 item.label,
                                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.ink),
                               ),
+                            ),
+                            if (onRemoveItem != null) IconButton(
+                              tooltip: sw ? 'Ondoa bidhaa hii' : 'Remove this item',
+                              onPressed: submitting ? null : () => onRemoveItem!(item.key),
+                              icon: const Icon(Icons.delete_outline, color: AppColors.dangerRed),
                             ),
                             Text(
                               BarClassic.tzs(item.lineTotal),
