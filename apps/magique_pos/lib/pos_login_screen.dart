@@ -310,7 +310,18 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             widget.state.loginWithUserData(offline);
             return;
           }
-        } catch (_) { /* Expired or invalid offline authorization. */ }
+        } on StateError catch (e) {
+          if (!mounted) return;
+          setState(() {
+            _isLoading = false;
+            _pin = '';
+            _pinError = e.message == 'Incorrect PIN.'
+                ? (sw ? 'PIN si sahihi' : 'Incorrect PIN')
+                : (sw ? 'Ruhusa ya offline imeisha au PIN imefungwa. Unganisha mtandao.'
+                      : 'Offline access expired or PIN locked. Connect to refresh.');
+          });
+          return;
+        } catch (_) { /* Offline authorization unavailable. */ }
       }
 
       if (AppState.enableDemoMode && !ApiService.hasActiveSession) {
