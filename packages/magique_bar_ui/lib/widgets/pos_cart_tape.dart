@@ -184,13 +184,9 @@ class PosCartTape extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 48),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     alignment: Alignment.center,
-                    child: Text(
-                      sw ? 'Futa' : 'Clear',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.dangerRed,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Tooltip(
+                      message: sw ? 'Futa cart' : 'Clear cart',
+                      child: const Icon(Icons.delete_outline, color: AppColors.dangerRed, size: 22),
                     ),
                   ),
                 ),
