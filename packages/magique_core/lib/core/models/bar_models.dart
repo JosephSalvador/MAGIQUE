@@ -249,6 +249,7 @@ class BarCatalogItem {
   final String? allergenTags;
   final double salesScore;
   final bool isPopularQuickPick;
+  final int? availablePortions;
 
   BarCatalogItem({
     required this.id,
@@ -281,6 +282,7 @@ class BarCatalogItem {
     this.allergenTags,
     this.salesScore = 0,
     this.isPopularQuickPick = false,
+    this.availablePortions,
   });
 
   bool get isBottleAndTot => trackingMode == 'BottleAndTot';
@@ -291,7 +293,9 @@ class BarCatalogItem {
   /// units and no open spirit fraction left. Portion/service items are made to
   /// order and are never treated as out of stock here.
   bool get isOutOfStock =>
-      !isPortion && counterSealedUnits <= 0 && counterOpenFraction <= 0;
+      isPortion
+          ? availablePortions != null && availablePortions! <= 0
+          : counterSealedUnits <= 0 && counterOpenFraction <= 0;
 
   bool get supportsScale =>
       emptyBottleWeightGrams != null &&
@@ -348,6 +352,7 @@ class BarCatalogItem {
         allergenTags: j['allergenTags']?.toString(),
         salesScore: (j['salesScore'] as num?)?.toDouble() ?? 0,
         isPopularQuickPick: j['isPopularQuickPick'] == true,
+        availablePortions: (j['availablePortions'] as num?)?.toInt(),
       );
 }
 

@@ -97,7 +97,8 @@ public record BarCatalogItemDto(
     string? ImageUrl = null,
     string? AllergenTags = null,
     bool IsPopularQuickPick = false,
-    double SalesScore = 0
+    double SalesScore = 0,
+    int? AvailablePortions = null
 );
 
 public record BarGrnDto(
@@ -466,6 +467,11 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
         var balanceByProduct = balances
             .GroupBy(b => b.BarProductId)
             .ToDictionary(g => g.Key, g => g.ToList());
+        var portions = await _db.KitchenBatches.AsNoTracking()
+            .Where(b => !buId.HasValue || b.BusinessUnitId == buId.Value)
+            .GroupBy(b => b.BarProductId)
+            .Select(g => new { ProductId = g.Key, Remaining = g.Sum(b => b.RemainingPortions) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.Remaining, ct);
 
         // Aggregate in the database. Compare completed business days, keeping buttons stable during service.
         var end = DateTime.UtcNow.AddHours(-3).Date.AddHours(3);
@@ -524,7 +530,8 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                 p.RequiresEmptyBottleReturn, p.ImageUrl, p.AllergenTags, p.IsPopularQuickPick,
                 scores.TryGetValue((p.Id, p.DefaultStationId ?? Guid.Empty), out var stationScore)
                     ? stationScore
-                    : venueScores.GetValueOrDefault(p.Id, 0d));
+                    : venueScores.GetValueOrDefault(p.Id, 0d),
+                portions.TryGetValue(p.Id, out var remaining) ? remaining : null);
         }).ToList();
 
         var recipes = await _db.DrinkRecipes.AsNoTracking()
@@ -1330,6 +1337,8 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             i.UnitPriceTzs <= 0 || !stationMap.ContainsKey(i.BarStationId ?? Guid.Empty)))
             throw new InvalidOperationException("Check product prices and active counters.");
 
+        await BarStationStockHelper.ValidateOrderAvailabilityAsync(_db, newOrderItems, ct);
+
         var effectiveModes = await BarCounterRules.ModesAsync(_db, stations, ct);
         bool requiresPrepayment = newOrderItems.All(i =>
             effectiveModes[i.BarStationId!.Value] is BarPaymentMode.PayFirst or BarPaymentMode.DepositFirst);
@@ -1737,6 +1746,36 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
 
 internal static class BarStationStockHelper
 {
+    public static async Task ValidateOrderAvailabilityAsync(
+        IMagiqueDbContext db, List<BarOrderItem> items, CancellationToken ct)
+    {
+        foreach (var group in items.Where(i => i.BarProductId.HasValue)
+                     .GroupBy(i => new { ProductId = i.BarProductId!.Value, StationId = i.BarStationId!.Value }))
+        {
+            var product = await db.BarProducts.AsNoTracking().SingleAsync(p => p.Id == group.Key.ProductId, ct);
+            if (product.TrackingMode == BarProductTrackingMode.PortionOrService)
+            {
+                var batches = await db.KitchenBatches.AsNoTracking()
+                    .Where(b => b.BusinessUnitId == product.BusinessUnitId && b.BarProductId == product.Id)
+                    .Select(b => b.RemainingPortions).ToListAsync(ct);
+                if (batches.Count > 0 && batches.Sum() < group.Sum(i => i.Quantity))
+                    throw new InvalidOperationException($"Sahani za {product.Name} hazitoshi.");
+                continue;
+            }
+            var balance = await db.StationStockBalances.AsNoTracking().FirstOrDefaultAsync(
+                b => b.BarStationId == group.Key.StationId && b.BarProductId == product.Id, ct);
+            int sealedUnits = balance?.SealedUnits ?? product.FrontBarUnits;
+            decimal open = balance?.OpenFraction ?? (product.VolumeMl > 0
+                ? (decimal)product.FrontBarOpenMl / product.VolumeMl : 0m);
+            int whole = group.Where(i => i.SaleMode is not (BarOrderItemSaleMode.SingleTot or BarOrderItemSaleMode.DoubleTot))
+                .Sum(i => i.Quantity);
+            decimal tots = group.Sum(i => i.SaleMode == BarOrderItemSaleMode.SingleTot ? i.Quantity
+                : i.SaleMode == BarOrderItemSaleMode.DoubleTot ? 2 * i.Quantity : 0);
+            if (whole > sealedUnits || (sealedUnits - whole + open) * Math.Max(1, product.TotsPerBottle) + 0.0001m < tots)
+                throw new InvalidOperationException($"Stock haitoshi kwa {product.Name} kwenye kaunta.");
+        }
+    }
+
     private static bool IsKitchenFood(BarProduct product) =>
         product.Category.Equals("Food", StringComparison.OrdinalIgnoreCase) ||
         product.Category.Equals("Chipsi", StringComparison.OrdinalIgnoreCase) ||

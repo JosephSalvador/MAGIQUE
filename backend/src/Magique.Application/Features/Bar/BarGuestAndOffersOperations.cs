@@ -573,6 +573,10 @@ public class GetGuestHubQueryHandler : IRequestHandler<GetGuestHubQuery, GuestHu
         var balMap = balances
             .GroupBy(b => b.BarProductId)
             .ToDictionary(g => g.Key, g => g.ToList());
+        var portions = await _db.KitchenBatches.AsNoTracking().Where(b => b.BusinessUnitId == buId)
+            .GroupBy(b => b.BarProductId)
+            .Select(g => new { ProductId = g.Key, Remaining = g.Sum(b => b.RemainingPortions) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.Remaining, ct);
 
         var menu = products.Select(p =>
         {
@@ -583,12 +587,14 @@ public class GetGuestHubQueryHandler : IRequestHandler<GetGuestHubQuery, GuestHu
             decimal openFrac = prodBalances != null && prodBalances.Count > 0
                 ? prodBalances.Max(b => b.OpenFraction)
                 : 0m;
-            bool inStock = p.TrackingMode == BarProductTrackingMode.PortionOrService || sealedUnits > 0 || openFrac > 0;
+            bool inStock = p.TrackingMode == BarProductTrackingMode.PortionOrService
+                ? !portions.TryGetValue(p.Id, out var remaining) || remaining > 0
+                : sealedUnits > 0 || openFrac > 0;
             return new GuestMenuProductDto(
                 p.Id, p.Name, p.Category, p.PriceTzs,
                 p.AllowTotSale ? p.TotSellingPriceTzs : null,
                 p.AllowTotSale, inStock, p.IsPopularQuickPick, p.ImageUrl, p.AllergenTags);
-        }).ToList();
+        }).Where(p => p.IsInStock).ToList();
 
         var tableBills = new List<GuestBillDto>();
         if (table != null)

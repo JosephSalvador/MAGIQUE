@@ -851,6 +851,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
     final counters = widget.snapshot.stations;
     final selected = counters.any((s) => s.id == _quickStation) ? _quickStation : null;
     final ranked = widget.snapshot.products
+        .where((p) => !p.isOutOfStock)
         .where((p) => selected == null || p.defaultStationId == selected)
         .toList()
       ..sort((a, b) {
