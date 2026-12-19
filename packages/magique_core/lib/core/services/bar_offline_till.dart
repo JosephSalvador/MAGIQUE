@@ -107,6 +107,26 @@ class BarOfflineTill {
 
   final Map<String, String> _catalogHashes = {};
 
+  /// Download the current workspace and flush this terminal's pending journal.
+  Future<Map<String, dynamic>> prepareOffline(String unit) async {
+    _native();
+    if (!ApiService.hasActiveSession) throw StateError('Sign in online first.');
+    final workspace = await ApiService.fetchBarWorkspace(businessUnitId: unit);
+    if (workspace == null) throw StateError('Could not download the workspace.');
+    final synced = await sync();
+    final tills = (await contexts()).where((t) => t['unit'] == unit).toList();
+    final users = <String>{};
+    for (final t in tills) {
+      users.addAll(await staff(unit, t['station'] as String));
+    }
+    // Keep a terminal-local copy even before a till has been enrolled.
+    await storage.write(key: 'bar_prepared_${await deviceId()}_$unit', value: jsonEncode({
+      'savedUtc': DateTime.now().toUtc().toIso8601String(), 'workspace': workspace,
+    }));
+    await refreshCatalogs(unit, workspace);
+    return {'synced': synced, 'enrolled': users.length, 'tills': tills.length};
+  }
+
   /// Refresh only tills already enrolled for this business unit.
   Future<void> refreshCatalogs(String unit, Map<String, dynamic> workspace) async {
     if (kIsWeb) return;

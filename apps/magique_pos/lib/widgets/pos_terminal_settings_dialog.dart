@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/magique_core.dart';
+import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_ui/magique_ui.dart';
 import '../pos_brand_theme.dart';
 
@@ -30,6 +31,30 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
   late bool _lockAfterOrder;
   bool _saving = false;
   bool _updatingApp = false;
+  bool _preparingOffline = false;
+
+  Future<void> _prepareOffline() async {
+    final unit = widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId ??
+        widget.state.currentPersona.businessUnitId;
+    final sw = widget.state.isSwahili;
+    if (unit == null || unit.isEmpty) {
+      AppToast.error(context, sw ? 'Chagua lounge kwanza' : 'Select a lounge first');
+      return;
+    }
+    setState(() => _preparingOffline = true);
+    try {
+      final result = await BarOfflineTill.instance.prepareOffline(unit);
+      if (!mounted) return;
+      final n = result['enrolled'];
+      AppToast.info(context, sw
+        ? 'Data imehifadhiwa. Wafanyakazi wa offline: $n. Hakiki usajili wao kabla ya kukata mtandao.'
+        : 'Data saved. Offline staff enrolled: $n. Verify enrollment before disconnecting.');
+    } catch (e) {
+      if (mounted) AppToast.error(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _preparingOffline = false);
+    }
+  }
 
   @override
   void initState() {
@@ -325,6 +350,11 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
                 ),
               ),
               const SizedBox(height: 14),
+              FilledButton.icon(onPressed: _preparingOffline ? null : _prepareOffline,
+                icon: _preparingOffline ? const SizedBox(width: 18, height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_sync_outlined),
+                label: Text(sw ? 'Andaa POS kwa offline' : 'Prepare POS for offline')),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   TextButton.icon(
