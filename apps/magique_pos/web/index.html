@@ -43,8 +43,17 @@
 
   <title>magique_pos</title>
   <link rel="manifest" href="manifest.json">
+<style>
+    #magique-loader { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:#101c30; color:#e6bf62; font:600 16px system-ui,sans-serif; z-index:9999; }
+    #magique-loader img { width:64px; height:64px; border-radius:14px; }
+    #magique-loader .spin { width:26px; height:26px; border:3px solid #394459; border-top-color:#e6bf62; border-radius:50%; animation:magique-spin .8s linear infinite; }
+    @keyframes magique-spin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion:reduce) { #magique-loader .spin { animation:none; } }
+  </style>
 </head>
 <body>
+<div id="magique-loader" role="status" aria-live="polite"><img src="favicon.png" alt=""><span>Magique Business OS</span><div class="spin"></div><span>Loading...</span></div>
+  <script>window.addEventListener('flutter-first-frame', function() { var el=document.getElementById('magique-loader'); if(el) el.remove(); }, {once:true});</script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
