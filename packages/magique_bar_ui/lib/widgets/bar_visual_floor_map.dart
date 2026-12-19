@@ -492,9 +492,10 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
+                        SizedBox(height: 440, child: GridView.builder(
+                          primary: false,
+                          cacheExtent: 220,
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: cols,
                             crossAxisSpacing: gap,
@@ -521,7 +522,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                                   : null,
                             );
                           },
-                        ),
+                        )),
                         if (pageCount > 1) ...[
                           const SizedBox(height: 16),
                           Text('${page + 1} / $pageCount', textAlign: TextAlign.center),
