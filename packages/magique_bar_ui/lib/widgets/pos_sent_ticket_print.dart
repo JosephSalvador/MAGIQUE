@@ -11,7 +11,7 @@ Future<void> printSentTickets(Map<String, dynamic> order, BarWorkspaceSnapshot p
     final ticket = BarStationTicketModel.fromJson(Map<String, dynamic>.from(raw));
     if (ticket.status != 'Queued' || (!local && !newIds.contains(ticket.id))) continue;
     final printer = await BarBill.stationPrinter(ticket.stationId);
-    if (printer == null) continue;
+    if (printer == null) throw StateError('No available printer configured for ${ticket.stationName}.');
     // Local tickets are already uniquely recorded in the terminal journal.
     if (order['localPending'] != true && !await ApiService.claimStationPrint(ticket.id)) continue;
     await BarBill.printStationTicket(ticket, printer, venueName: venueName);

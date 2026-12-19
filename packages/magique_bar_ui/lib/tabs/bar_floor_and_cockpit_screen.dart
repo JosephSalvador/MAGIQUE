@@ -567,8 +567,6 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     );
 
     if (!mounted) return;
-    setState(() => _submitting = false);
-
     if (res['success'] == true) {
       final ordNum = shortOrder(res['data']?['orderNumber']);
       try {
@@ -578,7 +576,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         if (mounted) widget.onNotify('Check printer', isError: true);
       }
       if (!mounted) return;
-      setState(() => _cart.clear());
+      setState(() { _cart.clear(); _submitting = false; });
       await widget.onRefresh();
       if (mounted) setState(() { _newTableOrder = false; _selectedOrderId = res['data']?['id']?.toString(); });
       widget.onNotify(widget.isSwahili
@@ -586,6 +584,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
           : 'Order sent ($ordNum)');
       widget.onOrderSubmitted?.call();
     } else {
+      setState(() => _submitting = false);
       widget.onNotify(
         res['error']?.toString() ??
             (widget.isSwahili ? 'Imeshindwa kutuma oda' : 'Order failed'),

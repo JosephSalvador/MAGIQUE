@@ -134,8 +134,6 @@ class _PosCountersTabState extends State<PosCountersTab> {
     );
 
     if (!mounted) return;
-    setState(() => _submitting = false);
-
     if (res['success'] == true) {
       final data = res['data'] as Map<String, dynamic>?;
       if (data != null) {
@@ -150,11 +148,13 @@ class _PosCountersTabState extends State<PosCountersTab> {
       setState(() {
         _cart.clear();
         _attachedGuest = null;
+        _submitting = false;
       });
       await widget.onRefresh();
       widget.onNotify(widget.isSwahili ? 'Oda imetumwa ($ordNum)' : 'Order sent ($ordNum)');
       widget.onOrderSubmitted?.call();
     } else {
+      setState(() => _submitting = false);
       widget.onNotify(
         res['error']?.toString() ?? (widget.isSwahili ? 'Imeshindwa kutuma' : 'Order failed'),
         isError: true,
