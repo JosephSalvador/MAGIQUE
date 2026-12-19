@@ -375,6 +375,11 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
                 icon: _preparingOffline ? const SizedBox(width: 18, height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_sync_outlined),
                 label: Text(sw ? 'Andaa POS kwa offline' : 'Prepare POS for offline')),
+              const SizedBox(height: 6),
+              Text(sw
+                ? 'Andaa mara moja ukiwa online. Data na ruhusa zitasasishwa kiotomatiki.'
+                : 'Prepare once while online. Data and authorizations refresh automatically.',
+                style: TextStyle(fontSize: 11, color: muted)),
               const SizedBox(height: 10),
               Row(
                 children: [

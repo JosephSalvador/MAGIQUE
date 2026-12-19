@@ -8,6 +8,7 @@ import 'package:pointycastle/export.dart' show Argon2BytesGenerator, Argon2Param
 
 import 'api_service.dart';
 import 'bar_offline_journal.dart';
+import 'bar_local_workspace.dart';
 
 // Run the same Argon2id parameters as the server away from the UI thread.
 Uint8List deriveBarPinHash(Map<String, String> input) {
@@ -28,6 +29,42 @@ class BarOfflineTill {
   final FlutterSecureStorage storage;
   BarOfflineTill({this.storage = const FlutterSecureStorage()});
   static final instance = BarOfflineTill();
+  bool localMode = false;
+  String? currentUser;
+  String? localUnit;
+  final Map<String, List<Map<String, dynamic>>> preparedRosters = {};
+  int rosterRevision = 0;
+  String? _pendingPin, _pendingCode, _pendingUser;
+  bool _restoringSession = false;
+  String? rejectedOnlineUser;
+
+  void forgetPendingLogin(String? user) {
+    if (_pendingUser == user) {
+      _pendingPin = null; _pendingCode = null; _pendingUser = null;
+    }
+  }
+
+  Future<void> restoreOnlineSession(String terminalCode, String? unit) async {
+    final user = _pendingUser, code = _pendingCode, pin = _pendingPin;
+    if (_restoringSession || user == null || code == null || pin == null || currentUser != user) return;
+    _restoringSession = true;
+    try {
+      final response = await ApiService.terminalPinLogin(employeeCodeOrEmail: code, pin: pin,
+        terminalCode: terminalCode, terminalBusinessUnitId: unit, applySession: false);
+      if (_pendingUser != user || currentUser != user) return;
+      if (response['success'] == true) {
+        final data = response['data'] as Map?;
+        final token = (data?['token'] ?? data?['accessToken'])?.toString();
+        if ((data?['user'] as Map?)?['id'] != user || token == null || token.isEmpty) return;
+        ApiService.setSessionTokens(accessToken: token, refreshToken: data?['refreshToken']?.toString(), userId: user);
+        forgetPendingLogin(user);
+      } else if (response['error']?.toString().startsWith('No internet connection') != true) {
+        ApiService.setOfflineIdentity(user);
+        rejectedOnlineUser = user;
+        forgetPendingLogin(user);
+      }
+    } finally { _restoringSession = false; }
+  }
   Future<void> _tail = Future.value();
   Future<BarOfflineJournal>? _journal;
 
@@ -68,10 +105,169 @@ class BarOfflineTill {
       if (!(await staff(unit, station)).contains(userId)) continue;
       await authenticate(unit, station, userId, pin);
       final profile = jsonDecode((await storage.read(key: 'bar_staff_${unit}_${station}_$userId'))!) as Map<String, dynamic>;
+      ApiService.setOfflineIdentity(userId);
+      // Kept only in memory until connectivity returns. Never written to disk.
+      _pendingUser = userId;
+      rejectedOnlineUser = null;
+      _pendingCode = profile['employeeCode']?.toString();
+      _pendingPin = pin;
       return {...user, 'role': profile['role'], 'businessUnitId': unit, 'scope': 'BusinessUnit',
         'additionalBusinessUnitIds': <String>[], 'pinResetDue': false, 'hasPin': true};
     }
     return null;
+  }
+
+  Future<Map<String, dynamic>> _sessionProfile(String unit, {String? pin, String? stationId}) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in to this terminal first.');
+    for (final context in (await contexts()).where((c) => c['unit'] == unit)) {
+      final station = context['station'] as String;
+      if (stationId != null && station != stationId) continue;
+      final raw = await storage.read(key: 'bar_staff_${unit}_${station}_$user');
+      if (raw == null) continue;
+      final profile = jsonDecode(raw) as Map<String, dynamic>;
+      if (!DateTime.now().toUtc().isBefore(DateTime.parse(profile['expiresUtc'] as String).toUtc())) continue;
+      if (pin != null) await authenticate(unit, station, user, pin);
+      return {...profile, 'station': station};
+    }
+    throw StateError('Offline authorization expired or unavailable. Connect and refresh.');
+  }
+
+  Future<Map<String, dynamic>?> cachedWorkspace(String unit) async {
+    if (kIsWeb) return null;
+    final context = (await contexts()).where((c) => c['unit'] == unit).firstOrNull;
+    if (context == null) return null;
+    final base = await catalog(unit, context['station'] as String);
+    if (base.isEmpty) return null;
+    return BarLocalWorkspace.project(base, await entries(), unit);
+  }
+
+  Future<Map<String, dynamic>> localOrder({
+    required String unit, required String? tableId, required String? label,
+    required String? mode, required List<Map<String, dynamic>> items, String? activeOrderId,
+  }) async {
+    final profile = await _sessionProfile(unit);
+    if (!const {'WaiterFloorStaff', 'FrontBarBartender'}.contains(profile['role'])) {
+      throw StateError('This role cannot place orders.');
+    }
+    final workspace = await cachedWorkspace(unit);
+    if (workspace == null) throw StateError('No cached workspace.');
+    if (activeOrderId != null) {
+      final existing = BarLocalWorkspace.rows(workspace['activeOrders'])
+          .where((o) => o['id'] == activeOrderId).firstOrNull;
+      if (existing == null || existing['waiterUserId'] != currentUser ||
+          existing['status'] != 'Open' || existing['paymentStatus'] == 'Paid' || existing['hasSplitBills'] == true) {
+        throw StateError('This bill cannot be amended on the cached workspace.');
+      }
+    }
+    BarLocalWorkspace.validateStock(workspace, items);
+    final orderId = activeOrderId ?? BarLocalWorkspace.id();
+    var paymentMode = mode ?? 'OpenTab';
+    final order = BarLocalWorkspace.order(workspace, orderId: orderId, label: label ?? 'Counter',
+      waiter: profile['name'].toString(), waiterId: currentUser, mode: paymentMode, items: items, tableId: tableId);
+    if (BarLocalWorkspace.rows(order['tickets']).every((t) => t['status'] == 'AwaitingPayment')) {
+      paymentMode = 'PayFirst';
+      order['paymentMode'] = paymentMode;
+      for (final ticket in (order['tickets'] as List).whereType<Map>()) { ticket['paymentMode'] = paymentMode; }
+    }
+    final previous = (await entries()).where((e) =>
+      e.payload['unit'] == unit && (e.payload['localOrder'] as Map?)?['id'] == orderId &&
+      e.payload['newLocalOrder'] == true).firstOrNull;
+    final store = await journal();
+    await store.append(verifiedGrant: profile['grant'] as String,
+      operation: paymentMode == 'PayFirst' ? 'CashOrder' : 'TabOrder',
+      clientId: activeOrderId == null ? orderId.replaceAll('-', '') : null,
+      payload: {'unit': unit, 'station': profile['station'], 'localUser': currentUser,
+        'items': items, 'venueTableId': tableId, 'label': label, 'localOrder': order,
+        'newLocalOrder': activeOrderId == null,
+        if (activeOrderId != null && previous == null) 'orderId': activeOrderId,
+        if (previous != null) 'orderRef': previous.id});
+    return order;
+  }
+
+  Future<Map<String, dynamic>> localPayment(String unit, String orderId, String pin,
+      double amount, String method) async {
+    if (method != 'Cash') throw StateError('Only cash can be confirmed without a connection.');
+    final profile = await _sessionProfile(unit, pin: pin);
+    if (profile['role'] != 'BarCashier') throw StateError('Cashier authorization required.');
+    final workspace = await cachedWorkspace(unit);
+    final order = BarLocalWorkspace.rows(workspace?['activeOrders']).where((o) => o['id'] == orderId).firstOrNull;
+    if (order == null || order['hasSplitBills'] == true || !amount.isFinite || amount <= 0 || amount > (order['balanceDueTzs'] as num)) {
+      throw StateError('Amount exceeds the cached balance.');
+    }
+    final local = (await entries()).where((e) =>
+      e.payload['unit'] == unit && (e.payload['localOrder'] as Map?)?['id'] == orderId &&
+      e.payload['newLocalOrder'] == true).firstOrNull;
+    await (await journal()).append(verifiedGrant: profile['grant'] as String, operation: 'OrderPayment',
+      payload: {'unit': unit, 'station': profile['station'], 'localUser': currentUser,
+        'localOrderId': orderId, 'amount': amount, 'paymentMethod': method,
+        if (local != null) 'orderRef': local.id else 'orderId': orderId});
+    final updated = await cachedWorkspace(unit);
+    return BarLocalWorkspace.rows(updated?['activeOrders']).firstWhere((o) => o['id'] == orderId);
+  }
+
+  Future<void> localIssue(String unit, String ticketId, String pin) async {
+    final workspace = await cachedWorkspace(unit);
+    final ticket = BarLocalWorkspace.rows(workspace?['stationTickets']).where((t) => t['id'] == ticketId).firstOrNull;
+    if (ticket == null || ticket['status'] != 'Queued') throw StateError('Ticket is unavailable.');
+    final station = ticket['barStationId'] as String;
+    final profile = await _sessionProfile(unit, pin: pin, stationId: station);
+    if (!const {'FrontBarBartender', 'KitchenChef'}.contains(profile['role'])) {
+      throw StateError('Station authorization required.');
+    }
+    final localOrder = (await entries()).where((e) =>
+      e.payload['unit'] == unit && (e.payload['localOrder'] as Map?)?['id'] == ticket['barOrderId'] &&
+      BarLocalWorkspace.rows((e.payload['localOrder'] as Map?)?['tickets']).any((t) => t['id'] == ticketId)).firstOrNull;
+    await (await journal()).append(verifiedGrant: profile['grant'] as String, operation: 'TicketIssue',
+      payload: {'unit': unit, 'station': station, 'localUser': currentUser, 'localTicketId': ticketId,
+        if (localOrder != null) 'ticketRef': ticketId.replaceAll('-', '') else 'ticketId': ticketId});
+  }
+
+  Future<Map<String, dynamic>> localCounter(String unit, String action, Map<String, dynamic> body) async {
+    if (action == 'till/receipt') {
+      final workspace = await cachedWorkspace(unit);
+      final order = BarLocalWorkspace.rows(workspace?['activeOrders'])
+          .where((o) => o['id'] == body['ticketId']).firstOrNull;
+      if (order == null) return {'error': 'Receipt unavailable.'};
+      final receipt = {
+        'number': order['orderNumber'], 'table': order['tableOrTabLabel'], 'waiter': order['waiterName'],
+        'time': DateTime.now().toUtc().toIso8601String(), 'sequence': 1,
+        'paid': order['paymentStatus'] == 'Paid', 'receipt': true, 'total': order['totalAmountTzs'],
+        'balance': order['balanceDueTzs'], 'paidAmount': order['paidAmountTzs'],
+        'payments': [{'paymentMethod': 'Cash', 'amountTzs': order['paidAmountTzs']}],
+        'items': [for (final item in BarLocalWorkspace.rows(order['items']))
+          {'qty': item['quantity'], 'name': item['itemName'], 'amount': item['lineTotalTzs']}],
+      };
+      return {'billSnapshot': jsonEncode(receipt)};
+    }
+    final station = body['stationId'] as String?;
+    if (station == null) return {'error': 'Select a counter.'};
+    final workspace = await cachedWorkspace(unit);
+    final tickets = BarLocalWorkspace.rows(workspace?['stationTickets'])
+        .where((t) => t['barStationId'] == station && t['status'] == 'Queued').toList();
+    if (action == 'till/queue') {
+      return {'pending': [for (final t in tickets) {
+        'id': t['id'], 'prepPhase': t['prepPhase'], 'number': t['orderNumber'],
+        'table': t['tableOrTabLabel'], 'waiter': t['waiterName'],
+        'items': t['items'] ?? [], 'extra': false,
+      }], 'print': false};
+    }
+    if (action != 'till/accept' && action != 'till/ready') return {'error': 'This action requires a connection.'};
+    final ticket = tickets.where((t) => t['id'] == body['ticketId']).firstOrNull;
+    if (ticket == null || ticket['prepPhase'] != (action == 'till/accept' ? null : 'Preparing')) {
+      return {'error': 'Ticket state has changed.'};
+    }
+    final profile = await _sessionProfile(unit, stationId: station);
+    if (!const {'FrontBarBartender', 'KitchenChef'}.contains(profile['role'])) {
+      return {'error': 'Station authorization required.'};
+    }
+    final local = (await entries()).where((e) => e.payload['unit'] == unit &&
+      BarLocalWorkspace.rows((e.payload['localOrder'] as Map?)?['tickets']).any((t) => t['id'] == ticket['id'])).firstOrNull;
+    await (await journal()).append(verifiedGrant: profile['grant'] as String, operation: 'TicketPhase',
+      payload: {'unit': unit, 'station': station, 'localUser': currentUser, 'localTicketId': ticket['id'],
+        'phase': action == 'till/accept' ? 'Preparing' : 'Ready',
+        if (local != null) 'ticketRef': (ticket['id'] as String).replaceAll('-', '') else 'ticketId': ticket['id']});
+    return {'success': true};
   }
 
   Future<String> deviceId() => _serial(() async {
@@ -135,6 +331,13 @@ class BarOfflineTill {
     }
     final response = await ApiService.barOfflinePost('offline-prepare/$unit',
       {'deviceId': device, 'verifierKey': verifierKey, 'pin': pin});
+    final result = await _saveProfiles(unit, workspace, response);
+    await storage.write(key: 'bar_prepared_unit_$unit', value: 'true');
+    return result;
+  }
+
+  Future<Map<String, dynamic>> _saveProfiles(String unit, Map<String, dynamic> workspace,
+      Map<String, dynamic> response) async {
     final station = response['stationId'] as String?;
     final profiles = response['profiles'] as List?;
     if (station == null || profiles == null) {
@@ -148,8 +351,13 @@ class BarOfflineTill {
       final destination = profile['stationId'] as String;
       users.add(user);
       (byStation[destination] ??= <String>{}).add(user);
-      await storage.write(key: 'bar_staff_${unit}_${destination}_$user',
-        value: jsonEncode({...profile, 'argon2': true, 'failures': 0, 'lockedUntil': 0}));
+      final profileKey = 'bar_staff_${unit}_${destination}_$user';
+      final oldRaw = await storage.read(key: profileKey);
+      final old = oldRaw == null ? null : jsonDecode(oldRaw) as Map<String, dynamic>;
+      final samePin = old?['salt'] == profile['salt'] && old?['verifier'] == profile['verifier'];
+      await storage.write(key: profileKey,
+        value: jsonEncode({...profile, 'argon2': true, 'failures': samePin ? (old!['failures'] ?? 0) : 0,
+          'lockedUntil': samePin ? (old!['lockedUntil'] ?? 0) : 0}));
       await cacheLoginProfile(user, {
         'id': user, 'role': profile['role'], 'fullName': profile['name'],
         'initials': profile['initials'], 'email': profile['email'],
@@ -170,11 +378,7 @@ class BarOfflineTill {
       }
       await storage.write(key: 'bar_catalog_${unit}_${entry.key}', value: jsonEncode(workspace));
     }
-    final synced = await sync();
     // Keep a terminal-local copy even before a till has been enrolled.
-    await storage.write(key: 'bar_prepared_${await deviceId()}_$unit', value: jsonEncode({
-      'savedUtc': DateTime.now().toUtc().toIso8601String(), 'workspace': workspace,
-    }));
     await refreshCatalogs(unit, workspace);
     final roster = <String, Map<String, dynamic>>{};
     for (final item in profiles) {
@@ -185,9 +389,47 @@ class BarOfflineTill {
         'businessUnitId': unit, 'accountStatusName': 'Active',
       };
     }
-    return {'synced': synced, 'enrolled': users.length, 'tills': byStation.length,
-      'roster': roster.values.toList()};
+    final list = roster.values.toList();
+    preparedRosters[unit] = list;
+    rosterRevision++;
+    return {'enrolled': users.length, 'tills': byStation.length, 'roster': list};
   }
+
+  Future<void> refreshPrepared({bool force = false}) async {
+    if (kIsWeb || (!force && DateTime.now().difference(_lastRefresh) < _refreshDelay)) return;
+    _lastRefresh = DateTime.now();
+    _refreshDelay = const Duration(seconds: 30);
+    var success = true;
+    final keys = (await storage.readAll()).keys.where((k) => k.startsWith('bar_prepared_unit_')).toList();
+    for (final key in keys) {
+      final unit = key.substring('bar_prepared_unit_'.length);
+      final verifierKey = await storage.read(key: 'bar_pin_verifier_key');
+      if (verifierKey == null) continue;
+      final response = await ApiService.barOfflinePost('offline-refresh/$unit',
+        {'deviceId': await deviceId(), 'verifierKey': verifierKey});
+      if (response['statusCode'] == 401 || response['statusCode'] == 403) {
+        for (final context in (await contexts()).where((c) => c['unit'] == unit)) {
+          final station = context['station'] as String;
+          for (final user in await staff(unit, station)) {
+            final profileKey = 'bar_staff_${unit}_${station}_$user';
+            final raw = await storage.read(key: profileKey);
+            if (raw != null && (jsonDecode(raw) as Map)['argon2'] == true) {
+              await storage.delete(key: profileKey);
+            }
+          }
+        }
+        await storage.delete(key: key);
+        if (localMode) rejectedOnlineUser = currentUser;
+        continue;
+      }
+      final workspace = response['workspace'];
+      if (response['profiles'] is! List || workspace is! Map) { success = false; continue; }
+      await _saveProfiles(unit, Map<String, dynamic>.from(workspace), response);
+    }
+    if (success) _refreshDelay = const Duration(minutes: 5);
+  }
+  DateTime _lastRefresh = DateTime.fromMillisecondsSinceEpoch(0);
+  Duration _refreshDelay = Duration.zero;
 
   /// Refresh only tills already enrolled for this business unit.
   Future<void> refreshCatalogs(String unit, Map<String, dynamic> workspace) async {
@@ -281,7 +523,13 @@ class BarOfflineTill {
   Future<int> sync() {
     final active = _syncInFlight;
     if (active != null) return active;
-    final work = _syncJournal();
+    final work = () async {
+      final count = await _syncJournal();
+      if (count > 0) {
+        try { await refreshPrepared(force: true); } catch (_) {}
+      }
+      return count;
+    }();
     _syncInFlight = work;
     return work.whenComplete(() => _syncInFlight = null);
   }
@@ -295,6 +543,15 @@ class BarOfflineTill {
       payload.remove('station');
       payload.remove('localUser');
       payload.remove('localTotal');
+      final localOrder = payload['localOrder'] as Map?;
+      if (localOrder != null) {
+        payload['localTickets'] = [for (final ticket in BarLocalWorkspace.rows(localOrder['tickets']))
+          {'id': (ticket['id'] as String).replaceAll('-', ''), 'stationId': ticket['barStationId']}];
+      }
+      payload.remove('localOrder');
+      payload.remove('newLocalOrder');
+      payload.remove('localOrderId');
+      payload.remove('localTicketId');
       final result = await ApiService.barOfflinePost('offline-journal/$unit', [{
         ...payload, 'id': entry.id, 'grant': entry.grant, 'operation': entry.operation,
         'occurredUtc': entry.occurredUtc.toIso8601String(),

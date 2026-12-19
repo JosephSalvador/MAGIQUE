@@ -131,8 +131,9 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     if (_submitting) return;
     final sw = widget.isSwahili;
     final amt = double.tryParse(_amtCtrl.text.trim()) ?? double.nan;
-    if (_method != 'Cash' && _referenceForm.currentState?.validate() != true)
+    if (_method != 'Cash' && _referenceForm.currentState?.validate() != true) {
       return;
+    }
     if (amt > _balanceDue) {
       setState(() => _error = sw
           ? 'Kiasi kimezidi deni. Salio ni ${BarClassic.tzs(_balanceDue)}.'
@@ -194,6 +195,22 @@ class _PosCashierPaymentDialogState extends State<PosCashierPaymentDialog> {
     if (res['success'] == true) {
       Navigator.pop(context);
       widget.onSuccess();
+      final local = res['data'];
+      if (local is Map && local['localPending'] == true && local['paymentStatus'] == 'Paid' && BarBill.windows) {
+        final waiting = widget.order.tickets.where((t) => t.status == 'AwaitingPayment').map((t) => t.id).toSet();
+        for (final raw in (local['tickets'] as List? ?? []).whereType<Map>()) {
+          if (!waiting.contains(raw['id'])) continue;
+          try {
+            final ticket = BarStationTicketModel.fromJson(Map<String, dynamic>.from(raw));
+            final printer = await BarBill.stationPrinter(ticket.stationId);
+            if (printer == null) throw StateError('Printer unavailable');
+            await BarBill.printStationTicket(ticket, printer);
+          } catch (_) {
+            widget.onNotify(sw ? 'Malipo yamehifadhiwa. Kagua printa ya kaunta.'
+                : 'Payment saved. Check the counter printer.', isError: true);
+          }
+        }
+      }
       if (widget.businessUnitId != null &&
           BarBill.windows) {
         final receipt = await ApiService.barControls(widget.businessUnitId!,

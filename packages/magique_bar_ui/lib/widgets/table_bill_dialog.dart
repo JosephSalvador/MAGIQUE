@@ -30,6 +30,10 @@ class _TableBillDialogState extends State<TableBillDialog> {
   @override
   void initState() { super.initState(); _load(); }
   Future<void> _load() async {
+    if (ApiService.usingLocalBarWorkspace) {
+      if (mounted) setState(() { loading = false; venueName = null; bills = []; });
+      return;
+    }
     final result = await ApiService.splitBills(widget.order.id);
     if (!mounted) return;
     setState(() { loading = false; error = result['error']?.toString(); venueName = result['venue']?.toString(); bills = (result['bills'] as List? ?? []).cast<Map<String, dynamic>>(); });
@@ -142,7 +146,9 @@ class _TableBillDialogState extends State<TableBillDialog> {
           Text(BarClassic.tzs(widget.order.balanceDueTzs), style: Theme.of(context).textTheme.titleLarge),
           if (widget.order.paidAmountTzs == 0 && items.isNotEmpty)
             PopupMenuButton<String>(enabled: !busy, onSelected: (_) => _start(),
-              itemBuilder: (_) => [PopupMenuItem(value: 'split', child: Text(t('Gawa bili', 'Split bill')))]),
+              itemBuilder: (_) => [PopupMenuItem(value: 'split', enabled: !ApiService.usingLocalBarWorkspace,
+                child: Text(ApiService.usingLocalBarWorkspace
+                  ? t('Gawa bili ukiwa online', 'Split bill requires connection') : t('Gawa bili', 'Split bill')))]),
         ] else ...[
           for (final bill in bills) ListTile(contentPadding: EdgeInsets.zero,
             title: Text(bill['label'].toString()),

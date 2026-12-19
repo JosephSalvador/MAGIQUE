@@ -33,7 +33,6 @@ public partial class BarController
         var stations = await _db.BarStations.AsNoTracking().Where(s => s.BusinessUnitId == unit && s.IsActive)
             .OrderBy(s => s.Code).ToListAsync(ct);
         if (stations.Count == 0) return BadRequest(new { error = "Configure a station first." });
-        var station = stations[0];
         var settingKey = "offline-terminal-" + request.DeviceId;
         var setting = await _db.SystemSettings.SingleOrDefaultAsync(s => s.BusinessUnitId == unit && s.Key == settingKey, ct);
         if (setting == null)
@@ -41,14 +40,45 @@ public partial class BarController
             setting = new SystemSetting { BusinessUnitId = unit, Key = settingKey, Category = "BarOffline" };
             _db.SystemSettings.Add(setting);
         }
-        setting.Value = "enabled";
+        setting.Value = Convert.ToHexString(SHA256.HashData(key));
         setting.UpdatedByUserId = GetCurrentUserId();
         setting.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        return await BuildOfflineProfiles(unit, request.DeviceId, key, stations, ct);
+    }
+
+    [HttpPost("offline-refresh/{unit:guid}")]
+    [AllowAnonymous]
+    [EnableRateLimiting("OfflineJournalRateLimit")]
+    public async Task<IActionResult> RefreshOffline(Guid unit, [FromBody] BarOfflineRefreshRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 80 ||
+            !request.DeviceId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ||
+            string.IsNullOrWhiteSpace(request.VerifierKey)) return Unauthorized();
+        byte[] key;
+        try { key = Convert.FromBase64String(request.VerifierKey); }
+        catch (FormatException) { return Unauthorized(); }
+        if (key.Length != 32) return Unauthorized();
+        var keyHash = Convert.ToHexString(SHA256.HashData(key));
+        var settingKey = "offline-terminal-" + request.DeviceId;
+        var stored = await _db.SystemSettings.AsNoTracking().Where(s => s.BusinessUnitId == unit && s.Key == settingKey)
+            .Select(s => s.Value).SingleOrDefaultAsync(ct);
+        if (stored == null || !CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(stored), System.Text.Encoding.UTF8.GetBytes(keyHash)))
+            return Unauthorized();
+        var stations = await _db.BarStations.AsNoTracking().Where(s => s.BusinessUnitId == unit && s.IsActive)
+            .OrderBy(s => s.Code).ToListAsync(ct);
+        if (stations.Count == 0) return BadRequest();
+        return await BuildOfflineProfiles(unit, request.DeviceId, key, stations, ct, includeWorkspace: true);
+    }
+
+    private async Task<IActionResult> BuildOfflineProfiles(Guid unit, string deviceId, byte[] key,
+        List<BarStation> stations, CancellationToken ct, bool includeWorkspace = false)
+    {
         var users = await _db.Users.AsNoTracking().Where(u => u.AccountStatus == AccountStatus.Active &&
             !u.IsLocked && !u.IsBarDutyBlocked && !u.PinResetDue && u.PinHash != "" && u.PinSalt != "").ToListAsync(ct);
         var now = DateTime.UtcNow;
-        var expires = now.AddHours(8);
+        var expires = now.AddDays(7);
         var signer = new BarOfflineGrantSigner(HttpContext.RequestServices.GetRequiredService<IConfiguration>());
         var profiles = new List<object>();
         foreach (var user in users.Where(u => u.Scope == UserScope.Global || u.GetAllBusinessUnitIds().Contains(unit)))
@@ -69,7 +99,7 @@ public partial class BarController
             foreach (var destination in destinations)
             {
                 var grant = signer.Sign(new BarOfflineGrant(user.Id, unit, destination.Id, Guid.Empty,
-                    request.DeviceId, role.ToString(), now, expires));
+                    deviceId, role.ToString(), now, expires));
                 profiles.Add(new { userId = user.Id, stationId = destination.Id, employeeCode = user.EmployeeCode,
                     name = user.FullName, initials = user.Initials, email = user.Email, department = user.Department,
                     role = role.ToString(), salt = user.PinSalt,
@@ -78,7 +108,8 @@ public partial class BarController
             CryptographicOperations.ZeroMemory(hash);
         }
         CryptographicOperations.ZeroMemory(key);
-        return Ok(new { stationId = station.Id, profiles });
+        var workspace = includeWorkspace ? await _mediator.Send(new GetBarWorkspaceQuery(unit), ct) : null;
+        return Ok(new { stationId = stations[0].Id, profiles, workspace });
     }
 
     [HttpPost("offline-grant/{unit:guid}")]
@@ -135,7 +166,7 @@ public partial class BarController
             var designated = services.GetRequiredService<IConfiguration>()[$"BarOffline:Devices:{grant.StationId}"];
             var settingKey = "offline-terminal-" + grant.DeviceId;
             var prepared = await _db.SystemSettings.AnyAsync(s => s.BusinessUnitId == unit &&
-                s.Key == settingKey && s.Value == "enabled", ct) &&
+                s.Key == settingKey && s.Value != "disabled", ct) &&
                 await _db.BarStations.AnyAsync(s => s.Id == grant.StationId && s.BusinessUnitId == unit && s.IsActive, ct);
             if (designated != grant.DeviceId && !prepared) return Forbid();
             if (grant.UnitId != unit || entry.OccurredUtc.Kind != DateTimeKind.Utc ||
@@ -171,13 +202,47 @@ public partial class BarController
             if (entry.Operation is "CashOrder" or "TabOrder" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
             {
                 if (entry.Items == null || entry.Items.Count == 0) return BadRequest();
+                Guid? existingId = null;
+                if (entry.OrderId.HasValue || entry.OrderRef != null)
+                    existingId = await ResolveJournalOrder(unit, grant, entry, ct);
+                var priorTickets = existingId.HasValue
+                    ? await _db.BarStationTickets.Where(t => t.BarOrderId == existingId.Value)
+                        .Select(t => t.Id).ToListAsync(ct)
+                    : new List<Guid>();
                 var created = await mediator.Send(new CreateBarOrderCommand(unit, entry.VenueTableId,
-                    entry.Label ?? "Offline counter", entry.Operation == "CashOrder" ? "PayFirst" : null, entry.Items, actor.Id), ct);
+                    entry.Label ?? "Offline counter", entry.Operation == "CashOrder" ? "PayFirst" : "OpenTab",
+                    entry.Items, actor.Id, existingId), ct);
                 if (entry.Operation == "TabOrder" && created.PaymentMode != "OpenTab")
                     return Conflict(new { error = "This table requires payment first." });
-                if (role == UserRole.FrontBarBartender && created.Tickets.Any(t => t.BarStationId != grant.StationId))
-                    return Conflict(new { error = "Order contains another counter's products." });
+                if (role == UserRole.FrontBarBartender)
+                {
+                    var ticketStations = created.Tickets.Select(t => t.BarStationId).Distinct().ToList();
+                    var allowed = grant.DutyId == Guid.Empty
+                        ? await _db.BarStations.CountAsync(s => ticketStations.Contains(s.Id) && s.BusinessUnitId == unit &&
+                            s.IsActive && s.StationType != BarStationType.Kitchen && s.StationType != BarStationType.Chipsi, ct) == ticketStations.Count
+                        : ticketStations.All(id => id == grant.StationId);
+                    if (!allowed) return Conflict(new { error = "Order contains another counter's products." });
+                }
+                foreach (var local in entry.LocalTickets ?? new List<BarJournalLocalTicket>())
+                {
+                    if (local.Id.Length != 32 || !local.Id.All(Uri.IsHexDigit)) return BadRequest();
+                    var match = created.Tickets.SingleOrDefault(t => t.BarStationId == local.StationId && !priorTickets.Contains(t.Id));
+                    if (match == null) return Conflict(new { error = "Local ticket could not be matched." });
+                    _db.BarOfflineSyncRecords.Add(new BarOfflineSyncRecord { BusinessUnitId = unit,
+                        StationId = grant.StationId, DeviceId = grant.DeviceId, ClientTransactionId = local.Id,
+                        OperationType = "LocalTicket", ResultEntityId = match.Id, ClientTimestampUtc = entry.OccurredUtc });
+                }
                 resultId = created.Id;
+            }
+            else if (entry.Operation == "OrderPayment" && role == UserRole.BarCashier)
+            {
+                var orderId = await ResolveJournalOrder(unit, grant, entry, ct);
+                if (entry.PaymentMethod != "Cash" || entry.Amount is null or <= 0 ||
+                    !await _db.BarOrders.AnyAsync(o => o.Id == orderId && o.BusinessUnitId == unit, ct))
+                    return BadRequest();
+                await mediator.Send(new RecordBarOrderPaymentCommand(orderId, entry.Amount.Value,
+                    "Cash", null, actor.Id, entry.Id), ct);
+                resultId = orderId;
             }
             else if (entry.Operation == "CashCollect" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
             {
@@ -236,14 +301,33 @@ public partial class BarController
                     entry.Amount ?? 0, entry.Allocations, ct);
                 resultId = batchId.Value;
             }
-            else if (entry.Operation == "TicketIssue" && role is UserRole.FrontBarBartender or UserRole.KitchenChef)
+            else if (entry.Operation == "TicketPhase" && role is UserRole.FrontBarBartender or UserRole.KitchenChef)
             {
-                var ticketId = entry.TicketId;
+                var ticketId = await ResolveLocalTicket(unit, grant, entry, ct);
                 if (!ticketId.HasValue)
                 {
                     var orderId = await ResolveJournalOrder(unit, grant, entry, ct);
                     ticketId = await _db.BarStationTickets.Where(t => t.BarOrderId == orderId &&
-                        t.BarStationId == grant.StationId).Select(t => (Guid?)t.Id).SingleOrDefaultAsync(ct);
+                        t.BarStationId == grant.StationId).OrderByDescending(t => t.CreatedAt)
+                        .Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+                }
+                var ticket = await _db.BarStationTickets.SingleOrDefaultAsync(t => t.Id == ticketId &&
+                    t.BusinessUnitId == unit && t.BarStationId == grant.StationId, ct);
+                if (ticket == null || ticket.Status != BarTicketStatus.Queued ||
+                    entry.Phase is not ("Preparing" or "Ready") ||
+                    ticket.PrepPhase != (entry.Phase == "Preparing" ? null : "Preparing")) return Conflict();
+                ticket.PrepPhase = entry.Phase;
+                resultId = ticket.Id;
+            }
+            else if (entry.Operation == "TicketIssue" && role is UserRole.FrontBarBartender or UserRole.KitchenChef)
+            {
+                var ticketId = await ResolveLocalTicket(unit, grant, entry, ct);
+                if (!ticketId.HasValue)
+                {
+                    var orderId = await ResolveJournalOrder(unit, grant, entry, ct);
+                    ticketId = await _db.BarStationTickets.Where(t => t.BarOrderId == orderId &&
+                        t.BarStationId == grant.StationId).OrderByDescending(t => t.CreatedAt)
+                        .Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
                 }
                 if (!ticketId.HasValue || !await _db.BarStationTickets.AnyAsync(t => t.Id == ticketId &&
                     t.BusinessUnitId == unit && t.BarStationId == grant.StationId, ct)) return Forbid();
@@ -265,20 +349,32 @@ public partial class BarController
     private async Task<Guid> ResolveJournalOrder(Guid unit, BarOfflineGrant grant, BarJournalReplayRequest entry, CancellationToken ct)
     {
         if (entry.OrderId.HasValue && await _db.BarOrders.AnyAsync(o => o.Id == entry.OrderId &&
-            o.BusinessUnitId == unit && o.Tickets.Any(t => t.BarStationId == grant.StationId), ct))
+            o.BusinessUnitId == unit && (grant.DutyId == Guid.Empty || o.Tickets.Any(t => t.BarStationId == grant.StationId)), ct))
             return entry.OrderId.Value;
         var record = await _db.BarOfflineSyncRecords.AsNoTracking().SingleOrDefaultAsync(r =>
             r.ClientTransactionId == entry.OrderRef && r.BusinessUnitId == unit &&
-            r.StationId == grant.StationId && r.DeviceId == grant.DeviceId &&
+            (grant.DutyId == Guid.Empty || r.StationId == grant.StationId) && r.DeviceId == grant.DeviceId &&
             (r.OperationType == "CashOrder" || r.OperationType == "TabOrder"), ct);
         return record?.ResultEntityId ?? throw new InvalidOperationException("Sync the order first.");
+    }
+
+    private async Task<Guid?> ResolveLocalTicket(Guid unit, BarOfflineGrant grant, BarJournalReplayRequest entry, CancellationToken ct)
+    {
+        if (entry.TicketId.HasValue) return entry.TicketId;
+        if (entry.TicketRef == null) return null;
+        return await _db.BarOfflineSyncRecords.Where(r => r.ClientTransactionId == entry.TicketRef &&
+            r.BusinessUnitId == unit && r.DeviceId == grant.DeviceId && r.OperationType == "LocalTicket")
+            .Select(r => r.ResultEntityId).SingleOrDefaultAsync(ct);
     }
 }
 
 public record BarOfflineGrantRequest(Guid StationId, string DeviceId, string Pin);
 public record BarOfflinePrepareRequest(string DeviceId, string VerifierKey, string Pin);
+public record BarOfflineRefreshRequest(string DeviceId, string VerifierKey);
+public record BarJournalLocalTicket(string Id, Guid StationId);
 public record BarJournalReplayRequest(string Id, string Grant, string Operation, DateTime OccurredUtc,
     List<CreateBarOrderItemInput>? Items = null, Guid? VenueTableId = null, string? Label = null,
     Guid? OrderId = null, string? OrderRef = null, decimal? Amount = null, Guid? TicketId = null,
     List<Guid>? LineIds = null, Guid? BatchId = null, Dictionary<Guid, decimal>? Allocations = null,
-    List<string>? LineRefs = null, string? BatchRef = null);
+    List<string>? LineRefs = null, string? BatchRef = null, string? PaymentMethod = null, string? Phase = null,
+    List<BarJournalLocalTicket>? LocalTickets = null, string? TicketRef = null);

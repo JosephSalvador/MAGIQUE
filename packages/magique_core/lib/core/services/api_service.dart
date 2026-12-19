@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/app_release_models.dart';
+import 'bar_offline_till.dart';
 
 class ApiService {
+  static bool get usingLocalBarWorkspace => BarOfflineTill.instance.localMode;
   static Future<Map<String, dynamic>> verifyTerminalPrinter(String venue, String pin, String? station) async {
     try {
       final result = await _authenticatedRequest(() => http.post(
@@ -15,6 +17,7 @@ class ApiService {
     } catch (_) { return {'error': 'Network unavailable.'}; }
   }
   static Future<Map<String, dynamic>> splitBills(String order, {String? action, Object? body, bool remove = false}) async {
+    if (usingLocalBarWorkspace) return {'error': 'Split bills require a connection.'};
     final url = Uri.parse('$baseUrl/api/v1/bar/orders/$order/splits${action == null ? '' : '/$action'}');
     try {
       final response = await _authenticatedRequest(() => (remove
@@ -50,17 +53,18 @@ class ApiService {
   static Future<Map<String, dynamic>> barOfflinePost(
     String path, Object body,
   ) async {
-    if (!RegExp(r'^offline-(grant|journal|prepare)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
+    if (!RegExp(r'^offline-(grant|journal|prepare|refresh)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
       throw ArgumentError('Invalid offline endpoint');
     }
     try {
-      final journal = path.startsWith('offline-journal/');
+      final journal = path.startsWith('offline-journal/') || path.startsWith('offline-refresh/');
       Future<http.Response> send() => http.post(
         Uri.parse('$baseUrl/api/v1/bar/$path'), headers: _headers(requiresAuth: !journal), body: jsonEncode(body),
       ).timeout(const Duration(seconds: 20));
       final response = journal ? await send() : await _authenticatedRequest(send);
       if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
-      return {'error': _extractError(response, 'Offline authorization or sync failed.')};
+      return {'error': _extractError(response, 'Offline authorization or sync failed.'),
+        'statusCode': response.statusCode};
     } catch (_) {
       return {'error': 'Network unavailable. Keep the journal and retry.'};
     }
@@ -114,6 +118,11 @@ class ApiService {
     _refreshToken = null;
     _currentUserId = null;
     _inFlightRefresh = null;
+  }
+
+  static void setOfflineIdentity(String userId) {
+    clearAuthToken();
+    _currentUserId = userId;
   }
 
   static Map<String, String> _headers({bool requiresAuth = true}) {
@@ -354,6 +363,7 @@ class ApiService {
     String? selectedRole,
     String? terminalBusinessUnitId,
     String? terminalDeviceToken,
+    bool applySession = true,
   }) async {
     try {
       final payload = <String, dynamic>{
@@ -382,7 +392,7 @@ class ApiService {
         final refresh = data['refreshToken']?.toString();
         final user = data['user'] as Map<String, dynamic>?;
         final userId = user?['id']?.toString();
-        if (token != null && token.isNotEmpty) {
+        if (applySession && token != null && token.isNotEmpty) {
           setSessionTokens(accessToken: token, refreshToken: refresh, userId: userId);
         }
         return {'success': true, 'data': data};
@@ -1763,6 +1773,7 @@ class ApiService {
 
   /// Atomically claims a short-lived (90s) lease on a table so two waiters cannot open the same table simultaneously.
   static Future<Map<String, dynamic>> claimBarTable(String tableId) async {
+    if (BarOfflineTill.instance.localMode) return {'success': true};
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/tables/$tableId/claim'),
@@ -1783,6 +1794,7 @@ class ApiService {
 
   /// Releases the current waiter's claim lease on a table when backing out without placing an order.
   static Future<void> releaseBarTableClaim(String tableId) async {
+    if (BarOfflineTill.instance.localMode) return;
     try {
       await _authenticatedRequest(() => http.delete(
             Uri.parse('$baseUrl/api/v1/bar/tables/$tableId/claim'),
@@ -2499,6 +2511,15 @@ class ApiService {
     String? activeOrderId,
     String? barGuestProfileId,
   }) async {
+    if (BarOfflineTill.instance.localMode) {
+      try {
+        final data = await BarOfflineTill.instance.localOrder(
+          unit: businessUnitId ?? BarOfflineTill.instance.localUnit ?? '',
+          tableId: venueTableId, label: tableOrTabLabel, mode: paymentModeOverride,
+          items: items, activeOrderId: activeOrderId);
+        return {'success': true, 'data': data};
+      } catch (e) { return {'success': false, 'error': e.toString()}; }
+    }
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/orders'),
@@ -2523,6 +2544,11 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> barControls(String venue, {String? action, Map<String,dynamic>? body}) async {
+    if (BarOfflineTill.instance.localMode && action != null && action.startsWith('till/')) {
+      try { return await BarOfflineTill.instance.localCounter(venue, action, body ?? {}); }
+      catch (e) { return {'error': e.toString()}; }
+    }
+    if (usingLocalBarWorkspace) return {'error': 'This action requires a connection.'};
     final url = Uri.parse('$baseUrl/api/v1/bar/controls/$venue${action == null ? '' : '/$action'}');
     try {
       final result = await _authenticatedRequest(() => (action == null
@@ -2551,6 +2577,13 @@ class ApiService {
     required String paymentMethod,
     String? referenceCode,
   }) async {
+    if (BarOfflineTill.instance.localMode) {
+      try {
+        final data = await BarOfflineTill.instance.localPayment(
+          BarOfflineTill.instance.localUnit ?? '', orderId, pin, amountTzs, paymentMethod);
+        return {'success': true, 'data': data};
+      } catch (e) { return {'success': false, 'error': e.toString()}; }
+    }
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/payments'),
@@ -2629,6 +2662,12 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> issueBarStationTicket({required String pin, required String ticketId}) async {
+    if (BarOfflineTill.instance.localMode) {
+      try {
+        await BarOfflineTill.instance.localIssue(BarOfflineTill.instance.localUnit ?? '', ticketId, pin);
+        return {'success': true};
+      } catch (e) { return {'success': false, 'error': e.toString()}; }
+    }
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/tickets/$ticketId/issue'),

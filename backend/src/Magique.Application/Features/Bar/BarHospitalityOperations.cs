@@ -154,7 +154,8 @@ public record BarOrderItemDto(
     string? AmendmentReason = null,
     Guid? AmendmentApprovedByUserId = null,
     DateTime? AmendedAtUtc = null,
-    string? AmendmentDisposition = null
+    string? AmendmentDisposition = null,
+    Guid? BarProductId = null
 );
 
 public record BarStationTicketDto(
@@ -192,7 +193,9 @@ public record BarOrderDto(
     Guid? VenueTableId = null,
     Guid? BarGuestProfileId = null,
     string? AppliedVoucherCode = null,
-    decimal DiscountTzs = 0m
+    decimal DiscountTzs = 0m,
+    Guid? WaiterUserId = null,
+    bool HasSplitBills = false
 );
 
 public record BarBreakageDto(
@@ -584,9 +587,12 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                 i.Id, i.BarStationId,
                 i.BarStationId.HasValue && stationMap.TryGetValue(i.BarStationId.Value, out var st) ? st.Name : "General",
                 i.BarStationTicketId, i.SaleMode.ToString(), i.ItemName, i.Quantity,
-                i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided
+                i.UnitPriceTzs, i.LineTotalTzs, i.IsVoided, BarProductId: i.BarProductId
             )).ToList();
 
+        var orderIds = openOrders.Select(o => o.Id).ToList();
+        var splitOrderIds = (await _db.BarSplitBills.AsNoTracking()
+            .Where(b => orderIds.Contains(b.BarOrderId)).Select(b => b.BarOrderId).Distinct().ToListAsync(ct)).ToHashSet();
         var allTicketDtos = new List<BarStationTicketDto>();
         var orderDtos = openOrders.Select(o =>
         {
@@ -610,7 +616,8 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                 o.PaymentMode.ToString(), o.PaymentStatus.ToString(), o.Status.ToString(),
                 o.TotalAmountTzs, o.PaidAmountTzs, Math.Max(0m, o.TotalAmountTzs - o.DiscountTzs - o.PaidAmountTzs),
                 o.CreatedAt, MapOrderItems(o.Items), ticketDtos,
-                o.VenueTableId, o.BarGuestProfileId, o.AppliedVoucherCode, o.DiscountTzs);
+                o.VenueTableId, o.BarGuestProfileId, o.AppliedVoucherCode, o.DiscountTzs,
+                o.WaiterUserId, splitOrderIds.Contains(o.Id));
         }).ToList();
 
         var breakages = await _db.BarBreakageRecords.AsNoTracking()

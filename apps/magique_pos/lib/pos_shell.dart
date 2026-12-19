@@ -33,7 +33,6 @@ class _PosShellState extends State<PosShell> {
   int _selectedIndex = 0;
   bool _loading = true;
   bool _isOfflineFallback = false;
-  bool _offlineTillAvailable = false;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   ShiftAuditMode _shiftMode = ShiftAuditMode.close;
   Timer? _idleTimer;
@@ -111,7 +110,6 @@ class _PosShellState extends State<PosShell> {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_handleGlobalPointer);
     HardwareKeyboard.instance.addHandler(_handleGlobalKey);
     _loadWorkspace();
-    unawaited(_checkOfflineTill());
     _workspaceSyncTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && widget.state.isLoggedIn) {
         _loadWorkspace(silent: true);
@@ -122,15 +120,6 @@ class _PosShellState extends State<PosShell> {
         MandatoryCredentialDialogs.checkAndPrompt(context, widget.state, pinOnly: true);
       }
     });
-  }
-
-  Future<void> _checkOfflineTill() async {
-    try {
-      final tills = await BarOfflineTill.instance.contexts();
-      if (mounted) setState(() => _offlineTillAvailable = tills.isNotEmpty);
-    } catch (_) {
-      // No native till storage is available on this platform.
-    }
   }
 
   void _handleGlobalPointer(PointerEvent event) {
@@ -184,6 +173,7 @@ class _PosShellState extends State<PosShell> {
 
   @override
   void dispose() {
+    BarOfflineTill.instance.forgetPendingLogin(_lastActiveUserId);
     _idleTimer?.cancel();
     _workspaceSyncTimer?.cancel();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_handleGlobalPointer);
@@ -224,30 +214,64 @@ class _PosShellState extends State<PosShell> {
 
   Future<void> _loadWorkspace({bool silent = false}) async {
     if (_isSyncingWorkspace) return;
+    final till = BarOfflineTill.instance;
+    final unit = widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId ??
+        widget.state.currentPersona.businessUnitId;
+    till.currentUser = widget.state.currentUserId;
+    till.localUnit = unit;
+    Future<void> useCache() async {
+      if (!mounted) return;
+      setState(() {
+        till.localMode = true;
+        _isOfflineFallback = true;
+        _loading = false;
+      });
+      Map<String, dynamic>? cached;
+      if (unit != null) {
+        try { cached = await till.cachedWorkspace(unit); } catch (_) {}
+      }
+      if (!mounted || !till.localMode || till.currentUser != widget.state.currentUserId) return;
+      setState(() {
+        if (cached != null) _snapshot = BarWorkspaceSnapshot.fromJson(cached);
+      });
+    }
     if (!ApiService.hasActiveSession) {
-      if (mounted) setState(() { _isOfflineFallback = true; _loading = false; });
+      unawaited(till.restoreOnlineSession(widget.state.posTerminalCode, unit).then((_) {
+        if (mounted && till.rejectedOnlineUser == widget.state.currentUserId &&
+            till.rejectedOnlineUser != null) {
+          till.rejectedOnlineUser = null;
+          widget.state.lockToTerminalGrid();
+        }
+      }));
+      await useCache();
       return;
     }
     _isSyncingWorkspace = true;
     if (!silent && mounted) setState(() => _loading = true);
     try {
+      if (till.localMode) {
+        try {
+          if ((await till.entries()).any((e) => !e.acknowledged)) await till.sync();
+        } catch (_) {
+          await useCache();
+          return;
+        }
+      }
       final user = widget.state.currentUserId;
-      final unitId = widget.state.selectedBusinessUnitId;
+      final unitId = unit;
       final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: unitId);
       if (!mounted) return;
-      if (user != widget.state.currentUserId || unitId != widget.state.selectedBusinessUnitId) return;
+      if (user != widget.state.currentUserId) return;
+      if (wsJson == null) { await useCache(); return; }
       setState(() {
-        if (wsJson != null) {
-          _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
-          _isOfflineFallback = false;
-        } else {
-          _isOfflineFallback = true;
-        }
+        _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
+        _isOfflineFallback = false;
+        till.localMode = false;
         _loading = false;
       });
-      final unit = wsJson?['businessUnitId']?.toString();
-      if (wsJson != null && unit != null) {
-        unawaited(BarOfflineTill.instance.refreshCatalogs(unit, wsJson).catchError((Object _) {}));
+      final workspaceUnit = wsJson['businessUnitId']?.toString();
+      if (workspaceUnit != null) {
+        unawaited(till.refreshCatalogs(workspaceUnit, wsJson).catchError((Object _) {}));
       }
     } finally {
       _isSyncingWorkspace = false;
@@ -626,19 +650,6 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
-          if (widget.state.currentRole == UserRole.barCashier ||
-              widget.state.currentRole == UserRole.frontBarBartender ||
-              widget.state.currentRole == UserRole.waiterFloorStaff ||
-              widget.state.currentRole == UserRole.kitchenChef)
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              tooltip: sw ? 'Kaunta offline' : 'Offline till',
-              icon: const Icon(Icons.offline_pin_outlined, size: 19),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => BarOfflineTillScreen(sw: sw),
-              )),
-            ),
           if((role==UserRole.waiterFloorStaff||isBartender)&&_snapshot.businessUnitId!=null)
             StaffBills.button(context,_snapshot.businessUnitId!,sw,_loadWorkspace),
           BarDutyButton(
@@ -782,7 +793,7 @@ class _PosShellState extends State<PosShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!(_isOfflineFallback && _offlineTillAvailable) && (isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
+          if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
             CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
           AppUpdateBanner(
             appId: 'magique-pos',
@@ -790,9 +801,7 @@ class _PosShellState extends State<PosShell> {
             darkMode: isDark,
           ),
           Expanded(
-            child: _isOfflineFallback && _offlineTillAvailable
-                ? BarOfflineTillScreen(sw: sw, initialUserId: widget.state.currentUserId)
-                : isWide && tabs.length > 1
+            child: isWide && tabs.length > 1
                 ? Row(
                     children: [
                       NavigationRail(
@@ -819,7 +828,7 @@ class _PosShellState extends State<PosShell> {
           ),
         ],
       ),
-      bottomNavigationBar: ((_isOfflineFallback && _offlineTillAvailable) || isWide || tabs.length <= 1)
+      bottomNavigationBar: (isWide || tabs.length <= 1)
           ? null
           : NavigationBar(
               selectedIndex: activeIdx,

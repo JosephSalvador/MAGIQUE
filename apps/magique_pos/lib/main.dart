@@ -46,6 +46,7 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
   final _printerTestAgent = PrinterTestAgent();
   Timer? _printerTestTimer;
   bool _syncingTill = false;
+  int _rosterRevision = -1;
 
   Future<void> _syncTill() async {
     if (kIsWeb || _syncingTill) return;
@@ -53,6 +54,14 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
     try {
       if ((await BarOfflineTill.instance.entries()).any((e) => !e.acknowledged)) {
         await BarOfflineTill.instance.sync();
+      }
+      await BarOfflineTill.instance.refreshPrepared();
+      final till = BarOfflineTill.instance;
+      if (_rosterRevision != till.rosterRevision) {
+        for (final roster in till.preparedRosters.values) {
+          await _appState.cachePreparedPosStaff(roster);
+        }
+        _rosterRevision = till.rosterRevision;
       }
     } catch (_) {
       // Keep unacknowledged entries on disk and retry on the next tick.

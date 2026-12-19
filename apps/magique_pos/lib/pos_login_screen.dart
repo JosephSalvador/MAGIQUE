@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/magique_core.dart';
 import 'package:magique_core/core/services/bar_offline_till.dart';
-import 'package:magique_bar_ui/widgets/bar_offline_till_screen.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
 
@@ -522,13 +521,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           children: [
             AppUpdateBanner(appId: 'magique-pos', isSwahili: sw, darkMode: isDark),
             _buildTerminalHeader(isDark, sw),
-            TextButton.icon(
-              icon: const Icon(Icons.offline_pin_outlined),
-              label: Text(sw ? 'Kaunta offline' : 'Offline till'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => BarOfflineTillScreen(sw: sw),
-              )),
-            ),
             Expanded(
               child: isWide
                   ? Row(

@@ -107,8 +107,9 @@ class BarOfflineJournal {
     required String verifiedGrant,
     required String operation,
     required Map<String, dynamic> payload,
+    String? clientId,
   }) => _exclusive(() async {
-    if (verifiedGrant.isEmpty || !const {'CashOrder', 'TabOrder', 'CashCollect', 'CashSubmit', 'CashConfirm', 'TicketIssue'}.contains(operation)) {
+    if (verifiedGrant.isEmpty || !const {'CashOrder', 'TabOrder', 'OrderPayment', 'TicketPhase', 'CashCollect', 'CashSubmit', 'CashConfirm', 'TicketIssue'}.contains(operation)) {
       throw ArgumentError('A verified grant and supported operation are required.');
     }
     // Reject credentials even in nested data. Grants are short-lived signed
@@ -127,10 +128,12 @@ class BarOfflineJournal {
     }
     check(payload);
     final bytes = List<int>.generate(16, (_) => Random.secure().nextInt(256));
-    final id = bytes.map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+    final id = clientId ?? bytes.map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) throw ArgumentError('Invalid client ID');
     final entry = BarJournalEntry(id: id, grant: verifiedGrant, operation: operation,
         occurredUtc: DateTime.now().toUtc(), payload: Map<String, dynamic>.from(jsonDecode(jsonEncode(payload)) as Map));
     final entries = await _read();
+    if (entries.any((e) => e.id == id)) throw StateError('Duplicate client ID');
     entries.add(entry);
     await _write(entries);
     return entry;

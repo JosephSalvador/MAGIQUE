@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
-import 'package:magique_core/core/services/bar_offline_till.dart';
 import '../bar_ui_kit.dart';
 
 typedef _Row = Map<String, dynamic>;
@@ -731,27 +730,7 @@ class _DutyState extends State<_DutyPage> {
                                                       duty['reason'],
                                                       {'id': duty['id']}),
                                                   child: Text(t('Anza', 'Start')))
-                                              : IconButton(
-                                                  tooltip: t('Sajili kwa kaunta offline', 'Enroll offline till'),
-                                                  icon: const Icon(Icons.download_outlined),
-                                                  onPressed: busy ? null : () async {
-                                                    final pin = await BarClassic.promptPin(context,
-                                                      title: t('Sajili kaunta offline', 'Enroll offline till'),
-                                                      subtitle: t('Weka PIN yako', 'Enter your PIN'), isSwahili: sw);
-                                                    if (pin == null || !mounted) {
-                                                      return;
-                                                    }
-                                                    try {
-                                                      await BarOfflineTill.instance.enroll(widget.unit, duty['stationId'], pin);
-                                                      if (context.mounted) {
-                                                        ScaffoldMessenger.of(context).showSnackBar(
-                                                          SnackBar(content: Text(t('Umesajiliwa', 'Till enrollment saved'))));
-                                                      }
-                                                    } catch (e) {
-                                                      if (mounted) setState(() => error = e.toString());
-                                                    }
-                                                  },
-                                                ))),
+                                              : const Icon(Icons.check_circle_outline))),
                                 if (rows('creditOrders').isNotEmpty) ...[
                                   heading(t('Bili za mkopo', 'Credit approvals')),
                                   TextField(
