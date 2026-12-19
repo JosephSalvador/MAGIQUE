@@ -6,16 +6,60 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_core/core/models/bar_models.dart';
 import 'workstation_hardware_store.dart';
 
 class BarBill {
+  static Future<void> testPrinter(Printer printer) async {
+    final doc = pw.Document();
+    final format = PdfPageFormat(80 * PdfPageFormat.mm, 70 * PdfPageFormat.mm);
+    doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Center(
+      child: pw.Text('MAGIQUE · PRINTER TEST', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)))));
+    final bytes = await doc.save();
+    if (!await Printing.directPrintPdf(printer: printer, name: 'Magique printer test',
+        format: format, dynamicLayout: false, onLayout: (_) => bytes)) {
+      throw StateError('Printer rejected test');
+    }
+  }
+  static Future<Printer?> stationPrinter(String stationId) async {
+    if (!windows) return null;
+    final route = (await WorkstationHardwareStore.instance.load()).printRoutes['station:$stationId'];
+    if (route == null) return null;
+    return (await printers()).where((p) => p.url == route && p.isAvailable).firstOrNull;
+  }
+
+  static Future<void> printStationTicket(BarStationTicketModel ticket, Printer printer) async {
+    final doc = pw.Document();
+    final width = (await WorkstationHardwareStore.instance.load()).receiptPaperWidthMm;
+    final format = PdfPageFormat(width * PdfPageFormat.mm,
+        (65 + ticket.items.length * 12) * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
+    doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text('ORDER / ODA', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
+        pw.Text(ticket.stationName, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+        pw.Text('${ticket.orderNumber} · ${ticket.tableOrTabLabel}'),
+        pw.Text(ticket.waiterName),
+        pw.Divider(),
+        for (final item in ticket.items.where((i) => !i.isVoided))
+          pw.Padding(padding: const pw.EdgeInsets.only(bottom: 5),
+            child: pw.Text('${item.quantity} x ${item.itemName}', style: const pw.TextStyle(fontSize: 12))),
+      ])));
+    final bytes = await doc.save();
+    final sent = await Printing.directPrintPdf(printer: printer, name: ticket.ticketNumber,
+      format: format, dynamicLayout: false, onLayout: (_) => bytes);
+    if (!sent) throw StateError('Printer rejected order ticket');
+  }
   static Future<void> printCustomerBill(Map<String, dynamic> snapshot) async {
     final config = await WorkstationHardwareStore.instance.load();
     late PdfPageFormat paper;
     final bytes = await pdf(snapshot, 0, paperWidth: config.receiptPaperWidthMm, measured: (format) => paper = format);
-    if (windows && config.receiptPrinterName.isNotEmpty) {
+    final route = config.printRoutes['customerBill'];
+    if (windows && (route != null || config.receiptPrinterName.isNotEmpty)) {
       final devices = await printers();
-      final printer = devices.where((p) => p.name == config.receiptPrinterName || p.url == config.receiptTarget).firstOrNull;
+      final printer = route != null
+          ? devices.where((p) => p.url == route).firstOrNull
+          : devices.where((p) => p.name == config.receiptPrinterName || p.url == config.receiptTarget).firstOrNull;
       if (printer == null || !printer.isAvailable) throw StateError('Configured receipt printer is unavailable.');
       final sent = await Printing.directPrintPdf(printer: printer, name: 'Bill ${snapshot['number']}',
         format: paper, dynamicLayout: false, onLayout: (_) => bytes);
@@ -139,11 +183,11 @@ class BarBill {
       String venue, String billSnapshot) async {
     if (!windows) return;
     final cfg = await settings(venue);
-    final station = cfg['station']?.toString();
-    if (station == null || cfg['printer'] == null)
+    final route = (await WorkstationHardwareStore.instance.load()).printRoutes['paymentReceipt'] ?? cfg['printer'];
+    if (route == null)
       throw StateError('Choose a counter printer');
     final printer =
-        (await printers()).where((p) => p.url == cfg['printer']).firstOrNull;
+        (await printers()).where((p) => p.url == route).firstOrNull;
     if (printer == null || !printer.isAvailable)
       throw StateError('Printer offline');
     final b = jsonDecode(billSnapshot) as Map<String, dynamic>;
@@ -169,9 +213,10 @@ class BarBill {
     }
     try {
       final cfg = await settings(venue);
-      if (cfg['station'] != station || cfg['printer'] == null) return;
+      final route = (await WorkstationHardwareStore.instance.load()).printRoutes['customerBill'] ?? cfg['printer'];
+      if (cfg['station'] != station || route == null) return;
       final printer =
-          (await printers()).where((p) => p.url == cfg['printer']).firstOrNull;
+          (await printers()).where((p) => p.url == route).firstOrNull;
       if (printer == null || !printer.isAvailable)
         throw StateError('Printer offline');
       Future<Map<String, dynamic>> call(

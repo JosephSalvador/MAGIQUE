@@ -3353,6 +3353,15 @@ class ApiService {
     }
   }
 
+  static Future<bool> claimStationPrint(String ticketId) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/station-print/$ticketId/claim'),
+        headers: _headers()).timeout(const Duration(seconds: 8)));
+      return response.statusCode == 200 && (jsonDecode(response.body)['claimed'] == true);
+    } catch (_) { return false; }
+  }
+
   static Future<Map<String, dynamic>> printerTestRequest(String path,
       {bool get = false, Map<String, dynamic>? body}) async {
     try {

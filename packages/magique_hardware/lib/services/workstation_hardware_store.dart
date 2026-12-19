@@ -12,6 +12,7 @@ class WorkstationHardwareConfig {
   final String? boundLocationId;
   final String? receiptDeviceId;
   final String? labelDeviceId;
+  final Map<String, String> printRoutes;
 
   // Receipt Printer (ESC/POS)
   final String receiptPrinterName;
@@ -43,6 +44,7 @@ class WorkstationHardwareConfig {
     this.boundLocationId,
     this.receiptDeviceId,
     this.labelDeviceId,
+    this.printRoutes = const {},
     this.receiptPrinterName = '',
     this.receiptConnectionType = 'WindowsSpooler',
     this.receiptTarget = '',
@@ -69,6 +71,7 @@ class WorkstationHardwareConfig {
     String? boundLocationId,
     String? receiptDeviceId,
     String? labelDeviceId,
+    Map<String, String>? printRoutes,
     String? receiptPrinterName,
     String? receiptConnectionType,
     String? receiptTarget,
@@ -94,6 +97,7 @@ class WorkstationHardwareConfig {
       boundLocationId: boundLocationId ?? this.boundLocationId,
       receiptDeviceId: receiptDeviceId ?? this.receiptDeviceId,
       labelDeviceId: labelDeviceId ?? this.labelDeviceId,
+      printRoutes: printRoutes ?? this.printRoutes,
       receiptPrinterName: receiptPrinterName ?? this.receiptPrinterName,
       receiptConnectionType: receiptConnectionType ?? this.receiptConnectionType,
       receiptTarget: receiptTarget ?? this.receiptTarget,
@@ -121,6 +125,7 @@ class WorkstationHardwareConfig {
         'boundLocationId': boundLocationId,
         'receiptDeviceId': receiptDeviceId,
         'labelDeviceId': labelDeviceId,
+        'printRoutes': printRoutes,
         'receiptPrinterName': receiptPrinterName,
         'receiptConnectionType': receiptConnectionType,
         'receiptTarget': receiptTarget,
@@ -148,6 +153,7 @@ class WorkstationHardwareConfig {
       boundLocationId: json['boundLocationId']?.toString(),
       receiptDeviceId: json['receiptDeviceId']?.toString(),
       labelDeviceId: json['labelDeviceId']?.toString(),
+      printRoutes: (json['printRoutes'] as Map?)?.map((k, v) => MapEntry(k.toString(), v.toString())) ?? const {},
       receiptPrinterName: (json['receiptPrinterName'] ?? '').toString(),
       receiptConnectionType: (json['receiptConnectionType'] ?? 'WindowsSpooler').toString(),
       receiptTarget: (json['receiptTarget'] ?? '').toString(),

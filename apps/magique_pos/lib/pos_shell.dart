@@ -26,6 +26,29 @@ class PosShell extends StatefulWidget {
 }
 
 class _PosShellState extends State<PosShell> {
+  bool _printingStationTickets = false;
+
+  Future<void> _printStationTickets(BarWorkspaceSnapshot snapshot) async {
+    if (_printingStationTickets || !BarBill.windows) return;
+    final routes = (await WorkstationHardwareStore.instance.load()).printRoutes;
+    if (routes.isEmpty) return;
+    _printingStationTickets = true;
+    try {
+      for (final ticket in snapshot.stationTickets.where((t) => t.status == 'Queued')) {
+        if (!routes.containsKey('station:${ticket.stationId}')) continue;
+        final printer = await BarBill.stationPrinter(ticket.stationId);
+        if (printer == null) continue;
+        if (!await ApiService.claimStationPrint(ticket.id)) continue;
+        try {
+          await BarBill.printStationTicket(ticket, printer);
+        } catch (_) {
+          if (mounted) _notify('Check printer · ${ticket.ticketNumber}', isError: true);
+        }
+      }
+    } finally {
+      _printingStationTickets = false;
+    }
+  }
   int _selectedIndex = 0;
   bool _loading = true;
   bool _isOfflineFallback = false;
@@ -222,6 +245,7 @@ class _PosShellState extends State<PosShell> {
         }
         _loading = false;
       });
+      if (wsJson != null) unawaited(_printStationTickets(_snapshot));
     } finally {
       _isSyncingWorkspace = false;
     }

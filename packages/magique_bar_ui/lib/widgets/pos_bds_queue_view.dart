@@ -142,6 +142,17 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     }
   }
 
+  Future<void> _printTicket(BarStationTicketModel ticket) async {
+    try {
+      final printer = await BarBill.stationPrinter(ticket.stationId);
+      if (printer == null) throw StateError('Printer unavailable');
+      await BarBill.printStationTicket(ticket, printer);
+      if (mounted) widget.onNotify(widget.isSwahili ? 'Oda imetumwa kwa printer.' : 'Ticket sent to printer.');
+    } catch (_) {
+      if (mounted) widget.onNotify(widget.isSwahili ? 'Kagua printer iliyowekwa kwenye POS.' : 'Check the POS printer setup.', isError: true);
+    }
+  }
+
   Future<void> _confirmRestockReceipt(BarRestockModel transfer) async {
     final sw = widget.isSwahili;
     final pin = await BarClassic.promptPin(
@@ -611,6 +622,16 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
                 return MagiqueStatusBadge.trafficLight(status: label, tone: tone);
               },
             ),
+            if (widget.canIssueTickets && BarBill.windows)
+              MagiqueTableColumn<BarStationTicketModel>(
+                id: 'print',
+                label: 'PRINT',
+                cellBuilder: (_, t) => IconButton(
+                  tooltip: sw ? 'Chapisha oda tena' : 'Print ticket again',
+                  onPressed: () => _printTicket(t),
+                  icon: const Icon(Icons.print_outlined, size: 19),
+                ),
+              ),
             if (widget.canIssueTickets)
               MagiqueTableColumn<BarStationTicketModel>(
                 id: 'actions',
