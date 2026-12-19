@@ -223,6 +223,10 @@ class _PosShellState extends State<PosShell> {
 
   Future<void> _loadWorkspace({bool silent = false}) async {
     if (_isSyncingWorkspace) return;
+    if (!ApiService.hasActiveSession) {
+      if (mounted) setState(() { _isOfflineFallback = true; _loading = false; });
+      return;
+    }
     _isSyncingWorkspace = true;
     if (!silent && mounted) setState(() => _loading = true);
     try {

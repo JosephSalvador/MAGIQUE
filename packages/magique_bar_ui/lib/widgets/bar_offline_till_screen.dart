@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:magique_core/core/services/bar_offline_journal.dart';
 import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_hardware/services/bar_bill.dart';
 
 /// Native designated till. Staff must enroll while connected.
 class BarOfflineTillScreen extends StatefulWidget {
@@ -23,6 +25,8 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
   Map<String, String> tables = {};
   final Map<String, int> cart = {};
   String? table;
+  bool openTab = false;
+  final Map<String, bool> tableOpenTab = {};
   String? unit, station, user, product, order;
   int quantity = 1;
   bool busy = false;
@@ -59,9 +63,11 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
           .map((m) => Map<String,dynamic>.from(m))
           .where((m) => m['defaultStationId'] == station).toList();
       final tableList = <String, String>{};
+      tableOpenTab.clear();
       for (final zone in ((catalog['zones'] as List?) ?? []).whereType<Map>()) {
         for (final row in ((zone['tables'] as List?) ?? []).whereType<Map>()) {
           tableList[row['id'].toString()] = '${zone['name']} · ${row['label']}';
+          tableOpenTab[row['id'].toString()] = zone['paymentMode'] == 'OpenTab';
         }
       }
       if (!mounted) return;
@@ -98,7 +104,28 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
     if (code == null || !mounted) return;
     setState(() { busy = true; error = null; });
     try {
-      await till.record(unit!, station!, user!, code, op, payload);
+      final saved = await till.record(unit!, station!, user!, code, op, payload);
+      if (op == 'TabOrder') {
+        try {
+          final printer = await BarBill.stationPrinter(station!);
+          if (printer == null) throw StateError('Printer unavailable');
+          final lines = (payload['items'] as List).whereType<Map>().map((item) {
+            final p = products.firstWhere((p) => p['id'] == item['barProductId']);
+            return BarOrderLineModel(id: '', stationName: '', saleMode: 'WholeUnit',
+              itemName: p['name'].toString(), quantity: item['quantity'] as int,
+              unitPriceTzs: (p['priceTzs'] as num).toDouble(),
+              lineTotalTzs: (p['priceTzs'] as num).toDouble() * (item['quantity'] as int));
+          }).toList();
+          await BarBill.printStationTicket(BarStationTicketModel(id: saved.id,
+            ticketNumber: saved.id.substring(0, 8), orderId: saved.id,
+            orderNumber: saved.id.substring(0, 8), tableOrTabLabel: payload['label']?.toString() ?? '',
+            waiterName: profiles[user] ?? '', stationId: station!, stationName: station!,
+            paymentMode: 'OpenTab', paymentStatus: 'Unpaid', status: 'Queued', items: lines), printer);
+        } catch (_) {
+          if (mounted) error = t('Oda imehifadhiwa. Hakiki printer kabla ya kuchapisha tena.',
+            'Order saved. Check the printer before reprinting.');
+        }
+      }
       order = null;
     } catch (e) { if (mounted) setState(() => error = e.toString()); }
     if (mounted) await load();
@@ -113,7 +140,7 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
   @override
   Widget build(BuildContext context) {
     final local = entries.where((e) => e.payload['unit'] == unit && e.payload['station'] == station).toList();
-    final orders = local.where((e) => e.operation == 'CashOrder').toList();
+    final orders = local.where((e) => e.operation == 'CashOrder' || e.operation == 'TabOrder').toList();
     final collections = local.where((e) => e.operation == 'CashCollect').toList();
     final batches = local.where((e) => e.operation == 'CashSubmit').toList();
     final submitted = <String>{
@@ -147,6 +174,9 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600),
         child: ListView(padding: const EdgeInsets.all(16), children: [
           if (busy) const LinearProgressIndicator(),
+          if (!ApiService.hasActiveSession && entries.any((e) => !e.acknowledged))
+            Text(t('Oda zimehifadhiwa. Ingia tena ukiwa mtandaoni ili zitumwe.',
+              'Orders are saved. Sign in online to synchronize them.')),
           if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (contexts.isEmpty && !busy) Text(t('Sajili kaunta na wafanyakazi ukiwa mtandaoni kwanza.',
               'Enroll this till and its staff while online first.')),
@@ -171,7 +201,14 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
                 decoration: InputDecoration(labelText: t('Meza', 'Table')),
                 items: [DropdownMenuItem(value: '', child: Text(t('Bila meza', 'No table'))),
                   for (final entry in tables.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value))],
-                onChanged: (v) => setState(() => table = v == '' ? null : v)),
+                onChanged: (v) => setState(() {
+                  table = v == '' ? null : v;
+                  openTab = table != null && tableOpenTab[table] == true;
+                })),
+              CheckboxListTile(contentPadding: EdgeInsets.zero,
+                title: Text(t('Bili ya kulipa baadaye', 'Open tab · pay later')),
+                value: openTab, onChanged: table != null && tableOpenTab[table] != true
+                  ? null : (v) => setState(() => openTab = v ?? false)),
               DropdownButtonFormField<String>(value: product, isExpanded: true,
                 items: [for (final p in products) DropdownMenuItem(value: p['id'] as String,
                   child: Text('${p['name']} · ${p['priceTzs']} TZS', overflow: TextOverflow.ellipsis))],
@@ -194,7 +231,7 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
                 final total = cart.entries.fold<num>(0, (sum, line) => sum +
                   (products.firstWhere((p) => p['id'] == line.key)['priceTzs'] as num) * line.value);
                 final before = entries.length;
-                await record('CashOrder', {'items': items, 'venueTableId': table,
+                await record(openTab && (table == null || tableOpenTab[table] == true) ? 'TabOrder' : 'CashOrder', {'items': items, 'venueTableId': table,
                   'label': tables[table], 'localTotal': total});
                 if (mounted && entries.length > before) setState(cart.clear);
               }, child: Text(t('Hifadhi oda', 'Save order'))),

@@ -32,6 +32,34 @@ class BarOfflineTill {
 
   String _random() => base64UrlEncode(List<int>.generate(32, (_) => Random.secure().nextInt(256)));
 
+  String _loginKey(String employeeId) => 'bar_login_${sha256.convert(utf8.encode('${ApiService.baseUrl}:$employeeId'))}';
+
+  Future<void> cacheLoginProfile(String employeeId, Map<String, dynamic> user) async {
+    if (kIsWeb || user['id'] == null) return;
+    const fields = {'id', 'role', 'fullName', 'initials', 'email', 'department',
+      'authorizedModules', 'accountStatus', 'scope', 'businessUnitId', 'businessUnitName',
+      'officeLocation', 'roleTitle'};
+    await storage.write(key: _loginKey(employeeId),
+      value: jsonEncode({for (final key in fields) if (user.containsKey(key)) key: user[key]}));
+  }
+
+  Future<Map<String, dynamic>?> offlineLogin(String employeeId, String pin) async {
+    if (kIsWeb) return null;
+    final raw = await storage.read(key: _loginKey(employeeId));
+    if (raw == null) return null;
+    final user = jsonDecode(raw) as Map<String, dynamic>;
+    final userId = user['id'].toString();
+    for (final till in await contexts()) {
+      final unit = till['unit'] as String, station = till['station'] as String;
+      if (!(await staff(unit, station)).contains(userId)) continue;
+      await authenticate(unit, station, userId, pin);
+      final profile = jsonDecode((await storage.read(key: 'bar_staff_${unit}_${station}_$userId'))!) as Map<String, dynamic>;
+      return {...user, 'role': profile['role'], 'businessUnitId': unit, 'scope': 'BusinessUnit',
+        'additionalBusinessUnitIds': <String>[], 'pinResetDue': false, 'hasPin': true};
+    }
+    return null;
+  }
+
   Future<String> deviceId() => _serial(() async {
     _native();
     var id = await storage.read(key: 'bar_till_id');
@@ -143,8 +171,8 @@ class BarOfflineTill {
     final grant = await authenticate(unit, station, user, pin);
     final profile = jsonDecode((await storage.read(key: 'bar_staff_${unit}_${station}_$user'))!) as Map<String, dynamic>;
     final allowed = switch (profile['role']) {
-      'WaiterFloorStaff' => const {'CashOrder', 'CashCollect', 'CashSubmit'},
-      'FrontBarBartender' => const {'CashOrder', 'CashCollect', 'CashSubmit', 'TicketIssue'},
+      'WaiterFloorStaff' => const {'CashOrder', 'TabOrder', 'CashCollect', 'CashSubmit'},
+      'FrontBarBartender' => const {'CashOrder', 'TabOrder', 'CashCollect', 'CashSubmit', 'TicketIssue'},
       'KitchenChef' => const {'TicketIssue'},
       'BarCashier' => const {'CashConfirm'},
       _ => const <String>{},

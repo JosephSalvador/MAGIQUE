@@ -108,7 +108,7 @@ class BarOfflineJournal {
     required String operation,
     required Map<String, dynamic> payload,
   }) => _exclusive(() async {
-    if (verifiedGrant.isEmpty || !const {'CashOrder', 'CashCollect', 'CashSubmit', 'CashConfirm', 'TicketIssue'}.contains(operation)) {
+    if (verifiedGrant.isEmpty || !const {'CashOrder', 'TabOrder', 'CashCollect', 'CashSubmit', 'CashConfirm', 'TicketIssue'}.contains(operation)) {
       throw ArgumentError('A verified grant and supported operation are required.');
     }
     // Reject credentials even in nested data. Grants are short-lived signed

@@ -92,11 +92,13 @@ public partial class BarController
                 return Forbid();
 
             Guid resultId;
-            if (entry.Operation == "CashOrder" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
+            if (entry.Operation is "CashOrder" or "TabOrder" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
             {
                 if (entry.Items == null || entry.Items.Count == 0) return BadRequest();
                 var created = await mediator.Send(new CreateBarOrderCommand(unit, entry.VenueTableId,
-                    entry.Label ?? "Offline counter", "PayFirst", entry.Items, actor.Id), ct);
+                    entry.Label ?? "Offline counter", entry.Operation == "CashOrder" ? "PayFirst" : null, entry.Items, actor.Id), ct);
+                if (entry.Operation == "TabOrder" && created.PaymentMode != "OpenTab")
+                    return Conflict(new { error = "This table requires payment first." });
                 if (created.Tickets.Any(t => t.BarStationId != grant.StationId))
                     return Conflict(new { error = "Order contains another counter's products." });
                 resultId = created.Id;
@@ -187,7 +189,8 @@ public partial class BarController
             return entry.OrderId.Value;
         var record = await _db.BarOfflineSyncRecords.AsNoTracking().SingleOrDefaultAsync(r =>
             r.ClientTransactionId == entry.OrderRef && r.BusinessUnitId == unit &&
-            r.StationId == grant.StationId && r.DeviceId == grant.DeviceId && r.OperationType == "CashOrder", ct);
+            r.StationId == grant.StationId && r.DeviceId == grant.DeviceId &&
+            (r.OperationType == "CashOrder" || r.OperationType == "TabOrder"), ct);
         return record?.ResultEntityId ?? throw new InvalidOperationException("Sync the order first.");
     }
 }

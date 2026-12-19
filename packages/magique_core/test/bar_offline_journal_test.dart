@@ -14,6 +14,15 @@ class MemoryBarStorage implements BarJournalStorage {
 }
 
 void main() {
+  test('open tab orders survive a journal restart', () async {
+    final storage = MemoryBarStorage();
+    final journal = BarOfflineJournal(storage, 'till1');
+    final entry = await journal.append(verifiedGrant: 'test-grant', operation: 'TabOrder',
+      payload: {'venueTableId': 'table1', 'items': [{'barProductId': 'p1', 'quantity': 2}]});
+    final pending = await BarOfflineJournal(storage, 'till1').pending();
+    expect(pending.single.id, entry.id);
+    expect(pending.single.operation, 'TabOrder');
+  });
   test('persists entries across restart and retains acknowledgements', () async {
     final storage = MemoryBarStorage();
     final journal = BarOfflineJournal(storage, 'till1');

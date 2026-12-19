@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/magique_core.dart';
+import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_bar_ui/widgets/bar_offline_till_screen.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
@@ -278,10 +279,23 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         await widget.state.recordPosStaffUsage(staff.id);
         onCloseSheet?.call();
         if (user != null) {
+          try { await BarOfflineTill.instance.cacheLoginProfile(staff.id, user); } catch (_) {}
+          if (!mounted) return;
           // Immediately apply the latest DB role, secondary roles & permissions returned by terminalPinLogin
           widget.state.loginWithUserData(user);
         }
         return;
+      }
+
+      if (res['error']?.toString().startsWith('No internet connection') == true) {
+        try {
+          final offline = await BarOfflineTill.instance.offlineLogin(staff.id, _pin);
+          if (offline != null && mounted) {
+            onCloseSheet?.call();
+            widget.state.loginWithUserData(offline);
+            return;
+          }
+        } catch (_) { /* Expired or invalid offline authorization. */ }
       }
 
       if (AppState.enableDemoMode && !ApiService.hasActiveSession) {
