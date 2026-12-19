@@ -58,7 +58,9 @@ class _ManagementSalesDashboardState extends State<ManagementSalesDashboard> {
         Text(label, style: Theme.of(context).textTheme.bodyMedium),
       ])));
 
-  void _report() {
+  Future<void> _report() async {
+    await _load();
+    if (!mounted || _error != null) return;
     final lines = <String>[
       t('Ripoti ya biashara', 'Business report'), '${widget.venue} · ${_days == 1 ? t('Leo', 'Today') : '$_days days'}',
       '${t('Mauzo', 'Sales')}: ${_money(_data['totalSales'])}',
