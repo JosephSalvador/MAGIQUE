@@ -111,15 +111,19 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       state.switchRole(UserRole.waiterFloorStaff);
 
       await tester.pumpWidget(MagiquePosApp(initialState: state));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.light_mode_rounded), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.light_mode_rounded));
+      expect(state.isPosDarkMode, isTrue);
+      expect(find.byIcon(Icons.light_mode_rounded), findsNothing);
+      await tester.tap(find.byTooltip('More Options'));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
+      await tester.tap(find.text('Light Mode'));
+      await tester.pumpAndSettle();
+      expect(state.isPosDarkMode, isFalse);
 
       final snapshot = BarWorkspaceSnapshot(
         stations: const [],
@@ -280,16 +284,25 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final state = AppState(initialLoggedIn: true);
+      state.setLanguage(AppLanguage.english);
       state.switchRole(UserRole.waiterFloorStaff);
 
       await tester.pumpWidget(MagiquePosApp(initialState: state));
       await tester.pumpAndSettle();
 
       expect(state.isPosDarkMode, isTrue);
-      await tester.tap(find.byIcon(Icons.light_mode_rounded));
+      expect(find.byIcon(Icons.light_mode_rounded), findsNothing);
+      await tester.tap(find.byTooltip('More Options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Light Mode'));
       await tester.pumpAndSettle();
       expect(state.isPosDarkMode, isFalse);
-      expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
+
+      await tester.tap(find.byTooltip('More Options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark Mode'));
+      await tester.pumpAndSettle();
+      expect(state.isPosDarkMode, isTrue);
     });
 
     testWidgets('BarCashier lands on Cashier view and KitchenChef lands on Queue', (tester) async {
