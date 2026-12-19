@@ -33,6 +33,48 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
   bool _updatingApp = false;
   bool _preparingOffline = false;
 
+  Future<void> _configureServer() async {
+    final saved = await ApiService.savedPosServerAddress();
+    if (!mounted) return;
+    var address = saved ?? '';
+    String? error;
+    var testing = false;
+    String? testResult;
+    final sw = widget.state.isSwahili;
+    final result = await showDialog<String>(context: context, builder: (dialog) => StatefulBuilder(
+      builder: (context, update) => AlertDialog(
+        title: Text(sw ? 'Server ya LAN' : 'LAN server'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextFormField(initialValue: address, onChanged: (v) { address = v; update(() { error = null; testResult = null; }); },
+            decoration: InputDecoration(labelText: 'HTTPS URL', hintText: 'https://pos.example.local',
+              helperText: sw ? 'Acha wazi kutumia cloud.' : 'Leave empty to use cloud.', errorText: error)),
+          const SizedBox(height: 12),
+          if (testResult != null) Text(testResult!),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(sw ? 'Ghairi' : 'Cancel')),
+          TextButton(onPressed: testing ? null : () async {
+            final candidate = address.trim();
+            update(() { testing = true; testResult = null; });
+            final ok = await ApiService.testPosServerAddress(candidate);
+            if (!dialog.mounted) return;
+            update(() { testing = false; testResult = ok
+              ? (sw ? 'Server inapatikana.' : 'Server reachable.')
+              : (sw ? 'Server haipatikani. Hakiki anwani na HTTPS.' : 'Server unreachable. Check address and HTTPS.'); });
+          }, child: Text(testing ? '...' : (sw ? 'Pima' : 'Test'))),
+          FilledButton(onPressed: testing ? null : () {
+            final value = address.trim();
+            if (value.isNotEmpty && !ApiService.validPosServerAddress(value)) {
+              update(() => error = sw ? 'Weka anwani sahihi ya HTTPS' : 'Enter a valid HTTPS address');
+              return;
+            }
+            Navigator.pop(dialog, value);
+          }, child: Text(sw ? 'Hifadhi' : 'Save'))],
+      )));
+    if (!mounted || result == null) return;
+    await ApiService.savePosServerAddress(result);
+    if (mounted) AppToast.info(context, sw ? 'Funga na ufungue POS tena kubadili server.' : 'Restart POS to change server.');
+  }
+
   Future<void> _prepareOffline() async {
     final unit = widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId ??
         widget.state.currentPersona.businessUnitId;
@@ -280,6 +322,9 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(onPressed: _configureServer, icon: const Icon(Icons.lan_outlined),
+                label: Text(sw ? 'Server ya LAN' : 'LAN server')),
               const SizedBox(height: 10),
               Text(
                 sw

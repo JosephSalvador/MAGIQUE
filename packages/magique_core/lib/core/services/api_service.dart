@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_release_models.dart';
 import 'bar_offline_till.dart';
 
@@ -76,6 +77,47 @@ class ApiService {
     'API_URL',
     defaultValue: 'http://localhost:5206',
   );
+
+  static Future<void> loadPosServerAddress() async {
+    final prefs = await SharedPreferences.getInstance();
+    final address = prefs.getString('pos_lan_server_address');
+    if (address != null && validPosServerAddress(address)) baseUrl = address;
+  }
+
+  static Future<String?> savedPosServerAddress() async =>
+      (await SharedPreferences.getInstance()).getString('pos_lan_server_address');
+
+  static bool validPosServerAddress(String address) {
+    final uri = Uri.tryParse(address);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty && !uri.hasQuery && !uri.hasFragment &&
+        (uri.path.isEmpty || uri.path == '/');
+  }
+
+  static Future<bool> testPosServerAddress(String address) async {
+    final clean = address.trim().replaceFirst(RegExp(r'/$'), '');
+    if (!validPosServerAddress(clean)) return false;
+    try {
+      // This probe deliberately sends no session token or staff credentials.
+      final response = await http.get(Uri.parse('$clean/health')).timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) return false;
+      final data = jsonDecode(response.body);
+      return data is Map && data['status'] == 'healthy' && data['service'] == 'Magique Business OS API';
+    } catch (_) { return false; }
+  }
+
+  static Future<void> savePosServerAddress(String address) async {
+    final clean = address.trim().replaceFirst(RegExp(r'/$'), '');
+    if (clean.isNotEmpty && !validPosServerAddress(clean)) {
+      throw ArgumentError('Enter a valid HTTPS server address.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (clean.isEmpty) {
+      await prefs.remove('pos_lan_server_address');
+    } else {
+      await prefs.setString('pos_lan_server_address', clean);
+    }
+  }
 
   // Google OAuth 2.0 Web Client ID
   static const String googleClientId = String.fromEnvironment(

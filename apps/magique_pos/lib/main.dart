@@ -14,6 +14,7 @@ import 'widgets/pos_touch_keyboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ApiService.loadPosServerAddress();
   await LocalFirstStorageService.initialize();
   unawaited(OfflineSyncQueue().initializeAutoSync());
   runApp(const MagiquePosApp());
