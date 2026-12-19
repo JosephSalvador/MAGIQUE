@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../stock_issue_download.dart';
+import '../stock_issue_workbook.dart';
 
 class DailyStockSheet extends StatelessWidget {
   const DailyStockSheet(
@@ -342,6 +344,33 @@ class _SheetState extends State<_SheetDialog> {
     await Printing.layoutPdf(onLayout: (_) => doc.save());
   }
 
+  void downloadIssueTemplate() {
+    if (station == null || rows.isEmpty) return;
+    final bytes = stockIssueWorkbook([
+      [
+        'Code',
+        t('Product', 'Bidhaa'),
+        t('Unit', 'Kipimo'),
+        t('Available in store', 'Salio stoo'),
+        t('Quantity to issue', 'Idadi ya kupeleka')
+      ],
+      for (final row in rows)
+        [
+          row['code'].toString(),
+          row['name'].toString(),
+          row['unit'].toString(),
+          row['available'].toString(),
+          ''
+        ],
+    ]);
+    if (!downloadStockIssueTemplate(bytes) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(t('Download is available in the web portal.',
+            'Pakua kupitia Portal ya web.')),
+      ));
+    }
+  }
+
   Widget line(Map<String, dynamic> r) {
     final String id = r['id'];
     final qty = entries[id] ?? 0;
@@ -484,6 +513,15 @@ class _SheetState extends State<_SheetDialog> {
                                         station = v;
                                         load();
                                       }),
+                          if (!daily && !catalog && station != null)
+                            TextButton.icon(
+                              onPressed: busy || rows.isEmpty
+                                  ? null
+                                  : downloadIssueTemplate,
+                              icon: const Icon(Icons.download_outlined),
+                              label: Text(t('Download Excel template',
+                                  'Pakua template ya Excel')),
+                            ),
                           if (busy) const LinearProgressIndicator(),
                           if (error.isNotEmpty)
                             Text(error,
@@ -497,7 +535,9 @@ class _SheetState extends State<_SheetDialog> {
                                 margin: const EdgeInsets.only(bottom: 10),
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primaryContainer,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .primaryContainer,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Column(
@@ -612,10 +652,9 @@ class _SheetState extends State<_SheetDialog> {
                               FilledButton(
                                   onPressed:
                                       invalid || chosen.isEmpty ? null : submit,
-                                  child: Text(
-                                      catalog
-                                          ? '${t("Add selected products", "Ongeza bidhaa zilizochaguliwa")} (${chosen.length}) - 0 stock'
-                                          : '${t("Send to counter", "Peleka kaunta")} (${chosen.length})')),
+                                  child: Text(catalog
+                                      ? '${t("Add selected products", "Ongeza bidhaa zilizochaguliwa")} (${chosen.length}) - 0 stock'
+                                      : '${t("Send to counter", "Peleka kaunta")} (${chosen.length})')),
                           ] else if (!busy && station != null && error.isEmpty)
                             Text(t(
                                 'No stock products yet', 'Hakuna bidhaa bado'))
