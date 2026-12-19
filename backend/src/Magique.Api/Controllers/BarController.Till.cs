@@ -55,7 +55,8 @@ public partial class BarController
         var query = _db.BarStationTickets.Where(t => t.BusinessUnitId == unit && t.BarStationId == input.StationId);
         if (actionName == "bind")
         {
-            await ConfirmAsync(unit, input.Pin, "BAR_PRINTER_BIND", input.StationId, UserRole.FrontBarBartender, UserRole.KitchenChef);
+            await ConfirmAsync(unit, input.Pin, "BAR_PRINTER_BIND", input.StationId, UserRole.BarOperationsManager,
+                UserRole.BarSupervisor, UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.GroupBarManager);
             return Ok(new { success = true });
         }
         if (actionName == "queue")

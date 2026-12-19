@@ -72,6 +72,7 @@ public interface IMagiqueDbContext
     DbSet<BarRestockTransfer> BarRestockTransfers { get; }
     DbSet<BarStockMovement> BarStockMovements { get; }
     DbSet<BarOrder> BarOrders { get; }
+    DbSet<BarSplitBill> BarSplitBills { get; }
     DbSet<BarOrderItem> BarOrderItems { get; }
     DbSet<BarStationTicket> BarStationTickets { get; }
     DbSet<BarCashCustody> BarCashCustodies { get; }

@@ -1144,6 +1144,8 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
                 .Include(o => o.Tickets)
                 .FirstOrDefaultAsync(o => o.Id == request.ActiveOrderId.Value, ct)
                 ?? throw new KeyNotFoundException("Active tab order not found.");
+            if (await _db.BarSplitBills.AnyAsync(b => b.BarOrderId == existingOrder.Id, ct))
+                throw new InvalidOperationException("This order has split bills. Finish or remove the split before adding items.");
 
             if (!request.ManagerAmendment && existingOrder.WaiterUserId != request.WaiterUserId) throw new UnauthorizedAccessException("Only the bill owner can append items.");
             if (existingOrder.Status != BarOrderStatus.Open ||
@@ -1483,7 +1485,8 @@ public record RecordBarOrderPaymentCommand(
     string PaymentMethod, // Cash, M-Pesa, Mixx by Yas, Airtel Money, Card
     string? ReferenceCode,
     Guid CashierUserId,
-    string? ClientRequestId = null
+    string? ClientRequestId = null,
+    Guid? SplitBillId = null
 ) : IRequest<BarOrderDto>;
 
 public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrderPaymentCommand, BarOrderDto>
@@ -1512,6 +1515,17 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
 
         if (order.Status == BarOrderStatus.Voided)
             throw new InvalidOperationException("Cannot accept payment on a voided order.");
+
+        var splits = await _db.BarSplitBills.Where(b => b.BarOrderId == order.Id).ToListAsync(ct);
+        if (splits.Count > 0)
+        {
+            var split = splits.SingleOrDefault(b => b.Id == request.SplitBillId);
+            if (split == null || split.Paid || split.AmountTzs != request.AmountTzs)
+                throw new InvalidOperationException("Select an unpaid split bill and pay its exact amount.");
+            split.Paid = true;
+        }
+        else if (request.SplitBillId.HasValue)
+            throw new InvalidOperationException("Split bill not found.");
 
         if (request.AmountTzs > order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs - order.CashInTransitTzs ||
             request.AmountTzs != decimal.Round(request.AmountTzs, 2))
@@ -1918,6 +1932,8 @@ public class VoidBarOrderItemCommandHandler : IRequestHandler<VoidBarOrderItemCo
 
         if (order.CashInTransitTzs > 0)
             throw new InvalidOperationException("Reconcile cash in transit before making adjustments.");
+        if (await _db.BarSplitBills.AnyAsync(b => b.BarOrderId == order.Id, ct))
+            throw new InvalidOperationException("Remove the split before adjusting this order.");
         var item = order.Items.FirstOrDefault(i => i.Id == request.BarOrderItemId)
             ?? throw new KeyNotFoundException("Order item not found.");
         if (item.IsVoided)

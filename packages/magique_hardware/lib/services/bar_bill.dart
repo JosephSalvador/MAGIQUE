@@ -6,8 +6,24 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:magique_core/core/services/api_service.dart';
+import 'workstation_hardware_store.dart';
 
 class BarBill {
+  static Future<void> printCustomerBill(Map<String, dynamic> snapshot) async {
+    final config = await WorkstationHardwareStore.instance.load();
+    late PdfPageFormat paper;
+    final bytes = await pdf(snapshot, 0, paperWidth: config.receiptPaperWidthMm, measured: (format) => paper = format);
+    if (windows && config.receiptPrinterName.isNotEmpty) {
+      final devices = await printers();
+      final printer = devices.where((p) => p.name == config.receiptPrinterName || p.url == config.receiptTarget).firstOrNull;
+      if (printer == null || !printer.isAvailable) throw StateError('Configured receipt printer is unavailable.');
+      final sent = await Printing.directPrintPdf(printer: printer, name: 'Bill ${snapshot['number']}',
+        format: paper, dynamicLayout: false, onLayout: (_) => bytes);
+      if (!sent) throw StateError('Printer rejected the bill.');
+    } else {
+      await Printing.layoutPdf(name: 'Bill ${snapshot['number']}', format: paper, onLayout: (_) => bytes);
+    }
+  }
   static bool get windows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
   static Future<List<Printer>> printers() => Printing.listPrinters();
@@ -33,7 +49,8 @@ class BarBill {
       .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
 
   static Future<Uint8List> pdf(Map<String, dynamic> b, int copy,
-      {void Function(PdfPageFormat)? measured}) async {
+      {int paperWidth = 80,
+      void Function(PdfPageFormat)? measured}) async {
     final doc = pw.Document();
     final items = b['items'] as List;
     final logo = b['magical'] == true
@@ -60,7 +77,7 @@ class BarBill {
           label(right, bold: bold)
         ]);
     pw.Widget line() => pw.Divider(height: 7, thickness: 0.6);
-    final page = PdfPageFormat(80 * PdfPageFormat.mm, double.infinity,
+    final page = PdfPageFormat(paperWidth * PdfPageFormat.mm, double.infinity,
         marginAll: 4 * PdfPageFormat.mm);
     doc.addPage(pw.Page(
         pageFormat: page,
@@ -113,8 +130,8 @@ class BarBill {
     final pageHeight = doc.document.pdfPageList.pages.single.pageFormat.height;
     if (!pageHeight.isFinite) throw StateError('Invalid paper height');
     // Windows drivers rotate pages wider than they are tall.
-    measured?.call(PdfPageFormat(80 * PdfPageFormat.mm,
-        pageHeight.clamp(81 * PdfPageFormat.mm, double.infinity).toDouble()));
+    measured?.call(PdfPageFormat(paperWidth * PdfPageFormat.mm,
+        pageHeight.clamp((paperWidth + 1) * PdfPageFormat.mm, double.infinity).toDouble()));
     return result;
   }
 

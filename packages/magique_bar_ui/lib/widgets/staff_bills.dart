@@ -11,8 +11,8 @@ class StaffBills extends StatefulWidget {
   static Widget button(
           BuildContext context, String venue, bool sw, VoidCallback refresh) =>
       IconButton(
-          icon: const Icon(Icons.account_balance_wallet_outlined),
-          tooltip: sw ? 'Madeni yangu' : 'My bills',
+          icon: const Icon(Icons.account_balance_wallet_rounded),
+          tooltip: sw ? 'Wallet Yangu' : 'My Wallet',
           onPressed: () => showDialog<void>(
               context: context,
               builder: (c) => AlertDialog(
@@ -313,6 +313,49 @@ class _StaffBillsState extends State<StaffBills> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.cashier) {
+      final scheme = Theme.of(context).colorScheme;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF182638), Color(0xFF394258)]),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.account_balance_wallet_rounded, color: Color(0xFFE4B955)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(sw ? 'Wallet Yangu' : 'My Wallet',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19))),
+              IconButton(onPressed: load, icon: const Icon(Icons.refresh, color: Colors.white70)),
+            ]),
+            const SizedBox(height: 12),
+            Text(sw ? 'Pesa mkononi / Makabidhiano' : 'Cash in transit',
+              style: const TextStyle(color: Colors.white70)),
+            Text(money(sum(rows, 'transit')), style: const TextStyle(
+              color: Color(0xFFE4B955), fontSize: 26, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Text('${sw ? 'Bili zinazodaiwa' : 'Outstanding bills'}  ${money(sum(rows, 'due'))}',
+              style: const TextStyle(color: Colors.white)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        Text(sw ? 'Bili zangu' : 'My bills', style: Theme.of(context).textTheme.titleMedium),
+        if (error != null) Text(error!, style: TextStyle(color: scheme.error)),
+        if (rows.isEmpty && error == null) Padding(padding: const EdgeInsets.all(16),
+          child: Text(sw ? 'Hakuna bili zinazosubiri.' : 'No outstanding bills.')),
+        for (final b in rows) Card(child: ListTile(
+          leading: CircleAvatar(backgroundColor: scheme.secondaryContainer,
+            child: Icon(Icons.receipt_long_outlined, color: scheme.onSecondaryContainer)),
+          title: Text('${b['number']} - ${b['table']}'),
+          subtitle: Text('${sw ? 'Daiwa' : 'Due'} ${money(b['due'])}'),
+          trailing: b['transit'] > 0 ? Text(money(b['transit']),
+            style: const TextStyle(fontWeight: FontWeight.w700)) : null,
+        )),
+      ]);
+    }
     final groups = <String, List<_Bill>>{};
     for (final b in rows) {
       final key = b['staff'] ?? b['id'];
@@ -323,9 +366,11 @@ class _StaffBillsState extends State<StaffBills> {
     return Card(
         child: ExpansionTile(
             initiallyExpanded: widget.cashier || widget.expand,
+            leading: CircleAvatar(backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+              child: Icon(Icons.account_balance_wallet_rounded, color: Theme.of(context).colorScheme.onPrimaryContainer)),
             title: Text(widget.cashier
                 ? (sw ? 'Wahudumu' : 'Staff balances')
-                : (sw ? 'Madeni yangu' : 'My bills')),
+                : (sw ? 'Wallet Yangu' : 'My Wallet'), style: const TextStyle(fontWeight: FontWeight.w800)),
             subtitle: Text(error ??
                 "${sw ? 'Daiwa' : 'Due'} ${money(sum(rows, 'due'))} · ${sw ? 'Njiani' : 'In transit'} ${money(sum(rows, 'transit'))}"),
             children: [

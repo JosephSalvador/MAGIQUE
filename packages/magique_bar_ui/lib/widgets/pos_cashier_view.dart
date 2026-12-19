@@ -7,6 +7,7 @@ import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import '../bar_ui_kit.dart';
 import 'pos_cashier_dialog.dart';
 import 'staff_bills.dart';
+import 'table_bill_dialog.dart';
 
 /// Cashier & Bill Settlement Console.
 class PosCashierView extends StatefulWidget {
@@ -245,6 +246,15 @@ class _PosCashierViewState extends State<PosCashierView> {
               isActionColumn: true,
               cellBuilder: (ctx, o) {
                 final isPaid = o.paymentStatus == 'Paid';
+                if (widget.snapshot.businessUnitId != null && !isPaid) {
+                  return Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: sw ? 'Chapisha / Gawa bili' : 'Print / split bill',
+                      icon: const Icon(Icons.call_split), onPressed: () => TableBillDialog.show(context,
+                        order: o, venue: widget.snapshot.businessUnitId!, sw: sw,
+                        refresh: widget.onRefresh, canPay: widget.canConfirmPayments)),
+                    TextButton(onPressed: () => _showOrderDrawer(context, o, sw), child: Text(sw ? 'Angalia' : 'View')),
+                  ]);
+                }
                 if (isPaid || !widget.canConfirmPayments) {
                   return SizedBox(
                     height: 48,
@@ -320,6 +330,14 @@ class _PosCashierViewState extends State<PosCashierView> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          if (widget.snapshot.businessUnitId != null)
+            OutlinedButton.icon(
+              onPressed: () => TableBillDialog.show(context, order: order,
+                venue: widget.snapshot.businessUnitId!, sw: sw, refresh: widget.onRefresh,
+                canPay: widget.canConfirmPayments),
+              icon: const Icon(Icons.call_split),
+              label: Text(sw ? 'Chapisha / Gawa / Lipa' : 'Print / split / pay'),
+            ),
           MagiqueDetailSection(
             title: '${sw ? 'Vinywaji' : 'Items'} (${order.items.length})',
             children: [
