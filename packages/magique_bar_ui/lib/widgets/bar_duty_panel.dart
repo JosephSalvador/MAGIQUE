@@ -117,13 +117,6 @@ class _DutyState extends State<_DutyPage> {
     return raw;
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
   Future<void> _openShiftRulesDialog(List<BarStationModel> stations) async {
     String? dlgCounter = counter ?? (stations.isNotEmpty ? stations.first.id : null);
     String? dlgEmployee = employee;
