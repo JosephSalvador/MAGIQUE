@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'package:magique_core/magique_core.dart';
+import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_hardware/magique_hardware.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
@@ -30,14 +31,24 @@ class _PosShellState extends State<PosShell> {
       .where((b) => b.id == _snapshot.businessUnitId).firstOrNull?.name ??
       widget.state.currentPersona.businessUnitName;
   bool _printingStationTickets = false;
+  final Set<String> _observedQueuedTickets = {};
+  bool _stationPrintInitialized = false;
 
   Future<void> _printStationTickets(BarWorkspaceSnapshot snapshot) async {
     if (_printingStationTickets || !BarBill.windows) return;
-    final routes = (await WorkstationHardwareStore.instance.load()).printRoutes;
-    if (routes.isEmpty) return;
     _printingStationTickets = true;
     try {
-      for (final ticket in snapshot.stationTickets.where((t) => t.status == 'Queued')) {
+      final queued = snapshot.stationTickets.where((t) => t.status == 'Queued').toList();
+      if (!_stationPrintInitialized) {
+        _observedQueuedTickets.addAll(queued.map((t) => t.id));
+        _stationPrintInitialized = true;
+        return;
+      }
+      final newTickets = queued.where((t) => !_observedQueuedTickets.contains(t.id)).toList();
+      _observedQueuedTickets.addAll(queued.map((t) => t.id));
+      if (newTickets.isEmpty) return;
+      final routes = (await WorkstationHardwareStore.instance.load()).printRoutes;
+      for (final ticket in newTickets) {
         if (!routes.containsKey('station:${ticket.stationId}')) continue;
         final printer = await BarBill.stationPrinter(ticket.stationId);
         if (printer == null) continue;
@@ -211,6 +222,9 @@ class _PosShellState extends State<PosShell> {
         widget.state.currentRole != _lastActiveRole) {
       _lastActiveUserId = widget.state.currentUserId;
       _lastActiveRole = widget.state.currentRole;
+      _snapshot = BarClassic.offlineFallback();
+      _stationPrintInitialized = false;
+      _observedQueuedTickets.clear();
       _selectedIndex = _resolveDefaultTabIndex();
       _resetIdleTimer();
       _loadWorkspace(silent: true);
@@ -236,19 +250,25 @@ class _PosShellState extends State<PosShell> {
     _isSyncingWorkspace = true;
     if (!silent && mounted) setState(() => _loading = true);
     try {
-      final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: widget.state.selectedBusinessUnitId);
+      final user = widget.state.currentUserId;
+      final unitId = widget.state.selectedBusinessUnitId;
+      final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: unitId);
       if (!mounted) return;
+      if (user != widget.state.currentUserId || unitId != widget.state.selectedBusinessUnitId) return;
       setState(() {
         if (wsJson != null) {
           _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
           _isOfflineFallback = false;
-        } else if (!silent) {
-          _snapshot = BarClassic.offlineFallback();
+        } else {
           _isOfflineFallback = true;
         }
         _loading = false;
       });
       if (wsJson != null) unawaited(_printStationTickets(_snapshot));
+      final unit = wsJson?['businessUnitId']?.toString();
+      if (wsJson != null && unit != null) {
+        unawaited(BarOfflineTill.instance.refreshCatalogs(unit, wsJson).catchError((Object _) {}));
+      }
     } finally {
       _isSyncingWorkspace = false;
     }
@@ -627,7 +647,9 @@ class _PosShellState extends State<PosShell> {
           }),
         actions: [
           if (widget.state.currentRole == UserRole.barCashier ||
-              widget.state.currentRole == UserRole.frontBarBartender)
+              widget.state.currentRole == UserRole.frontBarBartender ||
+              widget.state.currentRole == UserRole.waiterFloorStaff ||
+              widget.state.currentRole == UserRole.kitchenChef)
             IconButton(
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -771,7 +793,7 @@ class _PosShellState extends State<PosShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
+          if (!_isOfflineFallback && (isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
             CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
           AppUpdateBanner(
             appId: 'magique-pos',
@@ -779,7 +801,20 @@ class _PosShellState extends State<PosShell> {
             darkMode: isDark,
           ),
           Expanded(
-            child: isWide && tabs.length > 1
+            child: _isOfflineFallback
+                ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+                    mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.cloud_off_outlined, size: 40),
+                      Text(sw ? 'Mtandao haupatikani' : 'Connection unavailable',
+                        style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => BarOfflineTillScreen(sw: sw))),
+                        icon: const Icon(Icons.offline_pin_outlined),
+                        label: Text(sw ? 'Fungua kaunta offline' : 'Open offline till')),
+                      TextButton(onPressed: _loadWorkspace, child: Text(sw ? 'Jaribu tena' : 'Retry')),
+                    ])))
+                : isWide && tabs.length > 1
                 ? Row(
                     children: [
                       NavigationRail(
@@ -806,7 +841,7 @@ class _PosShellState extends State<PosShell> {
           ),
         ],
       ),
-      bottomNavigationBar: (isWide || tabs.length <= 1)
+      bottomNavigationBar: (_isOfflineFallback || isWide || tabs.length <= 1)
           ? null
           : NavigationBar(
               selectedIndex: activeIdx,

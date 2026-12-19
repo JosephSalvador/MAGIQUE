@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:magique_core/magique_core.dart';
+import 'package:magique_core/core/services/bar_offline_till.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:magique_hardware/magique_hardware.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
@@ -43,6 +45,21 @@ class MagiquePosApp extends StatefulWidget {
 class _MagiquePosAppState extends State<MagiquePosApp> {
   final _printerTestAgent = PrinterTestAgent();
   Timer? _printerTestTimer;
+  bool _syncingTill = false;
+
+  Future<void> _syncTill() async {
+    if (kIsWeb || _syncingTill || !_session.isLoggedIn || !ApiService.hasActiveSession) return;
+    _syncingTill = true;
+    try {
+      if ((await BarOfflineTill.instance.entries()).any((e) => !e.acknowledged)) {
+        await BarOfflineTill.instance.sync();
+      }
+    } catch (_) {
+      // Keep unacknowledged entries on disk and retry on the next tick.
+    } finally {
+      _syncingTill = false;
+    }
+  }
   late final AppState _appState = widget.initialState ?? AppState();
   late final AuthSessionSlice _session = AuthSessionSlice(_appState);
   late final BarPosSlice _barSlice = BarPosSlice(_appState);
@@ -54,6 +71,7 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
     WorkstationHardwareStore.instance.load();
     _printerTestTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (_session.isLoggedIn) unawaited(_printerTestAgent.poll());
+      unawaited(_syncTill());
     });
     unawaited(_appState.loadPosTerminalConfig());
   }

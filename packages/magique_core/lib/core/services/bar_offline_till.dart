@@ -77,6 +77,21 @@ class BarOfflineTill {
   Future<Map<String, dynamic>> catalog(String unit, String station) async =>
       jsonDecode(await storage.read(key: 'bar_catalog_${unit}_$station') ?? '{}') as Map<String, dynamic>;
 
+  final Map<String, String> _catalogHashes = {};
+
+  /// Refresh only tills already enrolled for this business unit.
+  Future<void> refreshCatalogs(String unit, Map<String, dynamic> workspace) async {
+    if (kIsWeb) return;
+    final encoded = jsonEncode(workspace);
+    final digest = sha256.convert(utf8.encode(encoded)).toString();
+    if (_catalogHashes[unit] == digest) return;
+    final tills = await contexts();
+    for (final till in tills.where((t) => t['unit'] == unit)) {
+      await storage.write(key: 'bar_catalog_${unit}_${till['station']}', value: encoded);
+    }
+    _catalogHashes[unit] = digest;
+  }
+
   Future<Map<String, String>> profiles(String unit, String station) async {
     final result = <String, String>{};
     for (final user in await staff(unit, station)) {
@@ -141,7 +156,17 @@ class BarOfflineTill {
     });
   }
 
-  Future<int> sync() async {
+  Future<int>? _syncInFlight;
+
+  Future<int> sync() {
+    final active = _syncInFlight;
+    if (active != null) return active;
+    final work = _syncJournal();
+    _syncInFlight = work;
+    return work.whenComplete(() => _syncInFlight = null);
+  }
+
+  Future<int> _syncJournal() async {
     final journal = await this.journal();
     var synced = 0;
     for (final entry in await journal.pending()) {

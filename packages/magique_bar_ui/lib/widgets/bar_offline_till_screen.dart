@@ -20,6 +20,9 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
   List<BarJournalEntry> entries = [];
   Map<String, String> profiles = {};
   List<Map<String, dynamic>> products = [];
+  Map<String, String> tables = {};
+  final Map<String, int> cart = {};
+  String? table;
   String? unit, station, user, product, order;
   int quantity = 1;
   bool busy = false;
@@ -55,9 +58,17 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
       final list = ((catalog['products'] as List?) ?? []).whereType<Map>()
           .map((m) => Map<String,dynamic>.from(m))
           .where((m) => m['defaultStationId'] == station).toList();
+      final tableList = <String, String>{};
+      for (final zone in ((catalog['zones'] as List?) ?? []).whereType<Map>()) {
+        for (final row in ((zone['tables'] as List?) ?? []).whereType<Map>()) {
+          tableList[row['id'].toString()] = '${zone['name']} · ${row['label']}';
+        }
+      }
       if (!mounted) return;
       setState(() {
         contexts = c; entries = e; profiles = p; products = list;
+        tables = tableList;
+        if (!tables.containsKey(table)) table = null;
         if (!p.containsKey(user)) user = p.keys.firstOrNull;
         if (!list.any((x) => x['id'] == product)) product = list.firstOrNull?['id'] as String?;
       });
@@ -146,7 +157,8 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
                 child: Text(c['station'].toString()))],
               onChanged: busy ? null : (v) async {
                 final c = contexts.firstWhere((x) => x['station'] == v);
-                unit = c['unit']; station = v; user = null; product = null; order = null; await load();
+                unit = c['unit']; station = v; user = null; product = null; order = null;
+                cart.clear(); table = null; await load();
               }),
             DropdownButtonFormField<String>(
               value: user, decoration: InputDecoration(labelText: t('Mfanyakazi', 'Staff member')),
@@ -155,6 +167,11 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
             if (collector) ...[
               const SizedBox(height: 16),
               Text(t('Oda mpya', 'New cash order'), style: Theme.of(context).textTheme.titleLarge),
+              DropdownButtonFormField<String>(value: table, isExpanded: true,
+                decoration: InputDecoration(labelText: t('Meza', 'Table')),
+                items: [DropdownMenuItem(value: '', child: Text(t('Bila meza', 'No table'))),
+                  for (final entry in tables.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+                onChanged: (v) => setState(() => table = v == '' ? null : v)),
               DropdownButtonFormField<String>(value: product, isExpanded: true,
                 items: [for (final p in products) DropdownMenuItem(value: p['id'] as String,
                   child: Text('${p['name']} · ${p['priceTzs']} TZS', overflow: TextOverflow.ellipsis))],
@@ -164,10 +181,23 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
                 Text('$quantity'),
                 IconButton(onPressed: quantity < 99 ? () => setState(() => quantity++) : null, icon: const Icon(Icons.add)),
               ]),
-              FilledButton(onPressed: busy || product == null ? null : () => record('CashOrder', {
-                'items': [{'barProductId': product, 'saleMode': 'WholeUnit', 'quantity': quantity}],
-                'localTotal': (products.firstWhere((p) => p['id'] == product)['priceTzs'] as num) * quantity,
-              }), child: Text(t('Hifadhi oda', 'Save order'))),
+              OutlinedButton(onPressed: product == null ? null : () => setState(() {
+                cart[product!] = (cart[product!] ?? 0) + quantity; quantity = 1;
+              }), child: Text(t('Ongeza kwenye oda', 'Add to order'))),
+              for (final line in cart.entries)
+                ListTile(title: Text('${products.firstWhere((p) => p['id'] == line.key, orElse: () => {})['name'] ?? line.key} × ${line.value}'),
+                  trailing: IconButton(icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: () => setState(() => cart.remove(line.key)))),
+              FilledButton(onPressed: busy || cart.isEmpty ? null : () async {
+                final items = [for (final line in cart.entries)
+                  {'barProductId': line.key, 'saleMode': 'WholeUnit', 'quantity': line.value}];
+                final total = cart.entries.fold<num>(0, (sum, line) => sum +
+                  (products.firstWhere((p) => p['id'] == line.key)['priceTzs'] as num) * line.value);
+                final before = entries.length;
+                await record('CashOrder', {'items': items, 'venueTableId': table,
+                  'label': tables[table], 'localTotal': total});
+                if (mounted && entries.length > before) setState(cart.clear);
+              }, child: Text(t('Hifadhi oda', 'Save order'))),
               DropdownButtonFormField<String>(value: order, isExpanded: true,
                 decoration: InputDecoration(labelText: t('Chagua bili', 'Select bill')),
                 items: [for (final o in orders.where((o) => !collections.any((c) => c.payload['orderRef'] == o.id)))
