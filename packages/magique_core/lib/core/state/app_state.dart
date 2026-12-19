@@ -1700,6 +1700,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setPosDarkMode(bool isDark) async {
     _isPosDarkMode = isDark;
+    notifyListeners();
     await LocalFirstStorageService.savePosTerminalConfig(
       provisioned: _posTerminalProvisioned,
       terminalCode: _posTerminalCode,
