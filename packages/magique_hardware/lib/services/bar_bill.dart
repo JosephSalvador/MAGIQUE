@@ -217,11 +217,9 @@ class BarBill {
 
   static final Set<String> _busy = {};
   static Future<void> dispatch(String venue, String station,
-      {Map<String, dynamic>? copy}) async {
-    if (copy == null) throw StateError('Select a specific bill to print.');
+      {required Map<String, dynamic> copy}) async {
     if (!windows || !_busy.add(station)) {
-      if (copy != null) throw StateError('Printer busy');
-      return;
+      throw StateError('Printer busy');
     }
     try {
       final cfg = await settings(venue);
@@ -239,10 +237,8 @@ class BarBill {
         return res;
       }
 
-      for (int n = 0; n < 8; n++) {
-        final job =
-            copy == null ? await call('claim', {}) : await call('copy', copy);
-        if (job['empty'] == true) break;
+      {
+        final job = await call('copy', copy);
         final b = jsonDecode(job['billSnapshot']);
         b['venue'] = job['venue'];
         b['magical'] =
@@ -257,7 +253,6 @@ class BarBill {
             onLayout: (_) => bytes);
         if (!sent) throw StateError('Check printer / Kagua printa');
         await call('ack', {'ticketId': job['id'], 'token': job['printToken']});
-        if (copy != null) break;
       }
     } finally {
       _busy.remove(station);
