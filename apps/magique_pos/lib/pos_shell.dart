@@ -79,6 +79,11 @@ class _PosShellState extends State<PosShell> {
   }
 
   int _resolveDefaultTabIndex() {
+    if (widget.state.currentRole == UserRole.barOperationsManager ||
+        widget.state.currentRole == UserRole.barSupervisor ||
+        widget.state.currentPersona.isGroupOwner) {
+      return 2; // Order, shift, sales dashboard
+    }
     final dept = widget.state.currentPersona.department.toLowerCase();
     if (widget.state.currentRole == UserRole.barCashier ||
         dept.contains('cashier') ||
@@ -407,7 +412,7 @@ class _PosShellState extends State<PosShell> {
         ),
       if (widget.state.currentRole == UserRole.barOperationsManager ||
           widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner)
-        _PosNavTab(id: 'analytics', label: sw ? 'Mauzo' : 'Sales', icon: Icons.bar_chart_rounded),
+        _PosNavTab(id: 'analytics', label: sw ? 'Biashara' : 'Business', icon: Icons.bar_chart_rounded),
     ];
 
     final activeIdx = _selectedIndex.clamp(0, tabs.length - 1);
