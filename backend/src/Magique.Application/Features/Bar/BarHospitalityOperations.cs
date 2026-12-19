@@ -195,7 +195,8 @@ public record BarOrderDto(
     string? AppliedVoucherCode = null,
     decimal DiscountTzs = 0m,
     Guid? WaiterUserId = null,
-    bool HasSplitBills = false
+    bool HasSplitBills = false,
+    List<Guid>? NewTicketIds = null
 );
 
 public record BarBreakageDto(
@@ -1470,7 +1471,9 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             order.TotalAmountTzs, order.PaidAmountTzs,
             Math.Max(0m, order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs),
             order.CreatedAt, itemDtos, ticketDtos,
-            order.VenueTableId, order.BarGuestProfileId, order.AppliedVoucherCode, order.DiscountTzs);
+            order.VenueTableId, order.BarGuestProfileId, order.AppliedVoucherCode, order.DiscountTzs,
+            NewTicketIds: newOrderItems.Where(i => i.BarStationTicketId.HasValue)
+                .Select(i => i.BarStationTicketId!.Value).Distinct().ToList());
     }
 }
 
