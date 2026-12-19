@@ -47,7 +47,8 @@ public partial class BarController
     internal static async Task<object> ImportLoungeAsync(Magique.Application.Common.Interfaces.IMagiqueDbContext db,
         Guid unit, Dictionary<int, decimal>? selections, CancellationToken ct)
     {
-        var bu = await db.BusinessUnits.AsNoTracking().Where(b => b.Id == unit && b.Code == "MQ-LOUNGE" && b.IsActive)
+        var bu = await db.BusinessUnits.AsNoTracking().Where(b => b.Id == unit &&
+            (b.Code == "MQ-LOUNGE" || b.Code == "MQ-MAGICA") && b.IsActive)
             .Select(b => new { b.Id, b.Name, b.OfficeLocation }).SingleOrDefaultAsync(ct)
             ?? throw new InvalidOperationException("Choose the lounge to import this stock sheet.");
         var stations = await db.BarStations.AsNoTracking().Where(s => s.BusinessUnitId == unit && s.IsActive && s.TracksStock)
@@ -79,6 +80,8 @@ public partial class BarController
                     ? stations.Where(s => s.StationType == BarStationType.VipBar)
                         .OrderBy(s => s.Code).ThenBy(s => s.Name).ThenBy(s => s.Id)
                         .FirstOrDefault()
+                        ?? stations.Where(s => s.StationType == BarStationType.Spirits)
+                            .OrderBy(s => s.Code).ThenBy(s => s.Id).FirstOrDefault()
                     : null)
                 ?? throw new InvalidOperationException($"Check the lounge counter for {type}.");
             var matched = names.Contains(CatalogKey(item.Name)) || codes.Contains(code);
