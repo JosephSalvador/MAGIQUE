@@ -10,11 +10,77 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 
 namespace Magique.Api.Controllers;
 
 public partial class BarController
 {
+    [HttpPost("offline-prepare/{unit:guid}")]
+    [HasPermission(Permissions.BarRead)]
+    public async Task<IActionResult> PrepareOffline(Guid unit, [FromBody] BarOfflinePrepareRequest request, CancellationToken ct)
+    {
+        await ConfirmAsync(unit, request.Pin, "BAR_OFFLINE_PREPARE", unit,
+            UserRole.BarOperationsManager, UserRole.BarSupervisor, UserRole.MainStoreManager,
+            UserRole.SystemAdministrator, UserRole.ManagingDirector, UserRole.GroupBarManager);
+        if (string.IsNullOrWhiteSpace(request.DeviceId) || request.DeviceId.Length > 80 ||
+            !request.DeviceId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return BadRequest();
+        byte[] key;
+        if (string.IsNullOrWhiteSpace(request.VerifierKey)) return BadRequest();
+        try { key = Convert.FromBase64String(request.VerifierKey); }
+        catch (FormatException) { return BadRequest(); }
+        if (key.Length != 32) return BadRequest();
+        var stations = await _db.BarStations.AsNoTracking().Where(s => s.BusinessUnitId == unit && s.IsActive)
+            .OrderBy(s => s.Code).ToListAsync(ct);
+        if (stations.Count == 0) return BadRequest(new { error = "Configure a station first." });
+        var station = stations[0];
+        var settingKey = "offline-terminal-" + request.DeviceId;
+        var setting = await _db.SystemSettings.SingleOrDefaultAsync(s => s.BusinessUnitId == unit && s.Key == settingKey, ct);
+        if (setting == null)
+        {
+            setting = new SystemSetting { BusinessUnitId = unit, Key = settingKey, Category = "BarOffline" };
+            _db.SystemSettings.Add(setting);
+        }
+        setting.Value = "enabled";
+        setting.UpdatedByUserId = GetCurrentUserId();
+        setting.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        var users = await _db.Users.AsNoTracking().Where(u => u.AccountStatus == AccountStatus.Active &&
+            !u.IsLocked && !u.IsBarDutyBlocked && !u.PinResetDue && u.PinHash != "" && u.PinSalt != "").ToListAsync(ct);
+        var now = DateTime.UtcNow;
+        var expires = now.AddHours(8);
+        var signer = new BarOfflineGrantSigner(HttpContext.RequestServices.GetRequiredService<IConfiguration>());
+        var profiles = new List<object>();
+        foreach (var user in users.Where(u => u.Scope == UserScope.Global || u.GetAllBusinessUnitIds().Contains(unit)))
+        {
+            var role = user.GetAllAssignedRoles().FirstOrDefault(r => r is UserRole.WaiterFloorStaff or
+                UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.KitchenChef);
+            if (!user.GetAllAssignedRoles().Contains(role) || role is not (UserRole.WaiterFloorStaff or
+                UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.KitchenChef)) continue;
+            byte[] hash, salt;
+            try { hash = Convert.FromBase64String(user.PinHash); salt = Convert.FromBase64String(user.PinSalt); }
+            catch (FormatException) { continue; }
+            if (hash.Length != 32 || salt.Length != 16) continue;
+            var destinations = role == UserRole.KitchenChef
+                ? stations.Where(s => s.StationType is BarStationType.Kitchen or BarStationType.Chipsi)
+                : role == UserRole.FrontBarBartender
+                    ? stations.Where(s => s.StationType is not (BarStationType.Kitchen or BarStationType.Chipsi))
+                    : stations.Take(1);
+            foreach (var destination in destinations)
+            {
+                var grant = signer.Sign(new BarOfflineGrant(user.Id, unit, destination.Id, Guid.Empty,
+                    request.DeviceId, role.ToString(), now, expires));
+                profiles.Add(new { userId = user.Id, stationId = destination.Id, employeeCode = user.EmployeeCode,
+                    name = user.FullName, initials = user.Initials, email = user.Email, department = user.Department,
+                    role = role.ToString(), salt = user.PinSalt,
+                    verifier = Convert.ToBase64String(HMACSHA256.HashData(key, hash)), grant, expiresUtc = expires });
+            }
+            CryptographicOperations.ZeroMemory(hash);
+        }
+        CryptographicOperations.ZeroMemory(key);
+        return Ok(new { stationId = station.Id, profiles });
+    }
+
     [HttpPost("offline-grant/{unit:guid}")]
     [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> IssueOfflineGrant(Guid unit, [FromBody] BarOfflineGrantRequest request, CancellationToken ct)
@@ -67,7 +133,11 @@ public partial class BarController
             catch (UnauthorizedAccessException) { return Unauthorized(); }
             var now = DateTime.UtcNow;
             var designated = services.GetRequiredService<IConfiguration>()[$"BarOffline:Devices:{grant.StationId}"];
-            if (designated != grant.DeviceId) return Forbid();
+            var settingKey = "offline-terminal-" + grant.DeviceId;
+            var prepared = await _db.SystemSettings.AnyAsync(s => s.BusinessUnitId == unit &&
+                s.Key == settingKey && s.Value == "enabled", ct) &&
+                await _db.BarStations.AnyAsync(s => s.Id == grant.StationId && s.BusinessUnitId == unit && s.IsActive, ct);
+            if (designated != grant.DeviceId && !prepared) return Forbid();
             if (grant.UnitId != unit || entry.OccurredUtc.Kind != DateTimeKind.Utc ||
                 entry.OccurredUtc < grant.IssuedUtc || entry.OccurredUtc > grant.ExpiresUtc ||
                 entry.OccurredUtc > now || now > grant.ExpiresUtc.AddHours(24))
@@ -89,10 +159,10 @@ public partial class BarController
             }
             var actor = await _db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == grant.UserId, ct);
             var duty = await _db.BarDuties.AsNoTracking().SingleOrDefaultAsync(d => d.Id == grant.DutyId, ct);
-            if (actor == null || actor.IsLocked || actor.AccountStatus != AccountStatus.Active ||
-                duty == null || duty.EmployeeId != actor.Id || duty.BusinessUnitId != unit ||
+            if (actor == null || actor.IsLocked || actor.IsBarDutyBlocked || actor.PinResetDue || actor.AccountStatus != AccountStatus.Active ||
+                (grant.DutyId == Guid.Empty ? !prepared : duty == null || duty.EmployeeId != actor.Id || duty.BusinessUnitId != unit ||
                 duty.StationId != grant.StationId || duty.AcceptedAt == null ||
-                duty.FromUtc > entry.OccurredUtc || (duty.ExtendedUntilUtc ?? duty.UntilUtc) < entry.OccurredUtc ||
+                duty.FromUtc > entry.OccurredUtc || (duty.ExtendedUntilUtc ?? duty.UntilUtc) < entry.OccurredUtc) ||
                 !Enum.TryParse<UserRole>(grant.Role, out var role) || !actor.GetAllAssignedRoles().Contains(role) ||
                 (actor.Scope != UserScope.Global && !actor.GetAllBusinessUnitIds().Contains(unit)))
                 return Forbid();
@@ -206,6 +276,7 @@ public partial class BarController
 }
 
 public record BarOfflineGrantRequest(Guid StationId, string DeviceId, string Pin);
+public record BarOfflinePrepareRequest(string DeviceId, string VerifierKey, string Pin);
 public record BarJournalReplayRequest(string Id, string Grant, string Operation, DateTime OccurredUtc,
     List<CreateBarOrderItemInput>? Items = null, Guid? VenueTableId = null, string? Label = null,
     Guid? OrderId = null, string? OrderRef = null, decimal? Amount = null, Guid? TicketId = null,

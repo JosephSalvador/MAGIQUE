@@ -407,6 +407,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final norm = rawRole.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
     return norm.contains('waiter') ||
         norm.contains('bartender') ||
+        norm.contains('cashier') ||
         norm.contains('kitchen') ||
         norm.contains('chef');
   }

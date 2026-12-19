@@ -1648,6 +1648,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ensure newly prepared staff are visible on the shared login grid offline.
+  Future<void> cachePreparedPosStaff(List<Map<String, dynamic>> roster) async {
+    final cached = (await LocalFirstStorageService.loadList(
+      LocalFirstStorageService.keyEmployees)) ?? <Map<String, dynamic>>[];
+    for (final row in roster) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      if (!cached.any((e) => e['id']?.toString() == id)) cached.add(row);
+      if (employees.any((e) => e.id == id)) continue;
+      employees.add(EmployeeAccount(
+        id: id, code: row['employeeCode']?.toString() ?? '',
+        name: row['fullName']?.toString() ?? 'Staff',
+        roleTitle: _formatRoleTitle(row['roleName']?.toString() ?? 'Staff'),
+        department: row['department']?.toString() ?? 'Operations',
+        email: row['email']?.toString(), lastLogin: 'Cached',
+        businessUnitId: row['businessUnitId']?.toString(),
+      ));
+    }
+    await LocalFirstStorageService.saveList(LocalFirstStorageService.keyEmployees, cached);
+    notifyListeners();
+  }
+
   Future<void> provisionPosTerminal({
     String? terminalCode,
     String? businessUnitId,

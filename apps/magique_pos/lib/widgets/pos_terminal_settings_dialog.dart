@@ -41,14 +41,35 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
       AppToast.error(context, sw ? 'Chagua lounge kwanza' : 'Select a lounge first');
       return;
     }
+    final pin = await showDialog<String>(context: context, builder: (context) {
+      var entered = '';
+      return AlertDialog(
+        title: Text(sw ? 'Thibitisha kwa PIN ya msimamizi' : 'Confirm with manager PIN'),
+        content: TextField(
+          autofocus: true, obscureText: true, keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+          onChanged: (value) => entered = value,
+          onSubmitted: (value) { if (value.length == 4) Navigator.pop(context, value); },
+          decoration: const InputDecoration(labelText: 'PIN'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(sw ? 'Ghairi' : 'Cancel')),
+          FilledButton(onPressed: () { if (entered.length == 4) Navigator.pop(context, entered); },
+            child: Text(sw ? 'Endelea' : 'Continue')),
+        ],
+      );
+    });
+    if (!mounted || pin == null) return;
     setState(() => _preparingOffline = true);
     try {
-      final result = await BarOfflineTill.instance.prepareOffline(unit);
+      final result = await BarOfflineTill.instance.prepareOffline(unit, pin);
+      await widget.state.cachePreparedPosStaff(
+        (result['roster'] as List).cast<Map<String, dynamic>>());
       if (!mounted) return;
       final n = result['enrolled'];
       AppToast.info(context, sw
-        ? 'Data imehifadhiwa. Wafanyakazi wa offline: $n. Hakiki usajili wao kabla ya kukata mtandao.'
-        : 'Data saved. Offline staff enrolled: $n. Verify enrollment before disconnecting.');
+        ? 'POS iko tayari offline. Wafanyakazi: $n.'
+        : 'POS ready offline. Staff prepared: $n.');
     } catch (e) {
       if (mounted) AppToast.error(context, e.toString());
     } finally {

@@ -50,7 +50,7 @@ class ApiService {
   static Future<Map<String, dynamic>> barOfflinePost(
     String path, Object body,
   ) async {
-    if (!RegExp(r'^offline-(grant|journal)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
+    if (!RegExp(r'^offline-(grant|journal|prepare)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
       throw ArgumentError('Invalid offline endpoint');
     }
     try {

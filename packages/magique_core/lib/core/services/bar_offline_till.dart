@@ -4,9 +4,23 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:pointycastle/export.dart' show Argon2BytesGenerator, Argon2Parameters;
 
 import 'api_service.dart';
 import 'bar_offline_journal.dart';
+
+// Run the same Argon2id parameters as the server away from the UI thread.
+Uint8List deriveBarPinHash(Map<String, String> input) {
+  final generator = Argon2BytesGenerator()
+    ..init(Argon2Parameters(Argon2Parameters.ARGON2_id,
+      Uint8List.fromList(base64Decode(input['salt']!)), desiredKeyLength: 32,
+      iterations: 3, memory: 65536, lanes: 1));
+  final pin = Uint8List.fromList(utf8.encode(input['pin']!));
+  final output = Uint8List(32);
+  generator.deriveKey(pin, 0, output, 0);
+  pin.fillRange(0, pin.length, 0);
+  return output;
+}
 
 /// A designated native till. Enrollment requires a live authenticated
 /// employee session and a successful server-side PIN check.
@@ -107,24 +121,72 @@ class BarOfflineTill {
 
   final Map<String, String> _catalogHashes = {};
 
-  /// Download the current workspace and flush this terminal's pending journal.
-  Future<Map<String, dynamic>> prepareOffline(String unit) async {
+  /// Provision eligible staff together and download the terminal workspace.
+  Future<Map<String, dynamic>> prepareOffline(String unit, String pin) async {
     _native();
     if (!ApiService.hasActiveSession) throw StateError('Sign in online first.');
     final workspace = await ApiService.fetchBarWorkspace(businessUnitId: unit);
     if (workspace == null) throw StateError('Could not download the workspace.');
-    final synced = await sync();
-    final tills = (await contexts()).where((t) => t['unit'] == unit).toList();
-    final users = <String>{};
-    for (final t in tills) {
-      users.addAll(await staff(unit, t['station'] as String));
+    final device = await deviceId();
+    var verifierKey = await storage.read(key: 'bar_pin_verifier_key');
+    if (verifierKey == null) {
+      verifierKey = base64Encode(List<int>.generate(32, (_) => Random.secure().nextInt(256)));
+      await storage.write(key: 'bar_pin_verifier_key', value: verifierKey);
     }
+    final response = await ApiService.barOfflinePost('offline-prepare/$unit',
+      {'deviceId': device, 'verifierKey': verifierKey, 'pin': pin});
+    final station = response['stationId'] as String?;
+    final profiles = response['profiles'] as List?;
+    if (station == null || profiles == null) {
+      throw StateError(response['error']?.toString() ?? 'Offline preparation failed.');
+    }
+    final users = <String>{};
+    final byStation = <String, Set<String>>{station: <String>{}};
+    for (final item in profiles) {
+      final profile = Map<String, dynamic>.from(item as Map);
+      final user = profile['userId'] as String;
+      final destination = profile['stationId'] as String;
+      users.add(user);
+      (byStation[destination] ??= <String>{}).add(user);
+      await storage.write(key: 'bar_staff_${unit}_${destination}_$user',
+        value: jsonEncode({...profile, 'argon2': true, 'failures': 0, 'lockedUntil': 0}));
+      await cacheLoginProfile(user, {
+        'id': user, 'role': profile['role'], 'fullName': profile['name'],
+        'initials': profile['initials'], 'email': profile['email'],
+        'department': profile['department'], 'accountStatus': 'Active',
+        'scope': 'BusinessUnit', 'businessUnitId': unit,
+      });
+    }
+    final existing = (await contexts()).where((c) => c['unit'] == unit);
+    for (final context in existing) {
+      byStation.putIfAbsent(context['station'] as String, () => <String>{});
+    }
+    for (final entry in byStation.entries) {
+      for (final user in await staff(unit, entry.key)) {
+        if (entry.value.contains(user)) continue;
+        final key = 'bar_staff_${unit}_${entry.key}_$user';
+        final raw = await storage.read(key: key);
+        if (raw != null && (jsonDecode(raw) as Map)['argon2'] == true) await storage.delete(key: key);
+      }
+      await storage.write(key: 'bar_catalog_${unit}_${entry.key}', value: jsonEncode(workspace));
+    }
+    final synced = await sync();
     // Keep a terminal-local copy even before a till has been enrolled.
     await storage.write(key: 'bar_prepared_${await deviceId()}_$unit', value: jsonEncode({
       'savedUtc': DateTime.now().toUtc().toIso8601String(), 'workspace': workspace,
     }));
     await refreshCatalogs(unit, workspace);
-    return {'synced': synced, 'enrolled': users.length, 'tills': tills.length};
+    final roster = <String, Map<String, dynamic>>{};
+    for (final item in profiles) {
+      final p = Map<String, dynamic>.from(item as Map);
+      roster[p['userId'] as String] = {
+        'id': p['userId'], 'employeeCode': p['employeeCode'], 'fullName': p['name'],
+        'roleName': p['role'], 'department': p['department'], 'email': p['email'],
+        'businessUnitId': unit, 'accountStatusName': 'Active',
+      };
+    }
+    return {'synced': synced, 'enrolled': users.length, 'tills': byStation.length,
+      'roster': roster.values.toList()};
   }
 
   /// Refresh only tills already enrolled for this business unit.
@@ -169,7 +231,17 @@ class BarOfflineTill {
         !now.isBefore(DateTime.parse(data['expiresUtc'] as String).toUtc())) {
       throw StateError('Shift authorization expired or PIN entry locked.');
     }
-    final actual = utf8.encode(_verifier(data['pepper'] as String, user, pin));
+    String calculated;
+    if (data['argon2'] == true) {
+      final key = await storage.read(key: 'bar_pin_verifier_key');
+      if (key == null) throw StateError('Prepare this terminal online again.');
+      final hash = await compute(deriveBarPinHash, {'salt': data['salt'] as String, 'pin': pin});
+      calculated = base64Encode(Hmac(sha256, base64Decode(key)).convert(hash).bytes);
+      hash.fillRange(0, hash.length, 0);
+    } else {
+      calculated = _verifier(data['pepper'] as String, user, pin);
+    }
+    final actual = utf8.encode(calculated);
     final expected = utf8.encode(data['verifier'] as String);
     var difference = actual.length ^ expected.length;
     for (var i = 0; i < actual.length && i < expected.length; i++) { difference |= actual[i] ^ expected[i]; }
