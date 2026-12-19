@@ -52,6 +52,7 @@ class _PosShellState extends State<PosShell> {
     final role = widget.state.currentRole;
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
+        role == UserRole.systemAdministrator ||
         role == UserRole.mainStoreManager ||
         widget.state.currentPersona.isGroupOwner;
   }
@@ -713,6 +714,15 @@ class _PosShellState extends State<PosShell> {
                   ],
                 ),
               ),
+              if (_canManageShift)
+                PopupMenuItem(
+                  value: 'terminal_settings',
+                  child: Row(children: [
+                    const Icon(Icons.settings_outlined, size: 18),
+                    const SizedBox(width: 10),
+                    Text(sw ? 'Mipangilio ya POS' : 'POS Settings'),
+                  ]),
+                ),
               PopupMenuItem(
                 value: 'table_qr',
                 child: Row(

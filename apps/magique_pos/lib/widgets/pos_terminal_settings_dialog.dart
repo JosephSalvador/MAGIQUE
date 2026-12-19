@@ -270,7 +270,7 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      sw ? 'Mipangilio ya Mashine ya POS' : 'POS Terminal Auto-Lock',
+                      sw ? 'Mipangilio ya Mashine ya POS' : 'POS Terminal Settings',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink),
                     ),
                   ),
