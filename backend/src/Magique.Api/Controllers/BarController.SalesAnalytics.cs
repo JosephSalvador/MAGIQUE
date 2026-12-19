@@ -23,6 +23,12 @@ public partial class BarController
             o.PaymentStatus == BarPaymentStatus.Paid);
         var summary = await orders.GroupBy(o => 1).Select(g => new { count = g.Count(), sales = g.Sum(o => o.TotalAmountTzs) })
             .FirstOrDefaultAsync(ct);
+        var openBillCount = await _db.BarOrders.AsNoTracking().CountAsync(o => o.BusinessUnitId == unit &&
+            o.Status != BarOrderStatus.Voided && o.PaymentStatus != BarPaymentStatus.Paid, ct);
+        var payments = await _db.BarOrderPayments.AsNoTracking()
+            .Where(p => p.BusinessUnitId == unit && !p.IsReversed && p.PaidAt >= fromUtc && p.PaidAt < toUtc)
+            .GroupBy(p => p.PaymentMethod).Select(g => new { name = g.Key, amount = g.Sum(p => p.AmountTzs) })
+            .OrderByDescending(x => x.amount).ToListAsync(ct);
         var staff = await orders.GroupBy(o => new { o.WaiterUserId, o.WaiterName })
             .Select(g => new { id = g.Key.WaiterUserId, name = g.Key.WaiterName, orders = g.Count(), sales = g.Sum(o => o.TotalAmountTzs) })
             .OrderByDescending(x => x.sales).ToListAsync(ct);
@@ -37,6 +43,6 @@ public partial class BarController
             .GroupBy(o => new { day = o.CreatedAt.Date, hour = o.CreatedAt.Hour })
             .Select(g => new { g.Key.day, g.Key.hour, sales = g.Sum(o => o.TotalAmountTzs) })
             .OrderBy(x => x.day).ThenBy(x => x.hour).ToListAsync(ct);
-        return Ok(new { totalSales = summary?.sales ?? 0m, orderCount = summary?.count ?? 0, staff, products, daily, hourly });
+        return Ok(new { totalSales = summary?.sales ?? 0m, orderCount = summary?.count ?? 0, openBillCount, payments, staff, products, daily, hourly });
     }
 }
