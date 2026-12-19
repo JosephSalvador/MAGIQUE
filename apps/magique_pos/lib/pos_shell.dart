@@ -273,10 +273,11 @@ class _PosShellState extends State<PosShell> {
 
   final _desk = GlobalKey<CounterDeskState>();
   void _showPrinterStatus() {
-    final venue = _snapshot.businessUnitId ?? widget.state.posBusinessUnitId;
-    if (venue != null && (widget.state.currentRole == UserRole.barOperationsManager ||
-        widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner)) {
-      TerminalPrinterSetup.show(context, venue, _snapshot, widget.state.isSwahili);
+    final venue = _snapshot.businessUnitId ?? widget.state.posBusinessUnitId ??
+        widget.state.selectedBusinessUnitId ?? widget.state.currentPersona.businessUnitId;
+    if (widget.state.currentRole == UserRole.barOperationsManager ||
+        widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner) {
+      TerminalPrinterSetup.show(context, venue ?? '', _snapshot, widget.state.isSwahili);
       return;
     }
     final sw = widget.state.isSwahili;
@@ -726,7 +727,7 @@ class _PosShellState extends State<PosShell> {
                     const Icon(Icons.print_outlined, size: 18, color: AppColors.textPrimary),
                     const SizedBox(width: 10),
                     Flexible(
-                      child: Text(sw ? 'Printa' : 'Printer', overflow: TextOverflow.ellipsis),
+                      child: Text(sw ? 'Mipangilio ya Printa' : 'Printer Setup', overflow: TextOverflow.ellipsis),
                     ),
                   ],
                 ),

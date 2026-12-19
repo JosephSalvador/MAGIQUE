@@ -7,7 +7,8 @@ class ApiService {
   static Future<Map<String, dynamic>> verifyTerminalPrinter(String venue, String pin, String? station) async {
     try {
       final result = await _authenticatedRequest(() => http.post(
-        Uri.parse('$baseUrl/api/v1/bar/terminal-printer/$venue/verify'), headers: _headers(),
+          Uri.parse(venue.isEmpty ? '$baseUrl/api/v1/bar/terminal-printer/verify'
+              : '$baseUrl/api/v1/bar/terminal-printer/$venue/verify'), headers: _headers(),
         body: jsonEncode({'pin': pin, 'stationId': station})).timeout(const Duration(seconds: 15)));
       if (result.statusCode == 200) return jsonDecode(result.body) as Map<String, dynamic>;
       return {'error': _extractError(result, 'Manager authorization failed.')};

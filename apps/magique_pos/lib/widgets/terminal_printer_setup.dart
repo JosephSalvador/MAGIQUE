@@ -57,7 +57,7 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
     final result = await ApiService.verifyTerminalPrinter(widget.venue, pin.text.trim(), null);
     if (!mounted) return;
     if (result['error'] != null) {
-      setState(() { busy = false; error = result['error'].toString(); });
+      setState(() { busy = false; error = (result['error'] ?? result['message'] ?? 'PIN verification failed').toString(); });
       return;
     }
     try {
@@ -120,6 +120,13 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
       children: [
         Text(t('Chagua printer iliyosakinishwa Windows kwa kila aina ya print. Mpangilio unatumika kwa wote kwenye terminal hii.',
             'Choose a Windows printer for each document type. Settings apply to everyone on this terminal.')),
+        if (!busy && printers.isEmpty) ...[
+          const SizedBox(height: 12),
+          Text(t('Windows haijarudisha printer. Hakikisha printer ipo kwenye Settings → Printers & scanners.',
+              'Windows returned no printers. Check Settings → Printers & scanners.')),
+          TextButton.icon(onPressed: () { setState(() => busy = true); _load(); },
+            icon: const Icon(Icons.refresh), label: Text(t('Tafuta tena', 'Refresh printers'))),
+        ],
         const SizedBox(height: 16),
         route('customerBill', t('Bili ya mteja', 'Customer bill')),
         route('paymentReceipt', t('Risiti ya malipo', 'Payment receipt')),
