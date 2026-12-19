@@ -82,6 +82,7 @@ class _LiveFloorMapSheet extends StatefulWidget {
 }
 
 class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
+  final Map<String, int> _limits = {};
   final _walkInTagCtrl = TextEditingController();
   bool _busy = false;
   String _statusFilter = 'all'; // 'all' | 'free' | 'active'
@@ -641,7 +642,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                   if (_statusFilter == 'active') return active;
                   return true;
                 }).toList();
-                final pageItems = filtered;
+                final pageItems = filtered.take(_limits[zone.id] ?? 120).toList();
                 if (pageItems.isEmpty) {
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -656,7 +657,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                     final cols = box.maxWidth >= 720
                         ? 5
                         : (box.maxWidth >= 520 ? 4 : (box.maxWidth >= 340 ? 3 : 2));
-                    return GridView.builder(
+                    return Column(children: [GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -774,7 +775,11 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                           ),
                         );
                       },
-                    );
+                    ),
+                    if (pageItems.length < filtered.length)
+                      TextButton(onPressed: () => setState(() => _limits[zone.id] = pageItems.length + 120),
+                        child: Text(sw ? 'Onyesha zaidi' : 'Show more')),
+                    ]);
                   },
                 );
               },

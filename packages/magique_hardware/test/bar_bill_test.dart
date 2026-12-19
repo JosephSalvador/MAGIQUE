@@ -4,6 +4,11 @@ import 'package:magique_hardware/services/bar_bill.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('table bill renders without optional sequence or balance', () async {
+    final bytes = await BarBill.pdf({'time': '2026-12-18T18:30:00Z',
+      'number': 'B-1', 'items': [{'qty': 1, 'name': 'Chips', 'amount': 5000}], 'total': 5000}, 0);
+    expect(latin1.decode(bytes), startsWith('%PDF'));
+  });
   test('80mm customer bill, paid and copy render for the Windows spooler',
       () async {
     expect(BarBill.money(12500), '12,500');

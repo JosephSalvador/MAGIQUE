@@ -781,18 +781,7 @@ class _PosShellState extends State<PosShell> {
           ),
           Expanded(
             child: _isOfflineFallback && _offlineTillAvailable
-                ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
-                    mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.cloud_off_outlined, size: 40),
-                      Text(sw ? 'Mtandao haupatikani' : 'Connection unavailable',
-                        style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => BarOfflineTillScreen(sw: sw))),
-                        icon: const Icon(Icons.offline_pin_outlined),
-                        label: Text(sw ? 'Fungua kaunta offline' : 'Open offline till')),
-                      TextButton(onPressed: _loadWorkspace, child: Text(sw ? 'Jaribu tena' : 'Retry')),
-                    ])))
+                ? BarOfflineTillScreen(sw: sw, initialUserId: widget.state.currentUserId)
                 : isWide && tabs.length > 1
                 ? Row(
                     children: [

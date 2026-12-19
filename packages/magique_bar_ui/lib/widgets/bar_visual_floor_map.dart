@@ -70,6 +70,7 @@ class BarVisualFloorMap extends StatefulWidget {
 }
 
 class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
+  int _visibleLimit = 120;
   String? _selectedZoneId;
   String _tableFilter = 'all'; // 'all' | 'taken' | 'free' | 'mine'
   bool _compactMode = false;
@@ -151,7 +152,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
       return _matchesQuery(t, _searchQuery);
     }).toList();
 
-    final pagedTables = visibleTables;
+    final pagedTables = visibleTables.take(_visibleLimit).toList();
 
     final activeWaiters = widget.snapshot.activeOrders
         .map((o) => o.waiterName.trim())
@@ -515,6 +516,10 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                             );
                           },
                         ),
+                        if (pagedTables.length < visibleTables.length)
+                          TextButton(onPressed: () => setState(() => _visibleLimit += 120),
+                            child: Text(sw ? 'Onyesha zaidi (${pagedTables.length}/${visibleTables.length})'
+                              : 'Show more (${pagedTables.length}/${visibleTables.length})')),
                       ],
                     );
 

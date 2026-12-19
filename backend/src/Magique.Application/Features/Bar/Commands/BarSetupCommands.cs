@@ -410,8 +410,8 @@ public class AddBatchVenueTablesCommandHandler : IRequestHandler<AddBatchVenueTa
 
     public async Task<List<VenueTableDto>> Handle(AddBatchVenueTablesCommand request, CancellationToken ct)
     {
-        if (request.Count < 1 || request.Count > 50)
-            throw new ArgumentException("Please add between 1 and 50 tables at a time.");
+        if (request.Count < 1 || request.Count > 250)
+            throw new ArgumentException("Please add between 1 and 250 tables per batch.");
 
         var zone = await _db.VenueZones.Include(z => z.Tables)
             .FirstOrDefaultAsync(z => z.Id == request.VenueZoneId && z.IsActive, ct)
@@ -423,6 +423,8 @@ public class AddBatchVenueTablesCommandHandler : IRequestHandler<AddBatchVenueTa
         var buTables = await _db.VenueTables
             .Where(t => t.BusinessUnitId == zone.BusinessUnitId)
             .ToListAsync(ct);
+        var byLabel = buTables.GroupBy(t => t.Label, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         string prefix = VenueTableLabelHelper.InferPrefix(zone, request.Prefix);
         int capacity = request.Capacity > 0 ? request.Capacity : 4;
@@ -435,7 +437,7 @@ public class AddBatchVenueTablesCommandHandler : IRequestHandler<AddBatchVenueTa
             {
                 var candidate = $"{prefix}-{nextNum:00}";
                 nextNum++;
-                var conflict = buTables.FirstOrDefault(t => t.Label.Equals(candidate, StringComparison.OrdinalIgnoreCase));
+                byLabel.TryGetValue(candidate, out var conflict);
                 if (conflict == null)
                 {
                     var tbl = new VenueTable
@@ -448,6 +450,7 @@ public class AddBatchVenueTablesCommandHandler : IRequestHandler<AddBatchVenueTa
                     };
                     await _db.VenueTables.AddAsync(tbl, ct);
                     buTables.Add(tbl);
+                    byLabel.Add(candidate, tbl);
                     created.Add(tbl);
                     break;
                 }

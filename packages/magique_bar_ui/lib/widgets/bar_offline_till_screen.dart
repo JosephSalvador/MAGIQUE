@@ -10,7 +10,8 @@ import 'package:magique_hardware/services/bar_bill.dart';
 /// Native designated till. Staff must enroll while connected.
 class BarOfflineTillScreen extends StatefulWidget {
   final bool sw;
-  const BarOfflineTillScreen({super.key, required this.sw});
+  final String? initialUserId;
+  const BarOfflineTillScreen({super.key, required this.sw, this.initialUserId});
   @override
   State<BarOfflineTillScreen> createState() => _BarOfflineTillScreenState();
 }
@@ -54,6 +55,15 @@ class _BarOfflineTillScreenState extends State<BarOfflineTillScreen> {
     try {
       final c = await till.contexts();
       final e = await till.entries();
+      if (station == null && widget.initialUserId != null) {
+        for (final context in c) {
+          final people = await till.staff(context['unit'] as String, context['station'] as String);
+          if (people.contains(widget.initialUserId)) {
+            unit = context['unit']; station = context['station']; user = widget.initialUserId;
+            break;
+          }
+        }
+      }
       if (c.isNotEmpty && !c.any((x) => x['unit'] == unit && x['station'] == station)) {
         unit = c.first['unit']; station = c.first['station'];
       }

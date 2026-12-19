@@ -111,6 +111,12 @@ class _TableBillDialogState extends State<TableBillDialog> {
     title: Text('${t('Bili ya meza', 'Table bill')} - ${widget.order.tableOrTabLabel}'),
     content: SizedBox(width: 520, child: SingleChildScrollView(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        if (!editing) ...[
+          FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: busy ? null : () => _print(), icon: const Icon(Icons.print, size: 24),
+            label: Text(t('Chapisha bili', 'Print bill'))),
+          const SizedBox(height: 12),
+        ],
         if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (loading) const Center(child: CircularProgressIndicator())
         else if (error != null && venueName == null)
@@ -134,9 +140,9 @@ class _TableBillDialogState extends State<TableBillDialog> {
         ] else if (bills.isEmpty) ...[
           for (final i in items) ListTile(contentPadding: EdgeInsets.zero, title: Text('${i.quantity} x ${i.itemName}'), trailing: Text(BarClassic.tzs(i.lineTotalTzs))),
           Text(BarClassic.tzs(widget.order.balanceDueTzs), style: Theme.of(context).textTheme.titleLarge),
-          OutlinedButton.icon(onPressed: busy ? null : () => _print(), icon: const Icon(Icons.print), label: Text(t('Chapisha bili', 'Print bill'))),
           if (widget.order.paidAmountTzs == 0 && items.isNotEmpty)
-            FilledButton.icon(onPressed: busy ? null : _start, icon: const Icon(Icons.call_split), label: Text(t('Gawa bili', 'Split bill'))),
+            PopupMenuButton<String>(enabled: !busy, onSelected: (_) => _start(),
+              itemBuilder: (_) => [PopupMenuItem(value: 'split', child: Text(t('Gawa bili', 'Split bill')))]),
         ] else ...[
           for (final bill in bills) ListTile(contentPadding: EdgeInsets.zero,
             title: Text(bill['label'].toString()),

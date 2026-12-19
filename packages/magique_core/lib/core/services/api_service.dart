@@ -370,13 +370,11 @@ class ApiService {
       if (terminalDeviceToken != null && terminalDeviceToken.trim().isNotEmpty) {
         payload['terminalDeviceToken'] = terminalDeviceToken.trim();
       }
-      final response = await _postWithTransientRetry(
-        () => http.post(
+      final response = await http.post(
           Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
           headers: _headers(requiresAuth: false),
           body: jsonEncode(payload),
-        ),
-      );
+        ).timeout(const Duration(seconds: 4));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -2125,6 +2123,24 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> addBarTables({
+    required String venueZoneId, required int count, String? prefix, int capacity = 4,
+  }) async {
+    if (count < 1 || count > 10000) return {'success': false, 'error': 'Enter 1–10000 tables.'};
+    var completed = 0;
+    while (completed < count) {
+      final result = await _addBarTablesBatch(venueZoneId: venueZoneId,
+        count: (count - completed).clamp(1, 250), prefix: prefix, capacity: capacity);
+      if (result['success'] != true) {
+        return {'success': false, 'completed': completed,
+          'error': 'Added $completed confirmed tables. Refresh before retrying the remaining batch. ${result['error'] ?? ''}'};
+      }
+      completed += (result['data'] as List).length;
+      if ((result['data'] as List).isEmpty) break;
+    }
+    return {'success': completed == count, 'completed': completed};
+  }
+
+  static Future<Map<String, dynamic>> _addBarTablesBatch({
     required String venueZoneId,
     required int count,
     String? prefix,
@@ -2141,7 +2157,7 @@ class ApiService {
               if (cleanPrefix.isNotEmpty) 'prefix': cleanPrefix,
               'capacity': capacity,
             }),
-          ).timeout(const Duration(seconds: 12)));
+            ).timeout(const Duration(seconds: 60)));
       if (response.statusCode == 201 || response.statusCode == 200) {
         return {'success': true, 'data': jsonDecode(response.body)};
       }

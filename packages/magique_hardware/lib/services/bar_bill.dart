@@ -146,30 +146,30 @@ class BarBill {
                   bold: true, size: 11),
               if (b['amended'] == true)
                 label('ADJUSTED ORDER / ODA IMEREKEBISHWA', bold: true, size: 9),
-              if (b['sequence'] > 1)
+              if ((b['sequence'] as num? ?? 0) > 1)
                 label('NYONGEZA / ADDITION #${b['sequence']}', bold: true),
-              row(b['number'], b['table'] ?? '', bold: true),
+              row(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true),
               row(b['waiter'] ?? '', when),
               line(),
               row('QTY   ITEM', 'TZS', bold: true),
               line(),
               for (final i in items)
-                row("${i['qty']}    ${i['name']}", money(i['amount'])),
+                row("${i['qty']}    ${i['name']}", money(i['amount'] as num? ?? 0)),
               if (b['amended'] == true) ...[
                 line(),
                 for (final a in (b['amendments'] as List? ?? const []))
                   label('${a['from']} -> ${a['to'] ?? 'Removed'}: ${a['reason'] ?? ''}', size: 8),
               ],
               line(),
-              row('SUBTOTAL', money(b['total'])),
+              row('SUBTOTAL', money(b['total'] as num? ?? 0)),
               if (b['receipt'] == true) ...[
                 row('PAYMENT / MALIPO', '${money(b['paidAmount'] ?? 0)}', bold: true),
-                row('BALANCE', '${money(b['balance'])}/=', bold: true),
+                row('BALANCE', '${money(b['balance'] as num? ?? 0)}/=', bold: true),
                 for (final p in (b['payments'] as List? ?? const []))
                   row(p['paymentMethod'].toString(), money(p['amountTzs']),
                       bold: true),
               ] else if (b['paid'] != true)
-                row('TOTAL DUE', '${money(b['balance'])}/=', bold: true),
+                row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true),
               line(),
               row('Customer', '__________________________'),
               pw.SizedBox(height: 6),

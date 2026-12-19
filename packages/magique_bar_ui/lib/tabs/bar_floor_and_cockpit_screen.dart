@@ -81,12 +81,16 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     _selectedTableLabel = widget.isSwahili ? 'Kaunta' : 'Bar Counter';
   }
 
+  String? _selectedOrderId;
+  bool _newTableOrder = false;
   BarOrderModel? get _activeTableOrder {
+    if (_newTableOrder) return null;
     if (_selectedTableId==null) return null;
     final openOrders = widget.snapshot.activeOrders
         .where((o) => o.status != 'Voided' && o.paymentStatus != 'Paid')
         .toList();
-    return openOrders.where((o) => o.venueTableId == _selectedTableId).firstOrNull;
+    final matching = openOrders.where((o) => o.venueTableId == _selectedTableId);
+    return _selectedOrderId == null ? matching.firstOrNull : matching.where((o) => o.id == _selectedOrderId).firstOrNull;
   }
 
   bool _claimingTable = false;
@@ -115,6 +119,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     setState(() {
       _selectedTableId = table.id;
+      _selectedOrderId = table.activeOrderId;
+      _newTableOrder = false;
       _selectedTableLabel = table.label;
       _paymentMode = zone?.paymentMode ?? 'OpenTab';
       _isTakeaway = false;
@@ -488,12 +494,16 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 style: TextStyle(fontSize: 12, color: palette.muted)),
           ])),
           if (order != null && widget.snapshot.businessUnitId != null)
-            IconButton(
-              tooltip: sw ? 'Chapisha / Gawa bili' : 'Print / split bill',
-              icon: const Icon(Icons.receipt_long),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+              icon: const Icon(Icons.receipt_long, size: 22),
+              label: Text(sw ? 'Chapisha bili' : 'Print bill'),
               onPressed: () => TableBillDialog.show(context, order: order,
                 venue: widget.snapshot.businessUnitId!, sw: sw, refresh: widget.onRefresh),
             ),
+          if (order != null && _selectedTableId != null)
+            IconButton(tooltip: sw ? 'Oda mpya' : 'New order', icon: const Icon(Icons.add_circle_outline),
+              onPressed: () => setState(() { _newTableOrder = true; _selectedOrderId = null; _cart.clear(); })),
           if (_selectedTableId == null)
             PopupMenuButton<bool>(
               tooltip: _isTakeaway ? 'Takeaway' : (sw ? 'Mezani' : 'Dine in'),
@@ -570,6 +580,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       if (!mounted) return;
       setState(() => _cart.clear());
       await widget.onRefresh();
+      if (mounted) setState(() { _newTableOrder = false; _selectedOrderId = res['data']?['id']?.toString(); });
       widget.onNotify(widget.isSwahili
           ? 'Oda imetumwa ($ordNum)'
           : 'Order sent ($ordNum)');
