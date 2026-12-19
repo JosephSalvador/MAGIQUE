@@ -8,6 +8,7 @@ import '../widgets/bar_visual_floor_map.dart';
 import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_cashier_dialog.dart';
 import '../widgets/pos_product_tile.dart';
+import '../widgets/pos_vertical_scroll.dart';
 import '../widgets/pos_spirit_modal.dart';
 import '../widgets/table_bill_dialog.dart';
 
@@ -464,6 +465,13 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 900;
+      final content = wide
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 7, child: PosVerticalScroll(child: catalog)),
+              const SizedBox(width: 14),
+              SizedBox(width: 350, child: PosVerticalScroll(child: cart)),
+            ])
+          : PosVerticalScroll(child: catalog);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           IconButton(
@@ -515,15 +523,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
             ),
         ]),
         const SizedBox(height: 12),
-        if (wide)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 7, child: catalog),
-            const SizedBox(width: 14),
-            SizedBox(width: 350, child: cart),
-          ])
-        else ...[
-          catalog,
-        ],
+        if (constraints.hasBoundedHeight) Expanded(child: content) else content,
       ]);
     });
   }

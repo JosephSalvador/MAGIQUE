@@ -1,3 +1,4 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'bar_visual_floor_map.dart';
 import 'quick_table.dart';
@@ -81,12 +82,6 @@ class _LiveFloorMapSheet extends StatefulWidget {
 }
 
 class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
-  final _offsets = <String, int>{};
-  int _offset(VenueZoneModel z) {
-    final start = _offsets[z.id] ?? 0;
-    return start < z.tables.length ? start : 0;
-  }
-
   final _walkInTagCtrl = TextEditingController();
   bool _busy = false;
   String _statusFilter = 'all'; // 'all' | 'free' | 'active'
@@ -400,7 +395,15 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
         .where((t) => t.waiterCallRequested || t.billRequested)
         .toList();
 
-    return ListView(
+    return ScrollConfiguration(
+      behavior: const MaterialScrollBehavior().copyWith(dragDevices: const {
+        PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus, PointerDeviceKind.invertedStylus,
+      }),
+      child: Scrollbar(
+      controller: widget.scrollController,
+      thumbVisibility: true,
+      child: ListView(
       controller: widget.scrollController,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
       children: [
@@ -562,7 +565,6 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                   ),
                   onSelected: (_) => setState(() {
                     _statusFilter = f.$1;
-                    _offsets.clear();
                   }),
                 ),
             ],
@@ -619,8 +621,9 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
               key: ValueKey(zone.id),
               zone: zone,
               sw: sw,
-              start: _offset(zone),
-              page: (v) => setState(() => _offsets[zone.id] = v),
+              start: 0,
+              showPagination: false,
+              page: (_) {},
               open: (t) => _onTableTapped(zone, t),
             ),
             const SizedBox(height: 10),
@@ -638,8 +641,7 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
                   if (_statusFilter == 'active') return active;
                   return true;
                 }).toList();
-                final start = _offset(zone) < filtered.length ? _offset(zone) : 0;
-                final pageItems = filtered.skip(start).take(QuickTable.size).toList();
+                final pageItems = filtered;
                 if (pageItems.isEmpty) {
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -779,6 +781,6 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
             ),
           ],
       ],
-    );
+    )));
   }
 }

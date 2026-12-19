@@ -10,12 +10,14 @@ class QuickTable extends StatefulWidget {
       required this.sw,
       required this.open,
       required this.start,
-      required this.page});
+      required this.page,
+      this.showPagination = true});
   final VenueZoneModel zone;
   final bool sw;
   final ValueChanged<VenueTableModel> open;
   final int start;
   final ValueChanged<int> page;
+  final bool showPagination;
   static const size = 24;
   @override
   State<QuickTable> createState() => _QuickTableState();
@@ -117,7 +119,7 @@ class _QuickTableState extends State<QuickTable> {
       if (error != null)
         Text(error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      if (count > QuickTable.size)
+      if (widget.showPagination && count > QuickTable.size)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(
               tooltip: sw ? 'Nyuma' : 'Previous',

@@ -3,6 +3,7 @@ import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import '../bar_ui_kit.dart';
+import 'pos_vertical_scroll.dart';
 
 /// Compares table labels in natural numeric order (e.g. T-1, T-2, ..., T-10).
 int compareVenueTableLabels(String a, String b) {
@@ -70,7 +71,6 @@ class BarVisualFloorMap extends StatefulWidget {
 
 class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
   String? _selectedZoneId;
-  int _start = 0;
   String _tableFilter = 'all'; // 'all' | 'taken' | 'free' | 'mine'
   bool _compactMode = false;
   final TextEditingController _searchCtrl = TextEditingController();
@@ -151,9 +151,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
       return _matchesQuery(t, _searchQuery);
     }).toList();
 
-    final pageSize = _compactMode ? 60 : 36;
-    final offset = _start < visibleTables.length ? _start : 0;
-    final pagedTables = visibleTables.skip(offset).take(pageSize).toList();
+    final pagedTables = visibleTables;
 
     final activeWaiters = widget.snapshot.activeOrders
         .map((o) => o.waiterName.trim())
@@ -180,7 +178,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderCol),
       ),
-      child: Column(
+      child: PosVerticalScroll(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 1. Top Header: Zone Title + Live Occupancy + Zone Tabs + Quick Order CTA
@@ -268,7 +266,6 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                         ),
                         onSelected: (_) => setState(() {
                           _selectedZoneId = z.id;
-                          _start = 0;
                         }),
                       ),
                   if (widget.onNewQuickOrder != null)
@@ -306,7 +303,6 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                     textInputAction: TextInputAction.go,
                     onChanged: (v) => setState(() {
                       _searchQuery = v.trim();
-                      _start = 0;
                     }),
                     onSubmitted: (_) => _jumpToTable(activeZone, allZoneTables),
                     style: TextStyle(fontSize: 13, color: inkCol, fontWeight: FontWeight.w600),
@@ -322,7 +318,6 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                                 _searchCtrl.clear();
                                 setState(() {
                                   _searchQuery = '';
-                                  _start = 0;
                                 });
                               },
                             )
@@ -402,7 +397,6 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                       selected: {_compactMode},
                       onSelectionChanged: (sel) => setState(() {
                         _compactMode = sel.first;
-                        _start = 0;
                       }),
                     ),
                   ],
@@ -521,35 +515,6 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                             );
                           },
                         ),
-                        if (visibleTables.length > pageSize) ...[
-                          const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: offset == 0
-                                    ? null
-                                    : () => setState(() => _start = (offset - pageSize).clamp(0, visibleTables.length)),
-                                icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                                label: Text(sw ? 'Nyuma' : 'Prev'),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                child: Text(
-                                  '${offset + 1}–${(offset + pageSize).clamp(0, visibleTables.length)} / ${visibleTables.length}',
-                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: inkCol),
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: offset + pageSize >= visibleTables.length
-                                    ? null
-                                    : () => setState(() => _start = offset + pageSize),
-                                icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                                label: Text(sw ? 'Mbele' : 'Next'),
-                              ),
-                            ],
-                          ),
-                        ],
                       ],
                     );
 
@@ -592,7 +557,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
             },
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -625,7 +590,6 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
       ),
       onSelected: (_) => setState(() {
         _tableFilter = id;
-        _start = 0;
       }),
     );
   }
