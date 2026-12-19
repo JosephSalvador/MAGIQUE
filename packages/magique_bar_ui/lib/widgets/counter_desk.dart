@@ -233,7 +233,7 @@ class CounterDeskState extends State<CounterDesk> {
           Row(children: [
             Expanded(
                 child: TextButton.icon(
-                    onPressed: setup,
+                    onPressed: null,
                     icon: const Icon(Icons.settings_input_component),
                     label: Text(
                         name == null

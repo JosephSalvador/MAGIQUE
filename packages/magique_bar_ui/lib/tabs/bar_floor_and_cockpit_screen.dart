@@ -9,6 +9,7 @@ import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_cashier_dialog.dart';
 import '../widgets/pos_product_tile.dart';
 import '../widgets/pos_spirit_modal.dart';
+import '../widgets/table_bill_dialog.dart';
 
 /// Unified Spatial Floor (`leVeau`) + 3-Column Live Table Cockpit (`Table №8`).
 /// Eliminates jumping across separate Order, Queue, and Cashier tabs for table service.
@@ -477,6 +478,13 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 : (sw ? 'Chagua bidhaa kuongeza kwenye oda' : 'Choose products for this order'),
                 style: TextStyle(fontSize: 12, color: palette.muted)),
           ])),
+          if (order != null && widget.snapshot.businessUnitId != null)
+            IconButton(
+              tooltip: sw ? 'Chapisha / Gawa bili' : 'Print / split bill',
+              icon: const Icon(Icons.receipt_long),
+              onPressed: () => TableBillDialog.show(context, order: order,
+                venue: widget.snapshot.businessUnitId!, sw: sw, refresh: widget.onRefresh),
+            ),
           if (_selectedTableId == null)
             PopupMenuButton<bool>(
               tooltip: _isTakeaway ? 'Takeaway' : (sw ? 'Mezani' : 'Dine in'),
@@ -777,6 +785,13 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                   ),
                 ],
               ),
+              if (activeOrder != null && buId != null)
+                OutlinedButton.icon(
+                  onPressed: () => TableBillDialog.show(context, order: activeOrder,
+                    venue: buId, sw: sw, refresh: widget.onRefresh),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: Text(sw ? 'Chapisha / Gawa' : 'Print / split'),
+                ),
               if (widget.canPlaceOrder)
                 ElevatedButton.icon(
                   onPressed: _openAddDishPanel,

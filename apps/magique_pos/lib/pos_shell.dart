@@ -12,6 +12,7 @@ import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
 import 'widgets/pos_terminal_settings_dialog.dart';
 import 'widgets/quick_staff_register_dialog.dart';
+import 'widgets/terminal_printer_setup.dart';
 
 /// Mobile & Tablet Hospitality POS Shell.
 /// Role-smart landing: Muhudumu -> Order, Cashier -> Cashier, Bartender/Cooker -> Bar/Jikoni Queue, Manager -> All + Shift.
@@ -248,8 +249,10 @@ class _PosShellState extends State<PosShell> {
 
   final _desk = GlobalKey<CounterDeskState>();
   void _showPrinterStatus() {
-    if(_desk.currentState!=null){
-      _desk.currentState!.setup();
+    final venue = _snapshot.businessUnitId ?? widget.state.posBusinessUnitId;
+    if (venue != null && (widget.state.currentRole == UserRole.barOperationsManager ||
+        widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner)) {
+      TerminalPrinterSetup.show(context, venue, _snapshot, widget.state.isSwahili);
       return;
     }
     final sw = widget.state.isSwahili;

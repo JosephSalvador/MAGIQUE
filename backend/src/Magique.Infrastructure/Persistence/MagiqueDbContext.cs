@@ -70,6 +70,7 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<VenueZone> VenueZones => Set<VenueZone>();
     public DbSet<VenueTable> VenueTables => Set<VenueTable>();
     public DbSet<BarProduct> BarProducts => Set<BarProduct>();
+    public DbSet<BarSplitBill> BarSplitBills => Set<BarSplitBill>();
     public DbSet<KitchenBatch> KitchenBatches => Set<KitchenBatch>();
     public DbSet<KitchenPortionAllocation> KitchenPortionAllocations => Set<KitchenPortionAllocation>();
     public DbSet<StationStockBalance> StationStockBalances => Set<StationStockBalance>();
@@ -121,6 +122,16 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MagiqueDbContext).Assembly);
+        modelBuilder.Entity<BarSplitBill>(b =>
+        {
+            b.ToTable("bar_split_bills", DbSchemas.Hospitality);
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Label).HasMaxLength(80);
+            b.Property(x => x.AmountTzs).HasPrecision(18, 2);
+            b.Property(x => x.Paid).IsConcurrencyToken();
+            b.HasIndex(x => x.BarOrderId);
+            b.HasOne<BarOrder>().WithMany().HasForeignKey(x => x.BarOrderId).OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<KitchenBatch>(b =>
         {
             b.ToTable("kitchen_batches", DbSchemas.Hospitality);

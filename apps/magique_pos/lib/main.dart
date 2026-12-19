@@ -7,6 +7,7 @@ import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
 import 'pos_login_screen.dart';
 import 'pos_shell.dart';
+import 'widgets/pos_touch_keyboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +75,7 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
           supportedLocales: MagiqueL10n.supportedLocales,
           localizationsDelegates: MagiqueL10n.localizationsDelegates,
           scrollBehavior: const _PosScrollBehavior(),
+          builder: (context, child) => PosTouchKeyboard(child: child ?? const SizedBox.shrink()),
           theme: PosBrandTheme.buildTheme(isDark: false),
           darkTheme: PosBrandTheme.buildTheme(isDark: true),
           themeMode: _appState.isPosDarkMode ? ThemeMode.dark : ThemeMode.light,
