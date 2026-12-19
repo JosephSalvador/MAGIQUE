@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -68,6 +71,7 @@ class BarReceiveStockTab extends StatefulWidget {
 
     // Map<productId, ({int crates, int loose})> — ONLY items explicitly added!
     final Map<String, ({int crates, int loose})> lines = {};
+    final costs = <String, double>{};
     int savedLinesCount = 0;
     int savedTotalBottles = 0;
 
@@ -136,6 +140,12 @@ class BarReceiveStockTab extends StatefulWidget {
                     : 'Add at least one delivered item.');
                 return;
               }
+              if (validEntries.any((e) => (costs[e.key] ?? 0) <= 0)) {
+                setPanel(() => errorMsg = sw
+                    ? 'Weka bei ya kununua kwa kila bidhaa.'
+                    : 'Enter the purchase price per unit for each product.');
+                return;
+              }
               setPanel(() {
                 submitting = true;
                 errorMsg = null;
@@ -155,7 +165,7 @@ class BarReceiveStockTab extends StatefulWidget {
                       : receiptCtrl.text.trim(),
                   cratesReceived: entry.value.crates,
                   looseUnitsReceived: entry.value.loose,
-                  unitCostTzs: prod.costPriceTzs,
+                  unitCostTzs: costs[prod.id] ?? 0,
                   invoiceAttachmentName: slip?.fileName,
                   invoiceAttachmentDataUrl: slip?.dataUrl,
                 );
@@ -173,6 +183,7 @@ class BarReceiveStockTab extends StatefulWidget {
                 submitting = false;
                 for (final id in savedIds) {
                   lines.remove(id);
+                  costs.remove(id);
                 }
               });
               if (savedIds.isNotEmpty) await onRefresh();
@@ -339,6 +350,17 @@ class BarReceiveStockTab extends StatefulWidget {
                                                   loose: v,
                                                 )),
                                       ),
+                                      const SizedBox(height: 8),
+                                      TextFormField(
+                                        key: ValueKey('cost-${prod.id}'),
+                                        initialValue: (costs[prod.id] ?? 0) <= 0 ? '' : costs[prod.id]!.toString(),
+                                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                        decoration: InputDecoration(
+                                          labelText: sw ? 'Bei ya kununua kwa kipande (TZS)' : 'Purchase price per unit (TZS)',
+                                          border: const OutlineInputBorder(),
+                                        ),
+                                        onChanged: (v) => costs[prod.id] = double.tryParse(v.replaceAll(',', '')) ?? 0,
+                                      ),
                                     ],
                                   ),
                                 );
@@ -369,6 +391,7 @@ class BarReceiveStockTab extends StatefulWidget {
                                   crates: 0,
                                   loose: 1,
                                 );
+                                costs[p.id] = p.costPriceTzs;
                                 searchCtrl.clear();
                                 itemSearch = '';
                               }),
@@ -499,9 +522,115 @@ class BarReceiveStockTab extends StatefulWidget {
 
 class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
   String _statusFilter = 'ALL';
+  Timer? _refreshTimer;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+      if (!mounted || _refreshing) return;
+      _refreshing = true;
+      try {
+        await widget.onRefresh();
+      } finally {
+        _refreshing = false;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<double?> _reviewSummary(BarGrnModel receipt) async {
+    final sw = widget.isSwahili;
+    var cost = receipt.unitCostTzs;
+    final controller = TextEditingController(
+        text: cost > 0 ? cost.toStringAsFixed(cost == cost.roundToDouble() ? 0 : 2) : '');
+    final result = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, update) =>
+        AlertDialog(
+          title: Text(sw ? 'Muhtasari wa mzigo' : 'Delivery summary'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(receipt.grnNumber, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('${sw ? "Bidhaa" : "Product"}: ${receipt.productName}'),
+                Text('${sw ? "Msambazaji" : "Supplier"}: ${receipt.supplierName}'),
+                if (receipt.supplierInvoiceRef?.isNotEmpty == true)
+                  Text('Invoice: ${receipt.supplierInvoiceRef}'),
+                Text('${sw ? "Imepokelewa na" : "Received by"}: ${receipt.submittedByName}'),
+                Text('${sw ? "Idadi" : "Quantity"}: ${receipt.totalUnits}'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: sw ? 'Bei ya kununua kwa kipande (TZS)' : 'Purchase price per unit (TZS)',
+                    border: const OutlineInputBorder()),
+                  onChanged: (v) => update(() => cost = double.tryParse(v.replaceAll(',', '')) ?? 0),
+                ),
+                const SizedBox(height: 10),
+                Text('${sw ? "Jumla ya gharama" : "Total cost"}: TZS ${(cost * receipt.totalUnits).toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (receipt.invoiceAttachmentDataUrl?.isNotEmpty == true)
+                  TextButton.icon(
+                    icon: const Icon(Icons.attachment),
+                    label: Text(sw ? 'Fungua attachment' : 'Open attachment'),
+                    onPressed: () => _showAttachment(context, receipt),
+                  )
+                else
+                  Text(sw ? 'Hakuna attachment' : 'No attachment'),
+              ],
+            )),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(sw ? 'Funga' : 'Cancel')),
+            FilledButton(
+              onPressed: cost.isFinite && cost > 0 && cost <= 999999999
+                  ? () => Navigator.pop(dialogContext, cost) : null,
+              child: Text(sw ? 'Endelea kuidhinisha' : 'Continue to approve'),
+            ),
+          ],
+        )),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  void _showAttachment(BuildContext context, BarGrnModel receipt) {
+    final data = receipt.invoiceAttachmentDataUrl ?? '';
+    try {
+      final comma = data.indexOf(',');
+      if (comma < 0 || !data.startsWith('data:')) throw const FormatException();
+      final mime = data.substring(5, comma).split(';').first.toLowerCase();
+      final bytes = base64Decode(data.substring(comma + 1));
+      if (!mime.startsWith('image/') && mime != 'application/pdf') throw const FormatException();
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: Text(receipt.invoiceAttachmentName ?? 'Attachment'),
+        content: SizedBox(width: 650, height: 480,
+          child: mime == 'application/pdf'
+              ? PdfPreview(build: (_) async => bytes, allowPrinting: false, allowSharing: false,
+                  canChangeOrientation: false, canChangePageFormat: false)
+              : InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain))),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ));
+    } catch (_) {
+      widget.onNotify(widget.isSwahili ? 'Attachment haijafunguka.' : 'Cannot open attachment.', isError: true);
+    }
+  }
 
   Future<void> _reviewReceipt(BarGrnModel receipt, bool approve) async {
     final sw = widget.isSwahili;
+    final cost = approve ? await _reviewSummary(receipt) : null;
+    if (!mounted || (approve && cost == null)) return;
     final pin = await BarClassic.promptPin(
       context,
       title: approve
@@ -509,12 +638,12 @@ class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
               ? 'Idhinisha Mzigo · ${receipt.grnNumber}'
               : 'Approve · ${receipt.grnNumber}')
           : (sw ? 'Kataa Mzigo' : 'Reject Receipt'),
-      subtitle: '${receipt.productName} · +${receipt.totalUnits}',
+      subtitle: '${receipt.productName} · ${receipt.totalUnits} · TZS ${((cost ?? 0) * receipt.totalUnits).toStringAsFixed(2)}',
       isSwahili: sw,
     );
     if (pin == null) return;
     final res = await ApiService.reviewBarGrn(
-        grnId: receipt.id, approve: approve, pin: pin);
+        grnId: receipt.id, approve: approve, pin: pin, unitCostTzs: cost);
     if (res['success'] == true) {
       await widget.onRefresh();
       widget.onNotify(approve
@@ -636,13 +765,16 @@ class _BarReceiveStockTabState extends State<BarReceiveStockTab> {
               label: 'SLIP / INVOICE',
               cellBuilder: (_, g) => g.invoiceAttachmentName != null &&
                       g.invoiceAttachmentName!.isNotEmpty
-                  ? Text('📎 ${g.invoiceAttachmentName}',
+                  ? InkWell(
+                      onTap: g.invoiceAttachmentDataUrl?.isNotEmpty == true
+                          ? () => _showAttachment(context, g) : null,
+                      child: Text('📎 ${g.invoiceAttachmentName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.primaryBlue))
+                          color: AppColors.primaryBlue)))
                   : const Text('—',
                       style: TextStyle(color: AppColors.textMuted)),
             ),

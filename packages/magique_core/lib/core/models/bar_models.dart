@@ -385,6 +385,7 @@ class BarGrnModel {
   final int cratesReceived;
   final int looseUnitsReceived;
   final int totalUnits;
+  final double unitCostTzs;
   final double totalCostTzs;
   final String status;
   final String submittedByName;
@@ -402,6 +403,7 @@ class BarGrnModel {
     required this.cratesReceived,
     required this.looseUnitsReceived,
     required this.totalUnits,
+    this.unitCostTzs = 0,
     required this.totalCostTzs,
     required this.status,
     required this.submittedByName,
@@ -420,6 +422,7 @@ class BarGrnModel {
         cratesReceived: (j['cratesReceived'] as num?)?.toInt() ?? 0,
         looseUnitsReceived: (j['looseUnitsReceived'] as num?)?.toInt() ?? 0,
         totalUnits: (j['totalUnits'] as num?)?.toInt() ?? 0,
+        unitCostTzs: (j['unitCostTzs'] as num?)?.toDouble() ?? 0,
         totalCostTzs: (j['totalCostTzs'] as num?)?.toDouble() ?? 0,
         status: (j['status'] ?? 'Pending').toString(),
         submittedByName: (j['submittedByName'] ?? '').toString(),

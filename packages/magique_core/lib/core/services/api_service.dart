@@ -2300,12 +2300,14 @@ class ApiService {
     required String grnId,
     required bool approve,
     String? pin,
+    double? unitCostTzs,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/grn/$grnId/review'),
             headers: _headers(),
-            body: jsonEncode({'approve': approve, if (pin != null) 'pin': pin.trim()}),
+            body: jsonEncode({'approve': approve, if (pin != null) 'pin': pin.trim(),
+              if (unitCostTzs != null) 'unitCostTzs': unitCostTzs}),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200) {
         return {'success': true, 'data': jsonDecode(response.body)};

@@ -425,6 +425,11 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarGrnDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> SubmitGrn([FromBody] SubmitBarGrnRequest request)
     {
+        var product = await _db.BarProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == request.BarProductId);
+        if (product == null) return NotFound();
+        await ScopeAsync(product.BusinessUnitId);
+        if (request.UnitCostTzs < 0 || request.UnitCostTzs > 999999999)
+            return BadRequest(new { message = "Invalid purchase price per unit." });
         var grn = await _mediator.Send(new SubmitBarGrnCommand(
             request.BarProductId, request.SupplierName, request.SupplierInvoiceRef,
             request.CratesReceived, request.LooseUnitsReceived, request.UnitCostTzs,
@@ -438,7 +443,17 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarGrnDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ReviewGrn(Guid id, [FromBody] ReviewBarGrnRequest request)
     {
-        var grn = await _mediator.Send(new ApproveBarGrnCommand(id, request.Approve, request.Pin, GetCurrentUserId()));
+        var receipt = await _db.BarGrnReceipts.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id);
+        if (receipt == null) return NotFound();
+        await ScopeAsync(receipt.BusinessUnitId);
+        var actor = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId());
+        var roles = actor.GetAllAssignedRoles();
+        if (!roles.Any(r => r is UserRole.BarOperationsManager or UserRole.GroupBarManager
+            or UserRole.ManagingDirector or UserRole.DirectorOfOperations or UserRole.ExecutiveOwner) ||
+            receipt.SubmittedByUserId == actor.Id)
+            throw new UnauthorizedAccessException("A separate authorized manager must review this delivery.");
+        var grn = await _mediator.Send(new ApproveBarGrnCommand(id, request.Approve, request.Pin,
+            actor.Id, request.UnitCostTzs));
         return Ok(grn);
     }
 
@@ -898,7 +913,7 @@ public record SubmitBarGrnRequest(
     string? InvoiceAttachmentName = null,
     string? InvoiceAttachmentDataUrl = null
 );
-public record ReviewBarGrnRequest(bool Approve, string? Pin = null);
+public record ReviewBarGrnRequest(bool Approve, string? Pin = null, decimal? UnitCostTzs = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);
 public record FulfillBarRestockRequest(int IssuedUnits, int EmptyBottlesReturned = 0, string? Pin = null, string? ReceiverPin = null);
 public record ConfirmBarRestockReceiptRequest(string? Pin = null, string? Notes = null);

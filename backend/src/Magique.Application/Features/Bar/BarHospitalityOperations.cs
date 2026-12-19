@@ -742,7 +742,8 @@ public class SubmitBarGrnCommandHandler : IRequestHandler<SubmitBarGrnCommand, B
     }
 }
 
-public record ApproveBarGrnCommand(Guid GrnId, bool Approve, string? Pin, Guid ActorUserId) : IRequest<BarGrnDto>;
+public record ApproveBarGrnCommand(Guid GrnId, bool Approve, string? Pin, Guid ActorUserId,
+    decimal? UnitCostTzs = null) : IRequest<BarGrnDto>;
 
 public class ApproveBarGrnCommandHandler : IRequestHandler<ApproveBarGrnCommand, BarGrnDto>
 {
@@ -781,6 +782,14 @@ public class ApproveBarGrnCommandHandler : IRequestHandler<ApproveBarGrnCommand,
         }
 
         var actor = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == request.ActorUserId, ct);
+        if (request.Approve)
+        {
+            var cost = request.UnitCostTzs ?? grn.UnitCostTzs;
+            if (cost <= 0 || cost > 999999999)
+                throw new InvalidOperationException("Enter a valid purchase price per unit before approval.");
+            grn.UnitCostTzs = cost;
+            grn.TotalCostTzs = cost * grn.TotalUnits;
+        }
         grn.Status = request.Approve ? BarGrnStatus.Approved : BarGrnStatus.Rejected;
         grn.ApprovedByUserId = request.ActorUserId;
         grn.ApprovedByName = actor?.FullName ?? "Manager";

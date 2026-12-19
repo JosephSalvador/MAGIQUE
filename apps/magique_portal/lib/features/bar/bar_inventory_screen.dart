@@ -58,7 +58,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       UserRole.frontBarBartender,
       UserRole.barCashier,
       UserRole.kitchenChef
-    ].contains(widget.state.currentRole)) return;
+    ].contains(widget.state.currentRole)) {
+      return;
+    }
     _idle = Timer(const Duration(seconds: 30), () {
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
@@ -152,7 +154,6 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   }
 
   Future<void> _loadWorkspace() async {
-    if (mounted) setState(() => _loading = true);
     final wsJson = await ApiService.fetchBarWorkspace();
     Map<String, dynamic>? repJson;
     if (_canAuditOrReport) {
@@ -541,7 +542,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
-              canApprove: _isManagerOrStore,
+              canApprove: widget.state.currentRole == UserRole.barOperationsManager ||
+                  widget.state.currentRole == UserRole.managingDirector,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
