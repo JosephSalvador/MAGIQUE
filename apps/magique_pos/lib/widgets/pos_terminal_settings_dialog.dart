@@ -55,11 +55,10 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
           TextButton(onPressed: testing ? null : () async {
             final candidate = address.trim();
             update(() { testing = true; testResult = null; });
-            final ok = await ApiService.testPosServerAddress(candidate);
+            final failure = await ApiService.testPosServerAddress(candidate);
             if (!dialog.mounted) return;
-            update(() { testing = false; testResult = ok
-              ? (sw ? 'Server inapatikana.' : 'Server reachable.')
-              : (sw ? 'Server haipatikani. Hakiki anwani na HTTPS.' : 'Server unreachable. Check address and HTTPS.'); });
+            update(() { testing = false; testResult = failure ??
+              (sw ? 'Server inapatikana.' : 'Server reachable.'); });
           }, child: Text(testing ? '...' : (sw ? 'Pima' : 'Test'))),
           FilledButton(onPressed: testing ? null : () {
             final value = address.trim();

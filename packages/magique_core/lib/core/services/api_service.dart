@@ -94,16 +94,17 @@ class ApiService {
         (uri.path.isEmpty || uri.path == '/');
   }
 
-  static Future<bool> testPosServerAddress(String address) async {
+  static Future<String?> testPosServerAddress(String address) async {
     final clean = address.trim().replaceFirst(RegExp(r'/$'), '');
-    if (!validPosServerAddress(clean)) return false;
+    if (!validPosServerAddress(clean)) return 'Enter a valid HTTPS address.';
     try {
       // This probe deliberately sends no session token or staff credentials.
       final response = await http.get(Uri.parse('$clean/health')).timeout(const Duration(seconds: 5));
-      if (response.statusCode != 200) return false;
+      if (response.statusCode != 200) return 'HTTP ${response.statusCode}';
       final data = jsonDecode(response.body);
-      return data is Map && data['status'] == 'healthy' && data['service'] == 'Magique Business OS API';
-    } catch (_) { return false; }
+      return data is Map && data['status'] == 'healthy' && data['service'] == 'Magique Business OS API'
+          ? null : 'Unexpected server response.';
+    } catch (e) { return 'HTTPS check failed: $e'; }
   }
 
   static Future<void> savePosServerAddress(String address) async {
