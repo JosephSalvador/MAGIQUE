@@ -60,7 +60,7 @@ class BarBill {
       format: format, dynamicLayout: false, onLayout: (_) => bytes);
     if (!sent) throw StateError('Printer rejected order ticket');
   }
-  static Future<void> printCustomerBill(Map<String, dynamic> snapshot) async {
+  static Future<bool> printCustomerBill(Map<String, dynamic> snapshot) async {
     final config = await WorkstationHardwareStore.instance.load();
     late PdfPageFormat paper;
     final bytes = await pdf(snapshot, 0, paperWidth: config.receiptPaperWidthMm, measured: (format) => paper = format);
@@ -74,8 +74,9 @@ class BarBill {
       final sent = await Printing.directPrintPdf(printer: printer, name: 'Bill ${snapshot['number']}',
         format: paper, dynamicLayout: false, onLayout: (_) => bytes);
       if (!sent) throw StateError('Printer rejected the bill.');
+      return true;
     } else {
-      await Printing.layoutPdf(name: 'Bill ${snapshot['number']}', format: paper, onLayout: (_) => bytes);
+      return await Printing.layoutPdf(name: 'Bill ${snapshot['number']}', format: paper, onLayout: (_) => bytes);
     }
   }
   static bool get windows =>

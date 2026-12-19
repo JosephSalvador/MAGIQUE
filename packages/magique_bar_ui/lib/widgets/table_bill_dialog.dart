@@ -24,6 +24,8 @@ class _TableBillDialogState extends State<TableBillDialog> {
   final List<Map<String, int>> parts = [];
   bool editing = false, busy = false, loading = true;
   String? error;
+  String? printMessage;
+  bool printing = false;
   String? venueName;
   List<BarOrderLineModel> get items => widget.order.items.where((i) => !i.isVoided).toList();
   String t(String sw, String en) => widget.sw ? sw : en;
@@ -68,6 +70,8 @@ class _TableBillDialogState extends State<TableBillDialog> {
     if (error == null) { await _load(); widget.refresh(); }
   }
   Future<void> _print([Map<String, dynamic>? bill]) async {
+    if (printing) return;
+    setState(() { printing = true; error = null; printMessage = null; });
     final lines = bill == null ? null : (bill['lines'] as List).cast<Map<String, dynamic>>();
     final data = <String, dynamic>{
       'venue': venueName ?? 'Magique Group', 'number': widget.order.orderNumber, 'table': widget.order.tableOrTabLabel,
@@ -83,8 +87,16 @@ class _TableBillDialogState extends State<TableBillDialog> {
       ],
     };
     if (bill != null) data['number'] = '${widget.order.orderNumber} - ${bill['label']}';
-    try { await BarBill.printCustomerBill(data); }
-    catch (e) { if (mounted) setState(() => error = e.toString()); }
+    try {
+      final sent = await BarBill.printCustomerBill(data);
+      if (mounted) setState(() => printMessage = sent
+          ? t('Bili imetumwa kwa printer. Hakikisha imetoka kwenye karatasi.', 'Bill sent to printer. Check the paper output.')
+          : t('Uchapishaji umeghairiwa au haukutumwa.', 'Printing was cancelled or not sent.'));
+    } catch (e) {
+      if (mounted) setState(() => error = '${t('Bili haikutumwa. Angalia printer', 'Bill could not be sent. Check printer')}: $e');
+    } finally {
+      if (mounted) setState(() => printing = false);
+    }
   }
   Future<void> _pay(Map<String, dynamic> bill) async {
     final pin = TextEditingController();
@@ -117,10 +129,11 @@ class _TableBillDialogState extends State<TableBillDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         if (!editing) ...[
           FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            onPressed: busy ? null : () => _print(), icon: const Icon(Icons.print, size: 24),
-            label: Text(t('Chapisha bili', 'Print bill'))),
+            onPressed: busy || printing ? null : () => _print(), icon: const Icon(Icons.print, size: 24),
+            label: Text(printing ? t('Inatuma...', 'Sending...') : t('Chapisha bili', 'Print bill'))),
           const SizedBox(height: 12),
         ],
+        if (printMessage != null) Text(printMessage!),
         if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (loading) const Center(child: CircularProgressIndicator())
         else if (error != null && venueName == null)
@@ -159,7 +172,7 @@ class _TableBillDialogState extends State<TableBillDialog> {
               '${BarClassic.tzs(bill['amountTzs'])} - ${bill['paid'] == true ? t('Imelipwa', 'Paid') : t('Haijalipwa', 'Unpaid')}',
             ].join('\n')),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(onPressed: () => _print(bill), icon: const Icon(Icons.print), tooltip: t('Chapisha', 'Print')),
+              IconButton(onPressed: printing ? null : () => _print(bill), icon: const Icon(Icons.print), tooltip: t('Chapisha', 'Print')),
               if (widget.canPay && bill['paid'] != true) TextButton(onPressed: busy ? null : () => _pay(bill), child: Text(t('Lipa', 'Pay'))),
             ])),
           if (bills.every((b) => b['paid'] != true))
