@@ -66,6 +66,7 @@ class _PosShellState extends State<PosShell> {
   int _selectedIndex = 0;
   bool _loading = true;
   bool _isOfflineFallback = false;
+  bool _offlineTillAvailable = false;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   ShiftAuditMode _shiftMode = ShiftAuditMode.close;
   Timer? _idleTimer;
@@ -142,6 +143,7 @@ class _PosShellState extends State<PosShell> {
     GestureBinding.instance.pointerRouter.addGlobalRoute(_handleGlobalPointer);
     HardwareKeyboard.instance.addHandler(_handleGlobalKey);
     _loadWorkspace();
+    unawaited(_checkOfflineTill());
     _workspaceSyncTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && widget.state.isLoggedIn) {
         _loadWorkspace(silent: true);
@@ -152,6 +154,15 @@ class _PosShellState extends State<PosShell> {
         MandatoryCredentialDialogs.checkAndPrompt(context, widget.state, pinOnly: true);
       }
     });
+  }
+
+  Future<void> _checkOfflineTill() async {
+    try {
+      final tills = await BarOfflineTill.instance.contexts();
+      if (mounted) setState(() => _offlineTillAvailable = tills.isNotEmpty);
+    } catch (_) {
+      // No native till storage is available on this platform.
+    }
   }
 
   void _handleGlobalPointer(PointerEvent event) {
@@ -793,7 +804,7 @@ class _PosShellState extends State<PosShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!_isOfflineFallback && (isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
+          if (!(_isOfflineFallback && _offlineTillAvailable) && (isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
             CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
           AppUpdateBanner(
             appId: 'magique-pos',
@@ -801,7 +812,7 @@ class _PosShellState extends State<PosShell> {
             darkMode: isDark,
           ),
           Expanded(
-            child: _isOfflineFallback
+            child: _isOfflineFallback && _offlineTillAvailable
                 ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
                     mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.cloud_off_outlined, size: 40),
@@ -841,7 +852,7 @@ class _PosShellState extends State<PosShell> {
           ),
         ],
       ),
-      bottomNavigationBar: (_isOfflineFallback || isWide || tabs.length <= 1)
+      bottomNavigationBar: ((_isOfflineFallback && _offlineTillAvailable) || isWide || tabs.length <= 1)
           ? null
           : NavigationBar(
               selectedIndex: activeIdx,
