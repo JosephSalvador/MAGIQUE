@@ -103,8 +103,6 @@ class CounterDeskState extends State<CounterDesk> {
         pending = rows;
         error = null;
       });
-      if (res['print'] == true && BarBill.windows && printer != null)
-        await BarBill.dispatch(venue, id);
     } catch (e) {
       if (mounted)
         setState(() => error = sw

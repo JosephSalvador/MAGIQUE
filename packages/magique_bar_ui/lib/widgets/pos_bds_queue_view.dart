@@ -126,12 +126,6 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
     if (pin == null || !mounted) return;
     final res = await ApiService.issueBarStationTicket(ticketId: ticket.id, pin: pin);
     if (res['success'] == true) {
-      final venue=widget.snapshot.businessUnitId;
-      if(venue!=null && BarBill.windows){
-        unawaited(BarBill.dispatch(venue,ticket.stationId).catchError((Object e){
-          if(mounted) widget.onNotify('Kagua printa / Check printer',isError:true);
-        }));
-      }
       await widget.onRefresh();
       widget.onNotify(
         widget.isSwahili ? '${shortOrder(ticket.orderNumber)} tayari' : '${shortOrder(ticket.orderNumber)} ready',

@@ -10,6 +10,7 @@ import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_product_tile.dart';
 import '../widgets/pos_spirit_modal.dart';
 import '../widgets/pos_table_picker.dart';
+import '../widgets/pos_sent_ticket_print.dart';
 
 /// Standalone POS Touch Selling Screen.
 class PosCountersTab extends StatefulWidget {
@@ -137,6 +138,14 @@ class _PosCountersTabState extends State<PosCountersTab> {
 
     if (res['success'] == true) {
       final data = res['data'] as Map<String, dynamic>?;
+      if (data != null) {
+        try {
+          await printSentTickets(data, widget.snapshot, existingOrderId: _isTakeaway ? null : _selectedActiveTab?.orderId);
+        } catch (_) {
+          if (mounted) widget.onNotify('Check printer', isError: true);
+        }
+      }
+      if (!mounted) return;
       final ordNum = shortOrder(data?['orderNumber']);
       setState(() {
         _cart.clear();

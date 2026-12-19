@@ -9,6 +9,7 @@ import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_cashier_dialog.dart';
 import '../widgets/pos_product_tile.dart';
 import '../widgets/pos_vertical_scroll.dart';
+import '../widgets/pos_sent_ticket_print.dart';
 import '../widgets/pos_spirit_modal.dart';
 import '../widgets/table_bill_dialog.dart';
 
@@ -560,6 +561,13 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     if (res['success'] == true) {
       final ordNum = shortOrder(res['data']?['orderNumber']);
+      try {
+        await printSentTickets(Map<String, dynamic>.from(res['data'] as Map), widget.snapshot,
+          existingOrderId: existing?.id);
+      } catch (_) {
+        if (mounted) widget.onNotify('Check printer', isError: true);
+      }
+      if (!mounted) return;
       setState(() => _cart.clear());
       await widget.onRefresh();
       widget.onNotify(widget.isSwahili

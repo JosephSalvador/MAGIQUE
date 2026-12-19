@@ -30,39 +30,6 @@ class _PosShellState extends State<PosShell> {
   String? get _printVenueName => widget.state.businessUnits
       .where((b) => b.id == _snapshot.businessUnitId).firstOrNull?.name ??
       widget.state.currentPersona.businessUnitName;
-  bool _printingStationTickets = false;
-  final Set<String> _observedQueuedTickets = {};
-  bool _stationPrintInitialized = false;
-
-  Future<void> _printStationTickets(BarWorkspaceSnapshot snapshot) async {
-    if (_printingStationTickets || !BarBill.windows) return;
-    _printingStationTickets = true;
-    try {
-      final queued = snapshot.stationTickets.where((t) => t.status == 'Queued').toList();
-      if (!_stationPrintInitialized) {
-        _observedQueuedTickets.addAll(queued.map((t) => t.id));
-        _stationPrintInitialized = true;
-        return;
-      }
-      final newTickets = queued.where((t) => !_observedQueuedTickets.contains(t.id)).toList();
-      _observedQueuedTickets.addAll(queued.map((t) => t.id));
-      if (newTickets.isEmpty) return;
-      final routes = (await WorkstationHardwareStore.instance.load()).printRoutes;
-      for (final ticket in newTickets) {
-        if (!routes.containsKey('station:${ticket.stationId}')) continue;
-        final printer = await BarBill.stationPrinter(ticket.stationId);
-        if (printer == null) continue;
-        if (!await ApiService.claimStationPrint(ticket.id)) continue;
-        try {
-          await BarBill.printStationTicket(ticket, printer, venueName: _printVenueName);
-        } catch (_) {
-          if (mounted) _notify('Check printer · ${ticket.ticketNumber}', isError: true);
-        }
-      }
-    } finally {
-      _printingStationTickets = false;
-    }
-  }
   int _selectedIndex = 0;
   bool _loading = true;
   bool _isOfflineFallback = false;
@@ -234,8 +201,6 @@ class _PosShellState extends State<PosShell> {
       _lastActiveUserId = widget.state.currentUserId;
       _lastActiveRole = widget.state.currentRole;
       _snapshot = BarClassic.offlineFallback();
-      _stationPrintInitialized = false;
-      _observedQueuedTickets.clear();
       _selectedIndex = _resolveDefaultTabIndex();
       _resetIdleTimer();
       _loadWorkspace(silent: true);
@@ -275,7 +240,6 @@ class _PosShellState extends State<PosShell> {
         }
         _loading = false;
       });
-      if (wsJson != null) unawaited(_printStationTickets(_snapshot));
       final unit = wsJson?['businessUnitId']?.toString();
       if (wsJson != null && unit != null) {
         unawaited(BarOfflineTill.instance.refreshCatalogs(unit, wsJson).catchError((Object _) {}));

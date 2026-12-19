@@ -218,6 +218,7 @@ class BarBill {
   static final Set<String> _busy = {};
   static Future<void> dispatch(String venue, String station,
       {Map<String, dynamic>? copy}) async {
+    if (copy == null) throw StateError('Select a specific bill to print.');
     if (!windows || !_busy.add(station)) {
       if (copy != null) throw StateError('Printer busy');
       return;
