@@ -7,6 +7,8 @@ using Magique.Domain.Constants;
 using Magique.Domain.Enums;
 using Magique.Infrastructure.Security.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Magique.Api.Controllers;
@@ -44,10 +46,11 @@ public partial class BarController
     }
 
     [HttpPost("offline-journal/{unit:guid}")]
-    [HasPermission(Permissions.BarRead)]
+    [AllowAnonymous]
+    [EnableRateLimiting("OfflineJournalRateLimit")]
     public async Task<IActionResult> ReplayJournal(Guid unit, [FromBody] List<BarJournalReplayRequest> entries, CancellationToken ct)
     {
-        await Staff(unit);
+        // Each entry requires a valid server-signed, device-bound grant below.
         if (entries == null || entries.Count is < 1 or > 100) return BadRequest();
         var services = HttpContext.RequestServices;
         var signer = new BarOfflineGrantSigner(services.GetRequiredService<IConfiguration>());
@@ -58,7 +61,10 @@ public partial class BarController
         {
             if (string.IsNullOrWhiteSpace(entry.Id) || entry.Id.Length != 32 ||
                 !entry.Id.All(Uri.IsHexDigit)) return BadRequest(new { error = "Invalid journal ID." });
-            var grant = signer.Verify(entry.Grant);
+            if (string.IsNullOrWhiteSpace(entry.Grant)) return Unauthorized();
+            BarOfflineGrant grant;
+            try { grant = signer.Verify(entry.Grant); }
+            catch (UnauthorizedAccessException) { return Unauthorized(); }
             var now = DateTime.UtcNow;
             var designated = services.GetRequiredService<IConfiguration>()[$"BarOffline:Devices:{grant.StationId}"];
             if (designated != grant.DeviceId) return Forbid();
@@ -99,7 +105,7 @@ public partial class BarController
                     entry.Label ?? "Offline counter", entry.Operation == "CashOrder" ? "PayFirst" : null, entry.Items, actor.Id), ct);
                 if (entry.Operation == "TabOrder" && created.PaymentMode != "OpenTab")
                     return Conflict(new { error = "This table requires payment first." });
-                if (created.Tickets.Any(t => t.BarStationId != grant.StationId))
+                if (role == UserRole.FrontBarBartender && created.Tickets.Any(t => t.BarStationId != grant.StationId))
                     return Conflict(new { error = "Order contains another counter's products." });
                 resultId = created.Id;
             }
@@ -150,8 +156,12 @@ public partial class BarController
                     x.BusinessUnitId == unit).ToListAsync(ct);
                 if (batch.Count == 0 || batch.Any(x => x.CollectorId == actor.Id)) return Forbid();
                 var orderIds = batch.Select(x => x.OrderId).Distinct().ToList();
-                if (await _db.BarOrders.AnyAsync(o => orderIds.Contains(o.Id) &&
-                    o.Tickets.Any(t => t.BarStationId != grant.StationId), ct)) return Forbid();
+                var ownedOrders = await _db.BarOfflineSyncRecords.Where(r => r.BusinessUnitId == unit &&
+                    r.DeviceId == grant.DeviceId && r.StationId == grant.StationId &&
+                    (r.OperationType == "CashOrder" || r.OperationType == "TabOrder") &&
+                    r.ResultEntityId.HasValue && orderIds.Contains(r.ResultEntityId.Value))
+                    .Select(r => r.ResultEntityId!.Value).Distinct().CountAsync(ct);
+                if (ownedOrders != orderIds.Count) return Forbid();
                 await BarCounterRules.ReceiveAsync(_db, unit, batchId.Value, actor.Id,
                     entry.Amount ?? 0, entry.Allocations, ct);
                 resultId = batchId.Value;

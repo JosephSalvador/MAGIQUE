@@ -54,9 +54,11 @@ class ApiService {
       throw ArgumentError('Invalid offline endpoint');
     }
     try {
-      final response = await _authenticatedRequest(() => http.post(
-        Uri.parse('$baseUrl/api/v1/bar/$path'), headers: _headers(), body: jsonEncode(body),
-      ).timeout(const Duration(seconds: 20)));
+      final journal = path.startsWith('offline-journal/');
+      Future<http.Response> send() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/$path'), headers: _headers(requiresAuth: !journal), body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 20));
+      final response = journal ? await send() : await _authenticatedRequest(send);
       if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
       return {'error': _extractError(response, 'Offline authorization or sync failed.')};
     } catch (_) {

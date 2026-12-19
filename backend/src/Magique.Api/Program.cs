@@ -71,6 +71,14 @@ builder.Services.AddRateLimiter(options =>
             cancellationToken: token);
     };
 
+    options.AddPolicy("OfflineJournalRateLimit", httpContext =>
+        System.Threading.RateLimiting.RateLimitPartition.GetSlidingWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "client_loopback",
+            _ => new System.Threading.RateLimiting.SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 300, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0
+            }));
+
     options.AddPolicy("AuthRateLimit", httpContext =>
     {
         var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "client_loopback";

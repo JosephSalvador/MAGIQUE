@@ -48,7 +48,7 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
   bool _syncingTill = false;
 
   Future<void> _syncTill() async {
-    if (kIsWeb || _syncingTill || !_session.isLoggedIn || !ApiService.hasActiveSession) return;
+    if (kIsWeb || _syncingTill) return;
     _syncingTill = true;
     try {
       if ((await BarOfflineTill.instance.entries()).any((e) => !e.acknowledged)) {
