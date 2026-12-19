@@ -16,12 +16,13 @@ class BarLocalWorkspace {
 
   static void validateStock(Map<String, dynamic> workspace, List<Map<String, dynamic>> requested) {
     final products = {for (final p in rows(workspace['products'])) p['id']: p};
+    final requestedIds = requested.map((line) => line['barProductId']).whereType<String>().toSet();
     final reserved = <String, List<Map<String, dynamic>>>{};
     for (final ticket in rows(workspace['stationTickets']).where((t) =>
         t['status'] == 'Queued' || t['status'] == 'AwaitingPayment')) {
       for (final line in rows(ticket['items'])) {
         final id = line['barProductId'] as String?;
-        if (id != null) (reserved[id] ??= []).add(line);
+        if (id != null && requestedIds.contains(id)) (reserved[id] ??= []).add(line);
       }
     }
     for (final line in requested) {

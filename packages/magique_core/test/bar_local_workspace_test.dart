@@ -43,4 +43,23 @@ void main() {
       {'barProductId': 'p', 'saleMode': 'WholeUnit', 'quantity': 11}
     ]), throwsStateError);
   });
+
+  test('An unrelated pending energy drink cannot block nyama choma', () {
+    final workspace = <String, dynamic>{
+      'products': [
+        {'id': 'nyama', 'name': 'Nyama Choma', 'trackingMode': 'PortionOrService', 'availablePortions': 5},
+        {'id': 'energy', 'name': 'Energy Drink', 'trackingMode': 'CrateAndUnit',
+          'counterSealedUnits': 0, 'counterOpenFraction': 0},
+      ],
+      'stationTickets': [
+        {'status': 'Queued', 'items': [{'barProductId': 'energy', 'quantity': 2}]},
+      ],
+    };
+    expect(() => BarLocalWorkspace.validateStock(workspace, [
+      {'barProductId': 'nyama', 'quantity': 1, 'saleMode': 'Portion'},
+    ]), returnsNormally);
+    expect(() => BarLocalWorkspace.validateStock(workspace, [
+      {'barProductId': 'energy', 'quantity': 1, 'saleMode': 'WholeUnit'},
+    ]), throwsStateError);
+  });
 }
