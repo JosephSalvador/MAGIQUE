@@ -70,6 +70,8 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<VenueZone> VenueZones => Set<VenueZone>();
     public DbSet<VenueTable> VenueTables => Set<VenueTable>();
     public DbSet<BarProduct> BarProducts => Set<BarProduct>();
+    public DbSet<KitchenBatch> KitchenBatches => Set<KitchenBatch>();
+    public DbSet<KitchenPortionAllocation> KitchenPortionAllocations => Set<KitchenPortionAllocation>();
     public DbSet<StationStockBalance> StationStockBalances => Set<StationStockBalance>();
     public DbSet<BarGrnReceipt> BarGrnReceipts => Set<BarGrnReceipt>();
     public DbSet<BarRestockTransfer> BarRestockTransfers => Set<BarRestockTransfer>();
@@ -119,6 +121,22 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MagiqueDbContext).Assembly);
+        modelBuilder.Entity<KitchenBatch>(b =>
+        {
+            b.ToTable("kitchen_batches", DbSchemas.Hospitality);
+            b.HasKey(x => x.Id);
+            b.Property(x => x.InputQuantity).HasPrecision(18, 4);
+            b.Property(x => x.InputUnit).HasMaxLength(32);
+            b.Property(x => x.RemainingPortions).IsConcurrencyToken();
+            b.HasIndex(x => new { x.BusinessUnitId, x.BarProductId, x.CreatedAt });
+        });
+        modelBuilder.Entity<KitchenPortionAllocation>(b =>
+        {
+            b.ToTable("kitchen_portion_allocations", DbSchemas.Hospitality);
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.OrderItemId);
+            b.HasOne<KitchenBatch>().WithMany().HasForeignKey(x => x.KitchenBatchId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         // PostgreSQL native optimistic concurrency (xmin system column) on high-contention tables
         if (Database.IsNpgsql())

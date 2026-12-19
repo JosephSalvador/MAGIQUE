@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:magique_bar_ui/widgets/management_sales_dashboard.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/state/app_state.dart';
@@ -85,6 +86,13 @@ class ExecutiveDashboardScreen extends StatelessWidget {
               ),
             ),
           ),
+
+          if (state.currentPersona.isGroupOwner ||
+              state.currentRole == UserRole.barOperationsManager ||
+              state.currentRole == UserRole.barSupervisor)
+            SizedBox(height: 560, child: ManagementSalesDashboard(
+              venue: state.selectedBusinessUnitId, isSwahili: isSwahili,
+            )),
 
           // 4 Top Dynamic KPI Cards (or Shimmer Skeletons during initial sync)
           if (state.isSyncingLiveData && state.assets.isEmpty) ...[

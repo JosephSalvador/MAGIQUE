@@ -4,6 +4,28 @@ import 'package:http/http.dart' as http;
 import '../models/app_release_models.dart';
 
 class ApiService {
+  static Future<Map<String, dynamic>> salesAnalytics(String venue, DateTime from, DateTime to) async {
+    final url = Uri.parse('$baseUrl/api/v1/bar/sales-analytics/$venue').replace(queryParameters: {
+      'fromUtc': from.toUtc().toIso8601String(), 'toUtc': to.toUtc().toIso8601String(),
+    });
+    try {
+      final response = await _authenticatedRequest(() => http.get(url, headers: _headers()).timeout(const Duration(seconds: 20)));
+      if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
+      return {'error': _extractError(response, 'Sales analytics could not be loaded. Check your access.')};
+    } catch (_) { return {'error': 'Network unavailable. Please refresh.'}; }
+  }
+  static Future<Map<String, dynamic>> kitchenBatches(String venue, {Map<String, dynamic>? batch}) async {
+    final url = Uri.parse('$baseUrl/api/v1/bar/kitchen-batches/$venue');
+    try {
+      final response = await _authenticatedRequest(() => (batch == null
+          ? http.get(url, headers: _headers())
+          : http.post(url, headers: _headers(), body: jsonEncode(batch))).timeout(const Duration(seconds: 20)));
+      if (response.statusCode == 200) return jsonDecode(response.body) as Map<String, dynamic>;
+      return {'error': _extractError(response, 'Could not save or load kitchen portions.')};
+    } catch (_) {
+      return {'error': 'Network unavailable. Refresh before retrying.'};
+    }
+  }
   static Future<Map<String, dynamic>> barOfflinePost(
     String path, Object body,
   ) async {

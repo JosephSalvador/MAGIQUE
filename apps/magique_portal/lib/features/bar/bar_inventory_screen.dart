@@ -603,6 +603,13 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                       selected: _reportSection == 1,
                       onSelected: (_) => setState(() => _reportSection = 1),
                     ),
+                    if (_canAuditOrReport)
+                      ChoiceChip(
+                        avatar: const Icon(Icons.bar_chart_rounded, size: 16),
+                        label: Text(sw ? 'Mauzo ya Wakuu' : 'Management Sales'),
+                        selected: _reportSection == 2,
+                        onSelected: (_) => setState(() => _reportSection = 2),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -633,6 +640,10 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                     isRefreshing: _reportsLoading,
                     onRangeChanged: _changeReportRange,
                   )
+                else if (_reportSection == 2)
+                  SizedBox(height: 640, child: ManagementSalesDashboard(
+                    venue: resolvedBusinessUnitId, isSwahili: sw,
+                  ))
                 else
                   BarEnterpriseOversightTab(
                     businessUnitId: resolvedBusinessUnitId,

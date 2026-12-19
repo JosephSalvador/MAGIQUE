@@ -65,6 +65,8 @@ public interface IMagiqueDbContext
     DbSet<VenueZone> VenueZones { get; }
     DbSet<VenueTable> VenueTables { get; }
     DbSet<BarProduct> BarProducts { get; }
+    DbSet<KitchenBatch> KitchenBatches { get; }
+    DbSet<KitchenPortionAllocation> KitchenPortionAllocations { get; }
     DbSet<StationStockBalance> StationStockBalances { get; }
     DbSet<BarGrnReceipt> BarGrnReceipts { get; }
     DbSet<BarRestockTransfer> BarRestockTransfers { get; }

@@ -350,6 +350,9 @@ class _PosShellState extends State<PosShell> {
           label: s.barShiftTab,
           icon: Icons.fact_check_outlined,
         ),
+      if (widget.state.currentRole == UserRole.barOperationsManager ||
+          widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner)
+        _PosNavTab(id: 'analytics', label: sw ? 'Mauzo' : 'Sales', icon: Icons.bar_chart_rounded),
     ];
 
     final activeIdx = _selectedIndex.clamp(0, tabs.length - 1);
@@ -379,6 +382,11 @@ class _PosShellState extends State<PosShell> {
       );
     } else {
       switch (activeTabId) {
+        case 'analytics':
+          bodyContent = ManagementSalesDashboard(
+            venue: _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId, isSwahili: sw,
+          );
+          break;
         case 'order':
           bodyContent = _snapshot.zones.isNotEmpty
               ? Padding(
@@ -654,7 +662,9 @@ class _PosShellState extends State<PosShell> {
                     children: [
                       const Icon(Icons.dialpad_rounded, size: 18, color: AppColors.textPrimary),
                       const SizedBox(width: 10),
-                      Text(s.loginTerminalBtn),
+                      Flexible(
+                        child: Text(s.loginTerminalBtn, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
                 ),
@@ -664,7 +674,9 @@ class _PosShellState extends State<PosShell> {
                   children: [
                     const Icon(Icons.system_update_alt_rounded, size: 18, color: AppColors.primaryBlue),
                     const SizedBox(width: 10),
-                    Text(sw ? 'Sasisha POS Sasa' : 'Force Update POS'),
+                    Flexible(
+                      child: Text(sw ? 'Sasisha POS Sasa' : 'Force Update POS', overflow: TextOverflow.ellipsis),
+                    ),
                   ],
                 ),
               ),
@@ -674,7 +686,9 @@ class _PosShellState extends State<PosShell> {
                   children: [
                     const Icon(Icons.qr_code_2_rounded, size: 18, color: AppColors.textPrimary),
                     const SizedBox(width: 10),
-                    Text(sw ? 'QR za Meza (Wateja)' : 'Customer Table QRs'),
+                    Flexible(
+                      child: Text(sw ? 'QR za Meza (Wateja)' : 'Customer Table QRs', overflow: TextOverflow.ellipsis),
+                    ),
                   ],
                 ),
               ),
@@ -684,7 +698,9 @@ class _PosShellState extends State<PosShell> {
                   children: [
                     const Icon(Icons.print_outlined, size: 18, color: AppColors.textPrimary),
                     const SizedBox(width: 10),
-                    Text(sw ? 'Printa' : 'Printer'),
+                    Flexible(
+                      child: Text(sw ? 'Printa' : 'Printer', overflow: TextOverflow.ellipsis),
+                    ),
                   ],
                 ),
               ),
@@ -694,7 +710,9 @@ class _PosShellState extends State<PosShell> {
                   children: [
                     const Icon(Icons.translate_rounded, size: 18, color: AppColors.textPrimary),
                     const SizedBox(width: 10),
-                    Text(sw ? s.english : s.swahili),
+                    Flexible(
+                      child: Text(sw ? s.english : s.swahili, overflow: TextOverflow.ellipsis),
+                    ),
                   ],
                 ),
               ),
@@ -704,9 +722,12 @@ class _PosShellState extends State<PosShell> {
                   children: [
                     const Icon(Icons.logout_rounded, size: 18, color: AppColors.dangerRed),
                     const SizedBox(width: 10),
-                    Text(
-                      s.signOutTooltip,
-                      style: const TextStyle(color: AppColors.dangerRed),
+                    Flexible(
+                      child: Text(
+                        s.signOutTooltip,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.dangerRed),
+                      ),
                     ),
                   ],
                 ),

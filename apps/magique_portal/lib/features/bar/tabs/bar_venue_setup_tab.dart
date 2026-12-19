@@ -5,6 +5,7 @@ import 'package:magique_bar_ui/widgets/bar_visual_floor_map.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/magique_ui.dart';
+import 'kitchen_portions_dialog.dart';
 
 /// Dedicated Venue Configuration Screen (`Ukumbi & Kaunta`):
 /// Clean 2-Way Table Switcher (`Meza & Vyumba` | `Kaunta & Jiko`) with full
@@ -584,6 +585,13 @@ class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (buId != null && widget.canManageSetup)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.restaurant_menu),
+                label: Text(sw ? 'Stock ya Jikoni' : 'Kitchen Portions'),
+                onPressed: () => showDialog<void>(context: context, builder: (_) => KitchenPortionsDialog(
+                  venue: buId, products: widget.snapshot.products, isSwahili: sw)),
+              ),
             SegmentedButton<int>(
               segments: [
                 ButtonSegment(

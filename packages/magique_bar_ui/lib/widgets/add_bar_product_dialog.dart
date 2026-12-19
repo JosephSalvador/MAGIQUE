@@ -525,8 +525,8 @@ class _AddBarProductDialogState extends State<AddBarProductDialog> {
                   Expanded(
                     child: Text(
                       sw
-                          ? 'Chakula kinaandaliwa jikoni baada ya oda. Mfumo haufuatilii stock ya vyakula au viambato.'
-                          : 'Food is prepared in the Kitchen on order. Food and ingredient stock are not tracked.',
+                          ? 'Rekodi batch na sahani zake kwenye Stock ya Jikoni ili kufuatilia mauzo.'
+                          : 'Record kitchen batches and portions in Kitchen Portions to track sales.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
