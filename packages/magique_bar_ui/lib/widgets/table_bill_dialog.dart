@@ -1,8 +1,31 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_hardware/services/bar_bill.dart';
 import '../bar_ui_kit.dart';
+
+class _PrintSuccessTick extends StatefulWidget {
+  final VoidCallback onDone;
+  const _PrintSuccessTick({required this.onDone});
+  @override
+  State<_PrintSuccessTick> createState() => _PrintSuccessTickState();
+}
+
+class _PrintSuccessTickState extends State<_PrintSuccessTick> {
+  late final Timer timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer(const Duration(milliseconds: 900), () { if (mounted) widget.onDone(); });
+  }
+  @override
+  void dispose() { timer.cancel(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => const AlertDialog(
+    content: SizedBox(height: 80, child: Icon(Icons.check_circle, color: Colors.green, size: 64)),
+  );
+}
 
 class TableBillDialog extends StatefulWidget {
   final BarOrderModel order;
@@ -89,9 +112,15 @@ class _TableBillDialogState extends State<TableBillDialog> {
     if (bill != null) data['number'] = '${widget.order.orderNumber} - ${bill['label']}';
     try {
       final sent = await BarBill.printCustomerBill(data);
-      if (mounted) setState(() => printMessage = sent
-          ? t('Bili imetumwa kwa printer. Hakikisha imetoka kwenye karatasi.', 'Bill sent to printer. Check the paper output.')
-          : t('Uchapishaji umeghairiwa au haukutumwa.', 'Printing was cancelled or not sent.'));
+      if (!mounted) return;
+      if (sent) {
+        await showDialog<void>(context: context, barrierDismissible: false, builder: (dialogContext) {
+          return _PrintSuccessTick(onDone: () => Navigator.of(dialogContext).pop());
+        });
+        if (mounted) Navigator.of(context).pop();
+      } else {
+        setState(() => printMessage = t('Uchapishaji umeghairiwa.', 'Printing cancelled.'));
+      }
     } catch (e) {
       if (mounted) setState(() => error = '${t('Bili haikutumwa. Angalia printer', 'Bill could not be sent. Check printer')}: $e');
     } finally {
