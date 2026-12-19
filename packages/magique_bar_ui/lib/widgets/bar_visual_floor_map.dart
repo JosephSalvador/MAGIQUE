@@ -70,7 +70,8 @@ class BarVisualFloorMap extends StatefulWidget {
 }
 
 class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
-  int _visibleLimit = 120;
+  static const int _pageSize = 60;
+  int _page = 0;
   String? _selectedZoneId;
   String _tableFilter = 'all'; // 'all' | 'taken' | 'free' | 'mine'
   bool _compactMode = false;
@@ -152,7 +153,9 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
       return _matchesQuery(t, _searchQuery);
     }).toList();
 
-    final pagedTables = visibleTables.take(_visibleLimit).toList();
+    final pageCount = (visibleTables.length + _pageSize - 1) ~/ _pageSize;
+    final page = pageCount == 0 ? 0 : _page.clamp(0, pageCount - 1);
+    final pagedTables = visibleTables.skip(page * _pageSize).take(_pageSize).toList();
 
     final activeWaiters = widget.snapshot.activeOrders
         .map((o) => o.waiterName.trim())
@@ -179,7 +182,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: borderCol),
       ),
-      child: PosVerticalScroll(child: Column(
+      child: PosVerticalScroll(key: ValueKey(page), child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 1. Top Header: Zone Title + Live Occupancy + Zone Tabs + Quick Order CTA
@@ -267,6 +270,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                         ),
                         onSelected: (_) => setState(() {
                           _selectedZoneId = z.id;
+                          _page = 0;
                         }),
                       ),
                   if (widget.onNewQuickOrder != null)
@@ -304,6 +308,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                     textInputAction: TextInputAction.go,
                     onChanged: (v) => setState(() {
                       _searchQuery = v.trim();
+                      _page = 0;
                     }),
                     onSubmitted: (_) => _jumpToTable(activeZone, allZoneTables),
                     style: TextStyle(fontSize: 13, color: inkCol, fontWeight: FontWeight.w600),
@@ -319,6 +324,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                                 _searchCtrl.clear();
                                 setState(() {
                                   _searchQuery = '';
+                                  _page = 0;
                                 });
                               },
                             )
@@ -516,10 +522,22 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                             );
                           },
                         ),
-                        if (pagedTables.length < visibleTables.length)
-                          TextButton(onPressed: () => setState(() => _visibleLimit += 120),
-                            child: Text(sw ? 'Onyesha zaidi (${pagedTables.length}/${visibleTables.length})'
-                              : 'Show more (${pagedTables.length}/${visibleTables.length})')),
+                        if (pageCount > 1) ...[
+                          const SizedBox(height: 16),
+                          Text('${page + 1} / $pageCount', textAlign: TextAlign.center),
+                          const SizedBox(height: 8),
+                          Row(children: [
+                            Expanded(child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                              onPressed: page == 0 ? null : () => setState(() => _page = page - 1),
+                              icon: const Icon(Icons.chevron_left), label: Text(sw ? 'Rudi' : 'Prev'))),
+                            const SizedBox(width: 12),
+                            Expanded(child: FilledButton.icon(
+                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                              onPressed: page >= pageCount - 1 ? null : () => setState(() => _page = page + 1),
+                              icon: const Icon(Icons.chevron_right), label: Text(sw ? 'Endelea' : 'Next'))),
+                          ]),
+                        ],
                       ],
                     );
 
@@ -595,6 +613,7 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
       ),
       onSelected: (_) => setState(() {
         _tableFilter = id;
+        _page = 0;
       }),
     );
   }
