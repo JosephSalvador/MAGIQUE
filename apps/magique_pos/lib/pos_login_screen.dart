@@ -182,6 +182,22 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           widget.state.loginWithUserData(user);
         }
       } else {
+        if (res['error']?.toString().startsWith('No internet connection') == true) {
+          final identity = codeOrEmail.toLowerCase();
+          final matches = widget.state.employees.where((e) =>
+            e.code.toLowerCase() == identity || e.email?.toLowerCase() == identity);
+          if (matches.isNotEmpty) {
+            try {
+              final offline = await BarOfflineTill.instance.offlineLogin(matches.first.id, pin);
+              if (offline != null && mounted) {
+                _gatewayPinCtrl.clear();
+                widget.state.loginWithUserData(offline);
+                return;
+              }
+            } catch (_) {}
+          }
+        }
+        if (!mounted) return;
         AppToast.error(
           context,
           res['error']?.toString() ?? (sw ? 'PIN au kitambulisho si sahihi' : 'Invalid code or PIN'),
@@ -407,7 +423,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final norm = rawRole.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
     return norm.contains('waiter') ||
         norm.contains('bartender') ||
-        norm.contains('cashier') ||
         norm.contains('kitchen') ||
         norm.contains('chef');
   }
