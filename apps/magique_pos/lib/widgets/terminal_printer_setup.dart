@@ -17,6 +17,9 @@ class TerminalPrinterSetup extends StatefulWidget {
 class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
   final pin = TextEditingController();
   List<dynamic> printers = [];
+  List<HardwareDeviceRecord> registered = [];
+  String? receiptDeviceId;
+  String? labelDeviceId;
   String? selected, station, error;
   int width = 80;
   bool busy = true;
@@ -26,10 +29,14 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
   Future<void> _load() async {
     try {
       final config = await WorkstationHardwareStore.instance.load();
+      final records = await ApiService.fetchHardwareDevices(businessUnitId: widget.venue);
       final list = await BarBill.printers();
       final bar = await BarBill.settings(widget.venue);
       if (!mounted) return;
       setState(() {
+        registered = (records ?? []).map(HardwareDeviceRecord.fromJson).where((d) => d.isActive).toList();
+        receiptDeviceId = config.receiptDeviceId;
+        labelDeviceId = config.labelDeviceId;
         printers = list; width = config.receiptPaperWidthMm;
         selected = list.where((p) => p.name == config.receiptPrinterName).firstOrNull?.url;
         station = widget.snapshot.stations.any((s) => s.id == bar['station']) ? bar['station'] as String : null;
@@ -56,7 +63,9 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
     try {
       final store = WorkstationHardwareStore.instance;
       await store.save(store.config.value.copyWith(receiptPrinterName: printer.name,
-        receiptTarget: printer.url, receiptConnectionType: 'WindowsSpooler', receiptPaperWidthMm: width));
+        receiptTarget: printer.url, receiptConnectionType: 'WindowsSpooler', receiptPaperWidthMm: width,
+        receiptDeviceId: receiptDeviceId ?? '', labelDeviceId: labelDeviceId ?? '',
+        boundBusinessUnitId: widget.venue));
       if (station != null) await BarBill.configure(widget.venue, station!, printer);
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -75,6 +84,20 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
         DropdownButtonFormField<int>(value: width, decoration: const InputDecoration(labelText: 'Paper'),
           items: [58, 80].map((w) => DropdownMenuItem(value: w, child: Text('$w mm'))).toList(),
           onChanged: (v) => setState(() => width = v!)),
+        DropdownButtonFormField<String>(
+          value: registered.any((d) => d.id == receiptDeviceId) ? receiptDeviceId : null,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: t('Printer ya kampuni (risiti)', 'Registered receipt printer')),
+          items: registered.where((d) => d.deviceType == 'ReceiptPrinter')
+              .map((d) => DropdownMenuItem(value: d.id, child: Text('${d.deviceCode} · ${d.name}'))).toList(),
+          onChanged: (v) => setState(() => receiptDeviceId = v)),
+        DropdownButtonFormField<String>(
+          value: registered.any((d) => d.id == labelDeviceId) ? labelDeviceId : null,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: t('Printer ya kampuni (stika)', 'Registered label printer')),
+          items: registered.where((d) => d.deviceType == 'LabelPrinter')
+              .map((d) => DropdownMenuItem(value: d.id, child: Text('${d.deviceCode} · ${d.name}'))).toList(),
+          onChanged: (v) => setState(() => labelDeviceId = v)),
         DropdownButtonFormField<String>(value: station, isExpanded: true,
           decoration: InputDecoration(labelText: t('Kaunta (hiari)', 'Counter (optional)')),
           items: widget.snapshot.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(),

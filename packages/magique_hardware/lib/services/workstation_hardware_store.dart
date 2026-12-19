@@ -10,6 +10,8 @@ class WorkstationHardwareConfig {
   final String stationName;
   final String? boundBusinessUnitId;
   final String? boundLocationId;
+  final String? receiptDeviceId;
+  final String? labelDeviceId;
 
   // Receipt Printer (ESC/POS)
   final String receiptPrinterName;
@@ -39,6 +41,8 @@ class WorkstationHardwareConfig {
     this.stationName = 'Primary Workstation',
     this.boundBusinessUnitId,
     this.boundLocationId,
+    this.receiptDeviceId,
+    this.labelDeviceId,
     this.receiptPrinterName = '',
     this.receiptConnectionType = 'WindowsSpooler',
     this.receiptTarget = '',
@@ -63,6 +67,8 @@ class WorkstationHardwareConfig {
     String? stationName,
     String? boundBusinessUnitId,
     String? boundLocationId,
+    String? receiptDeviceId,
+    String? labelDeviceId,
     String? receiptPrinterName,
     String? receiptConnectionType,
     String? receiptTarget,
@@ -86,6 +92,8 @@ class WorkstationHardwareConfig {
       stationName: stationName ?? this.stationName,
       boundBusinessUnitId: boundBusinessUnitId ?? this.boundBusinessUnitId,
       boundLocationId: boundLocationId ?? this.boundLocationId,
+      receiptDeviceId: receiptDeviceId ?? this.receiptDeviceId,
+      labelDeviceId: labelDeviceId ?? this.labelDeviceId,
       receiptPrinterName: receiptPrinterName ?? this.receiptPrinterName,
       receiptConnectionType: receiptConnectionType ?? this.receiptConnectionType,
       receiptTarget: receiptTarget ?? this.receiptTarget,
@@ -111,6 +119,8 @@ class WorkstationHardwareConfig {
         'stationName': stationName,
         'boundBusinessUnitId': boundBusinessUnitId,
         'boundLocationId': boundLocationId,
+        'receiptDeviceId': receiptDeviceId,
+        'labelDeviceId': labelDeviceId,
         'receiptPrinterName': receiptPrinterName,
         'receiptConnectionType': receiptConnectionType,
         'receiptTarget': receiptTarget,
@@ -136,6 +146,8 @@ class WorkstationHardwareConfig {
       stationName: (json['stationName'] ?? 'Primary Workstation').toString(),
       boundBusinessUnitId: json['boundBusinessUnitId']?.toString(),
       boundLocationId: json['boundLocationId']?.toString(),
+      receiptDeviceId: json['receiptDeviceId']?.toString(),
+      labelDeviceId: json['labelDeviceId']?.toString(),
       receiptPrinterName: (json['receiptPrinterName'] ?? '').toString(),
       receiptConnectionType: (json['receiptConnectionType'] ?? 'WindowsSpooler').toString(),
       receiptTarget: (json['receiptTarget'] ?? '').toString(),

@@ -7,6 +7,7 @@ import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
 import 'pos_login_screen.dart';
 import 'pos_shell.dart';
+import 'printer_test_agent.dart';
 import 'widgets/pos_touch_keyboard.dart';
 
 void main() async {
@@ -40,6 +41,8 @@ class MagiquePosApp extends StatefulWidget {
 }
 
 class _MagiquePosAppState extends State<MagiquePosApp> {
+  final _printerTestAgent = PrinterTestAgent();
+  Timer? _printerTestTimer;
   late final AppState _appState = widget.initialState ?? AppState();
   late final AuthSessionSlice _session = AuthSessionSlice(_appState);
   late final BarPosSlice _barSlice = BarPosSlice(_appState);
@@ -49,11 +52,15 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
     super.initState();
     HardwareScannerService.instance.initialize();
     WorkstationHardwareStore.instance.load();
+    _printerTestTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_session.isLoggedIn) unawaited(_printerTestAgent.poll());
+    });
     unawaited(_appState.loadPosTerminalConfig());
   }
 
   @override
   void dispose() {
+    _printerTestTimer?.cancel();
     if (widget.initialState == null) {
       HardwareScannerService.instance.dispose();
       _appState.dispose();

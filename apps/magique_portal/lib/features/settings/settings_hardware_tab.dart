@@ -43,6 +43,7 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
   bool _isSavingLocal = false;
   bool _isTestingReceipt = false;
   bool _isTestingLabel = false;
+  final Set<String> _testingDevices = {};
   bool _showTechnicalSetup = false;
   String? _receiptFeedback;
   bool _receiptFeedbackOk = true;
@@ -92,25 +93,9 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
     final found = await NetworkPrinterService.discoverLocalPrinters();
     if (!mounted) return;
 
-    final receiptCandidates = NetworkPrinterService.filterForDeviceType(found, 'ReceiptPrinter');
-    final labelCandidates = NetworkPrinterService.filterForDeviceType(found, 'LabelPrinter');
-    final scannerCandidates = NetworkPrinterService.filterForDeviceType(found, 'BarcodeScanner');
-
-    final validReceipt = receiptCandidates.any((d) => d.connectionTarget == _config.receiptTarget);
-    final validLabel = labelCandidates.any((d) => d.connectionTarget == _config.labelTarget);
-    final validScanner = scannerCandidates.any((d) => d.connectionTarget == _config.scannerTarget);
-
     setState(() {
       _discoveredDevices = found;
       _isDiscovering = false;
-      _config = _config.copyWith(
-        receiptTarget: validReceipt ? _config.receiptTarget : '',
-        receiptPrinterName: validReceipt ? _config.receiptPrinterName : '',
-        labelTarget: validLabel ? _config.labelTarget : '',
-        labelPrinterName: validLabel ? _config.labelPrinterName : '',
-        scannerTarget: validScanner ? _config.scannerTarget : '',
-        scannerName: validScanner ? _config.scannerName : '',
-      );
     });
 
     if (!silent) {
@@ -254,22 +239,33 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
 
   Future<void> _testRegisteredDevice(HardwareDeviceRecord device) async {
     final sw = widget.state.isSwahili;
-    final ok = await NetworkPrinterService.testConnection(
-      ipAddress: device.connectionTarget,
-      port: device.port ?? 9100,
-    );
-    await ApiService.recordHardwareTestResult(
-      deviceId: device.id,
-      isSuccess: ok,
-      statusMessage: ok ? 'OK' : 'Offline',
-    );
-    widget.onDevicesChanged();
-    _showSnack(
-      ok
-          ? (sw ? '${device.name} tayari' : '${device.name} ready')
-          : (sw ? '${device.name} haiko hewani' : '${device.name} offline'),
-      isError: !ok,
-    );
+    if (_testingDevices.contains(device.id)) return;
+    setState(() => _testingDevices.add(device.id));
+    try {
+      final request = await ApiService.printerTestRequest('devices/${device.id}');
+      final id = request['id']?.toString();
+      if (id == null) throw Exception(request['error'] ?? 'Request failed');
+      String status = 'Pending';
+      for (int i = 0; i < 15 && mounted; i++) {
+        await Future<void>.delayed(const Duration(seconds: 4));
+        if (!mounted) return;
+        final result = await ApiService.printerTestRequest(id, get: true);
+        status = result['status']?.toString() ?? 'Failed';
+        if (status != 'Pending' && status != 'Printing') break;
+      }
+      if (!mounted) return;
+      widget.onDevicesChanged();
+      _showSnack(status == 'Succeeded'
+          ? (sw ? 'Test imetumwa kwa printer ya ${device.name}. Hakiki karatasi.' : 'Test sent to ${device.name}. Check the paper.')
+          : status == 'TimedOut' || status == 'Pending' || status == 'Printing'
+              ? (sw ? 'POS haikujibu. Hakiki terminal na network.' : 'POS did not respond. Check terminal and network.')
+              : (sw ? 'Test imeshindwa. Hakiki printer na POS.' : 'Test failed. Check printer and POS.'),
+          isError: status != 'Succeeded');
+    } catch (_) {
+      if (mounted) _showSnack(sw ? 'Imeshindwa kuanzisha test.' : 'Could not start test.', isError: true);
+    } finally {
+      if (mounted) setState(() => _testingDevices.remove(device.id));
+    }
   }
 
   void _showDeviceModal({HardwareDeviceRecord? existing}) {
@@ -283,6 +279,8 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
         (widget.state.businessUnits.isNotEmpty ? widget.state.businessUnits.first.id : '');
     String deviceType = existing?.deviceType ?? 'ReceiptPrinter';
     String protocol = existing?.protocol ?? 'EscPos';
+    String connectionType = existing?.connectionType ?? 'NetworkTcp';
+    int port = existing?.port ?? 9100;
     int paperWidthMm = existing?.paperWidthMm ?? 58;
     bool autoCut = existing?.autoCut ?? true;
     bool openDrawer = existing?.openCashDrawerOnCash ?? false;
@@ -297,13 +295,15 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
 
     String? selectedTarget = existing?.connectionTarget;
     final initialMatches = matchingFor(deviceType);
-    if (selectedTarget == null || !initialMatches.any((d) => d.connectionTarget == selectedTarget)) {
+    if (existing == null && (selectedTarget == null || !initialMatches.any((d) => d.connectionTarget == selectedTarget))) {
       selectedTarget = initialMatches.isNotEmpty ? initialMatches.first.connectionTarget : null;
       if (existing == null && initialMatches.isNotEmpty) {
         nameCtrl.text = initialMatches.first.name;
         protocol = initialMatches.first.suggestedProtocol;
+        connectionType = initialMatches.first.connectionType;
       }
     }
+    final targetCtrl = TextEditingController(text: selectedTarget ?? '');
 
     showDialog(
       context: context,
@@ -313,6 +313,7 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
           final selectedMachineDevice =
               selectedTarget != null ? _findByTarget(candidates, selectedTarget!) : null;
           final effectiveTarget = selectedMachineDevice?.connectionTarget;
+              final isPrinter = deviceType == 'ReceiptPrinter' || deviceType == 'LabelPrinter';
 
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -392,6 +393,7 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
                         deviceType = v ?? deviceType;
                         final nextMatches = matchingFor(deviceType);
                         selectedTarget = nextMatches.isNotEmpty ? nextMatches.first.connectionTarget : null;
+                        targetCtrl.text = selectedTarget ?? '';
                         if (nextMatches.isNotEmpty) {
                           if (existing == null) nameCtrl.text = nextMatches.first.name;
                           protocol = nextMatches.first.suggestedProtocol;
@@ -442,14 +444,43 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
                             .toList(),
                         onChanged: (v) => setDlg(() {
                           selectedTarget = v;
+                          targetCtrl.text = v ?? '';
                           final chosen = v != null ? _findByTarget(candidates, v) : null;
                           if (chosen != null) {
+                            connectionType = chosen.connectionType;
                             if (existing == null) nameCtrl.text = chosen.name;
                             protocol = chosen.suggestedProtocol;
                           }
                         }),
                       ),
 
+                    if (isPrinter) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('connection_$connectionType'),
+                        initialValue: ['NetworkTcp', 'WindowsSpooler', 'SerialCom'].contains(connectionType)
+                            ? connectionType : 'NetworkTcp',
+                        decoration: InputDecoration(labelText: sw ? 'Muunganisho' : 'Connection'),
+                        items: const [
+                          DropdownMenuItem(value: 'NetworkTcp', child: Text('Network TCP')),
+                          DropdownMenuItem(value: 'WindowsSpooler', child: Text('Windows printer')),
+                          DropdownMenuItem(value: 'SerialCom', child: Text('Serial COM')),
+                        ],
+                        onChanged: (v) => setDlg(() => connectionType = v ?? connectionType),
+                      ),
+                      TextFormField(
+                        controller: targetCtrl,
+                        decoration: InputDecoration(labelText: sw ? 'IP / jina la printer / COM' : 'IP / printer name / COM'),
+                        onChanged: (v) => setDlg(() => selectedTarget = v.trim()),
+                      ),
+                      if (connectionType == 'NetworkTcp')
+                        TextFormField(
+                          initialValue: '$port',
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'TCP port'),
+                          onChanged: (v) => port = int.tryParse(v) ?? 0,
+                        ),
+                    ],
                     const SizedBox(height: 12),
                     TextField(
                       controller: nameCtrl,
@@ -546,11 +577,14 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
                 child: Text(s.cancelLabel),
               ),
               ElevatedButton(
-                onPressed: (saving || selectedMachineDevice == null)
+                onPressed: (saving || (isPrinter
+                    ? selectedTarget == null || selectedTarget!.isEmpty ||
+                        (connectionType == 'NetworkTcp' && (port < 1 || port > 65535))
+                    : selectedMachineDevice == null))
                     ? null
                     : () async {
                         final label = nameCtrl.text.trim().isEmpty
-                            ? selectedMachineDevice.name
+                            ? (selectedMachineDevice?.name ?? selectedTarget!)
                             : nameCtrl.text.trim();
                         setDlg(() {
                           saving = true;
@@ -561,8 +595,9 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
                           businessUnitId: selectedBuId,
                           name: label,
                           deviceType: deviceType,
-                          connectionType: selectedMachineDevice.connectionType,
-                          connectionTarget: selectedMachineDevice.connectionTarget,
+                          connectionType: isPrinter ? connectionType : selectedMachineDevice!.connectionType,
+                          connectionTarget: isPrinter ? selectedTarget! : selectedMachineDevice!.connectionTarget,
+                          port: isPrinter && connectionType == 'NetworkTcp' ? port : null,
                           paperWidthMm:
                               (deviceType == 'ReceiptPrinter' || deviceType == 'LabelPrinter') ? paperWidthMm : null,
                           labelHeightMm: deviceType == 'LabelPrinter' ? 50 : null,
@@ -1166,7 +1201,11 @@ class _SettingsHardwareTabState extends State<SettingsHardwareTab> {
                         device: widget.devices[i],
                         sw: sw,
                         canManage: widget.capabilities.canManageHardwareRegistry,
-                        onTest: () => _testRegisteredDevice(widget.devices[i]),
+                        onTest: widget.capabilities.canManageHardwareRegistry &&
+                            !_testingDevices.contains(widget.devices[i].id) &&
+                            (widget.devices[i].deviceType == 'ReceiptPrinter' ||
+                             widget.devices[i].deviceType == 'LabelPrinter')
+                            ? () => _testRegisteredDevice(widget.devices[i]) : null,
                         onEdit: () => _showDeviceModal(existing: widget.devices[i]),
                         onDelete: () => _deleteDevice(widget.devices[i]),
                       ),
@@ -1184,7 +1223,7 @@ class _HardwareDeviceRow extends StatelessWidget {
   final HardwareDeviceRecord device;
   final bool sw;
   final bool canManage;
-  final VoidCallback onTest;
+  final VoidCallback? onTest;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -1255,7 +1294,7 @@ class _HardwareDeviceRow extends StatelessWidget {
           ),
           OutlinedButton(
             onPressed: onTest,
-            child: Text(sw ? 'Jaribu' : 'Test'),
+            child: Text(sw ? 'Test Print' : 'Test Print'),
           ),
           if (canManage) ...[
             IconButton(

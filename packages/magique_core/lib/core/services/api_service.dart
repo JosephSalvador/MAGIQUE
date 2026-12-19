@@ -3353,6 +3353,22 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> printerTestRequest(String path,
+      {bool get = false, Map<String, dynamic>? body}) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/v1/printer-tests/$path');
+      final response = await _authenticatedRequest(() => (get
+          ? http.get(uri, headers: _headers())
+          : http.post(uri, headers: _headers(), body: jsonEncode(body ?? {})))
+          .timeout(const Duration(seconds: 8)));
+      if (response.statusCode == 204) return {};
+      if (response.statusCode != 200) return {'error': 'Request failed (${response.statusCode})'};
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      return {'error': 'Network unavailable'};
+    }
+  }
+
   static Future<void> recordHardwareTestResult({
     required String deviceId,
     required bool isSuccess,
