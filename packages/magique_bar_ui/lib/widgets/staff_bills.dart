@@ -427,7 +427,7 @@ class _StaffBillsState extends State<StaffBills> {
           Text(chosen.first['waiter'] ?? 'POS', style: Theme.of(context).textTheme.titleLarge),
           for (final b in chosen)
             ListTile(title: Text("${b['number']} · ${b['table']}"),
-              subtitle: Text(money(b['due'])),
+              subtitle: Text("${money(b['due'])}${b['signed'] == true ? (sw ? ' · Imesainiwa' : ' · Signed') : ''}"),
               trailing: TextButton(onPressed: b['due'] > 0 ? () => choose([b], b['id']) : null,
                 child: Text(sw ? 'Lipa' : 'Pay'))),
           TextButton(onPressed: () => choose(chosen), child: Text(sw ? 'Lipa zilizochaguliwa' : 'Pay selected')),
