@@ -306,6 +306,18 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: state.isDarkMode
+                        ? (state.isSwahili ? 'Washa mwanga' : 'Switch to light mode')
+                        : (state.isSwahili ? 'Washa giza' : 'Switch to dark mode'),
+                    icon: Icon(
+                      state.isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                      color: AppColors.goldLight,
+                      size: 19,
+                    ),
+                    onPressed: state.toggleDarkMode,
+                  ),
                   // Language Toggle
                   InkWell(
                     onTap: state.toggleLanguage,

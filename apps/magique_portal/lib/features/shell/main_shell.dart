@@ -473,12 +473,11 @@ class _MainShellState extends State<MainShell> {
 
           // PANEL 3: CENTER PANEL (Flexible Master Workspace)
           centerPanel: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.workspaceGradientStart,
-                  AppColors.workspaceGradientEnd,
-                ],
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                colors: Theme.of(context).brightness == Brightness.dark
+                    ? [AppColors.darkCanvas, AppColors.darkSurface]
+                    : [AppColors.workspaceGradientStart, AppColors.workspaceGradientEnd],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),

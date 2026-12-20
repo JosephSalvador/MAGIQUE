@@ -46,6 +46,7 @@ class _MagiqueOpsAppState extends State<MagiqueOpsApp> {
   void initState() {
     super.initState();
     _appState.addListener(_onStateChanged);
+    unawaited(_appState.loadAppAppearance());
     HardwareScannerService.instance.initialize();
     WorkstationHardwareStore.instance.load();
   }
@@ -92,6 +93,8 @@ class _MagiqueOpsAppState extends State<MagiqueOpsApp> {
       localizationsDelegates: MagiqueL10n.localizationsDelegates,
       scrollBehavior: const _OpsScrollBehavior(),
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: _appState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: home,
     );
   }

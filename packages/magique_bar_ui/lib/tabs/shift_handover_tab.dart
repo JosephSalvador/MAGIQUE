@@ -1340,6 +1340,8 @@ class _FastCountBlock extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          _CountInput(value: value, onChanged: onChanged, isSwahili: isSwahili),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1391,4 +1393,46 @@ class _FastCountBlock extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CountInput extends StatefulWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+  final bool isSwahili;
+  const _CountInput({required this.value, required this.onChanged, required this.isSwahili});
+
+  @override
+  State<_CountInput> createState() => _CountInputState();
+}
+
+class _CountInputState extends State<_CountInput> {
+  late final TextEditingController _controller = TextEditingController(text: widget.value.toString());
+
+  @override
+  void didUpdateWidget(covariant _CountInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (int.tryParse(_controller.text) != widget.value && oldWidget.value != widget.value) {
+      _controller.text = widget.value.toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _controller,
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(
+      labelText: widget.isSwahili ? 'Andika idadi' : 'Enter quantity',
+      border: const OutlineInputBorder(),
+    ),
+    onChanged: (text) {
+      final value = int.tryParse(text);
+      if (value != null && value >= 0) widget.onChanged(value);
+    },
+  );
 }

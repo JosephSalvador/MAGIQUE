@@ -50,6 +50,7 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
   void initState() {
     super.initState();
     _appState.addListener(_onStateChanged);
+    unawaited(_appState.loadAppAppearance());
     // Initialize Global Zero-Click Hardware Barcode Gun Listener & persisted workstation profile
     HardwareScannerService.instance.initialize();
     WorkstationHardwareStore.instance.load();
@@ -92,6 +93,8 @@ class _MagiqueBusinessOsAppState extends State<MagiqueBusinessOsApp> {
       localizationsDelegates: MagiqueL10n.localizationsDelegates,
       scrollBehavior: const MagiqueScrollBehavior(),
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: _appState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: publicQrToken != null && publicQrToken.isNotEmpty
           ? GuestQrHubScreen(qrToken: publicQrToken)
           : (!_appState.isLoggedIn

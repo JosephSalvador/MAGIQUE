@@ -51,6 +51,17 @@ class AppColors {
   static const Color dangerRed = Color(0xFFDC2626);
   static const Color dangerBg = Color(0xFFFEECEC);
   static const Color dangerRedBg = dangerBg;
+
+  // Shared dark mode: midnight surfaces with restrained warm gold accents.
+  static const Color darkCanvas = Color(0xFF0B0D10);
+  static const Color darkSurface = Color(0xFF15181D);
+  static const Color darkSurfaceRaised = Color(0xFF1D2229);
+  static const Color darkBorder = Color(0xFF343A43);
+  static const Color darkTextPrimary = Color(0xFFF5F3ED);
+  static const Color darkTextSecondary = Color(0xFFB5B0A5);
+  static const Color gold = Color(0xFFD4AF37);
+  static const Color goldLight = Color(0xFFE8C85A);
+  static const Color goldDeep = Color(0xFF9C7820);
 }
 
 class AppTheme {
@@ -164,6 +175,123 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: radius8),
         checkmarkColor: AppColors.primaryBlue,
         labelStyle: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+
+  static ThemeData get darkTheme {
+    final radius8 = BorderRadius.circular(8);
+    final scheme = const ColorScheme.dark().copyWith(
+      primary: AppColors.gold,
+      onPrimary: AppColors.darkCanvas,
+      secondary: AppColors.goldLight,
+      onSecondary: AppColors.darkCanvas,
+      tertiary: AppColors.tealAccent,
+      surface: AppColors.darkSurface,
+      onSurface: AppColors.darkTextPrimary,
+      error: AppColors.dangerRed,
+    );
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: AppColors.darkCanvas,
+      canvasColor: AppColors.darkCanvas,
+      cardColor: AppColors.darkSurface,
+      textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme).apply(
+        bodyColor: AppColors.darkTextPrimary,
+        displayColor: AppColors.darkTextPrimary,
+      ),
+      dividerColor: AppColors.darkBorder,
+      dividerTheme: const DividerThemeData(color: AppColors.darkBorder, space: 1),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.darkSurface,
+        foregroundColor: AppColors.darkTextPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.darkSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 1,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.darkBorder),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.darkSurface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.darkBorder),
+        ),
+      ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: AppColors.darkSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.darkSurfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: AppColors.darkBorder),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.darkSurfaceRaised,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        hintStyle: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 13.5),
+        border: OutlineInputBorder(
+          borderRadius: radius8,
+          borderSide: const BorderSide(color: AppColors.darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: radius8,
+          borderSide: const BorderSide(color: AppColors.darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: radius8,
+          borderSide: const BorderSide(color: AppColors.gold, width: 1.8),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.gold,
+          foregroundColor: AppColors.darkCanvas,
+          elevation: 1,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: radius8),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.darkTextPrimary,
+          side: const BorderSide(color: AppColors.darkBorder),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: radius8),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: AppColors.goldLight),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.darkSurfaceRaised,
+        selectedColor: AppColors.gold.withValues(alpha: 0.22),
+        side: const BorderSide(color: AppColors.darkBorder),
+        checkmarkColor: AppColors.gold,
+        labelStyle: const TextStyle(color: AppColors.darkTextPrimary, fontWeight: FontWeight.w500),
+        shape: RoundedRectangleBorder(borderRadius: radius8),
+      ),
+      navigationRailTheme: const NavigationRailThemeData(
+        backgroundColor: AppColors.darkSurface,
+        selectedIconTheme: IconThemeData(color: AppColors.gold),
+        unselectedIconTheme: IconThemeData(color: AppColors.darkTextSecondary),
       ),
     );
   }

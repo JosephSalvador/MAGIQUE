@@ -5,11 +5,11 @@
 | :--- | :--- |
 | **Document ID** | `DOC-MBOS-001` |
 | **Document Title** | Software Requirements Specification (SRS) |
-| **Version** | `2.0.0` |
-| **Status** | `Approved — Official Baseline` |
+| **Version** | `2.1.0-DRAFT` |
+| **Status** | `Draft — Pending Approval` |
 | **Classification** | `Confidential / Internal Engineering & Management` |
 | **SDLC Phase** | `Phase 1: Planning & Requirements Analysis` |
-| **Effective Date** | `2026-11-24` |
+| **Effective Date** | `Pending sponsor approval` |
 | **Prepared By** | `Lead Systems Architect & Engineering Team` |
 | **Sponsor / Authority** | `Magique Group / Magical Network Executive Leadership` |
 | **Parent Document** | [`DOC-MBOS-000` — Master System Documentation](../PROJECT_DOCUMENTATION.md) |
@@ -91,6 +91,12 @@ MBOS enforces strict separation of duties across **11 formal system roles**:
 | `FR-BAR-02` | Receiving supplier deliveries (`receive`) and transferring stock to front bars (`transfer`) shall require Step-Up PIN verification and log immutable stock movement entries. | Critical |
 | `FR-BAR-03` | Dispensing a configured drink recipe (`dispense`) shall atomically deduct exact ingredient volumes (milliliters/units) from front bar stock. | Critical |
 | `FR-BAR-04` | Blind shift audits (`blind-audit`) shall hide theoretical stock from staff during physical count submission, calculate variance upon Step-Up PIN sign-off, and record financial shortages. | Critical |
+| `FR-BAR-05` | The system shall allocate Front Bar stock to a named counter/device and maintain each counter's available balance separately; offline selling shall use only its last server-confirmed allocation and cached product/recipe data. | Critical |
+| `FR-BAR-06` | While offline, the POS shall durably record each sale and its recipe depletion as one local transaction with a unique ID, counter/device, acting user, local sequence, and occurrence time; it shall reject a dispense exceeding that counter's last confirmed available quantity and show the remaining quantity. | Critical |
+| `FR-BAR-07` | On reconnection, the system shall replay queued Bar movements in order using idempotent transaction IDs, retain them as pending until server acknowledgment, surface conflicts or validation failures with an actionable resolution, and never silently drop or duplicate a movement. | Critical |
+| `FR-BAR-08` | The POS shall show local pending activity immediately with a clear pending-sync label; consolidated live feeds shall distinguish server-accepted movements from pending movements and display the last successful synchronization time. | High |
+| `FR-BAR-09` | Stock, sales, and variance reports shall show their cutoff time, last included server-sync watermark, and pending-event totals separately. Reports shall remain provisional until every in-scope counter has acknowledged a sync-close checkpoint or an authorized manager records an exception for each unreachable counter. | Critical |
+| `FR-BAR-10` | An offline blind count shall continue to hide theoretical stock; variance shall be calculated only after relevant movements through the count cutoff are synchronized, and the result shall remain provisional until then. | High |
 
 ### 3.4 Corporate Invoicing & Accounts Receivable (`FR-INV`)
 | Req ID | Requirement Description | Priority |
@@ -126,6 +132,7 @@ MBOS enforces strict separation of duties across **11 formal system roles**:
 | **Availability & DR** | `NFR-DR-01` | Automated daily PostgreSQL dumps compressed with `gzip` and AES-256-CBC encrypted (PBKDF2 100k iterations) to off-site Cloudflare R2 storage. |
 | **Cross-Platform** | `NFR-PLT-01` | Single Flutter codebase supporting Web (Cloudflare Pages), Windows Desktop (`.exe` with native spooler/TCP printing), and Android (`.apk`). |
 | **Usability** | `NFR-UX-01` | Standardized 4-layer workspace layout across all modules (Header, Interactive KPI Strip, Searchable Data Workspace, Slide-Over Action Drawer / Mobile Bottom Sheet). |
+| **Usability** | `NFR-UX-02` | Core Bar workflows shall use the user's selected Kiswahili or English, plain actionable wording, text labels for critical controls, and recovery guidance for offline/synchronization errors. In usability testing with representative front-bar staff with limited digital literacy, at least 80% shall complete recording a sale, receiving a transfer, and submitting a shift count without facilitator assistance after a brief orientation. |
 
 ---
 
@@ -148,3 +155,4 @@ MBOS enforces strict separation of duties across **11 formal system roles**:
 | :--- | :--- | :--- | :--- |
 | `1.0.0` | `2026-10-01` | Systems Architecture Team | Initial Phase 1 requirements baseline (Assets, Bar, Invoicing). |
 | `2.0.0` | `2026-11-24` | Lead Systems Architect | Formalized official SRS baseline covering multi-tenant holding, Step-Up PINs, pragmatic assets, SSE notifications, hardware bindings, offline sync, and EN/SW localization. |
+| `2.1.0-DRAFT` | `2026-12-20` | Engineering | Proposed per-counter offline Bar stock, idempotent synchronization, pending/live-feed and report-finality rules, offline blind-count handling, and usability acceptance criteria; pending sponsor approval. |

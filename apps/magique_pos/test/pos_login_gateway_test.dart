@@ -6,6 +6,30 @@ import 'package:magique_pos/pos_login_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('new terminal starts with staff setup and appearance control', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await LocalFirstStorageService.initialize();
+    await tester.binding.setSurfaceSize(const Size(1024, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = AppState(initialLoggedIn: false);
+    state.setLanguage(AppLanguage.english);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: MagiqueL10n.localizationsDelegates,
+      supportedLocales: MagiqueL10n.supportedLocales,
+      locale: state.currentLocale,
+      home: PosLoginScreen(state: state),
+    ));
+    await tester.pump();
+    expect(find.text('Staff Login'), findsOneWidget);
+    expect(find.byTooltip(state.isPosDarkMode ? 'Light Mode' : 'Dark Mode'), findsOneWidget);
+    await tester.tap(find.text('Set Up Terminal'));
+    await tester.pump();
+    expect(find.text('Provision Terminal'), findsOneWidget);
+    await tester.tap(find.text('Back to Staff Grid'));
+    await tester.pump();
+    expect(find.text('Staff Login'), findsOneWidget);
+  });
+
   testWidgets('POS gateway hides high-role names while allowing manual login', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await LocalFirstStorageService.initialize();

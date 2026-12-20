@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:magique_bar_ui/widgets/management_sales_dashboard.dart';
+import 'package:magique_bar_ui/widgets/sales_chart.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/state/app_state.dart';
@@ -32,25 +33,117 @@ class ExecutiveDashboardScreen extends StatelessWidget {
     final s = AppStrings.of(state.currentLanguage);
     final isSwahili = state.isSwahili;
 
-    // Real dynamic financial and operational aggregates
-    final totalAssetValue = state.assets.fold<double>(0, (sum, a) => sum + a.valueTzs);
-    final paidInvoices = state.invoices.where((i) => i.status.toLowerCase() == 'paid').toList();
-    final totalPaidRevenue = paidInvoices.fold<double>(0, (sum, i) => sum + i.totalAmount);
+    final assetValuesByCategory = <String, double>{};
+    for (final asset in state.assets) {
+      final category = asset.category.trim().isEmpty
+          ? (isSwahili ? 'Nyingine' : 'Other')
+          : asset.category.trim();
+      assetValuesByCategory.update(
+        category,
+        (value) => value + asset.valueTzs,
+        ifAbsent: () => asset.valueTzs,
+      );
+    }
+    final sortedAssetCategories = assetValuesByCategory.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final assetChartEntries = sortedAssetCategories.take(6).toList();
+    if (sortedAssetCategories.length > 6) {
+      final otherValue = sortedAssetCategories.skip(6).fold<double>(
+            0,
+            (sum, entry) => sum + entry.value,
+          );
+      assetChartEntries.add(MapEntry(isSwahili ? 'Nyingine' : 'Other', otherValue));
+    }
 
-    final unpaidInvoices = state.invoices.where((i) {
-      final st = i.status.toLowerCase();
-      return st != 'paid' && st != 'draft' && st != 'void';
-    }).toList();
-    final totalUnpaidAmount = unpaidInvoices.fold<double>(0, (sum, i) => sum + i.totalAmount);
+    final invoiceCountsByStatus = <String, int>{};
+    final invoiceValuesByDay = <DateTime, double>{};
+    final now = DateTime.now();
+    for (var dayOffset = 29; dayOffset >= 0; dayOffset--) {
+      final day = DateTime(now.year, now.month, now.day - dayOffset);
+      invoiceValuesByDay[day] = 0;
+    }
+    var hasInvoiceInPeriod = false;
+    for (final invoice in state.invoices) {
+      final status = invoice.status.trim().toLowerCase();
+      if (status == 'draft' || status == 'void') continue;
+      final statusLabel = status == 'paid'
+          ? (isSwahili ? 'Imelipwa' : 'Paid')
+          : status == 'overdue'
+              ? (isSwahili ? 'Imechelewa' : 'Overdue')
+              : (isSwahili ? 'Inasubiri' : 'Pending');
+      invoiceCountsByStatus.update(statusLabel, (count) => count + 1, ifAbsent: () => 1);
 
-    // Stock discrepancy (from actual bar shifts/audits)
-    final totalVariance = 0.0;
+      final issueDate = DateTime.tryParse(invoice.issueDate)?.toLocal();
+      if (issueDate != null) {
+        final issueDay = DateTime(issueDate.year, issueDate.month, issueDate.day);
+        if (invoiceValuesByDay.containsKey(issueDay)) {
+          hasInvoiceInPeriod = true;
+          invoiceValuesByDay.update(
+            issueDay,
+            (value) => value + invoice.totalAmount,
+          );
+        }
+      }
+    }
+    final invoiceStatusEntries = invoiceCountsByStatus.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final invoiceDayEntries = hasInvoiceInPeriod
+        ? invoiceValuesByDay.entries.toList()
+        : <MapEntry<DateTime, double>>[];
 
     // Real pending action queues
     final pendingRequests = state.assetRequests.where((r) => r.status.toLowerCase() == 'pending').toList();
     final overdueInvoices = state.invoices.where((i) => i.status.toLowerCase() == 'overdue').toList();
     final pendingEmployees = state.employees.where((e) => e.status.toLowerCase() == 'pendingactivation').toList();
     final totalPendingCount = pendingRequests.length + overdueInvoices.length + pendingEmployees.length;
+
+    Widget buildBarChartCard({
+      required String title,
+      required List<String> labels,
+      required List<double> values,
+      required List<String> details,
+      required Color color,
+      required String emptyMessage,
+      bool trend = false,
+    }) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (values.isEmpty)
+                SizedBox(
+                  height: 140,
+                  child: Center(
+                    child: Text(
+                      emptyMessage,
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                  ),
+                )
+              else
+                SalesChart(
+                  labels: labels,
+                  values: values,
+                  details: details,
+                  trend: trend,
+                  color: color,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       padding: Responsive.pagePadding(context),
@@ -94,190 +187,71 @@ class ExecutiveDashboardScreen extends StatelessWidget {
               venue: state.selectedBusinessUnitId, isSwahili: isSwahili,
             )),
 
-          // 4 Top Dynamic KPI Cards (or Shimmer Skeletons during initial sync)
           if (state.isSyncingLiveData && state.assets.isEmpty) ...[
-            const MagiqueKpiSkeletonStrip(cardCount: 4),
-            const SizedBox(height: 16),
-            const MagiqueTableSkeleton(rows: 5, columns: 4),
-          ] else
-          ResponsiveGrid(
-            desktopColumns: 4,
-            tabletColumns: 2,
-            mobileColumns: 1,
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              KpiMetricCard(
-                icon: Icons.inventory_2_outlined,
-                iconColor: AppColors.primaryBlue,
-                iconBg: AppColors.primaryBlueTint,
-                label: s.execKpiAssetValue,
-                value: _formatCurrency(totalAssetValue),
-                subtitle: '${state.assets.length} ${isSwahili ? 'vifaa' : 'items'}',
-                subtitleColor: AppColors.primaryBlue,
-                featured: true,
-              ),
-              KpiMetricCard(
-                icon: Icons.trending_up_rounded,
-                iconColor: AppColors.successGreen,
-                iconBg: AppColors.successGreenBg,
-                label: s.execKpiRevenue,
-                value: _formatCurrency(totalPaidRevenue),
-                subtitle: '${paidInvoices.length} ${isSwahili ? 'zimelipwa' : 'paid'}',
-                subtitleColor: AppColors.successGreen,
-              ),
-              KpiMetricCard(
-                icon: Icons.receipt_long_outlined,
-                iconColor: unpaidInvoices.isEmpty ? AppColors.successGreen : AppColors.warningAmber,
-                iconBg: unpaidInvoices.isEmpty ? AppColors.successGreenBg : AppColors.warningAmberBg,
-                label: s.execKpiUnpaidInvoices,
-                value: _formatCurrency(totalUnpaidAmount),
-                subtitle: unpaidInvoices.isEmpty
-                    ? (isSwahili ? 'Zote zimelipwa' : 'All paid')
-                    : '${unpaidInvoices.length} ${isSwahili ? 'madeni' : 'unpaid'}',
-                subtitleColor: unpaidInvoices.isEmpty ? AppColors.successGreen : AppColors.warningAmber,
-              ),
-              KpiMetricCard(
-                icon: Icons.local_bar_outlined,
-                iconColor: totalVariance > 0 ? AppColors.dangerRed : AppColors.successGreen,
-                iconBg: totalVariance > 0 ? AppColors.dangerRedBg : AppColors.successGreenBg,
-                label: s.execKpiStockVariance,
-                value: _formatCurrency(totalVariance),
-                subtitle: totalVariance == 0
-                    ? (isSwahili ? 'Hakuna hasara' : 'No loss')
-                    : (isSwahili ? 'Tofauti' : 'Variance'),
-                subtitleColor: totalVariance > 0 ? AppColors.dangerRed : AppColors.successGreen,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // Sales vs Physical Stock Variance Chart Card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        s.execChartTitle,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 14,
-                        runSpacing: 6,
-                        children: [
-                          _buildLegendDot(AppColors.primaryBlue, isSwahili ? 'Mauzo ya Baa' : 'Bar sales'),
-                          _buildLegendDot(AppColors.dangerRed, isSwahili ? 'Upotevu' : 'Stock loss'),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-
-                  if (totalPaidRevenue == 0 && totalVariance == 0)
-                    Container(
-                      height: 140,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.subtleSurface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.borderLight),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.insights_outlined, color: AppColors.textMuted, size: 32),
-                          const SizedBox(height: 8),
-                          Text(
-                            isSwahili ? 'Hakuna mauzo bado' : 'No sales yet',
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      height: 200,
-                      child: CustomPaint(
-                        painter: _VarianceChartPainter(),
-                        child: Container(),
-                      ),
-                    ),
-
-                  const SizedBox(height: 14),
-                  const Divider(color: AppColors.borderLight, height: 1),
-                  const SizedBox(height: 14),
-
-                  // Chart Metrics Summary Footer
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isNarrow = constraints.maxWidth < 500;
-                      final labelDaily = isSwahili ? 'WASTANI / SIKU' : 'DAILY AVG';
-                      final labelVariance = isSwahili ? 'UPOTEVU' : 'STOCK LOSS';
-                      final labelRecon = isSwahili ? 'USAHIHI' : 'ACCURACY';
-
-                      final dailyAverage = totalPaidRevenue > 0 ? (totalPaidRevenue / 30) : 0.0;
-                      final reconRate = totalPaidRevenue > 0 ? '100%' : '100%';
-
-                      final stats = [
-                        _ChartStat(label: labelDaily, value: _formatCurrency(dailyAverage)),
-                        _ChartStat(
-                          label: labelVariance,
-                          value: _formatCurrency(totalVariance),
-                          valueColor: totalVariance > 0 ? AppColors.dangerRed : AppColors.successGreen,
-                        ),
-                        _ChartStat(
-                          label: labelRecon,
-                          value: reconRate,
-                          valueColor: AppColors.successGreen,
-                        ),
-                      ];
-
-                      if (isNarrow) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            stats[0],
-                            const SizedBox(height: 8),
-                            stats[1],
-                            const SizedBox(height: 8),
-                            stats[2],
-                          ],
-                        );
-                      }
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: stats,
-                      );
-                    },
-                  ),
-                ],
-              ),
+            ResponsiveGrid(
+              desktopColumns: 2,
+              tabletColumns: 2,
+              mobileColumns: 1,
+              spacing: 16,
+              runSpacing: 16,
+              children: const [
+                MagiqueChartSkeleton(height: 180, bars: 7),
+                MagiqueChartSkeleton(height: 150, bars: 6),
+                MagiqueChartSkeleton(height: 150, bars: 6),
+              ],
             ),
-          ),
+          ] else
+            ResponsiveGrid(
+              desktopColumns: 2,
+              tabletColumns: 2,
+              mobileColumns: 1,
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                buildBarChartCard(
+                  title: isSwahili ? 'Thamani ya vifaa kwa kundi' : 'Asset value by category',
+                  labels: assetChartEntries.map((entry) => entry.key).toList(),
+                  values: assetChartEntries.map((entry) => entry.value).toList(),
+                  details: assetChartEntries
+                      .map((entry) => '${entry.key}: ${_formatCurrency(entry.value)}')
+                      .toList(),
+                  color: AppColors.primaryBlue,
+                  emptyMessage: isSwahili ? 'Hakuna vifaa vya kuonyesha.' : 'No asset data to display.',
+                ),
+                buildBarChartCard(
+                  title: isSwahili ? 'Idadi ya ankara kwa hali' : 'Invoice count by status',
+                  labels: invoiceStatusEntries.map((entry) => entry.key).toList(),
+                  values: invoiceStatusEntries.map((entry) => entry.value.toDouble()).toList(),
+                  details: invoiceStatusEntries
+                      .map((entry) => '${entry.key}: ${entry.value}')
+                      .toList(),
+                  color: AppColors.successGreen,
+                  emptyMessage: isSwahili ? 'Hakuna ankara za kuonyesha.' : 'No invoices to display.',
+                ),
+                buildBarChartCard(
+                  title: isSwahili
+                      ? 'Thamani ya ankara zilizotolewa siku 30 zilizopita'
+                      : 'Invoice value issued in the last 30 days',
+                  labels: invoiceDayEntries
+                      .map((entry) => '${entry.key.day.toString().padLeft(2, '0')}/${entry.key.month.toString().padLeft(2, '0')}')
+                      .toList(),
+                  values: invoiceDayEntries.map((entry) => entry.value).toList(),
+                  details: invoiceDayEntries
+                      .map((entry) => '${entry.key.day}/${entry.key.month}: ${_formatCurrency(entry.value)}')
+                      .toList(),
+                  color: AppColors.warningAmber,
+                  emptyMessage: isSwahili ? 'Hakuna ankara za kuonyesha.' : 'No invoices to display.',
+                  trend: true,
+                ),
+              ],
+            ),
 
           const SizedBox(height: 20),
 
-          // Two-Column Section: Pending Actions & Revenue Mix
+          // Pending actions
           ResponsiveGrid(
-            desktopColumns: 2,
-            tabletColumns: 2,
+            desktopColumns: 1,
+            tabletColumns: 1,
             mobileColumns: 1,
             spacing: 16,
             runSpacing: 16,
@@ -385,104 +359,10 @@ class ExecutiveDashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
-
-              // Revenue Mix
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.execRevenueMixTitle,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Center(
-                        child: Column(
-                          children: [
-                            Text(
-                              _formatCurrency(totalPaidRevenue),
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.8,
-                              ),
-                            ),
-                            Text(
-                              isSwahili ? 'JUMLA YA MAPATO' : 'TOTAL REVENUE',
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (totalPaidRevenue == 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.subtleSurface,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.borderLight),
-                          ),
-                          child: Text(
-                            isSwahili ? 'Hakuna mapato bado' : 'No revenue yet',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      else ...[
-                        for (final bu in state.businessUnits) ...[
-                          _buildProgressBar(
-                            title: bu.name,
-                            percentage: '0%',
-                            amount: 'TZS 0',
-                            ratio: 0.0,
-                            color: AppColors.primaryBlue,
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildLegendDot(Color color, String label) {
-    return Row(
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
     );
   }
 
@@ -549,137 +429,4 @@ class ExecutiveDashboardScreen extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildProgressBar({
-    required String title,
-    required String percentage,
-    required String amount,
-    required double ratio,
-    required Color color,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Text(
-              amount,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: ratio,
-            backgroundColor: AppColors.borderLight,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-            minHeight: 6,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ChartStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color? valueColor;
-
-  const _ChartStat({
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textMuted,
-            fontSize: 9.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.8,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            color: valueColor ?? AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _VarianceChartPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paintSales = Paint()
-      ..color = AppColors.primaryBlue
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke;
-
-    final paintVariance = Paint()
-      ..color = AppColors.dangerRed
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-
-    final salesPoints = [
-      Offset(0, size.height * 0.7),
-      Offset(size.width * 0.2, size.height * 0.6),
-      Offset(size.width * 0.4, size.height * 0.4),
-      Offset(size.width * 0.6, size.height * 0.5),
-      Offset(size.width * 0.8, size.height * 0.3),
-      Offset(size.width, size.height * 0.2),
-    ];
-
-    final variancePoints = [
-      Offset(0, size.height * 0.85),
-      Offset(size.width * 0.2, size.height * 0.82),
-      Offset(size.width * 0.4, size.height * 0.78),
-      Offset(size.width * 0.6, size.height * 0.8),
-      Offset(size.width * 0.8, size.height * 0.75),
-      Offset(size.width, size.height * 0.72),
-    ];
-
-    final pathSales = Path()..moveTo(salesPoints.first.dx, salesPoints.first.dy);
-    for (var p in salesPoints.skip(1)) {
-      pathSales.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(pathSales, paintSales);
-
-    final pathVar = Path()..moveTo(variancePoints.first.dx, variancePoints.first.dy);
-    for (var p in variancePoints.skip(1)) {
-      pathVar.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(pathVar, paintVariance);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

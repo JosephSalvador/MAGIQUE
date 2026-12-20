@@ -112,10 +112,10 @@ class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
               controller: countController,
               autofocus: true,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 labelText: sw ? 'Meza ngapi za kuongeza?' : 'How many tables to add?',
-                helperText: sw ? 'Weka 1 hadi 40' : 'Enter 1 to 10000',
+                helperText: sw ? 'Weka idadi inayotakiwa' : 'Enter the number required',
               ),
             ),
           ],
@@ -128,7 +128,7 @@ class _BarVenueSetupTabState extends State<BarVenueSetupTab> {
           FilledButton(
             onPressed: () {
               final value = int.tryParse(countController.text.trim());
-              if (value != null && value >= 1 && value <= 10000) {
+              if (value != null && value >= 1) {
                 Navigator.pop(dialogContext, value);
               }
             },

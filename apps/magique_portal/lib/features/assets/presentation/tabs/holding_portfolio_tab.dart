@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:magique_bar_ui/widgets/sales_chart.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/services/csv_export_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
-import 'package:magique_ui/shared/widgets/common_widgets.dart';
+import 'package:magique_ui/shared/widgets/magique_skeleton.dart';
 import 'package:magique_ui/shared/widgets/top_header_bar.dart';
 
 class HoldingPortfolioTab extends StatelessWidget {
@@ -17,82 +18,151 @@ class HoldingPortfolioTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppStrings.of(state.currentLanguage);
     final isSwahili = state.isSwahili;
-    final double totalHoldingValue = state.assets.fold(0.0, (acc, a) => acc + a.valueTzs);
-    final double totalBookValue = state.assets.fold(0.0, (acc, a) => acc + a.currentBookValueTzs);
-    final double totalMonthlyDepreciation = state.assets.fold(0.0, (acc, a) => acc + a.monthlyDepreciationTzs);
-    final int totalHoldingAssets = state.assets.length;
-    final int inFieldCount = state.assets.where((a) => a.availableQuantity < a.totalQuantity).length;
-    final int repairCount = state.assets.where((a) => a.damagePendingAssessment || a.status == 'Workshop Repair').length;
-    final int serviceDueCount = state.assets.where((a) => a.isServiceDue).length;
-    final bool hasRepair = repairCount > 0;
-    final bool hasServiceDue = serviceDueCount > 0;
-    final Color healthColor = hasRepair
-        ? AppColors.dangerRed
-        : (hasServiceDue ? AppColors.warningAmber : AppColors.successGreen);
-    final Color healthBg = hasRepair
-        ? AppColors.dangerBg
-        : (hasServiceDue ? AppColors.warningBg : AppColors.successBg);
+    final unitAssets = state.businessUnits
+        .map((unit) => MapEntry(
+              unit.name,
+              state.assets.where((asset) => asset.businessUnitId == unit.id).toList(),
+            ))
+        .toList();
+    if (unitAssets.isEmpty && state.assets.isNotEmpty) {
+      unitAssets.add(MapEntry(isSwahili ? 'Nyingine' : 'Other', state.assets));
+    }
+
+    final assetValuesByUnit = unitAssets
+        .map((entry) => MapEntry(
+              entry.key,
+              entry.value.fold<double>(0, (sum, asset) => sum + asset.valueTzs),
+            ))
+        .toList();
+    final bookValuesByUnit = unitAssets
+        .map((entry) => MapEntry(
+              entry.key,
+              entry.value.fold<double>(0, (sum, asset) => sum + asset.currentBookValueTzs),
+            ))
+        .toList();
+    final depreciationByUnit = unitAssets
+        .map((entry) => MapEntry(
+              entry.key,
+              entry.value.fold<double>(0, (sum, asset) => sum + asset.monthlyDepreciationTzs),
+            ))
+        .toList();
+
+    final healthCounts = <String, int>{
+      isSwahili ? 'Vipo tayari' : 'Available': 0,
+      isSwahili ? 'Viko nje' : 'In field': 0,
+      isSwahili ? 'Matengenezo' : 'Repair': 0,
+      isSwahili ? 'Huduma inahitajika' : 'Service due': 0,
+    };
+    for (final asset in state.assets) {
+      final status = asset.damagePendingAssessment || asset.status == 'Workshop Repair'
+          ? (isSwahili ? 'Matengenezo' : 'Repair')
+          : asset.isServiceDue
+              ? (isSwahili ? 'Huduma inahitajika' : 'Service due')
+              : asset.availableQuantity < asset.totalQuantity
+                  ? (isSwahili ? 'Viko nje' : 'In field')
+                  : (isSwahili ? 'Vipo tayari' : 'Available');
+      healthCounts[status] = healthCounts[status]! + 1;
+    }
+
+    Widget chartCard({
+      required String title,
+      required List<String> labels,
+      required List<double> values,
+      required List<String> details,
+      required Color color,
+    }) {
+      return Card(
+        child: Padding(
+          padding: AppSpacing.paddingLg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.md),
+              if (values.isEmpty)
+                SizedBox(
+                  height: 140,
+                  child: Center(
+                    child: Text(isSwahili ? 'Hakuna taarifa za kuonyesha.' : 'No data to display.'),
+                  ),
+                )
+              else
+                SalesChart(
+                  labels: labels,
+                  values: values,
+                  details: details,
+                  trend: false,
+                  color: color,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Asset Value Summary KPIs
-        ResponsiveGrid(
-          desktopColumns: 3,
-          tabletColumns: 2,
-          mobileColumns: 1,
-          spacing: AppSpacing.base,
-          runSpacing: AppSpacing.base,
-          children: [
-            KpiMetricCard(
-              icon: Icons.account_balance_outlined,
-              iconColor: AppColors.primaryBlue,
-              iconBg: AppColors.primaryBlueTint,
-              label: s.kpiTotalValue,
-              value: formatTzs(totalHoldingValue),
-            ),
-            KpiMetricCard(
-              icon: Icons.auto_graph_rounded,
-              iconColor: AppColors.successGreen,
-              iconBg: AppColors.successGreenBg,
-              label: s.currentBookValueLabel,
-              value: formatTzs(totalBookValue),
-            ),
-            KpiMetricCard(
-              icon: Icons.trending_down_rounded,
-              iconColor: AppColors.warningAmber,
-              iconBg: AppColors.warningAmberBg,
-              label: s.monthlyWearLabel,
-              value: formatTzs(totalMonthlyDepreciation),
-            ),
-            KpiMetricCard(
-              icon: Icons.inventory_2_outlined,
-              iconColor: AppColors.primaryBlue,
-              iconBg: AppColors.primaryBlueTint,
-              label: s.kpiTotalCount,
-              value: '$totalHoldingAssets',
-            ),
-            KpiMetricCard(
-              icon: Icons.local_shipping_outlined,
-              iconColor: AppColors.warningAmber,
-              iconBg: AppColors.warningAmberBg,
-              label: s.kpiInField,
-              value: '$inFieldCount',
-            ),
-            KpiMetricCard(
-              icon: Icons.build_circle_outlined,
-              iconColor: healthColor,
-              iconBg: healthBg,
-              label: isSwahili ? 'Hali ya Vifaa' : 'Asset Health',
-              value: hasRepair
-                  ? '$repairCount ${s.statusInRepair}'
-                  : (hasServiceDue
-                      ? '$serviceDueCount ${isSwahili ? 'Matunzo' : 'Service Due'}'
-                      : s.kpiInRepairSubOk),
-              subtitleColor: healthColor,
-            ),
-          ],
-        ),
+        if (state.isSyncingLiveData && state.assets.isEmpty)
+          ResponsiveGrid(
+            desktopColumns: 2,
+            tabletColumns: 2,
+            mobileColumns: 1,
+            spacing: AppSpacing.base,
+            runSpacing: AppSpacing.base,
+            children: const [
+              MagiqueChartSkeleton(height: 180, bars: 7),
+              MagiqueChartSkeleton(height: 150, bars: 6),
+              MagiqueChartSkeleton(height: 150, bars: 6),
+              MagiqueChartSkeleton(height: 150, bars: 5),
+            ],
+          )
+        else
+          ResponsiveGrid(
+            desktopColumns: 2,
+            tabletColumns: 2,
+            mobileColumns: 1,
+            spacing: AppSpacing.base,
+            runSpacing: AppSpacing.base,
+            children: [
+              chartCard(
+                title: isSwahili ? 'Thamani ya mali kwa kampuni' : 'Asset value by company',
+                labels: assetValuesByUnit.map((entry) => entry.key).toList(),
+                values: assetValuesByUnit.map((entry) => entry.value).toList(),
+                details: assetValuesByUnit
+                    .map((entry) => '${entry.key}: ${formatTzs(entry.value)}')
+                    .toList(),
+                color: AppColors.primaryBlue,
+              ),
+              chartCard(
+                title: isSwahili ? 'Thamani ya vitabu kwa kampuni' : 'Book value by company',
+                labels: bookValuesByUnit.map((entry) => entry.key).toList(),
+                values: bookValuesByUnit.map((entry) => entry.value).toList(),
+                details: bookValuesByUnit
+                    .map((entry) => '${entry.key}: ${formatTzs(entry.value)}')
+                    .toList(),
+                color: AppColors.successGreen,
+              ),
+              chartCard(
+                title: isSwahili ? 'Upungufu wa thamani kwa mwezi' : 'Monthly depreciation by company',
+                labels: depreciationByUnit.map((entry) => entry.key).toList(),
+                values: depreciationByUnit.map((entry) => entry.value).toList(),
+                details: depreciationByUnit
+                    .map((entry) => '${entry.key}: ${formatTzs(entry.value)}')
+                    .toList(),
+                color: AppColors.warningAmber,
+              ),
+              chartCard(
+                title: isSwahili ? 'Hali ya vifaa' : 'Asset status',
+                labels: healthCounts.keys.toList(),
+                values: healthCounts.values.map((count) => count.toDouble()).toList(),
+                details: healthCounts.entries
+                    .map((entry) => '${entry.key}: ${entry.value}')
+                    .toList(),
+                color: AppColors.primaryBlue,
+              ),
+            ],
+          ),
         const SizedBox(height: AppSpacing.xl),
 
         Wrap(

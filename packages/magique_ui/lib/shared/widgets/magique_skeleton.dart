@@ -223,3 +223,64 @@ class MagiqueKpiSkeletonStrip extends StatelessWidget {
     );
   }
 }
+
+class MagiqueChartSkeleton extends StatelessWidget {
+  final int bars;
+  final double height;
+  final bool darkMode;
+
+  const MagiqueChartSkeleton({
+    super.key,
+    this.bars = 7,
+    this.height = 150,
+    this.darkMode = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const barHeights = [0.48, 0.7, 0.55, 0.88, 0.64, 0.78, 0.4];
+    final count = bars.clamp(3, 12).toInt();
+    return Container(
+      padding: AppSpacing.paddingBase,
+      decoration: BoxDecoration(
+        color: darkMode ? const Color(0xFF141820) : AppColors.cardSurface,
+        borderRadius: AppRadius.radiusLg,
+        border: Border.all(
+          color: darkMode ? const Color(0xFF232A38) : AppColors.borderLight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MagiqueSkeletonBox(width: 150, height: 15, darkMode: darkMode),
+          const SizedBox(height: AppSpacing.lg),
+          SizedBox(
+            height: height,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(count, (index) {
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: MagiqueSkeletonBox(
+                        height: height * barHeights[index % barHeights.length],
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(5),
+                        ),
+                        darkMode: darkMode,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          MagiqueSkeletonBox(width: 112, height: 10, darkMode: darkMode),
+        ],
+      ),
+    );
+  }
+}

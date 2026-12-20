@@ -521,6 +521,9 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final isProvisioned = widget.state.posTerminalProvisioned && widget.state.employees.isNotEmpty;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
 
+    if (!isProvisioned && !_showManagementGateway) {
+      return _buildUnconfiguredStaffScreen(isDark, sw);
+    }
     if (!isProvisioned || _showManagementGateway) {
       return _buildProvisionOrPasswordView(context, isDark, s, sw, isProvisioned);
     }
@@ -563,6 +566,51 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                       ],
                     )
                   : _buildStaffGridPane(isDark, sw, isWide: false),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUnconfiguredStaffScreen(bool isDark, bool sw) {
+    return Scaffold(
+      backgroundColor: PosBrandTheme.canvas(isDark),
+      body: SafeArea(
+        child: Column(
+          children: [
+            AppUpdateBanner(appId: 'magique-pos', isSwahili: sw, darkMode: isDark),
+            _buildTerminalHeader(isDark, sw),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.groups_rounded, size: 48, color: PosBrandTheme.accent(isDark)),
+                        const SizedBox(height: 16),
+                        Text(sw ? 'Kuingia kwa Wafanyakazi' : 'Staff Login',
+                          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: PosBrandTheme.ink(isDark))),
+                        const SizedBox(height: 8),
+                        Text(sw
+                          ? 'Unganisha terminal na venue kwanza ili majina ya wafanyakazi yaonekane hapa.'
+                          : 'Set up this terminal for its venue to load the staff list.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: PosBrandTheme.muted(isDark))),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: () => setState(() => _showManagementGateway = true),
+                          icon: const Icon(Icons.settings_rounded),
+                          label: Text(sw ? 'Sanidi Terminal' : 'Set Up Terminal'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -1379,7 +1427,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                               ),
                             ),
                           ],
-                          if (isProvisioned) ...[
+                          if (isProvisioned || _showManagementGateway) ...[
                             const SizedBox(height: 10),
                             TextButton.icon(
                               onPressed: () => setState(() => _showManagementGateway = false),

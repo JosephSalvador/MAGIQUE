@@ -207,6 +207,7 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
 
   Future<void> _forceUpdateApp() async {
     if (_updatingApp) return;
+    widget.state.beginPosBackgroundOperation();
     final sw = widget.state.isSwahili;
     setState(() => _updatingApp = true);
     try {
@@ -292,6 +293,7 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
         );
       }
     } finally {
+      widget.state.endPosBackgroundOperation();
       if (mounted) setState(() => _updatingApp = false);
     }
   }

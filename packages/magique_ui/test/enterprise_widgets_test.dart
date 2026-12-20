@@ -17,6 +17,8 @@ void main() {
                 children: [
                   MagiqueKpiSkeletonStrip(cardCount: 4),
                   SizedBox(height: 16),
+                  MagiqueChartSkeleton(height: 140, bars: 6),
+                  SizedBox(height: 16),
                   MagiqueTableSkeleton(rows: 6, columns: 5),
                   SizedBox(height: 16),
                   MagiqueTableSkeleton(rows: 3, columns: 3, darkMode: true),

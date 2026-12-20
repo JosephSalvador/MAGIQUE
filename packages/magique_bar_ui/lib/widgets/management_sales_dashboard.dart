@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_ui/shared/widgets/magique_skeleton.dart';
 import 'sales_chart.dart';
 
 class ManagementSalesDashboard extends StatefulWidget {
@@ -129,7 +130,19 @@ class _ManagementSalesDashboardState extends State<ManagementSalesDashboard> {
       ), TextButton(onPressed: () { _days = 1; _selectedDay = DateTime.now().subtract(const Duration(days: 1)); _load(); },
         child: Text(t('Jana', 'Yesterday'))),
       TextButton(onPressed: _pickDate, child: Text(t('Chagua tarehe', 'Choose date')))]),
-      if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+      if (_loading)
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Column(
+            children: [
+              MagiqueChartSkeleton(height: 180, bars: 8),
+              SizedBox(height: 12),
+              MagiqueChartSkeleton(height: 110, bars: 5),
+              SizedBox(height: 12),
+              MagiqueChartSkeleton(height: 110, bars: 5),
+            ],
+          ),
+        )
       else if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!))
       else ...[
         LayoutBuilder(builder: (context, box) {

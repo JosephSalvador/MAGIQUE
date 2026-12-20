@@ -213,9 +213,9 @@ class _OpsShellState extends State<OpsShell> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.workspaceBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.sidebarBg,
+        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
         foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 14,
@@ -246,6 +246,16 @@ class _OpsShellState extends State<OpsShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: widget.state.isDarkMode
+                ? (sw ? 'Washa mwanga' : 'Switch to light mode')
+                : (sw ? 'Washa giza' : 'Switch to dark mode'),
+            icon: Icon(
+              widget.state.isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              color: AppColors.goldLight,
+            ),
+            onPressed: widget.state.toggleDarkMode,
+          ),
           IconButton(
             tooltip: s.refreshLabel,
             icon: _isRefreshing
@@ -302,7 +312,7 @@ class _OpsShellState extends State<OpsShell> {
                 ? Row(
                     children: [
                       NavigationRail(
-                        backgroundColor: AppColors.cardSurface,
+                      backgroundColor: Theme.of(context).colorScheme.surface,
                         selectedIndex: activeIdx,
                         onDestinationSelected: (i) => setState(() => _selectedIndex = i),
                         labelType: NavigationRailLabelType.all,
@@ -398,7 +408,7 @@ class _OpsShellState extends State<OpsShell> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.cardSurface,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: AppRadius.radiusLg,
               border: Border.all(color: AppColors.borderLight),
             ),
@@ -613,7 +623,7 @@ class _OpsShellState extends State<OpsShell> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.cardSurface,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: AppRadius.radiusLg,
               border: Border.all(color: AppColors.borderLight),
             ),
@@ -649,7 +659,7 @@ class _OpsShellState extends State<OpsShell> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppColors.cardSurface,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: AppRadius.radiusMd,
                 border: Border.all(color: AppColors.borderLight),
               ),
@@ -666,7 +676,7 @@ class _OpsShellState extends State<OpsShell> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: AppRadius.radiusMd,
                   border: Border.all(color: AppColors.borderLight),
                 ),

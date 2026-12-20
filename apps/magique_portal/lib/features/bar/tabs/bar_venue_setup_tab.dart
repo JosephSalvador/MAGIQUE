@@ -976,10 +976,10 @@ class _AddTablesDialogState extends State<_AddTablesDialog> {
               keyboardType: TextInputType.number,
               inputFormatters: [
                 FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(5),
+
               ],
               decoration: InputDecoration(
-                labelText: sw ? 'Idadi ya meza za kuongeza (1–10000)' : 'How many tables to add (1–10000)',
+                labelText: sw ? 'Idadi ya meza za kuongeza' : 'How many tables to add',
                 border: const OutlineInputBorder(),
                 isDense: true,
               ),
@@ -1029,7 +1029,7 @@ class _AddTablesDialogState extends State<_AddTablesDialog> {
           onPressed: () {
             final c = int.tryParse(_countCtrl.text.trim()) ?? 0;
             final cap = int.tryParse(_capCtrl.text.trim()) ?? 4;
-            if (c >= 1 && c <= 10000) {
+            if (c >= 1) {
               Navigator.pop(context, (
                 count: c,
                 prefix: _prefixCtrl.text.trim(),

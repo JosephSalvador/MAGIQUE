@@ -4,24 +4,23 @@ import 'package:magique_ui/magique_ui.dart';
 /// Magique Logo Brand Palette & Light/Dark Material Themes for Magique POS.
 /// Derived directly from the Magique Business OS emblem:
 /// - Midnight Navy: #0F2038
-/// - Sapphire Blue: #1E3A8A / #3B82F6
-/// - Electric Cyan: #00E5FF / #38BDF8
+/// - Warm Gold: #D4AF37 / #E8C85A
 class PosBrandTheme {
   static const Color logoNavy = Color(0xFF0F2038);
   static const Color logoNavyDeep = Color(0xFF071120);
-  static const Color logoSapphire = Color(0xFF1E3A8A);
-  static const Color logoBlue = Color(0xFF3B82F6);
-  static const Color logoSky = Color(0xFF38BDF8);
-  static const Color logoCyan = Color(0xFF00E5FF);
+  static const Color logoSapphire = Color(0xFF9C7820);
+  static const Color logoBlue = Color(0xFFD4AF37);
+  static const Color logoSky = Color(0xFFE8C85A);
+  static const Color logoCyan = Color(0xFFD4AF37);
 
-  static Color accent(bool isDark) => isDark ? logoCyan : logoSapphire;
-  static Color accentSoft(bool isDark) => isDark ? logoSky : logoBlue;
-  static Color onAccent(bool isDark) => isDark ? logoNavyDeep : Colors.white;
-  static Color canvas(bool isDark) => isDark ? logoNavyDeep : const Color(0xFFF3F7FD);
-  static Color surface(bool isDark) => isDark ? logoNavy : Colors.white;
-  static Color border(bool isDark) => isDark ? const Color(0xFF1E3A5F) : const Color(0xFFD6E2F5);
-  static Color ink(bool isDark) => isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-  static Color muted(bool isDark) => isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+  static Color accent(bool isDark) => isDark ? AppColors.gold : logoSapphire;
+  static Color accentSoft(bool isDark) => isDark ? AppColors.goldLight : logoBlue;
+  static Color onAccent(bool isDark) => isDark ? AppColors.darkCanvas : Colors.white;
+  static Color canvas(bool isDark) => isDark ? AppColors.darkCanvas : const Color(0xFFF3F7FD);
+  static Color surface(bool isDark) => isDark ? AppColors.darkSurface : Colors.white;
+  static Color border(bool isDark) => isDark ? AppColors.darkBorder : const Color(0xFFD6E2F5);
+  static Color ink(bool isDark) => isDark ? AppColors.darkTextPrimary : const Color(0xFF0F172A);
+  static Color muted(bool isDark) => isDark ? AppColors.darkTextSecondary : const Color(0xFF64748B);
 
   static ThemeData buildTheme({required bool isDark}) {
     final base = isDark ? ThemeData.dark(useMaterial3: true) : ThemeData.light(useMaterial3: true);

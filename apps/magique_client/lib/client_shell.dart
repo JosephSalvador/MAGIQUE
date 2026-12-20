@@ -13,12 +13,16 @@ class ClientShell extends StatefulWidget {
   final ClientPortalSlice clientSlice;
   final bool isSwahili;
   final ValueChanged<bool> onLanguageChanged;
+  final bool isDarkMode;
+  final VoidCallback onToggleTheme;
 
   const ClientShell({
     super.key,
     required this.clientSlice,
     required this.isSwahili,
     required this.onLanguageChanged,
+    required this.isDarkMode,
+    required this.onToggleTheme,
   });
 
   @override
@@ -129,7 +133,7 @@ class _ClientShellState extends State<ClientShell> {
                 const SizedBox(height: AppSpacing.base),
                 Container(
                   decoration: BoxDecoration(
-                    color: AppColors.cardSurface,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: AppRadius.radiusLg,
                     border: Border.all(color: AppColors.borderLight),
                   ),
@@ -143,9 +147,9 @@ class _ClientShellState extends State<ClientShell> {
             : _buildStatementView(sw, s, slice.statement, totalBilled, totalPaid, balanceDue);
 
     return Scaffold(
-      backgroundColor: AppColors.workspaceBg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.sidebarBg,
+        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
         foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 14,
@@ -177,6 +181,20 @@ class _ClientShellState extends State<ClientShell> {
         ),
         actions: [
           ClientNotifications(swahili: sw),
+          IconButton(
+            tooltip: widget.isDarkMode
+                ? (sw ? 'Washa mwanga' : 'Switch to light mode')
+                : (sw ? 'Washa giza' : 'Switch to dark mode'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: Icon(
+              widget.isDarkMode
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+              color: AppColors.goldLight,
+              size: 22,
+            ),
+            onPressed: widget.onToggleTheme,
+          ),
           IconButton(
             tooltip: s.refreshLabel,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -281,7 +299,7 @@ class _ClientShellState extends State<ClientShell> {
                 ? Row(
                     children: [
                       NavigationRail(
-                        backgroundColor: AppColors.cardSurface,
+                        backgroundColor: Theme.of(context).colorScheme.surface,
                         selectedIndex: _tabIndex,
                         onDestinationSelected: (i) => setState(() => _tabIndex = i),
                         labelType: NavigationRailLabelType.all,
@@ -354,7 +372,7 @@ class _ClientShellState extends State<ClientShell> {
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
-                color: AppColors.cardSurface,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: AppRadius.radiusLg,
                 border: Border.all(color: AppColors.borderLight),
               ),
@@ -507,7 +525,7 @@ class _ClientShellState extends State<ClientShell> {
             Container(
               padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
               decoration: BoxDecoration(
-                color: AppColors.cardSurface,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: AppRadius.radiusMd,
                 border: Border.all(color: AppColors.borderLight),
               ),
@@ -550,7 +568,7 @@ class _ClientShellState extends State<ClientShell> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.cardSurface,
+                      color: Theme.of(context).colorScheme.surface,
                       borderRadius: AppRadius.radiusMd,
                       border: Border.all(color: AppColors.borderLight),
                     ),
@@ -675,7 +693,7 @@ class _ClientShellState extends State<ClientShell> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.cardSurface,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: AppRadius.radiusLg,
               border: Border.all(color: AppColors.borderLight),
             ),
@@ -735,7 +753,7 @@ class _ClientShellState extends State<ClientShell> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppColors.cardSurface,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: AppRadius.radiusMd,
                 border: Border.all(color: AppColors.borderLight),
               ),
@@ -752,7 +770,7 @@ class _ClientShellState extends State<ClientShell> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
+                  color: Theme.of(context).colorScheme.surface,
                   borderRadius: AppRadius.radiusMd,
                   border: Border.all(color: AppColors.borderLight),
                 ),

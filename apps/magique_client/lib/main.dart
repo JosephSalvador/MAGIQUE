@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:magique_core/magique_core.dart';
@@ -42,11 +43,23 @@ class MagiqueClientApp extends StatefulWidget {
 class _MagiqueClientAppState extends State<MagiqueClientApp> {
   late final ClientPortalSlice _clientSlice = widget.initialSlice ?? ClientPortalSlice();
   late bool _isSwahili = widget.initialSwahili;
+  bool _isDarkMode = true;
 
   @override
   void initState() {
     super.initState();
     _clientSlice.addListener(_onSliceChanged);
+    unawaited(_loadThemePreference());
+  }
+
+  Future<void> _loadThemePreference() async {
+    _isDarkMode = await LocalFirstStorageService.loadAppDarkMode();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleTheme() async {
+    setState(() => _isDarkMode = !_isDarkMode);
+    await LocalFirstStorageService.saveAppDarkMode(_isDarkMode);
   }
 
   @override
@@ -81,6 +94,8 @@ class _MagiqueClientAppState extends State<MagiqueClientApp> {
         clientSlice: _clientSlice,
         isSwahili: _isSwahili,
         onLanguageChanged: (sw) => setState(() => _isSwahili = sw),
+        isDarkMode: _isDarkMode,
+        onToggleTheme: _toggleTheme,
       );
     }
 
@@ -92,6 +107,8 @@ class _MagiqueClientAppState extends State<MagiqueClientApp> {
       localizationsDelegates: MagiqueL10n.localizationsDelegates,
       scrollBehavior: const _ClientScrollBehavior(),
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: home,
     );
   }

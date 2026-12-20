@@ -155,6 +155,7 @@ class AppState extends ChangeNotifier {
 
   bool _isPosDarkMode = true;
   bool get isPosDarkMode => _isPosDarkMode;
+  bool get isDarkMode => _isPosDarkMode;
 
   Map<String, int> _posStaffUsageCounts = {};
   Map<String, int> get posStaffUsageCounts => Map.unmodifiable(_posStaffUsageCounts);
@@ -999,65 +1000,7 @@ class AppState extends ChangeNotifier {
       }
 
       if (liveUsers != null) {
-        employees
-          ..clear()
-          ..addAll(liveUsers.map((u) {
-            final rawStatus = (u['accountStatusName'] ?? u['accountStatus'] ?? 'Active').toString();
-            final statusLower = rawStatus.toLowerCase();
-            final isLocked = u['isLocked'] == true || statusLower == 'locked' || rawStatus == '2';
-
-            final String statusStr;
-            final AccountStatus acctStatus;
-            if (isLocked) {
-              statusStr = 'Locked';
-              acctStatus = AccountStatus.locked;
-            } else if (statusLower.contains('pending') || rawStatus == '0') {
-              statusStr = 'PendingActivation';
-              acctStatus = AccountStatus.pendingActivation;
-            } else if (statusLower.contains('reject') || rawStatus == '3') {
-              statusStr = 'Rejected';
-              acctStatus = AccountStatus.rejected;
-            } else if (statusLower.contains('deactivat') || rawStatus == '4') {
-              statusStr = 'Deactivated';
-              acctStatus = AccountStatus.deactivated;
-            } else {
-              statusStr = 'Active';
-              acctStatus = AccountStatus.active;
-            }
-
-            final rawScope = (u['scopeName'] ?? u['scope'] ?? 'BusinessUnit').toString();
-            final scope = (rawScope.toLowerCase() == 'global' || rawScope == '0')
-                ? UserScope.global
-                : UserScope.businessUnit;
-
-            final rawRoleTitle = (u['roleTitle'] ?? u['role'] ?? 'Staff').toString();
-            final displayRole = statusStr == 'PendingActivation'
-                ? 'Staff Applicant'
-                : _formatRoleTitle(rawRoleTitle);
-            final rawSec = u['secondaryRoles'] is List
-                ? (u['secondaryRoles'] as List).map((e) => e.toString()).toList()
-                : const <String>[];
-
-            return EmployeeAccount(
-              id: (u['id'] ?? '').toString(),
-              code: (u['employeeCode'] ?? 'REG-PENDING').toString(),
-              name: (u['fullName'] ?? 'Staff').toString(),
-              roleTitle: displayRole,
-              secondaryRoles: rawSec,
-              department: (u['department'] ?? 'Unassigned').toString(),
-              lastLogin: u['lastLoginAt'] != null
-                  ? u['lastLoginAt'].toString().split('.').first.replaceFirst('T', ' ')
-                  : (statusStr == 'PendingActivation' ? 'Never (Provisional Registration)' : 'Never'),
-              status: statusStr,
-              pinResetDue: u['pinResetDue'] == true,
-              hasPendingInitialCredentials: u['hasPendingInitialCredentials'] == true,
-              scope: scope,
-              accountStatus: acctStatus,
-              businessUnitId: u['businessUnitId']?.toString(),
-              businessUnitName: u['businessUnitName']?.toString(),
-              officeLocation: u['officeLocation']?.toString(),
-            );
-          }));
+        _applyLiveUsers(liveUsers);
       }
 
       if (liveAuditLogs != null) {
@@ -1233,6 +1176,92 @@ class AppState extends ChangeNotifier {
     }
 
     await syncNotificationsFromApi();
+  }
+
+  void _applyLiveUsers(List<Map<String, dynamic>> liveUsers) {
+  if (liveUsers != null) {
+    employees
+      ..clear()
+      ..addAll(liveUsers.map((u) {
+        final rawStatus = (u['accountStatusName'] ?? u['accountStatus'] ?? 'Active').toString();
+        final statusLower = rawStatus.toLowerCase();
+        final isLocked = u['isLocked'] == true || statusLower == 'locked' || rawStatus == '2';
+
+        final String statusStr;
+        final AccountStatus acctStatus;
+        if (isLocked) {
+          statusStr = 'Locked';
+          acctStatus = AccountStatus.locked;
+        } else if (statusLower.contains('pending') || rawStatus == '0') {
+          statusStr = 'PendingActivation';
+          acctStatus = AccountStatus.pendingActivation;
+        } else if (statusLower.contains('reject') || rawStatus == '3') {
+          statusStr = 'Rejected';
+          acctStatus = AccountStatus.rejected;
+        } else if (statusLower.contains('deactivat') || rawStatus == '4') {
+          statusStr = 'Deactivated';
+          acctStatus = AccountStatus.deactivated;
+        } else {
+          statusStr = 'Active';
+          acctStatus = AccountStatus.active;
+        }
+
+        final rawScope = (u['scopeName'] ?? u['scope'] ?? 'BusinessUnit').toString();
+        final scope = (rawScope.toLowerCase() == 'global' || rawScope == '0')
+            ? UserScope.global
+            : UserScope.businessUnit;
+
+        final rawRoleTitle = (u['roleTitle'] ?? u['role'] ?? 'Staff').toString();
+        final displayRole = statusStr == 'PendingActivation'
+            ? 'Staff Applicant'
+            : _formatRoleTitle(rawRoleTitle);
+        final rawSec = u['secondaryRoles'] is List
+            ? (u['secondaryRoles'] as List).map((e) => e.toString()).toList()
+            : const <String>[];
+
+        return EmployeeAccount(
+          id: (u['id'] ?? '').toString(),
+          code: (u['employeeCode'] ?? 'REG-PENDING').toString(),
+          name: (u['fullName'] ?? 'Staff').toString(),
+          roleTitle: displayRole,
+          secondaryRoles: rawSec,
+          department: (u['department'] ?? 'Unassigned').toString(),
+          lastLogin: u['lastLoginAt'] != null
+              ? u['lastLoginAt'].toString().split('.').first.replaceFirst('T', ' ')
+              : (statusStr == 'PendingActivation' ? 'Never (Provisional Registration)' : 'Never'),
+          status: statusStr,
+          pinResetDue: u['pinResetDue'] == true,
+          hasPendingInitialCredentials: u['hasPendingInitialCredentials'] == true,
+          scope: scope,
+          accountStatus: acctStatus,
+          businessUnitId: u['businessUnitId']?.toString(),
+          businessUnitName: u['businessUnitName']?.toString(),
+          officeLocation: u['officeLocation']?.toString(),
+        );
+      }));
+  }
+
+  }
+
+  /// Refresh the staff cache using the current authenticated session.
+  Future<int?> downloadPosStaffConfiguration({void Function(double progress)? onProgress}) async {
+    if (!ApiService.hasActiveSession) return null;
+    onProgress?.call(0.15);
+    final users = await ApiService.fetchUsers();
+    if (users == null) return null;
+    onProgress?.call(0.65);
+    _applyLiveUsers(users);
+    await LocalFirstStorageService.saveList(LocalFirstStorageService.keyEmployees, users);
+    notifyListeners();
+    onProgress?.call(1);
+    return users.length;
+  }
+
+  int _posBackgroundOperations = 0;
+  bool get posHasBackgroundOperation => _posBackgroundOperations > 0;
+  void beginPosBackgroundOperation() => _posBackgroundOperations++;
+  void endPosBackgroundOperation() {
+    if (_posBackgroundOperations > 0) _posBackgroundOperations--;
   }
 
   bool _isRefreshingAssets = false;
@@ -1618,7 +1647,7 @@ class AppState extends ChangeNotifier {
       cfg['idleTimeoutSeconds'] is int ? cfg['idleTimeoutSeconds'] as int : null,
     );
     _posLockAfterOrder = cfg['lockAfterOrder'] == true;
-    _isPosDarkMode = cfg['darkMode'] != false;
+    _isPosDarkMode = await LocalFirstStorageService.loadAppDarkMode();
     _posStaffUsageCounts = await LocalFirstStorageService.loadPosStaffUsageCounts();
 
     if (employees.isEmpty) {
@@ -1667,6 +1696,11 @@ class AppState extends ChangeNotifier {
       ));
     }
     await LocalFirstStorageService.saveList(LocalFirstStorageService.keyEmployees, cached);
+    notifyListeners();
+  }
+
+  Future<void> loadAppAppearance() async {
+    _isPosDarkMode = await LocalFirstStorageService.loadAppDarkMode();
     notifyListeners();
   }
 
@@ -1723,6 +1757,7 @@ class AppState extends ChangeNotifier {
   Future<void> setPosDarkMode(bool isDark) async {
     _isPosDarkMode = isDark;
     notifyListeners();
+    await LocalFirstStorageService.saveAppDarkMode(isDark);
     await LocalFirstStorageService.savePosTerminalConfig(
       provisioned: _posTerminalProvisioned,
       terminalCode: _posTerminalCode,
@@ -1731,10 +1766,10 @@ class AppState extends ChangeNotifier {
       lockAfterOrder: _posLockAfterOrder,
       darkMode: _isPosDarkMode,
     );
-    notifyListeners();
   }
 
   Future<void> togglePosDarkMode() => setPosDarkMode(!_isPosDarkMode);
+  Future<void> toggleDarkMode() => togglePosDarkMode();
 
   Future<void> unlinkPosTerminal() async {
     _posTerminalProvisioned = false;

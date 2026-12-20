@@ -37,6 +37,7 @@ class _PosShellState extends State<PosShell> {
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   ShiftAuditMode _shiftMode = ShiftAuditMode.close;
   Timer? _idleTimer;
+  bool _downloadingConfiguration = false;
   Timer? _workspaceSyncTimer;
   bool _isSyncingWorkspace = false;
   String? _cachedWorkspaceOwner;
@@ -154,6 +155,10 @@ class _PosShellState extends State<PosShell> {
     _idleTimer?.cancel();
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
+      if (_downloadingConfiguration || widget.state.posHasBackgroundOperation) {
+        _resetIdleTimer();
+        return;
+      }
       final configured = _timeout;
       if (configured <= 0) return;
       if (_idleSecondsRemaining > 1) {
@@ -324,6 +329,68 @@ class _PosShellState extends State<PosShell> {
     }
   }
 
+  Future<void> _downloadStaffConfiguration() async {
+    if (_downloadingConfiguration) return;
+    final sw = widget.state.isSwahili;
+    final progress = ValueNotifier<double>(0);
+    setState(() => _downloadingConfiguration = true);
+    final dialog = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(sw ? 'Inapakua Configuration' : 'Downloading Configuration'),
+          content: ValueListenableBuilder<double>(
+            valueListenable: progress,
+            builder: (context, value, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(value < 0.65
+                  ? (sw ? 'Inapakua staff…' : 'Downloading staff…')
+                  : (sw ? 'Inahifadhi kwenye kifaa…' : 'Saving on this device…')),
+                const SizedBox(height: 12),
+                LinearProgressIndicator(value: value),
+                const SizedBox(height: 6),
+                Text('${(value * 100).round()}%', textAlign: TextAlign.end),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      final count = await widget.state.downloadPosStaffConfiguration(
+        onProgress: (value) => progress.value = value,
+      );
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await dialog;
+      if (!mounted) return;
+      if (count == null) {
+        AppToast.error(context, sw
+          ? 'Imeshindwa kupakua staff. Kagua mtandao na ruhusa za akaunti.'
+          : 'Staff download failed. Check connection and account permissions.');
+      } else {
+        AppToast.success(context, sw
+          ? 'Configuration ya staff imehifadhiwa ($count).'
+          : 'Staff configuration saved ($count).');
+      }
+    } catch (_) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      if (mounted) AppToast.error(context, sw ? 'Imeshindwa kuhifadhi configuration.' : 'Could not save configuration.');
+    } finally {
+      if (mounted) setState(() {
+        _downloadingConfiguration = false;
+        _resetIdleTimer();
+      });
+      progress.dispose();
+    }
+  }
+
   Future<void> _switchCashier() async {
     final switched = await WorkstationTerminalDialog.show(
       context: context,
@@ -357,6 +424,16 @@ class _PosShellState extends State<PosShell> {
   }
 
   Future<void> _triggerDirectForceUpdate() async {
+    widget.state.beginPosBackgroundOperation();
+    try {
+      await _runDirectForceUpdate();
+    } finally {
+      widget.state.endPosBackgroundOperation();
+      if (mounted) _resetIdleTimer();
+    }
+  }
+
+  Future<void> _runDirectForceUpdate() async {
     final sw = widget.state.isSwahili;
     final status = await platformForceUpdateDesktopPos();
     if (!mounted) return;
@@ -450,7 +527,6 @@ class _PosShellState extends State<PosShell> {
     final activeIdx = _selectedIndex.clamp(0, tabs.length - 1);
     final activeTabId = tabs[activeIdx].id;
     final isDark = widget.state.isPosDarkMode;
-    final palette = BarPosPalette.of(isDark);
 
     Widget bodyContent;
     if (_loading) {
@@ -459,16 +535,9 @@ class _PosShellState extends State<PosShell> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            MagiqueKpiSkeletonStrip(cardCount: 4, darkMode: isDark),
+            MagiqueChartSkeleton(height: 150, darkMode: isDark),
             const SizedBox(height: 14),
-            Container(
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: AppRadius.radiusLg,
-                border: Border.all(color: palette.border),
-              ),
-              child: MagiqueTableSkeleton(rows: 6, columns: 4, darkMode: isDark),
-            ),
+            MagiqueChartSkeleton(height: 120, bars: 5, darkMode: isDark),
           ],
         ),
       );
@@ -648,7 +717,7 @@ class _PosShellState extends State<PosShell> {
                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.5),
                     ),
                     Text(
-                      persona.name,
+                      '${persona.name} • ${persona.title}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 10.5, color: AppColors.sidebarTextMuted),
@@ -726,7 +795,9 @@ class _PosShellState extends State<PosShell> {
             tooltip: s.moreOptions,
             icon: const Icon(Icons.more_vert_rounded, size: 20),
             onSelected: (val) {
-              if (val == 'theme') {
+              if (val == 'download_staff_config') {
+                _downloadStaffConfiguration();
+              } else if (val == 'theme') {
                 widget.state.togglePosDarkMode();
               } else if (val == 'cashier_terminal') {
                 _switchCashier();
@@ -747,6 +818,11 @@ class _PosShellState extends State<PosShell> {
               }
             },
             itemBuilder: (ctx) => [
+              if (_canManageShift)
+                PopupMenuItem(
+                  value: 'download_staff_config',
+                  child: Text(sw ? 'Pakua Configuration ya Staff' : 'Download Staff Configuration'),
+                ),
               PopupMenuItem(value: 'theme', child: Text(isDark
                   ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'))),
               if (canAccessCashier)

@@ -20,6 +20,7 @@ class LocalFirstStorageService {
   static const String keyPosTerminalConfig = 'magique_pos_terminal_config_v1';
   static const String keyPosStaffUsageCounts = 'magique_pos_staff_usage_v1';
   static const String keyPreferredLanguage = 'magique_preferred_language_v1';
+  static const String keyAppDarkMode = 'magique_app_dark_mode_v1';
 
   static const int defaultPosIdleTimeoutSeconds = 30;
   static const List<int> allowedPosIdleTimeouts = [15, 30, 60, 120, 300, 0];
@@ -235,6 +236,20 @@ class LocalFirstStorageService {
       'lockAfterOrder': true,
       'darkMode': true,
     };
+  }
+
+  static Future<bool> loadAppDarkMode() async {
+    try {
+      return (await _instance).getBool(keyAppDarkMode) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> saveAppDarkMode(bool isDark) async {
+    try {
+      await (await _instance).setBool(keyAppDarkMode, isDark);
+    } catch (_) {}
   }
 
   static Future<Map<String, int>> loadPosStaffUsageCounts() async {
