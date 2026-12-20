@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+
 import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -12,6 +14,28 @@ import '../widgets/pos_vertical_scroll.dart';
 import '../widgets/pos_sent_ticket_print.dart';
 import '../widgets/pos_spirit_modal.dart';
 import '../widgets/table_bill_dialog.dart';
+
+String _categoryLabel(String category, bool sw) {
+  const names = {
+    'APPERITIFS': ('Aperitifs', 'Aperitifs'),
+    'BEERS IMPORTED': ('Bia za Nje', 'Imported Beer'),
+    'BEERS LOCAL': ('Bia za Ndani', 'Local Beer'),
+    'BRANDY & COGNACS': ('Brandy na Cognac', 'Brandy & Cognac'),
+    'CIGARRETES': ('Sigara', 'Cigarettes'),
+    'COFFEE': ('Kahawa', 'Coffee'),
+    'COGNAC ZONE': ('Cognac', 'Cognac'),
+    'JUICE ZONE': ('Juisi', 'Juice'),
+    'POOL TABLE': ('Pool', 'Pool'),
+    'SOFT DRINKS': ('Soda', 'Soft Drinks'),
+    'SPECIALS': ('Maalum', 'Specials'),
+    'TEQUILA ZONE': ('Tequila', 'Tequila'),
+    'VODKA FIELD': ('Vodka Maalum', 'Special Vodka'),
+    'WINES': ('Mvinyo', 'Wine'),
+    'WINES - CHAMPAGNE': ('Champagne', 'Champagne'),
+  };
+  final label = names[category.trim().toUpperCase()];
+  return label == null ? category : (sw ? label.$1 : label.$2);
+}
 
 /// Unified Spatial Floor (`leVeau`) + 3-Column Live Table Cockpit (`Table №8`).
 /// Eliminates jumping across separate Order, Queue, and Cashier tabs for table service.
@@ -368,7 +392,9 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 padding: const EdgeInsets.only(right: 7),
                 child: ChoiceChip(
                   showCheckmark: false,
-                  label: Text(category ?? (sw ? 'Zote' : 'All')),
+                  label: Text(category == null ? (sw ? 'Zote' : 'All') : _categoryLabel(category, sw)),
+                  labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   selected: _catalogCategory == category,
                   onSelected: (_) => setState(() => _catalogCategory = category),
                 ),
@@ -388,9 +414,9 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
           )
         else
           LayoutBuilder(builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 850
-                ? 4
-                : (constraints.maxWidth >= 520 ? 3 : 2);
+            final columns = constraints.maxWidth >= 900 ? 5
+                : constraints.maxWidth >= 640 ? 4
+                : constraints.maxWidth >= 450 ? 3 : 2;
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -398,7 +424,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 crossAxisCount: columns,
                 crossAxisSpacing: 9,
                 mainAxisSpacing: 9,
-                childAspectRatio: 0.94,
+                childAspectRatio: 1.05,
               ),
               itemCount: products.length,
               itemBuilder: (context, index) {
@@ -408,7 +434,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                     .fold<int>(0, (sum, item) => sum + item.quantity);
                 return PosProductTile(
                   product: product,
-                  largeArtwork: true,
+                  largeArtwork: false,
                   inCartQuantity: quantity,
                   isSwahili: sw,
                   darkMode: widget.darkMode,

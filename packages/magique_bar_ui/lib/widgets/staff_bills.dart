@@ -75,9 +75,11 @@ class StaffBills extends StatefulWidget {
   final String venue;
   final bool sw, cashier, expand;
   final VoidCallback refresh;
+  final ValueChanged<String>? onOpenBill;
   const StaffBills(
       {super.key,
       this.expand = false,
+      this.onOpenBill,
       required this.venue,
       required this.sw,
       required this.cashier,
@@ -440,6 +442,7 @@ class _StaffBillsState extends State<StaffBills> {
           Text(chosen.first['waiter'] ?? 'POS', style: Theme.of(context).textTheme.titleLarge),
           for (final b in chosen)
             ListTile(title: Text("${b['number']} · ${b['table']}"),
+              onTap: widget.onOpenBill == null ? null : () => widget.onOpenBill!(b['id'] as String),
               subtitle: Text("${money(b['due'])}${b['signed'] == true ? (sw ? ' · Imesainiwa' : ' · Signed') : ''}"),
               trailing: TextButton(onPressed: b['due'] > 0 ? () => choose([b], b['id']) : null,
                 child: Text(sw ? 'Lipa' : 'Pay'))),

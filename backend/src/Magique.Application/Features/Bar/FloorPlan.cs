@@ -40,15 +40,19 @@ public record FloorPlan(DateTime UntilUtc, Dictionary<string, List<Guid>> Assign
             .GroupBy(x => x.Table).ToDictionary(g => g.Key, g => g.First().Owner);
         var retained = (state.Pending ?? []).Where(p => !occupied.Contains(p.Key) && codes.Contains(p.Value) &&
             ownerOf.TryGetValue(p.Key, out var owner) && owner != p.Value).ToDictionary(p => p.Key, p => p.Value);
-        if (retained.Count > 0) return state with { Assignments = owners, Pending = retained };
-        var pending = new Dictionary<Guid, string>();
+        var pending = retained;
         var existing = owners.Values.SelectMany(x => x).ToHashSet();
         foreach (var id in tables.Where(t => !existing.Contains(t)))
             owners[codes.OrderBy(c => owners[c].Count).ThenBy(c => c).First()].Add(id);
         var counts = owners.ToDictionary(x => x.Key, x => x.Value.Count);
+        foreach (var transfer in pending)
+        {
+            counts[ownerOf[transfer.Key]]--;
+            counts[transfer.Value]++;
+        }
         foreach (var source in owners.Keys.OrderByDescending(c => counts[c]).ThenBy(c => c).ToArray())
         {
-            foreach (var table in owners[source].Where(t => !occupied.Contains(t)).OrderBy(t => t))
+            foreach (var table in owners[source].Where(t => !occupied.Contains(t) && !pending.ContainsKey(t)))
             {
                 var target = codes.OrderBy(c => counts[c]).ThenBy(c => c).First();
                 if (source == target || (codes.Contains(source) && counts[source] <= counts[target] + 1)) break;

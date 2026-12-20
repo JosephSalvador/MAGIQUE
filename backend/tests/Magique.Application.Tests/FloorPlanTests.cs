@@ -4,6 +4,20 @@ namespace Magique.Application.Tests;
 public class FloorPlanTests
 {
     [Fact]
+    public void NewTerminalGetsHandoverWhileEarlierTransfersArePending()
+    {
+        var tables = Enumerable.Range(0, 12).Select(_ => Guid.NewGuid()).ToArray();
+        var state = FloorPlan.Divide(DateTime.MaxValue, ["A", "B"], tables) with
+        {
+            Pending = new() { [tables[0]] = "C" }
+        };
+        var result = FloorPlan.Rebalance(state, ["A", "B", "C", "D"], tables, [tables[1]]);
+        Assert.Contains("D", result.Pending!.Values);
+        Assert.Equal("C", result.Pending[tables[0]]);
+        Assert.DoesNotContain(tables[1], result.Pending.Keys);
+    }
+
+    [Fact]
     public void NewTerminalReceivesOnlyFreeTablesAndWaitsForRelease()
     {
         var tables = Enumerable.Range(0, 10).Select(_ => Guid.NewGuid()).ToArray();
