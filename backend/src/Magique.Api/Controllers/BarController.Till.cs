@@ -147,13 +147,21 @@ public partial class BarController
                 (all || o.WaiterUserId == actor.Id || mine.Contains(o.Id))).OrderBy(o => o.CreatedAt).ToListAsync(ct);
         var staffIds = signed.Values.Select(x => x.StaffId).Distinct().ToArray();
         var names = await _db.Users.AsNoTracking().Where(u => staffIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
-        return Ok(new { bills = orders.Select(o => new { o.Id,
+        var bills = orders.Select(o => new { o.Id,
             staff = signed.TryGetValue(o.Id, out var s) ? s.StaffId : o.WaiterUserId,
             waiter = signed.TryGetValue(o.Id, out var s2) && names.ContainsKey(s2.StaffId) ? names[s2.StaffId] : o.WaiterName,
             signed = signed.ContainsKey(o.Id),
             number = o.ReceiptNumber ?? o.OrderNumber, table = o.TableOrTabLabel, o.CreatedAt,
             due = Collectable(o), transit = o.CashInTransitTzs, mode = o.PaymentMode.ToString() })
-            .Where(b => b.due > 0 || b.transit > 0) });
+            .Where(b => b.due > 0 || b.transit > 0).ToList();
+        var debtors = bills.Where(b => b.staff.HasValue).Select(b => b.staff!.Value).Distinct().ToArray();
+        var history = all ? await _db.BarOrders.AsNoTracking()
+            .Where(o => o.BusinessUnitId == unit && o.WaiterUserId.HasValue &&
+                debtors.Contains(o.WaiterUserId.Value) && o.PaymentStatus == BarPaymentStatus.Paid)
+            .OrderByDescending(o => o.CreatedAt)
+            .Select(o => new { staff = o.WaiterUserId, number = o.ReceiptNumber ?? o.OrderNumber,
+                table = o.TableOrTabLabel, paid = o.PaidAmountTzs }).ToListAsync(ct) : null;
+        return Ok(new { bills, history });
     }
 
     private async Task<Dictionary<Guid, SignedBillEntry>> SignedBills(Guid unit, CancellationToken ct)

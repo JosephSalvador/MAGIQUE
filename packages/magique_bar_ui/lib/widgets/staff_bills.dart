@@ -88,6 +88,7 @@ class StaffBills extends StatefulWidget {
 
 class _StaffBillsState extends State<StaffBills> {
   List<_Bill> rows = [];
+  List<_Bill> history = [];
   bool busy = false;
   String? error;
   Timer? timer;
@@ -129,6 +130,7 @@ class _StaffBillsState extends State<StaffBills> {
     setState(() {
       error = res['error'];
       rows = (res['bills'] as List? ?? []).cast<_Bill>();
+      history = (res['history'] as List? ?? []).cast<_Bill>();
     });
   }
 
@@ -442,6 +444,9 @@ class _StaffBillsState extends State<StaffBills> {
               trailing: TextButton(onPressed: b['due'] > 0 ? () => choose([b], b['id']) : null,
                 child: Text(sw ? 'Lipa' : 'Pay'))),
           TextButton(onPressed: () => choose(chosen), child: Text(sw ? 'Lipa zilizochaguliwa' : 'Pay selected')),
+          for (final b in history.where((b) => b['staff'] == chosen.first['staff']))
+            ListTile(title: Text("${b['number']} · ${b['table']}"),
+              subtitle: Text("${money(b['paid'])} · ${sw ? 'Imelipwa' : 'Paid'}")),
         ],
       ]);
       return Card(child: Padding(padding: const EdgeInsets.all(12), child: LayoutBuilder(
