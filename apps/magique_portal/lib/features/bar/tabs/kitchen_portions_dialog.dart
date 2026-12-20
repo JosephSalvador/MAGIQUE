@@ -12,10 +12,7 @@ class KitchenPortionsDialog extends StatefulWidget {
 }
 
 class _KitchenPortionsDialogState extends State<KitchenPortionsDialog> {
-  final _quantity = TextEditingController();
-  final _unit = TextEditingController(text: 'kg');
   final _portions = TextEditingController();
-  final _yield = TextEditingController();
   final _pin = TextEditingController();
   String? _product;
   String? _error;
@@ -23,7 +20,7 @@ class _KitchenPortionsDialogState extends State<KitchenPortionsDialog> {
   Map<String, dynamic> _data = {};
   String t(String sw, String en) => widget.isSwahili ? sw : en;
   List<BarCatalogItem> get _foods => widget.products.where((p) =>
-    ['food', 'chipsi', 'kitchen'].contains(p.category.toLowerCase()) && p.businessUnitId == widget.venue).toList();
+    (p.unitType.toUpperCase() == 'PLATE' || ['food', 'chipsi', 'kitchen'].contains(p.category.toLowerCase())) && p.businessUnitId == widget.venue).toList();
 
   @override
   void initState() { super.initState(); _load(); }
@@ -32,34 +29,24 @@ class _KitchenPortionsDialogState extends State<KitchenPortionsDialog> {
     if (mounted) setState(() { _data = result; _error = result['error']?.toString(); });
   }
   @override
-  void dispose() { _quantity.dispose(); _unit.dispose(); _portions.dispose(); _yield.dispose(); _pin.dispose(); super.dispose(); }
-
-  void _calculate(String _) {
-    final quantity = double.tryParse(_quantity.text);
-    final yieldPerUnit = double.tryParse(_yield.text);
-    if (quantity != null && yieldPerUnit != null && quantity.isFinite && yieldPerUnit.isFinite &&
-        quantity > 0 && yieldPerUnit > 0 && quantity * yieldPerUnit < 2147483647) {
-      _portions.text = (quantity * yieldPerUnit).round().toString();
-    }
-  }
+  void dispose() { _portions.dispose(); _pin.dispose(); super.dispose(); }
 
   Future<void> _save() async {
-    final quantity = double.tryParse(_quantity.text);
     final portions = int.tryParse(_portions.text);
-    if (_product == null || quantity == null || !quantity.isFinite || quantity <= 0 ||
-        portions == null || portions <= 0 || _unit.text.trim().isEmpty || _pin.text.trim().isEmpty) {
-      setState(() => _error = t('Jaza bidhaa, kiasi, kipimo, sahani na PIN.', 'Enter product, quantity, unit, portions and PIN.'));
+    if (_product == null ||
+        portions == null || portions <= 0 || _pin.text.trim().isEmpty) {
+      setState(() => _error = t('Chagua chakula, weka idadi ya sahani na PIN.', 'Choose an item and enter portions and PIN.'));
       return;
     }
     setState(() { _busy = true; _error = null; });
     final result = await ApiService.kitchenBatches(widget.venue, batch: {
-      'productId': _product, 'inputQuantity': quantity, 'unit': _unit.text.trim(),
+      'productId': _product, 'inputQuantity': portions, 'unit': 'Portion',
       'portions': portions, 'pin': _pin.text.trim(),
     });
     if (!mounted) return;
     setState(() { _busy = false; _error = result['error']?.toString(); });
     if (_error == null) {
-      _quantity.clear(); _portions.clear(); _pin.clear();
+      _portions.clear(); _pin.clear();
       await _load();
     }
   }
@@ -71,16 +58,11 @@ class _KitchenPortionsDialogState extends State<KitchenPortionsDialog> {
       title: Text(t('Stock ya Jikoni', 'Kitchen Portions')),
       content: SizedBox(width: 580, child: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(t('Rekodi kiasi kilichoandaliwa na sahani zilizotoka.', 'Record the input and actual portions produced.')),
+          Text(t('Weka idadi ya sahani zilizoandaliwa.', 'Enter the number of prepared portions.')),
           DropdownButtonFormField<String>(value: _product, isExpanded: true,
             decoration: InputDecoration(labelText: t('Chakula', 'Menu item')),
             items: _foods.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
             onChanged: (v) => setState(() => _product = v)),
-          TextField(controller: _quantity, onChanged: _calculate, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: t('Kiasi kilichoandaliwa', 'Input quantity'))),
-          TextField(controller: _unit, decoration: InputDecoration(labelText: t('Kipimo (kg, gunia, mbuzi)', 'Unit (kg, sack, goat)'))),
-          TextField(controller: _yield, onChanged: _calculate, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: t('Sahani kwa kipimo kimoja (hiari)', 'Portions per unit (optional)'))),
           TextField(controller: _portions, keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: t('Sahani zilizotoka', 'Portions produced'))),
           TextField(controller: _pin, obscureText: true, decoration: const InputDecoration(labelText: 'PIN')),

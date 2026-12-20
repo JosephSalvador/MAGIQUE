@@ -1884,6 +1884,7 @@ internal static class BarStationStockHelper
     }
 
     private static bool IsKitchenFood(BarProduct product) =>
+        product.UnitType.Equals("PLATE", StringComparison.OrdinalIgnoreCase) ||
         product.Category.Equals("Food", StringComparison.OrdinalIgnoreCase) ||
         product.Category.Equals("Chipsi", StringComparison.OrdinalIgnoreCase) ||
         product.Category.Equals("Kitchen", StringComparison.OrdinalIgnoreCase);
