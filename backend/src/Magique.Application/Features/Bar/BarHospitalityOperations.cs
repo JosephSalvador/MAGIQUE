@@ -968,9 +968,47 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
             PerformedByUserId = request.ActorUserId,
             ReferenceCode = transfer.TransferCode,
             ReferenceEntityId = transfer.Id,
-            Notes = $"Dispatched from Main Store to {transfer.BarStation?.Name}; awaiting bartender confirmation"
+            Notes = $"Dispatched from Main Store to {transfer.BarStation?.Name}; direct transfer"
         }, ct);
 
+        // The store manager's transfer immediately credits the destination counter.
+        var counterBalance = await _db.StationStockBalances.FirstOrDefaultAsync(
+            b => b.BarStationId == transfer.BarStationId && b.BarProductId == transfer.BarProductId, ct);
+        if (counterBalance == null)
+        {
+            counterBalance = new StationStockBalance
+            {
+                BusinessUnitId = transfer.BusinessUnitId,
+                BarStationId = transfer.BarStationId,
+                BarProductId = transfer.BarProductId,
+                MinReorderPoint = product.MinReorderPoint
+            };
+            await _db.StationStockBalances.AddAsync(counterBalance, ct);
+        }
+        counterBalance.SealedUnits += units;
+        counterBalance.EmptyBottlesOnHand = Math.Max(0, counterBalance.EmptyBottlesOnHand - transfer.EmptyBottlesReturned);
+        counterBalance.UpdatedAt = DateTime.UtcNow;
+        product.ReceiveToFrontBar(units);
+        transfer.Status = BarRestockStatus.Received;
+        transfer.ReceivedByUserId = request.ActorUserId;
+        transfer.ReceivedByName = actor?.FullName ?? "Store Manager";
+        transfer.ReceivedAt = DateTime.UtcNow;
+        transfer.ReceiverPinConfirmed = "DIRECT_TRANSFER";
+        await _db.BarStockMovements.AddAsync(new BarStockMovement
+        {
+            BusinessUnitId = transfer.BusinessUnitId,
+            BarProductId = transfer.BarProductId,
+            MovementType = BarStockMovementType.TransferToFrontBar,
+            DeltaFrontBarUnits = units,
+            BalanceMainStoreAfter = product.MainStoreUnits,
+            BalanceFrontBarAfter = product.FrontBarUnits,
+            BalanceOpenMlAfter = product.FrontBarOpenMl,
+            UnitCostTzs = product.CostPriceTzs > 0 ? product.CostPriceTzs : product.PriceTzs,
+            PerformedByUserId = request.ActorUserId,
+            ReferenceCode = transfer.TransferCode,
+            ReferenceEntityId = transfer.Id,
+            Notes = $"Direct transfer to {transfer.BarStation?.Name}"
+        }, ct);
         await _db.SaveChangesAsync(ct);
 
         await BarNotificationEmitter.NotifyRestockFulfilledAsync(
