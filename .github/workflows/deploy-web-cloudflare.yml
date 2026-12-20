@@ -37,7 +37,7 @@ jobs:
       - name: Run Flutter Static Analysis & Tests
         run: |
           flutter analyze --no-fatal-infos packages apps
-          cd apps/magique_portal && flutter test
+          cd apps/magique_portal && flutter test --reporter expanded --concurrency=2
 
       - name: Build Flutter Web (Release)
         working-directory: apps/magique_portal
