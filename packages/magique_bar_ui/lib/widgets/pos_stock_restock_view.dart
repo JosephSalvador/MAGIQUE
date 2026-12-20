@@ -457,6 +457,118 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
     receiptCtrl.dispose();
   }
 
+  Future<void> _removeStock(BarCatalogItem product) async {
+    final sw = widget.isSwahili;
+    final qty = TextEditingController();
+    final reason = TextEditingController();
+    final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: Text(sw ? 'Ondoa stoo · ${product.name}' : 'Remove stock · ${product.name}'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Units')),
+        TextField(controller: reason, decoration: InputDecoration(labelText: sw ? 'Sababu' : 'Reason')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Close')),
+        FilledButton(onPressed: () {
+          if ((int.tryParse(qty.text) ?? 0) > 0 && reason.text.trim().isNotEmpty) Navigator.pop(dialog, true);
+        }, child: Text(sw ? 'Ondoa' : 'Remove'))],
+    ));
+    if (!mounted || confirmed != true) return;
+    final pin = await BarClassic.promptPin(context, title: sw ? 'Thibitisha kuondoa' : 'Confirm removal',
+      subtitle: product.name, isSwahili: sw);
+    if (pin == null || !mounted) return;
+    final result = await ApiService.adjustStoreStock(product.id, -int.parse(qty.text), reason.text.trim(), pin);
+    widget.onNotify(result['success'] == true ? (sw ? 'Stoo imesasishwa' : 'Stock updated') :
+      result['error'].toString(), isError: result['success'] != true);
+    await widget.onRefresh();
+  }
+
+  Future<void> _receiveBatch() async {
+    final quantities = <String, TextEditingController>{};
+    final costs = <String, TextEditingController>{};
+    String search = '';
+    String? error;
+    bool busy = false;
+    final products = widget.snapshot.products;
+    await showDialog<void>(context: context, barrierDismissible: false,
+      builder: (dialog) => StatefulBuilder(builder: (dialog, update) => PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          title: Text(widget.isSwahili ? 'Pokea bidhaa nyingi' : 'Receive multiple products'),
+          content: SizedBox(width: 480, height: 420, child: Column(children: [
+            TextField(enabled: !busy, decoration: InputDecoration(
+              hintText: widget.isSwahili ? 'Tafuta bidhaa' : 'Search products'),
+              onChanged: (v) => update(() => search = v.toLowerCase())),
+            Expanded(child: ListView(children: [
+              for (final p in products.where((p) => p.name.toLowerCase().contains(search) || quantities.containsKey(p.id)))
+                if (quantities.containsKey(p.id))
+                  Column(children: [
+                    Text(p.name),
+                    Row(children: [
+                      Expanded(child: TextField(controller: quantities[p.id], enabled: !busy,
+                        keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Units'))),
+                      Expanded(child: TextField(controller: costs[p.id], enabled: !busy,
+                        keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cost TZS'))),
+                      IconButton(onPressed: busy ? null : () => update(() {
+                        quantities.remove(p.id); costs.remove(p.id);
+                      }), icon: const Icon(Icons.delete_outline)),
+                    ]),
+                  ])
+                else ListTile(title: Text(p.name), trailing: IconButton(
+                  onPressed: busy ? null : () => update(() {
+                    quantities[p.id] = TextEditingController(text: '1');
+                    costs[p.id] = TextEditingController(text: p.costPriceTzs.toStringAsFixed(0));
+                  }), icon: const Icon(Icons.add))),
+            ])),
+            if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+          ])),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Close')),
+            FilledButton(onPressed: busy ? null : () async {
+              final ids = quantities.keys.toList();
+              if (ids.isEmpty || ids.any((id) => (int.tryParse(quantities[id]!.text) ?? 0) <= 0 ||
+                  (double.tryParse(costs[id]!.text) ?? 0) <= 0)) {
+                update(() => error = 'Enter valid quantities and costs.'); return;
+              }
+              update(() { busy = true; error = null; });
+              for (final id in ids) {
+                final result = await ApiService.submitBarGrn(barProductId: id, supplierName: 'General Supplier',
+                  cratesReceived: 0, looseUnitsReceived: int.parse(quantities[id]!.text),
+                  unitCostTzs: double.parse(costs[id]!.text));
+                if (!dialog.mounted) return;
+                if (result['success'] != true) {
+                  update(() { busy = false; error = result['error']?.toString() ?? 'Failed'; });
+                  return;
+                }
+                quantities.remove(id); costs.remove(id);
+              }
+              if (dialog.mounted) Navigator.pop(dialog);
+              await widget.onRefresh();
+            }, child: Text(busy ? 'Saving...' : 'Receive')),
+          ],
+        ),
+      )));
+    await widget.onRefresh();
+  }
+
+  void _showRequests(List<dynamic> pending, List<dynamic> incoming) {
+    showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+      title: Text(widget.isSwahili ? 'Maombi ya kaunta' : 'Counter requests'),
+      content: SizedBox(width: 400, child: ListView(shrinkWrap: true, children: [
+        for (final r in pending)
+          ListTile(title: Text('${r.productName} · ${r.requestedUnits} → ${r.stationName}'),
+            trailing: IconButton(icon: const Icon(Icons.check), onPressed: () {
+              Navigator.pop(dialog); _approveAndMove(r);
+            })),
+        for (final r in incoming)
+          ListTile(title: Text('${r.productName} · ${r.issuedUnits} → ${r.stationName}'),
+            trailing: IconButton(icon: const Icon(Icons.check), onPressed: () {
+              Navigator.pop(dialog); _confirmCounterReceipt(r);
+            })),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Close'))],
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final sw = widget.isSwahili;
@@ -480,6 +592,10 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: palette.ink),
               ),
             ),
+            if ((widget.canApproveAndMove && pendingRequests.isNotEmpty) || incomingDeliveries.isNotEmpty)
+              IconButton(tooltip: 'Requests', onPressed: () => _showRequests(widget.canApproveAndMove ? pendingRequests : [], incomingDeliveries), icon: Badge(label: Text(((widget.canApproveAndMove ? pendingRequests.length : 0) + incomingDeliveries.length).toString()), child: const Icon(Icons.notifications_outlined))),
+            if (widget.canApproveAndMove)
+              IconButton(tooltip: 'Receive multiple', onPressed: _receiveBatch, icon: const Icon(Icons.playlist_add)),
             if (widget.canApproveAndMove)
               ElevatedButton.icon(
                 onPressed: () => _openReceiveSupplierModal(stockItems),
@@ -490,96 +606,6 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
           ],
         ),
         const SizedBox(height: 12),
-
-        if (widget.canApproveAndMove && pendingRequests.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: TrafficLightTone.amber.foreground.withValues(alpha: 0.45)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sw ? 'Maombi Kutoka Kaunta (${pendingRequests.length})' : 'Counter Requests (${pendingRequests.length})',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: palette.ink),
-                ),
-                const SizedBox(height: 8),
-                for (final r in pendingRequests)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${r.productName} (${r.requestedUnits}) → ${r.stationName}',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.ink),
-                          ),
-                        ),
-                        ElevatedButton(
-                          onPressed: () => _approveAndMove(r),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryBlue,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          ),
-                          child: Text(sw ? 'Idhinisha & Hamisha' : 'Approve & Move', style: const TextStyle(fontSize: 11.5)),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        if (incomingDeliveries.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: TrafficLightTone.green.foreground.withValues(alpha: 0.45)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sw ? 'Mzigo Unaoingia Kaunta (${incomingDeliveries.length})' : 'Incoming Counter Stock (${incomingDeliveries.length})',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: palette.ink),
-                ),
-                const SizedBox(height: 8),
-                for (final r in incomingDeliveries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${r.productName} (${r.issuedUnits} → ${r.stationName})',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.ink),
-                          ),
-                        ),
-                        ElevatedButton(
-                          onPressed: () => _confirmCounterReceipt(r),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: TrafficLightTone.green.foreground,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          ),
-                          child: Text(sw ? 'Pokea Kaunta' : 'Confirm', style: const TextStyle(fontSize: 11.5)),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
 
         TextField(
           onChanged: (v) => setState(() => _search = v),
@@ -614,6 +640,8 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
                     ],
                   ),
                 ),
+                if (widget.storeManager) IconButton(tooltip: sw ? 'Ondoa stoo' : 'Remove stock',
+                  onPressed: () => _removeStock(p), icon: const Icon(Icons.remove_circle_outline)),
                 if (widget.storeManager) IconButton(tooltip: sw ? 'Badili bei' : 'Edit price',
                   onPressed: () => _editStorePrice(p), icon: const Icon(Icons.edit_outlined, size: 18)),
                 ElevatedButton(

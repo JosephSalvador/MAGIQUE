@@ -98,6 +98,17 @@ class ApiService {
     } catch (_) { return null; }
   }
 
+  static Future<Map<String, dynamic>> adjustStoreStock(String id, int delta, String reason, String pin) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/stock-adjustments'), headers: _headers(),
+        body: jsonEncode({'barProductId': id, 'deltaUnits': delta, 'reason': reason, 'pin': pin}),
+      ).timeout(const Duration(seconds: 15)));
+      return {'success': response.statusCode >= 200 && response.statusCode < 300,
+        'error': _extractError(response, 'Stock adjustment failed')};
+    } catch (_) { return {'success': false, 'error': 'Connection failed'}; }
+  }
+
   static Future<bool> setStorePrice(String id, double price) async {
     final response = await _authenticatedRequest(() => http.post(
       Uri.parse('$baseUrl/api/v1/bar/products/$id/store-price'),
