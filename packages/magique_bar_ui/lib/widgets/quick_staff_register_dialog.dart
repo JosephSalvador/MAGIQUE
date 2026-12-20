@@ -138,7 +138,7 @@ class QuickStaffRegisterDialog extends StatefulWidget {
 
 class _QuickStaffRegisterDialogState extends State<QuickStaffRegisterDialog> {
   final TextEditingController _nameCtrl = TextEditingController();
-  final List<_QuickRoleOption> _selectedRoles = [_quickRoleOptions.first];
+  final List<_QuickRoleOption> _selectedRoles = [];
   String _pin = '';
   bool _submitting = false;
   String? _errorText;
@@ -147,9 +147,7 @@ class _QuickStaffRegisterDialogState extends State<QuickStaffRegisterDialog> {
     setState(() {
       final idx = _selectedRoles.indexWhere((r) => r.key == role.key);
       if (idx != -1) {
-        if (_selectedRoles.length > 1) {
-          _selectedRoles.removeAt(idx);
-        }
+        _selectedRoles.removeAt(idx);
       } else {
         _selectedRoles.add(role);
       }
@@ -194,6 +192,11 @@ class _QuickStaffRegisterDialogState extends State<QuickStaffRegisterDialog> {
     final name = _nameCtrl.text.trim();
     if (name.length < 2) {
       setState(() => _errorText = sw ? 'Weka jina kamili la mhudumu' : 'Enter staff name (min 2 chars)');
+      return;
+    }
+
+    if (_selectedRoles.isEmpty) {
+      setState(() => _errorText = sw ? 'Chagua angalau jukumu moja.' : 'Select at least one role.');
       return;
     }
 
@@ -381,6 +384,12 @@ class _QuickStaffRegisterDialogState extends State<QuickStaffRegisterDialog> {
                     : '2. Bar Access Area(s) & Role(s) (tap 1 or more)',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: muted),
               ),
+              const SizedBox(height: 4),
+              Text(
+                sw ? 'Gusa majukumu yote anayofanya. La kwanza ni kuu.'
+                   : 'Tap every role this person performs. The first is primary.',
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -395,7 +404,7 @@ class _QuickStaffRegisterDialogState extends State<QuickStaffRegisterDialog> {
                           onSelected: _submitting ? null : (_) => _toggleRole(role),
                           avatar: Icon(role.icon, size: 16, color: role.color),
                           label: Text(
-                            sw ? role.labelSw : role.labelEn,
+                            '${sw ? role.labelSw : role.labelEn}${isSelected && _selectedRoles.first.key == role.key ? (sw ? ' · Kuu' : ' · Primary') : ''}',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: isSelected
