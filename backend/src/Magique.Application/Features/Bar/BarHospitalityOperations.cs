@@ -967,10 +967,6 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
             if (!await _db.SystemSettings.AnyAsync(s => s.BusinessUnitId == transfer.BusinessUnitId &&
                 s.Key == "offline-terminal-" + request.AllocationDeviceId && s.Value != "disabled", ct))
                 throw new InvalidOperationException("Select a prepared POS terminal.");
-            _db.SystemSettings.Add(new SystemSetting { BusinessUnitId = transfer.BusinessUnitId,
-                Key = "restock-allocation-" + transfer.Id, Category = "BarOffline", DataType = "Json",
-                Value = System.Text.Json.JsonSerializer.Serialize(new { device = request.AllocationDeviceId, units = request.AllocationUnits }),
-                UpdatedByUserId = request.ActorUserId });
         }
 
         if (_pinVerifier != null)
@@ -1030,6 +1026,16 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
             await _db.StationStockBalances.AddAsync(counterBalance, ct);
         }
         counterBalance.SealedUnits += units;
+        if (request.AllocationUnits > 0)
+        {
+            counterBalance.ReservedUnits += request.AllocationUnits;
+            _db.BarTerminalStockAllocations.Add(new BarTerminalStockAllocation
+            {
+                BusinessUnitId = transfer.BusinessUnitId, DeviceId = request.AllocationDeviceId!,
+                BarProductId = transfer.BarProductId, StationStockBalanceId = counterBalance.Id,
+                RemainingUnits = request.AllocationUnits
+            });
+        }
         counterBalance.EmptyBottlesOnHand = Math.Max(0, counterBalance.EmptyBottlesOnHand - transfer.EmptyBottlesReturned);
         counterBalance.UpdatedAt = DateTime.UtcNow;
         product.ReceiveToFrontBar(units);
