@@ -35,6 +35,7 @@ class PosStockRestockView extends StatefulWidget {
 
 class _PosStockRestockViewState extends State<PosStockRestockView> {
   String _search = '';
+  String? _category;
 
   Future<void> _requestForCounter(BarCatalogItem item) async {
     final sw = widget.isSwahili;
@@ -467,9 +468,10 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
     final sw = widget.isSwahili;
     final palette = BarPosPalette.of(widget.darkMode);
     final stockItems = widget.snapshot.products.toList();
+    final categoryItems = stockItems.where((p) => _category == null || p.category == _category).toList();
     final filtered = _search.trim().isEmpty
-        ? stockItems
-        : stockItems.where((p) => p.name.toLowerCase().contains(_search.trim().toLowerCase())).toList();
+        ? categoryItems
+        : categoryItems.where((p) => p.name.toLowerCase().contains(_search.trim().toLowerCase())).toList();
 
     final pendingRequests = widget.snapshot.restockTransfers.where((r) => r.status == 'Pending').toList();
     final incomingDeliveries = widget.snapshot.restockTransfers.where((r) => r.status == 'Dispatched').toList();
@@ -481,16 +483,16 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
           children: [
             Expanded(
               child: Text(
-                sw ? 'Stoo & Maombi ya Kaunta' : 'Stock & Counter Requests',
+                sw ? 'Usimamizi wa Stoo' : 'Stock Management',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: palette.ink),
               ),
             ),
             if ((widget.canApproveAndMove && pendingRequests.isNotEmpty) || incomingDeliveries.isNotEmpty)
               IconButton(tooltip: 'Requests', onPressed: () => _showRequests(widget.canApproveAndMove ? pendingRequests : [], incomingDeliveries), icon: Badge(label: Text(((widget.canApproveAndMove ? pendingRequests.length : 0) + incomingDeliveries.length).toString()), child: const Icon(Icons.notifications_outlined))),
-            if (widget.canApproveAndMove) PosReports(snapshot: widget.snapshot, sw: sw, stock: true),
+            if (widget.canApproveAndMove && !widget.storeManager) PosReports(snapshot: widget.snapshot, sw: sw, stock: true),
             if (widget.storeManager)
               IconButton(tooltip: 'New product', onPressed: _addProduct, icon: const Icon(Icons.add_box_outlined)),
-            if (widget.canApproveAndMove)
+            if (widget.canApproveAndMove && !widget.storeManager)
               ElevatedButton.icon(
                 onPressed: _receiveBatch,
                 style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
@@ -501,6 +503,26 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
         ),
         const SizedBox(height: 12),
 
+        if (widget.storeManager) Padding(padding: const EdgeInsets.only(bottom: 14),
+          child: Wrap(spacing: 10, runSpacing: 10, children: [
+            FilledButton.icon(onPressed: _receiveBatch, icon: const Icon(Icons.add_box_outlined),
+              label: Text(sw ? 'Pokea Stoo Kuu' : 'Receive Stock')),
+            OutlinedButton.icon(onPressed: () => showDialog<void>(context: context, builder: (c) => AlertDialog(
+              title: Text(sw ? 'Peleka Kaunta / Jikoni' : 'Issue to Counter / Kitchen'),
+              content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+                children: [for (final p in stockItems) ListTile(title: Text(p.name),
+                  subtitle: Text(p.mainStoreFormatted), trailing: const Icon(Icons.arrow_forward),
+                  onTap: () { Navigator.pop(c); _requestForCounter(p); })]))),
+              actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))])),
+              icon: const Icon(Icons.swap_horiz), label: Text(sw ? 'Toa Mzigo' : 'Issue Stock')),
+            PosReports(snapshot: widget.snapshot, sw: sw, stock: true),
+          ])),
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+          for (final category in <String?>[null, ...stockItems.map((p) => p.category).toSet()])
+            Padding(padding: const EdgeInsets.only(right: 8, bottom: 12), child: ChoiceChip(
+              label: Padding(padding: const EdgeInsets.all(8), child: Text(category ?? (sw ? 'Zote' : 'All'))),
+              selected: _category == category, onSelected: (_) => setState(() => _category = category))),
+        ])),
         TextField(
           onChanged: (v) => setState(() => _search = v),
           decoration: InputDecoration(

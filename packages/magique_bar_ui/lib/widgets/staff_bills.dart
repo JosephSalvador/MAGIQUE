@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'table_bill_dialog.dart';
+import 'package:magique_core/core/models/bar_models.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -9,8 +11,10 @@ import 'package:magique_hardware/services/bar_bill.dart';
 typedef _Bill = Map<String, dynamic>;
 
 class StaffBills extends StatefulWidget {
-  static Future<void> manageSigned(BuildContext context, String venue, bool sw, VoidCallback refresh) async {
-    final data = await ApiService.barControls(venue, action: 'till-balances', body: {});
+  static Future<void> manageSigned(
+      BuildContext context, String venue, bool sw, VoidCallback refresh) async {
+    final data =
+        await ApiService.barControls(venue, action: 'till-balances', body: {});
     final directory = await ApiService.barControls(venue);
     if (!context.mounted) return;
     final bills = (data['bills'] as List? ?? []).cast<_Bill>();
@@ -18,40 +22,102 @@ class StaffBills extends StatefulWidget {
     String? bill, person;
     String reason = '', error = '';
     bool busy = false;
-    await showDialog<void>(context: context, barrierDismissible: false, builder: (dialog) => StatefulBuilder(
-      builder: (dialog, update) => AlertDialog(title: Text(sw ? 'Saini Bili' : 'Sign Bill'),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<String>(initialValue: bill, isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Bill'),
-            items: bills.map((b) => DropdownMenuItem(value: b['id'] as String,
-              child: Text("${b['number']} · ${b['table']} · ${BarClassic.tzs(b['due'])}"))).toList(),
-            onChanged: busy ? null : (v) => update(() => bill = v)),
-          DropdownButtonFormField<String>(initialValue: person, isExpanded: true,
-            decoration: InputDecoration(labelText: sw ? 'Mfanyakazi' : 'Employee'),
-            items: staff.map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(s['fullName'] ?? 'Staff'))).toList(),
-            onChanged: busy ? null : (v) => update(() => person = v)),
-          TextField(onChanged: (v) => reason = v, decoration: InputDecoration(labelText: sw ? 'Sababu' : 'Reason')),
-          if (error.isNotEmpty) Text(error, style: const TextStyle(color: Colors.red)),
-        ])),
-        actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Close')),
-          for (final release in [false])
-            FilledButton(onPressed: busy || bill == null || (!release && person == null) ? null : () async {
-              if (reason.trim().isEmpty) { update(() => error = 'Enter reason'); return; }
-              final pin = await BarClassic.promptPin(dialog, title: sw ? 'PIN ya keshia' : 'Cashier PIN',
-                subtitle: reason, isSwahili: sw);
-              if (pin == null || !dialog.mounted) return;
-              update(() => busy = true);
-              final res = await ApiService.barControls(venue, action: release ? 'release-signed-bill' : 'signed-bill',
-                body: {'orderId': bill, 'staffId': person ?? '00000000-0000-0000-0000-000000000000',
-                  'reason': reason, 'pin': pin});
-              if (!dialog.mounted) return;
-              if (res['success'] == true) { Navigator.pop(dialog); refresh(); }
-              else update(() { busy = false; error = res['error']?.toString() ?? 'Failed'; });
-            }, child: Text(release ? (sw ? 'Ondoa saini' : 'Release') : (sw ? 'Saini' : 'Sign'))),
-        ])));
+    await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialog) => StatefulBuilder(
+            builder: (dialog, update) => AlertDialog(
+                    title: Text(sw ? 'Saini Bili' : 'Sign Bill'),
+                    content: SingleChildScrollView(
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                      DropdownButtonFormField<String>(
+                          initialValue: bill,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Bill'),
+                          items: bills
+                              .map((b) => DropdownMenuItem(
+                                  value: b['id'] as String,
+                                  child: Text(
+                                      "${b['number']} · ${b['table']} · ${BarClassic.tzs(b['due'])}")))
+                              .toList(),
+                          onChanged:
+                              busy ? null : (v) => update(() => bill = v)),
+                      DropdownButtonFormField<String>(
+                          initialValue: person,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                              labelText: sw ? 'Mfanyakazi' : 'Employee'),
+                          items: staff
+                              .map((s) => DropdownMenuItem(
+                                  value: s['id'] as String,
+                                  child: Text(s['fullName'] ?? 'Staff')))
+                              .toList(),
+                          onChanged:
+                              busy ? null : (v) => update(() => person = v)),
+                      TextField(
+                          onChanged: (v) => reason = v,
+                          decoration: InputDecoration(
+                              labelText: sw ? 'Sababu' : 'Reason')),
+                      if (error.isNotEmpty)
+                        Text(error, style: const TextStyle(color: Colors.red)),
+                    ])),
+                    actions: [
+                      TextButton(
+                          onPressed: busy ? null : () => Navigator.pop(dialog),
+                          child: const Text('Close')),
+                      for (final release in [false])
+                        FilledButton(
+                            onPressed: busy ||
+                                    bill == null ||
+                                    (!release && person == null)
+                                ? null
+                                : () async {
+                                    if (reason.trim().isEmpty) {
+                                      update(() => error = 'Enter reason');
+                                      return;
+                                    }
+                                    final pin = await BarClassic.promptPin(
+                                        dialog,
+                                        title: sw
+                                            ? 'PIN ya keshia'
+                                            : 'Cashier PIN',
+                                        subtitle: reason,
+                                        isSwahili: sw);
+                                    if (pin == null || !dialog.mounted) return;
+                                    update(() => busy = true);
+                                    final res = await ApiService.barControls(
+                                        venue,
+                                        action: release
+                                            ? 'release-signed-bill'
+                                            : 'signed-bill',
+                                        body: {
+                                          'orderId': bill,
+                                          'staffId': person ??
+                                              '00000000-0000-0000-0000-000000000000',
+                                          'reason': reason,
+                                          'pin': pin
+                                        });
+                                    if (!dialog.mounted) return;
+                                    if (res['success'] == true) {
+                                      Navigator.pop(dialog);
+                                      refresh();
+                                    } else
+                                      update(() {
+                                        busy = false;
+                                        error = res['error']?.toString() ??
+                                            'Failed';
+                                      });
+                                  },
+                            child: Text(release
+                                ? (sw ? 'Ondoa saini' : 'Release')
+                                : (sw ? 'Saini' : 'Sign'))),
+                    ])));
   }
+
   static Widget button(
-          BuildContext context, String venue, bool sw, VoidCallback refresh) =>
+          BuildContext context, String venue, bool sw, VoidCallback refresh,
+          {BarWorkspaceSnapshot? snapshot}) =>
       IconButton(
           icon: const Icon(Icons.account_balance_wallet_rounded),
           tooltip: sw ? 'Wallet Yangu' : 'My Wallet',
@@ -63,6 +129,7 @@ class StaffBills extends StatefulWidget {
                           width: 420,
                           child: StaffBills(
                               expand: true,
+                              snapshot: snapshot,
                               venue: venue,
                               sw: sw,
                               cashier: false,
@@ -73,6 +140,7 @@ class StaffBills extends StatefulWidget {
                             child: Text(sw ? 'Funga' : 'Close'))
                       ])));
 
+  final BarWorkspaceSnapshot? snapshot;
   final String venue;
   final bool sw, cashier, expand;
   final VoidCallback refresh;
@@ -80,6 +148,7 @@ class StaffBills extends StatefulWidget {
   const StaffBills(
       {super.key,
       this.expand = false,
+      this.snapshot,
       this.onOpenBill,
       required this.venue,
       required this.sw,
@@ -156,7 +225,8 @@ class _StaffBillsState extends State<StaffBills> {
     final selected = <String>{if (initial != null) initial};
     final amount = TextEditingController();
     if (initial != null) {
-      amount.text = sum(bills.where((b) => b['id'] == initial).toList(), 'due').toString();
+      amount.text = sum(bills.where((b) => b['id'] == initial).toList(), 'due')
+          .toString();
     }
     final cash = TextEditingController();
     final reference = TextEditingController();
@@ -318,7 +388,8 @@ class _StaffBillsState extends State<StaffBills> {
                                               ? 'M-Pesa'
                                               : method,
                                           'reference': reference.text,
-                                          'amounts': _allocatePayment(chosen, pay),
+                                          'amounts':
+                                              _allocatePayment(chosen, pay),
                                           'collectorId':
                                               ApiService.currentUserId,
                                         });
@@ -374,46 +445,97 @@ class _StaffBillsState extends State<StaffBills> {
   Widget build(BuildContext context) {
     if (!widget.cashier) {
       final scheme = Theme.of(context).colorScheme;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF182638), Color(0xFF394258)]),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.account_balance_wallet_rounded, color: Color(0xFFE4B955)),
-              const SizedBox(width: 10),
-              Expanded(child: Text(sw ? 'Wallet Yangu' : 'My Wallet',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19))),
-              IconButton(onPressed: load, icon: const Icon(Icons.refresh, color: Colors.white70)),
-            ]),
-            const SizedBox(height: 12),
-            Text(sw ? 'Pesa mkononi / Makabidhiano' : 'Cash in transit',
-              style: const TextStyle(color: Colors.white70)),
-            Text(money(sum(rows, 'transit')), style: const TextStyle(
-              color: Color(0xFFE4B955), fontSize: 26, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            Text('${sw ? 'Bili zinazodaiwa' : 'Outstanding bills'}  ${money(sum(rows, 'due'))}',
-              style: const TextStyle(color: Colors.white)),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        Text(sw ? 'Bili zangu' : 'My bills', style: Theme.of(context).textTheme.titleMedium),
-        if (error != null) Text(error!, style: TextStyle(color: scheme.error)),
-        if (rows.isEmpty && error == null) Padding(padding: const EdgeInsets.all(16),
-          child: Text(sw ? 'Hakuna bili zinazosubiri.' : 'No outstanding bills.')),
-        for (final b in rows) Card(child: ListTile(
-          leading: CircleAvatar(backgroundColor: scheme.secondaryContainer,
-            child: Icon(Icons.receipt_long_outlined, color: scheme.onSecondaryContainer)),
-          title: Text('${b['number']} - ${b['table']}'),
-          subtitle: Text('${sw ? 'Daiwa' : 'Due'} ${money(b['due'])}'),
-          trailing: b['transit'] > 0 ? Text(money(b['transit']),
-            style: const TextStyle(fontWeight: FontWeight.w700)) : null,
-        )),
-      ]);
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF182638), Color(0xFF394258)]),
+              ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      const Icon(Icons.account_balance_wallet_rounded,
+                          color: Color(0xFFE4B955)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: Text(sw ? 'Wallet Yangu' : 'My Wallet',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 19))),
+                      IconButton(
+                          onPressed: load,
+                          icon:
+                              const Icon(Icons.refresh, color: Colors.white70)),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(sw ? 'Pesa mkononi / Makabidhiano' : 'Cash in transit',
+                        style: const TextStyle(color: Colors.white70)),
+                    Text(money(sum(rows, 'transit')),
+                        style: const TextStyle(
+                            color: Color(0xFFE4B955),
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    Text(
+                        '${sw ? 'Bili zinazodaiwa' : 'Outstanding bills'}  ${money(sum(rows, 'due'))}',
+                        style: const TextStyle(color: Colors.white)),
+                  ]),
+            ),
+            Align(
+                alignment: Alignment.centerRight,
+                child: RoleSummaryReport(unit: widget.venue, sw: sw)),
+            const SizedBox(height: 16),
+            Text(sw ? 'Bili zangu' : 'My bills',
+                style: Theme.of(context).textTheme.titleMedium),
+            if (error != null)
+              Text(error!, style: TextStyle(color: scheme.error)),
+            if (rows.isEmpty && error == null)
+              Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(sw
+                      ? 'Hakuna bili zinazosubiri.'
+                      : 'No outstanding bills.')),
+            for (final b in rows)
+              Card(
+                  child: ListTile(
+                leading: CircleAvatar(
+                    backgroundColor: scheme.secondaryContainer,
+                    child: Icon(Icons.receipt_long_outlined,
+                        color: scheme.onSecondaryContainer)),
+                onTap: () {
+                  final order = widget.snapshot?.activeOrders
+                      .where((o) => o.id == b['id'])
+                      .firstOrNull;
+                  if (order != null) {
+                    TableBillDialog.show(context,
+                        order: order,
+                        venue: widget.venue,
+                        sw: sw,
+                        refresh: widget.refresh);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(sw
+                            ? 'Sasisha oda kisha jaribu tena.'
+                            : 'Refresh orders and retry.')));
+                  }
+                },
+                title: Text('${b['number']} - ${b['table']}'),
+                subtitle: Text('${sw ? 'Daiwa' : 'Due'} ${money(b['due'])}'),
+                trailing: b['transit'] > 0
+                    ? Text(money(b['transit']),
+                        style: const TextStyle(fontWeight: FontWeight.w700))
+                    : null,
+              )),
+          ]);
     }
     final groups = <String, List<_Bill>>{};
     for (final b in rows) {
@@ -423,16 +545,29 @@ class _StaffBillsState extends State<StaffBills> {
     final sorted = groups.values.toList()
       ..sort((a, b) => sum(b, 'due').compareTo(sum(a, 'due')));
     if (widget.cashier) {
-      return QuickSettlement(venue: widget.venue, sw: sw, bills: rows, staff: staff, refresh: () { load(); widget.refresh(); });
+      return QuickSettlement(
+          venue: widget.venue,
+          sw: sw,
+          bills: rows,
+          staff: staff,
+          onOpenBill: widget.onOpenBill,
+          refresh: () {
+            load();
+            widget.refresh();
+          });
     }
     return Card(
         child: ExpansionTile(
             initiallyExpanded: widget.cashier || widget.expand,
-            leading: CircleAvatar(backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: Icon(Icons.account_balance_wallet_rounded, color: Theme.of(context).colorScheme.onPrimaryContainer)),
-            title: Text(widget.cashier
-                ? (sw ? 'Wahudumu' : 'Staff balances')
-                : (sw ? 'Wallet Yangu' : 'My Wallet'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            leading: CircleAvatar(
+                backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                child: Icon(Icons.account_balance_wallet_rounded,
+                    color: Theme.of(context).colorScheme.onPrimaryContainer)),
+            title: Text(
+                widget.cashier
+                    ? (sw ? 'Wahudumu' : 'Staff balances')
+                    : (sw ? 'Wallet Yangu' : 'My Wallet'),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
             subtitle: Text(error ??
                 "${sw ? 'Daiwa' : 'Due'} ${money(sum(rows, 'due'))} · ${sw ? 'Njiani' : 'In transit'} ${money(sum(rows, 'transit'))}"),
             children: [

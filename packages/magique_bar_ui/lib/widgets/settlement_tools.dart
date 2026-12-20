@@ -74,6 +74,7 @@ class RoleSummaryReport extends StatelessWidget {
 }
 
 class QuickSettlement extends StatefulWidget {
+  final ValueChanged<String>? onOpenBill;
   final String venue;
   final bool sw;
   final List<Map<String, dynamic>> bills, staff;
@@ -84,6 +85,7 @@ class QuickSettlement extends StatefulWidget {
       required this.sw,
       required this.bills,
       required this.staff,
+      this.onOpenBill,
       required this.refresh});
   @override
   State<QuickSettlement> createState() => _QuickSettlementState();
@@ -99,6 +101,7 @@ class _QuickSettlementState extends State<QuickSettlement> {
       debtor = TextEditingController(),
       reference = TextEditingController();
   bool busy = false;
+  int page = 0;
   String search = '';
   String t(String a, String b) => widget.sw ? a : b;
   num value(TextEditingController c) => num.tryParse(c.text.trim()) ?? 0;
@@ -127,7 +130,7 @@ class _QuickSettlementState extends State<QuickSettlement> {
         .where((id) => names[id]!.toLowerCase().contains(search))
         .toList()
       ..sort((a, b) => due(b).compareTo(due(a)));
-    final id = selected ?? ids.firstOrNull;
+    final id = names.containsKey(selected) ? selected : ids.firstOrNull;
     final total = id == null ? 0 : due(id);
     final paid = value(cash) + value(mobile) + value(credit);
     final list =
@@ -147,11 +150,52 @@ class _QuickSettlementState extends State<QuickSettlement> {
                 : 'TZS ${_money(due(key))} - ${groups[key]?.length ?? 0}'),
             onTap: () => setState(() {
                   selected = key;
+                  requestId = _requestId();
                   for (final c in [cash, mobile, credit, debtor, reference]) {
                     c.clear();
                   }
                 })),
     ]);
+    Widget panel(Widget child, {bool dark = false}) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+            color: dark
+                ? const Color(0xff0f172a)
+                : Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xffe2e8f0))),
+        child: child);
+    if (page == 1) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _tabs(),
+        Text(t('Wahudumu wenye salio', 'Staff balances'),
+            style: Theme.of(context).textTheme.titleLarge),
+        for (final key in ids.where((k) => due(k) > 0))
+          ListTile(
+              title: Text(names[key]!),
+              subtitle: Text('TZS ${_money(due(key))}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => setState(() {
+                    selected = key;
+                    page = 0;
+                  })),
+        FilledButton.icon(
+            onPressed: () =>
+                showDebtors(context, widget.venue, widget.sw, widget.refresh),
+            icon: const Icon(Icons.menu_book),
+            label: Text(t('Wateja / Sign', 'Customers / Signed credit'))),
+      ]);
+    }
+    if (page == 2) {
+      return Column(children: [
+        _tabs(),
+        Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(t('Ripoti za Makabidhiano', 'Settlement Reports'),
+                style: Theme.of(context).textTheme.headlineSmall)),
+        RoleSummaryReport(unit: widget.venue, sw: widget.sw)
+      ]);
+    }
     final form =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(id == null ? t('Hakuna mhudumu', 'No staff') : names[id]!,
@@ -165,7 +209,20 @@ class _QuickSettlementState extends State<QuickSettlement> {
         TextField(
             controller: entry.$1,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: entry.$2),
+            decoration: InputDecoration(
+                labelText: entry.$2,
+                filled: true,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                suffixIcon: entry.$1 == credit
+                    ? null
+                    : TextButton(
+                        child: Text(t('Weka zote', 'Fill all')),
+                        onPressed: () => setState(() {
+                              entry.$1.text = _money(
+                                  (total - paid + value(entry.$1))
+                                      .clamp(0, total));
+                            }))),
             onChanged: (_) => setState(() {})),
       if (value(mobile) > 0)
         DropdownButton<String>(
@@ -188,7 +245,11 @@ class _QuickSettlementState extends State<QuickSettlement> {
           style: TextStyle(
               color: total > paid ? Colors.red : Colors.green,
               fontWeight: FontWeight.bold)),
+      const SizedBox(height: 14),
       FilledButton(
+          style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xff059669),
+              padding: const EdgeInsets.all(20)),
           onPressed: busy ||
                   id == null ||
                   paid <= 0 ||
@@ -197,27 +258,56 @@ class _QuickSettlementState extends State<QuickSettlement> {
               ? null
               : () => submit(id),
           child: Text(busy ? '...' : t('POKEA MALIPO', 'RECEIVE PAYMENT'))),
+      for (final bill in groups[id] ?? <Map<String, dynamic>>[])
+        ListTile(
+            title: Text('${bill['number']} - ${bill['table']}'),
+            subtitle: Text('TZS ${_money(bill['due'] as num)}'),
+            trailing: const Icon(Icons.receipt_long),
+            onTap: widget.onOpenBill == null
+                ? null
+                : () => widget.onOpenBill!(bill['id'].toString())),
       TextButton.icon(
           onPressed: () =>
               showDebtors(context, widget.venue, widget.sw, widget.refresh),
           icon: const Icon(Icons.menu_book),
           label: Text(t('Daftari la Madeni', 'Debtors Ledger'))),
     ]);
-    return Card(
-        child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: LayoutBuilder(
-                builder: (_, c) => c.maxWidth < 560
-                    ? Column(children: [list, form])
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                            Expanded(flex: 2, child: list),
-                            const VerticalDivider(),
-                            Expanded(flex: 3, child: form)
-                          ]))));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _tabs(),
+      Card(
+          child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: LayoutBuilder(
+                  builder: (_, c) => c.maxWidth < 560
+                      ? Column(children: [
+                          panel(list),
+                          const SizedBox(height: 14),
+                          panel(form)
+                        ])
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                              Expanded(flex: 2, child: panel(list)),
+                              const SizedBox(width: 18),
+                              Expanded(flex: 3, child: panel(form))
+                            ]))))
+    ]);
   }
 
+  Widget _tabs() => Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final e in [
+          (0, t('Hesabu ya Wahudumu', 'Staff Settlement')),
+          (1, t('Daftari la Madeni', 'Debtors Ledger')),
+          (2, t('Ripoti', 'Reports'))
+        ])
+          ChoiceChip(
+              label:
+                  Padding(padding: const EdgeInsets.all(8), child: Text(e.$2)),
+              selected: page == e.$1,
+              onSelected: (_) => setState(() => page = e.$1)),
+      ]));
   Future<void> submit(String id) async {
     if (value(credit) > 0 && debtor.text.trim().isEmpty ||
         value(mobile) > 0 && reference.text.trim().isEmpty) {

@@ -822,7 +822,7 @@ class _PosShellState extends State<PosShell> {
             IconButton(tooltip: sw ? 'Saini Bili' : 'Sign Bill', icon: const Icon(Icons.draw_outlined),
               onPressed: () => StaffBills.manageSigned(context, _snapshot.businessUnitId!, sw, _loadWorkspace)),
           if((role==UserRole.waiterFloorStaff||isBartender)&&_snapshot.businessUnitId!=null)
-            StaffBills.button(context,_snapshot.businessUnitId!,sw,_loadWorkspace),
+            StaffBills.button(context,_snapshot.businessUnitId!,sw,_loadWorkspace, snapshot: _snapshot),
           BarDutyButton(
               snapshot: _snapshot,
               venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
