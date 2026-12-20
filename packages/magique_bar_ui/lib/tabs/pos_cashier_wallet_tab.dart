@@ -280,7 +280,7 @@ class _PosCashierWalletTabState extends State<PosCashierWalletTab> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('👥 Orodha ya Wahudumu', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-                      Text('Gusa kupokea malipo', style: TextStyle(color: Colors.slate.shade400, fontSize: 12)),
+                      Text('Gusa kupokea malipo', style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 12)),
                     ],
                   ),
                 ),
@@ -332,14 +332,14 @@ class _PosCashierWalletTabState extends State<PosCashierWalletTab> {
                                   const SizedBox(height: 4),
                                   Text(
                                     'Mauzo: ${BarClassic.tzs(w.salesToday)} • Amelipa: ${BarClassic.tzs(w.paidTotal)}',
-                                    style: TextStyle(color: isSel ? Colors.slate.shade300 : palette.muted, fontSize: 12),
+                                    style: TextStyle(color: isSel ? Colors.blueGrey.shade300 : palette.muted, fontSize: 12),
                                   ),
                                 ],
                               ),
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  Text('Salio', style: TextStyle(color: isSel ? Colors.slate.shade400 : palette.muted, fontSize: 11)),
+                                  Text('Salio', style: TextStyle(color: isSel ? Colors.blueGrey.shade400 : palette.muted, fontSize: 11)),
                                   Text(
                                     BarClassic.tzs(w.balanceDue),
                                     style: TextStyle(
@@ -1109,7 +1109,7 @@ class _PosCashierWalletTabState extends State<PosCashierWalletTab> {
                     const SizedBox(height: 6),
                     const Text('Wallet ya Mhudumu', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 2),
-                    Text('Ingia kuona oda zako, makabidhiano na madeni', style: TextStyle(color: Colors.slate.shade400, fontSize: 12)),
+                    Text('Ingia kuona oda zako, makabidhiano na madeni', style: TextStyle(color: Colors.blueGrey.shade400, fontSize: 12)),
                   ],
                 ),
               ),

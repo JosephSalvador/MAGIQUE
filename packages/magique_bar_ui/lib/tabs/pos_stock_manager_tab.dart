@@ -314,7 +314,6 @@ class _PosStockManagerTabState extends State<PosStockManagerTab> {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final double width = (constraints.maxWidth - 36) / 4;
             return Wrap(
               spacing: 12,
               runSpacing: 12,
