@@ -483,25 +483,7 @@ class BarReceiveStockTab extends StatefulWidget {
                 icon: const Icon(Icons.remove_rounded, size: 16),
               ),
               Expanded(
-                child: TextFormField(
-                  key: ValueKey('qty_${label}_$value'),
-                  initialValue: '$value',
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w800),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 8),
-                  ),
-                  onChanged: (raw) {
-                    final parsed = int.tryParse(raw.trim());
-                    if (parsed != null && parsed >= 0) {
-                      onChanged(parsed);
-                    }
-                  },
-                ),
+                child: ReceiptQuantityField(value: value, onChanged: onChanged),
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
@@ -518,6 +500,54 @@ class BarReceiveStockTab extends StatefulWidget {
 
   @override
   State<BarReceiveStockTab> createState() => _BarReceiveStockTabState();
+}
+
+class ReceiptQuantityField extends StatefulWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+  const ReceiptQuantityField({super.key, required this.value, required this.onChanged});
+
+  @override
+  State<ReceiptQuantityField> createState() => ReceiptQuantityFieldState();
+}
+
+class ReceiptQuantityFieldState extends State<ReceiptQuantityField> {
+  late final TextEditingController _controller = TextEditingController(text: '${widget.value}');
+
+  @override
+  void didUpdateWidget(covariant ReceiptQuantityField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && int.tryParse(_controller.text) != widget.value) {
+      final text = '${widget.value}';
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _controller,
+    textAlign: TextAlign.center,
+    keyboardType: TextInputType.number,
+    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+    decoration: const InputDecoration(
+      border: InputBorder.none,
+      isDense: true,
+      contentPadding: EdgeInsets.symmetric(vertical: 8),
+    ),
+    onChanged: (raw) {
+      final value = int.tryParse(raw.trim());
+      if (value != null && value >= 0) widget.onChanged(value);
+    },
+  );
 }
 
 class _BarReceiveStockTabState extends State<BarReceiveStockTab> {

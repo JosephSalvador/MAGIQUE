@@ -235,7 +235,7 @@ void main() {
         'roleName': 'AssetStoreKeeper',
         'department': 'Assets',
       });
-      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01', businessUnitId: 'venue-test');
 
       await tester.pumpWidget(MagiquePosApp(initialState: state));
       await tester.pumpAndSettle();
@@ -340,7 +340,7 @@ void main() {
         'department': 'Bar',
       });
       expect(state.employees.last.allRoles, ['FrontBarBartender', 'BarCashier']);
-      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01', businessUnitId: 'venue-test');
 
       await tester.pumpWidget(MagiquePosApp(key: const ValueKey('multi'), initialState: state));
       await tester.pumpAndSettle();
@@ -396,7 +396,7 @@ void main() {
         'roleName': 'ManagingDirector',
         'department': 'Executive',
       });
-      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+      await state.provisionPosTerminal(terminalCode: 'POS-BAR-01', businessUnitId: 'venue-test');
 
       await tester.pumpWidget(MagiquePosApp(key: const ValueKey('portal-gateway'), initialState: state));
       await tester.pumpAndSettle();

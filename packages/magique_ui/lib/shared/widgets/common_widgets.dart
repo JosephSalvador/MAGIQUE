@@ -185,7 +185,8 @@ class ModulePageHeader extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 740 || isMobile;
+        final isCompact = constraints.maxWidth < 740 || isMobile ||
+            (actions?.length ?? 0) > 3;
 
         // Mobile & narrow tablet/desktop: Stack title, trailing, and actions cleanly
         if (isCompact) {

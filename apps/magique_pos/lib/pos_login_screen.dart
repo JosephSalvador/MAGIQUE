@@ -126,7 +126,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           }
           if (!mounted) return;
           widget.state.loginWithUserData(user);
-          if (!alreadyProvisioned) {
+          if (!alreadyProvisioned && targetBuId != null &&
+              targetBuId.isNotEmpty && terminalCode != null && terminalCode.isNotEmpty) {
             await widget.state.provisionPosTerminal(
               terminalCode: terminalCode,
               businessUnitId: targetBuId,
@@ -518,7 +519,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final sw = widget.state.isSwahili;
     final s = AppStrings.of(widget.state.currentLanguage);
     final isDark = widget.state.isPosDarkMode;
-    final isProvisioned = widget.state.posTerminalProvisioned && widget.state.employees.isNotEmpty;
+    final isProvisioned = widget.state.posTerminalProvisioned &&
+        widget.state.posBusinessUnitId?.trim().isNotEmpty == true;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
 
     if (!isProvisioned && !_showManagementGateway) {

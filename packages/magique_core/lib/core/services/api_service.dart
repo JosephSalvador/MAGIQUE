@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_release_models.dart';
 import 'bar_offline_till.dart';
+import 'local_first_storage_service.dart';
 
 class ApiService {
   static final _workspaceCache = <String, Map<String, dynamic>>{};
@@ -25,6 +26,17 @@ class ApiService {
   static String _workspaceKey(String? unit) => '$baseUrl|$_currentUserId|${unit ?? "default"}';
   static Map<String, dynamic>? cachedBarWorkspace({String? businessUnitId}) =>
       _currentUserId == null ? null : _workspaceCache[_workspaceKey(businessUnitId)];
+
+  static String _workspaceDiskKey(String user, String? unit) =>
+      'bar_workspace_${base64Url.encode(utf8.encode('$baseUrl|$user|${unit ?? "default"}'))}';
+
+  static Future<Map<String, dynamic>?> loadSavedBarWorkspace() async {
+    final user = _currentUserId;
+    if (user == null || user.isEmpty) return null;
+    final rows = await LocalFirstStorageService.loadList(_workspaceDiskKey(user, null));
+    if (_currentUserId != user || rows == null || rows.isEmpty) return null;
+    return rows.first;
+  }
   static Future<Map<String, dynamic>> offlineStockSources(String unit) async {
     final response = await _authenticatedRequest(() => http.get(
       Uri.parse('$baseUrl/api/v1/bar/offline-stock/$unit'), headers: _headers()).timeout(const Duration(seconds: 20)));
@@ -2360,12 +2372,15 @@ class ApiService {
     try {
       final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';
       final response = await _authenticatedRequest(() => http
-          .get(Uri.parse('$baseUrl/api/v1/bar/workspace$query'), headers: _headers())
-          .timeout(const Duration(seconds: 8)));
+          .get(Uri.parse('$baseUrl/api/v1/bar/workspace$query'), headers: _headers()));
       if (response.statusCode == 200) {
         _workspaceFailures.remove(key);
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-        if (_currentUserId != null && key == _workspaceKey(businessUnitId)) _workspaceCache[key] = data;
+        final user = _currentUserId;
+        if (user != null && key == _workspaceKey(businessUnitId)) {
+          _workspaceCache[key] = data;
+          unawaited(LocalFirstStorageService.saveList(_workspaceDiskKey(user, businessUnitId), [data]));
+        }
         return data;
       }
       _workspaceFailures[key] = response.statusCode == 401 ? 'session' :

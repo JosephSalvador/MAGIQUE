@@ -765,16 +765,6 @@ class _StockRestockTabState extends State<StockRestockTab> {
         _buildStockJourney(
             sw, allProducts.length, lowItems.length, approvalsCount),
         const SizedBox(height: 10),
-        if (widget.snapshot.products.isEmpty &&
-            widget.snapshot.stations.isEmpty) ...[
-          BarStarterSetupCard(
-            businessUnitId: buId,
-            isSwahili: sw,
-            onRefresh: widget.onRefresh,
-            onNotify: widget.onNotify,
-          ),
-          const SizedBox(height: AppSpacing.base),
-        ],
         MagiqueDataTable<BarCatalogItem>(
           items: products,
           itemId: (p) => p.id,

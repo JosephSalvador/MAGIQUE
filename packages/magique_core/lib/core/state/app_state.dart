@@ -1243,6 +1243,22 @@ class AppState extends ChangeNotifier {
   /// Refresh the staff cache using the current authenticated session.
   Future<int?> downloadPosStaffConfiguration({void Function(double progress)? onProgress}) async {
     if (!ApiService.hasActiveSession) return null;
+    final unit = _posBusinessUnitId?.trim().isNotEmpty == true
+        ? _posBusinessUnitId
+        : (currentPersona.businessUnitId ?? selectedBusinessUnitId);
+    if (unit == null || unit.trim().isEmpty) return null;
+    if (!_posTerminalProvisioned || _posBusinessUnitId != unit) {
+      final registration = await ApiService.registerPosTerminal(businessUnitId: unit);
+      final data = registration['data'];
+      if (registration['success'] != true || data is! Map ||
+          data['terminalCode']?.toString().isNotEmpty != true) {
+        return null;
+      }
+      await provisionPosTerminal(
+        terminalCode: data['terminalCode'].toString(),
+        businessUnitId: unit,
+      );
+    }
     onProgress?.call(0.15);
     final users = await ApiService.fetchUsers();
     if (users == null) return null;

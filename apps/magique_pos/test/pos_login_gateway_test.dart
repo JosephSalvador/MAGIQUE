@@ -80,7 +80,7 @@ void main() {
       'roleName': 'ManagingDirector',
       'department': 'Executive',
     });
-    await state.provisionPosTerminal(terminalCode: 'POS-BAR-01');
+    await state.provisionPosTerminal(terminalCode: 'POS-BAR-01', businessUnitId: 'venue-test');
 
     await tester.pumpWidget(
       MaterialApp(

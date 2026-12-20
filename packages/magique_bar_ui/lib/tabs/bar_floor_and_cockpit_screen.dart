@@ -3,7 +3,6 @@ import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/magique_ui.dart';
 import '../bar_ui_kit.dart';
-import '../widgets/bar_starter_setup_card.dart';
 import '../widgets/bar_visual_floor_map.dart';
 import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_cashier_dialog.dart';
@@ -622,14 +621,6 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     // Empty starter setup when venue has zero products and zero stations
     if (widget.snapshot.products.isEmpty && widget.snapshot.stations.isEmpty) {
-      if (widget.canManageCatalog) {
-        return BarStarterSetupCard(
-          businessUnitId: buId,
-          isSwahili: sw,
-          onRefresh: widget.onRefresh,
-          onNotify: widget.onNotify,
-        );
-      }
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -639,7 +630,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
               const Icon(Icons.local_bar_outlined, size: 42, color: Colors.grey),
               const SizedBox(height: 12),
               Text(
-                sw ? 'Menyu ya Bar haijawekwa bado' : 'Bar menu is not set up yet',
+                sw ? 'Hakuna data ya menyu inayoonekana sasa' : 'No menu data currently displayed',
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),

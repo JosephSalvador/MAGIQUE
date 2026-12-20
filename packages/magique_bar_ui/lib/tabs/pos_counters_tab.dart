@@ -5,7 +5,6 @@ import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/theme/tokens/design_tokens.dart';
 import '../bar_ui_kit.dart';
 import '../widgets/add_bar_product_dialog.dart';
-import '../widgets/bar_starter_setup_card.dart';
 import '../widgets/pos_cart_tape.dart';
 import '../widgets/pos_product_tile.dart';
 import '../widgets/pos_spirit_modal.dart';
@@ -595,20 +594,11 @@ class _PosCountersTabState extends State<PosCountersTab> {
         const SizedBox(height: 12),
 
         if (widget.snapshot.products.isEmpty)
-          widget.canManageCatalog
-              ? BarStarterSetupCard(
-                  businessUnitId: widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId,
-                  isSwahili: sw,
-                  onRefresh: widget.onRefresh,
-                  onNotify: widget.onNotify,
-                )
-              : Padding(
+          Padding(
                   padding: const EdgeInsets.all(32),
                   child: Center(
                     child: Text(
-                      sw
-                          ? 'Menyu haijawekwa bado — wasiliana na Meneja wa Bar.'
-                          : 'No products available yet — ask your Bar Manager to add menu items.',
+                      sw ? 'Hakuna data ya bidhaa inayoonekana sasa' : 'No product data currently displayed',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 13.5, color: palette.muted),
                     ),

@@ -11,7 +11,6 @@ import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/core/utils/responsive.dart';
-import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import 'package:magique_ui/shared/widgets/common_widgets.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
@@ -85,7 +84,6 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   bool _refreshingWorkspace = false;
   Timer? _workspaceRefreshTimer;
   String? _workspaceOwner;
-  bool _isOfflineFallback = false;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   BarReportsModel? _reports;
   DateTimeRange _reportRange = DateTimeRange(
@@ -151,7 +149,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       _workspaceOwner = ApiService.currentUserId;
       _loading = false;
     }
-    _loadWorkspace();
+    _restoreWorkspaceThenLoad();
     _workspaceRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && ApiService.hasActiveSession) _loadWorkspace();
     });
@@ -165,6 +163,22 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       setState(() => _activeScreen = next);
       if (next == 6) _loadReportsOnly();
     }
+  }
+
+  Future<void> _restoreWorkspaceThenLoad() async {
+    if (_workspaceOwner == null) {
+      final owner = ApiService.currentUserId;
+      final saved = await ApiService.loadSavedBarWorkspace();
+      if (!mounted || owner != ApiService.currentUserId) return;
+      if (saved != null && _workspaceOwner == null) {
+        setState(() {
+          _snapshot = BarWorkspaceSnapshot.fromJson(saved);
+          _workspaceOwner = owner;
+          _loading = false;
+        });
+      }
+    }
+    if (mounted) await _loadWorkspace();
   }
 
   Future<void> _loadWorkspace() async {
@@ -182,10 +196,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       if (wsJson != null) {
         _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
         _workspaceOwner = owner;
-        _isOfflineFallback = false;
       } else {
         if (_workspaceOwner != owner) _snapshot = BarClassic.offlineFallback();
-        _isOfflineFallback = ApiService.barWorkspaceFailure() == 'unreachable';
       }
       if (repJson != null) {
         _reports = BarReportsModel.fromJson(repJson);
@@ -326,21 +338,6 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     }
   }
 
-  Widget _buildSyncStatusPill(bool sw) {
-    final online = !_isOfflineFallback;
-    final failure = ApiService.barWorkspaceFailure();
-    final tone = online && failure == null ? TrafficLightTone.green : TrafficLightTone.amber;
-    return MagiqueStatusBadge.trafficLight(
-      status: failure == 'session' ? (sw ? 'Ingia tena' : 'Session expired') :
-          failure == 'permission' ? (sw ? 'Ruhusa imekataliwa' : 'Access denied') :
-          failure == 'timeout' ? (sw ? 'Server inachelewa' : 'Server slow') :
-          failure == 'server' ? (sw ? 'Hitilafu ya server' : 'Server error') : online
-          ? (sw ? 'Mkondoni' : 'Online')
-          : (sw ? 'Nje ya Mtandao' : 'Offline'),
-      tone: tone,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final sw = widget.state.isSwahili;
@@ -358,7 +355,6 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
         children: [
           ModulePageHeader(
             title: _activeTitle(s),
-            trailing: _buildSyncStatusPill(sw),
             actions: [
               if (resolvedBusinessUnitId != null &&
                   (widget.state.currentRole == UserRole.barOperationsManager ||
