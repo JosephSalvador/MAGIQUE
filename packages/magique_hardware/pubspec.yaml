@@ -12,6 +12,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  archive: ^4.7.1
+  web: ^1.1.2
+  file_selector: ^1.0.3
+  share_plus: ^13.0.0
   pdf: ^3.11.1
   printing: ^5.13.1
   shared_preferences: ^2.5.6
@@ -25,3 +29,5 @@ dev_dependencies:
 flutter:
   assets:
     - assets/lounge.png
+
+

@@ -178,6 +178,28 @@ public partial class BarController
     public record BundlePayment(Guid RequestId, Dictionary<Guid, decimal> Amounts, string Pin, string Method,
         decimal Cash, string? Reference, Guid? CollectorId);
 
+    [HttpPost("controls/{unit:guid}/cashier-report")]
+    [HasPermission(Permissions.BarRead)]
+    public async Task<IActionResult> CashierReport(Guid unit, CancellationToken ct)
+    {
+        await Staff(unit);
+        var own = User.IsInRole(nameof(UserRole.BarCashier));
+        var management = new[] { UserRole.BarOperationsManager, UserRole.BarSupervisor,
+            UserRole.GroupBarManager, UserRole.ManagingDirector, UserRole.ExecutiveOwner,
+            UserRole.DirectorOfOperations }.Any(role => User.IsInRole(role.ToString()));
+        if (!own && !management) return Forbid();
+        var actor = GetCurrentUserId();
+        var start = DateTime.UtcNow.AddHours(3).Date.AddHours(-3);
+        var rows = await (from payment in _db.BarOrderPayments.AsNoTracking()
+            join order in _db.BarOrders.AsNoTracking() on payment.BarOrderId equals order.Id
+            where order.BusinessUnitId == unit && payment.PaidAt >= start &&
+                !payment.IsReversed && (management || payment.CashierUserId == actor)
+            orderby payment.PaidAt
+            select new { number = order.ReceiptNumber ?? order.OrderNumber, payment.PaymentMethod,
+                amount = payment.AmountTzs, time = payment.PaidAt }).ToListAsync(ct);
+        return Ok(new { rows });
+    }
+
     [HttpPost("controls/{unit:guid}/settle")]
     [HasPermission(Permissions.BarOrderCreate)]
     public async Task<IActionResult> Settle(Guid unit, BundlePayment input, CancellationToken ct)

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:magique_bar_ui/widgets/staff_bills.dart';
+import 'package:magique_bar_ui/widgets/pos_reports.dart';
 import 'package:magique_bar_ui/widgets/counter_desk.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -807,6 +808,10 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
+          if (_canManageBarOperations && role != UserRole.mainStoreManager)
+            PosReports(snapshot: _snapshot, sw: sw, stock: false),
+          if (_canManageBarOperations && role != UserRole.mainStoreManager)
+            PosReports(snapshot: _snapshot, sw: sw, stock: true),
           if ((role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
               role == UserRole.managingDirector ||
               widget.state.currentPersona.isGroupOwner) && _snapshot.businessUnitId != null)

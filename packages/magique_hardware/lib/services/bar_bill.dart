@@ -8,8 +8,52 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'workstation_hardware_store.dart';
+import 'pos_report_download.dart';
+import 'report_workbook.dart';
 
 class BarBill {
+  static Future<void> report(String title, List<String> headers,
+      List<List<String>> rows, String format) async {
+    final generated = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final date = generated.toIso8601String().substring(0, 10);
+    final name = 'Magique-$title-$date';
+    if (format == 'xlsx') {
+      final asset = await rootBundle.load('packages/magique_hardware/assets/lounge.png');
+      await downloadReport(Uint8List.fromList(reportWorkbook([
+        ['Magical Lounge', title, date], headers, ...rows,
+      ], asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes))),
+        '$name.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      return;
+    }
+    final thermal = format == 'print';
+    final paper = thermal ? const PdfPageFormat(80 * PdfPageFormat.mm,
+        230 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm) : PdfPageFormat.a4;
+    final logo = await _loungeLogo();
+    final doc = pw.Document();
+    doc.addPage(pw.MultiPage(
+      maxPages: 250, pageFormat: paper,
+      header: (_) => pw.Column(children: [
+        pw.Center(child: pw.Image(logo, width: 42, height: 42)),
+        pw.Text(title, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+        pw.Text('$date EAT', style: const pw.TextStyle(fontSize: 8)),
+        pw.Divider(),
+      ]),
+      footer: (context) => pw.Align(alignment: pw.Alignment.centerRight,
+        child: pw.Text('${context.pageNumber} / ${context.pagesCount}', style: const pw.TextStyle(fontSize: 8))),
+      build: (_) => [pw.TableHelper.fromTextArray(headers: headers, data: rows,
+        headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+        cellStyle: pw.TextStyle(fontSize: thermal ? 7 : 9),
+        headerStyle: pw.TextStyle(fontSize: thermal ? 7 : 9, fontWeight: pw.FontWeight.bold))],
+    ));
+    final bytes = await doc.save();
+    if (thermal) {
+      await Printing.layoutPdf(name: name, format: paper, onLayout: (_) => bytes);
+    } else if (BarBill.windows || kIsWeb) {
+      await downloadReport(bytes, '$name.pdf', 'application/pdf');
+    } else {
+      await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
+    }
+  }
   static bool _isMagicalLounge(Object? venue) =>
       venue.toString().trim().toLowerCase() == 'magical lounge';
 
@@ -46,14 +90,22 @@ class BarBill {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         if (logo != null) pw.Center(child: pw.Image(logo, width: 46, height: 46)),
-        pw.Text('ORDER / ODA', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
-        pw.Text(ticket.stationName, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-        pw.Text('${ticket.orderNumber} · ${ticket.tableOrTabLabel}'),
-        pw.Text(ticket.waiterName),
+        pw.Center(child: pw.Text(ticket.stationName.toUpperCase(),
+          style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text('ODA  ${ticket.orderNumber}', style: const pw.TextStyle(fontSize: 10))),
+        pw.SizedBox(height: 5),
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+          pw.Text(ticket.tableOrTabLabel, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text(ticket.waiterName, style: const pw.TextStyle(fontSize: 9)),
+        ]),
         pw.Divider(),
         for (final item in ticket.items.where((i) => !i.isVoided))
           pw.Padding(padding: const pw.EdgeInsets.only(bottom: 5),
-            child: pw.Text('${item.quantity} x ${item.itemName}', style: const pw.TextStyle(fontSize: 12))),
+            child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.SizedBox(width: 26, child: pw.Text('${item.quantity}x',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12))),
+              pw.Expanded(child: pw.Text(item.itemName, style: const pw.TextStyle(fontSize: 11))),
+            ])),
       ])));
     final bytes = await doc.save();
     final sent = await Printing.directPrintPdf(printer: printer, name: ticket.ticketNumber,
@@ -152,7 +204,8 @@ class BarBill {
               row(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true),
               row(b['waiter'] ?? '', when),
               line(),
-              row('QTY   ITEM', 'TZS', bold: true),
+              pw.Container(color: PdfColors.grey200, padding: const pw.EdgeInsets.all(4),
+                child: row('QTY   ITEM', 'TZS', bold: true)),
               line(),
               for (final i in items)
                 row("${i['qty']}    ${i['name']}", money(i['amount'] as num? ?? 0)),
@@ -170,7 +223,8 @@ class BarBill {
                   row(p['paymentMethod'].toString(), money(p['amountTzs']),
                       bold: true),
               ] else if (b['paid'] != true)
-                row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true),
+                pw.Container(color: PdfColors.grey200, padding: const pw.EdgeInsets.all(5),
+                  child: row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true)),
               line(),
               row('Customer', '__________________________'),
               pw.SizedBox(height: 6),

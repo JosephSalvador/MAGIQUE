@@ -19,6 +19,7 @@ import 'tabs/stock_restock_tab.dart';
 import 'tabs/bar_guests_offers_tab.dart';
 import 'tabs/bar_receive_stock_tab.dart';
 import 'tabs/daily_stock_sheet.dart';
+import 'package:magique_bar_ui/widgets/pos_reports.dart';
 import 'tabs/bar_venue_setup_tab.dart';
 
 /// Standalone Router for Bar Screens.
@@ -559,7 +560,10 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               onNotify: _notify,
             )
           else if (_activeScreen == 3)
-            StockRestockTab(
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (_isManagerOrStore) Align(alignment: Alignment.centerRight,
+                child: PosReports(snapshot: _snapshot, sw: sw, stock: true)),
+              StockRestockTab(
               onCloseShift: () {
                 setState(() => _shiftMode = ShiftAuditMode.close);
                 widget.state.setSubScreen(5);
@@ -570,7 +574,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               canManageGrnAndRestock: _isManagerOrStore,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
-            )
+              ),
+            ])
           else if (_activeScreen == 4)
             BarReceiveStockTab(
               snapshot: _snapshot,

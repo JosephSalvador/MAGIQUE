@@ -4,6 +4,7 @@ import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/utils/slip_file_picker.dart';
 import 'package:magique_ui/magique_ui.dart';
 import '../bar_ui_kit.dart';
+import 'pos_reports.dart';
 
 /// Fast Counter-to-Store Stock Request & Manager Approve/Move Stock view for Magique POS.
 /// Lets Counter staff request drinks in 1 tap, and Store/Bar Managers approve & move stock
@@ -486,6 +487,7 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             ),
             if ((widget.canApproveAndMove && pendingRequests.isNotEmpty) || incomingDeliveries.isNotEmpty)
               IconButton(tooltip: 'Requests', onPressed: () => _showRequests(widget.canApproveAndMove ? pendingRequests : [], incomingDeliveries), icon: Badge(label: Text(((widget.canApproveAndMove ? pendingRequests.length : 0) + incomingDeliveries.length).toString()), child: const Icon(Icons.notifications_outlined))),
+            if (widget.canApproveAndMove) PosReports(snapshot: widget.snapshot, sw: sw, stock: true),
             if (widget.storeManager)
               IconButton(tooltip: 'New product', onPressed: _addProduct, icon: const Icon(Icons.add_box_outlined)),
             if (widget.canApproveAndMove)
