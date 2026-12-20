@@ -332,6 +332,31 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_isManagerOrStore && const [3, 4, 5].contains(_activeScreen)) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final step in [
+                  (4, Icons.local_shipping_outlined, sw ? '1. Pokea Mzigo' : '1. Receive Stock'),
+                  (3, Icons.swap_horiz_rounded, sw ? '2. Peleka Kaunta' : '2. Send to Counter'),
+                  (5, Icons.fact_check_outlined, sw ? '3. Hesabu Stock' : '3. Count Stock'),
+                ])
+                  if (_activeScreen == step.$1)
+                    FilledButton.icon(icon: Icon(step.$2), label: Text(step.$3), onPressed: null)
+                  else
+                    OutlinedButton.icon(
+                      icon: Icon(step.$2), label: Text(step.$3),
+                      onPressed: () {
+                        setState(() => _activeScreen = step.$1);
+                        if (step.$1 == 5) _shiftMode = ShiftAuditMode.close;
+                        widget.state.setSubScreen(step.$1);
+                      },
+                    ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           ModulePageHeader(
             title: _activeTitle(s),
             trailing: _buildSyncStatusPill(sw),
