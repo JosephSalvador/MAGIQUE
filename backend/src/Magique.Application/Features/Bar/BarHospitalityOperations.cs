@@ -790,7 +790,8 @@ public class ApproveBarGrnCommandHandler : IRequestHandler<ApproveBarGrnCommand,
         if (grn.Status != BarGrnStatus.Pending)
             throw new InvalidOperationException($"GRN {grn.GrnNumber} is already {grn.Status}.");
 
-        if (_pinVerifier != null)
+        var reviewer = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == request.ActorUserId, ct);
+        if (_pinVerifier != null && reviewer.Role != UserRole.MainStoreManager)
         {
             await _pinVerifier.VerifyAndAuditAsync(
                 actorUserId: request.ActorUserId,
@@ -971,7 +972,8 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
                 throw new InvalidOperationException("Select a prepared POS terminal.");
         }
 
-        if (_pinVerifier != null)
+        var dispatcher = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == request.ActorUserId, ct);
+        if (_pinVerifier != null && dispatcher.Role != UserRole.MainStoreManager)
         {
             await _pinVerifier.VerifyAndAuditAsync(
                 actorUserId: request.ActorUserId,

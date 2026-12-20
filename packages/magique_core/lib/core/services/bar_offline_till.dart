@@ -192,9 +192,11 @@ class BarOfflineTill {
       throw StateError('Complete the pending stock allocation request while online.');
     }
     final rawAllocation = await storage.read(key: 'bar_stock_allocation_$unit');
-    if (rawAllocation == null) throw StateError('Msimamizi aandae allocation ya stock kwa POS hii.');
-    BarStockAllocation.validate(jsonDecode(rawAllocation) as Map<String, dynamic>, workspace,
-      await entries(), unit, BarLocalWorkspace.rows(order['items']));
+    final allocation = rawAllocation == null
+        ? <String, dynamic>{'allocations': []}
+        : jsonDecode(rawAllocation) as Map<String, dynamic>;
+    BarStockAllocation.validate(allocation, workspace, await entries(), unit,
+        BarLocalWorkspace.rows(order['items']), allowDeficit: true);
     if (BarLocalWorkspace.rows(order['tickets']).every((t) => t['status'] == 'AwaitingPayment')) {
       paymentMode = 'PayFirst';
       order['paymentMode'] = paymentMode;

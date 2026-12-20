@@ -15,6 +15,11 @@ void main() {
     operation: 'TabOrder', occurredUtc: DateTime.utc(2026), acknowledged: acknowledged,
     payload: {'unit': 'venue', 'localOrder': {'items': [line(3)]}});
 
+  test('till permits a deficit with missing or exhausted allocation', () {
+    for (final n in [0, 2]) {
+      BarStockAllocation.validate(allocation(n), workspace, [], 'venue', [line(5)], allowDeficit: true);
+    }
+  });
   test('a terminal cannot use another terminal allocation or another counter', () {
     expect(() => BarStockAllocation.validate(allocation(4), workspace, [], 'venue', [line(5)]), throwsStateError);
     expect(() => BarStockAllocation.validate(allocation(4), workspace, [], 'venue', [{...line(1), 'barStationId': 'vip'}]), throwsStateError);

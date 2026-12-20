@@ -88,6 +88,14 @@ class ApiService {
       return {'error': 'Network unavailable. Refresh before retrying.'};
     }
   }
+  static Future<bool> setStorePrice(String id, double price) async {
+    final response = await _authenticatedRequest(() => http.post(
+      Uri.parse('$baseUrl/api/v1/bar/products/$id/store-price'),
+      headers: _headers(), body: jsonEncode({'priceTzs': price}),
+    ).timeout(const Duration(seconds: 15)));
+    return response.statusCode == 200;
+  }
+
   static Future<Map<String, dynamic>> barOfflinePost(
     String path, Object body,
   ) async {

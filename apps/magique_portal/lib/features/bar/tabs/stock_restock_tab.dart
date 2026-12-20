@@ -293,7 +293,7 @@ class _StockRestockTabState extends State<StockRestockTab> {
           currentStep: step,
           errorMessage: errorMsg,
           isSubmitting: submitting,
-          submitLabel: sw ? 'Idhinisha & Toa' : 'Approve & Dispatch',
+          submitLabel: sw ? 'Peleka Kaunta' : 'Send to Counter',
           onClose: () => Navigator.pop(ctx),
           onBack: () => setDlg(() {
             errorMsg = null;
@@ -305,13 +305,7 @@ class _StockRestockTabState extends State<StockRestockTab> {
           }),
           onNext: () => setDlg(() => step = 1),
           onSubmit: () async {
-            final storePin = await BarClassic.promptPin(
-              ctx,
-              title: sw ? 'PIN ya Stoo Kuu' : 'Main Store PIN',
-              subtitle: '$issuedUnits → ${transfer.stationName}',
-              isSwahili: sw,
-            );
-            if (storePin == null) return;
+            const String? storePin = null;
             setDlg(() {
               submitting = true;
               errorMsg = null;
@@ -1130,6 +1124,30 @@ class _StockRestockTabState extends State<StockRestockTab> {
           MagiqueDetailSection(
             title: sw ? 'Bei' : 'Prices',
             children: [
+              if (widget.canManageGrnAndRestock)
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(sw ? 'Badilisha Bei' : 'Edit Price'),
+                  onPressed: () async {
+                    final input = TextEditingController(text: p.priceTzs.toStringAsFixed(0));
+                    final value = await showDialog<double>(context: context, builder: (dialog) => AlertDialog(
+                      title: Text(sw ? 'Bei ya Kuuza' : 'Selling Price'),
+                      content: TextField(controller: input, keyboardType: TextInputType.number),
+                      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+                        FilledButton(onPressed: () {
+                          final price = double.tryParse(input.text);
+                          if (price != null && price > 0) Navigator.pop(dialog, price);
+                        }, child: Text(sw ? 'Hifadhi' : 'Save'))],
+                    ));
+                    if (value == null) return;
+                    try {
+                      final ok = await ApiService.setStorePrice(p.id, value);
+                      if (ok) await widget.onRefresh();
+                      widget.onNotify(ok ? (sw ? 'Bei imehifadhiwa' : 'Price saved') : 'Store manager access required.', isError: !ok);
+                    } catch (_) { widget.onNotify('Could not save price.', isError: true); }
+                  },
+                ),
+
               MagiqueDetailKeyValueRow(
                   label: sw ? 'Bei ya Kuuza' : 'Sell Price',
                   value: BarClassic.tzs(p.priceTzs),

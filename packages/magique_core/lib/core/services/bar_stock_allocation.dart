@@ -4,7 +4,7 @@ import 'bar_offline_journal.dart';
 /// Quantities use 1/10000 of a bottle, matching backend decimal precision.
 class BarStockAllocation {
   static void validate(Map<String, dynamic> snapshot, Map<String, dynamic> workspace,
-      List<BarJournalEntry> journal, String unit, List<Map<String, dynamic>> requested) {
+      List<BarJournalEntry> journal, String unit, List<Map<String, dynamic>> requested, {bool allowDeficit = false}) {
     final available = <(String, String?), int>{};
     for (final row in BarLocalWorkspace.rows(snapshot['allocations'])) {
       final key = (row['productId'] as String, row['stationId'] as String?);
@@ -23,7 +23,7 @@ class BarStockAllocation {
         if (portions && product['availablePortions'] == null && !ingredient) return;
         final key = (id, portions ? null : line['barStationId'] as String?);
         final remaining = (available[key] ?? 0) - (units * 10000).round();
-        if (remaining < 0) throw StateError('Allocation haitoshi kwa ${product['name']}. Msimamizi aongeze stock ya POS hii.');
+        if (!allowDeficit && remaining < 0) throw StateError('Allocation haitoshi kwa ${product['name']}. Msimamizi aongeze stock ya POS hii.');
         available[key] = remaining;
       }
       if (line['drinkRecipeId'] != null) {

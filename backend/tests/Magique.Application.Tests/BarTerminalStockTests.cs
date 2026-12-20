@@ -24,6 +24,33 @@ public class BarTerminalStockTests
         Assert.Equal(7,stock.SealedUnits);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task OfflineDeficitDebitsOnlyOnce(int allocated)
+    {
+        await using var db = Database();
+        var unit = Guid.NewGuid();
+        var station = Guid.NewGuid();
+        var product = new BarProduct { BusinessUnitId = unit, Name = "Beer", DefaultStationId = station };
+        var balance = new StationStockBalance { BusinessUnitId = unit, BarStationId = station,
+            BarProductId = product.Id, SealedUnits = allocated, ReservedUnits = allocated };
+        db.BarProducts.Add(product);
+        db.StationStockBalances.Add(balance);
+        if (allocated > 0) db.BarTerminalStockAllocations.Add(new BarTerminalStockAllocation {
+            BusinessUnitId = unit, DeviceId = "A", BarProductId = product.Id,
+            StationStockBalanceId = balance.Id, RemainingUnits = allocated });
+        await db.SaveChangesAsync();
+        var line = new BarOrderItem { BarProductId = product.Id, BarStationId = station,
+            Quantity = 5, SaleMode = BarOrderItemSaleMode.WholeUnit };
+        for (int i = 0; i < 2; i++)
+            await BarTerminalStock.ConsumeAsync(db, unit, "A", line, "SALE", Guid.NewGuid(), default);
+        await db.SaveChangesAsync();
+        Assert.Equal(allocated - 5, balance.SealedUnits);
+        Assert.Equal(0m, balance.ReservedUnits);
+        Assert.Single(db.BarStockMovements);
+    }
+
     private static MagiqueDbContext Database(string? name = null) => new(new DbContextOptionsBuilder<MagiqueDbContext>()
         .UseInMemoryDatabase(name ?? Guid.NewGuid().ToString()).Options);
 

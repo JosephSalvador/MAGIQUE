@@ -40,7 +40,7 @@ public static class BarTerminalStock
                 }
                 allocation.UpdatedAt = DateTime.UtcNow;
             }
-            if (remaining > 0) throw new InvalidOperationException("Stock allocation for this POS is insufficient. Refresh or allocate additional stock.");
+            // The station debits the full sale once, guarding remaining reservations.
         }
         await BarStationStockHelper.DeductOrderItemAsync(db, item.BarStationId!.Value, item,
             orderNumber, item.BarOrderId, actor, ct);

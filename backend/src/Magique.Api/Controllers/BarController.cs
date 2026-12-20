@@ -435,6 +435,8 @@ public partial class BarController : ControllerBase
             request.CratesReceived, request.LooseUnitsReceived, request.UnitCostTzs,
             request.Notes, GetCurrentUserId(),
             request.InvoiceAttachmentName, request.InvoiceAttachmentDataUrl));
+        if (User.IsInRole(nameof(UserRole.MainStoreManager)))
+            grn = await _mediator.Send(new ApproveBarGrnCommand(grn.Id, true, null, GetCurrentUserId(), request.UnitCostTzs > 0 ? request.UnitCostTzs : null));
         return StatusCode(StatusCodes.Status201Created, grn);
     }
 
