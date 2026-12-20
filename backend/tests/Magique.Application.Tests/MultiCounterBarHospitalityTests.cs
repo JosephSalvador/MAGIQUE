@@ -278,19 +278,18 @@ public class MultiCounterBarHospitalityTests
 
         var fulfill = new FulfillBarRestockCommandHandler(db);
         var dispatched = await fulfill.Handle(new FulfillBarRestockCommand(req.Id, 24, 20, null, manager.Id), CancellationToken.None);
-        Assert.Equal("Dispatched", dispatched.Status);
+        Assert.Equal("Received", dispatched.Status);
         Assert.Equal(20, dispatched.EmptyBottlesReturned);
         Assert.Equal(78, (await db.BarProducts.FirstAsync(p => p.Id == kili.Id)).MainStoreUnits);
-        // Counter balance must NOT credit until the Bartender accepts delivery
-        Assert.Equal(24, (await db.StationStockBalances.FirstAsync(b => b.BarProductId == kili.Id)).SealedUnits);
+        // Direct transfers credit the counter immediately.
+        Assert.Equal(48, (await db.StationStockBalances.FirstAsync(b => b.BarProductId == kili.Id)).SealedUnits);
 
         var receive = new ConfirmBarRestockReceiptCommandHandler(db);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             receive.Handle(new ConfirmBarRestockReceiptCommand(req.Id, null, manager.Id), CancellationToken.None));
 
-        var received = await receive.Handle(new ConfirmBarRestockReceiptCommand(req.Id, null, bartender.Id), CancellationToken.None);
-        Assert.Equal("Received", received.Status);
-        Assert.Equal(bartender.FullName, received.ReceivedByName);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            receive.Handle(new ConfirmBarRestockReceiptCommand(req.Id, null, bartender.Id), CancellationToken.None));
         Assert.Equal(78, (await db.BarProducts.FirstAsync(p => p.Id == kili.Id)).MainStoreUnits);
         Assert.Equal(48, (await db.StationStockBalances.FirstAsync(b => b.BarProductId == kili.Id)).SealedUnits);
     }
