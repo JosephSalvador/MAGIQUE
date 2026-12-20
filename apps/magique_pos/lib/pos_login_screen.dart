@@ -172,14 +172,37 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         pin: pin,
         terminalCode: widget.state.posTerminalCode,
         terminalBusinessUnitId: widget.state.posBusinessUnitId,
+        applySession: false,
       );
       if (!mounted) return;
       if (res['success'] == true) {
         final data = res['data'] as Map<String, dynamic>;
         final user = data['user'] as Map<String, dynamic>?;
         if (user != null) {
+          final roles = <String>{if ((user['roleName'] ?? user['roleTitle']) is String) (user['roleName'] ?? user['roleTitle']) as String,
+            ...((user['secondaryRoles'] as List?) ?? const []).whereType<String>()}
+            .where(_isPosRole).toList();
+          String? selected;
+          if (roles.length > 1) {
+            selected = await showDialog<String>(context: context, builder: (dialog) => SimpleDialog(
+              title: Text(sw ? 'Chagua jukumu la POS' : 'Choose POS role'),
+              children: [for (final role in roles) SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, role), child: Text(role))]));
+            if (selected == null || !mounted) return;
+          } else if (roles.length == 1) {
+            selected = roles.first;
+          }
+          if (selected == null) {
+            AppToast.error(context, sw ? 'Hakuna jukumu la POS lililoidhinishwa.' : 'No assigned POS role.');
+            return;
+          }
+          final authenticated = await ApiService.terminalPinLogin(employeeCodeOrEmail: codeOrEmail,
+            pin: pin, terminalCode: widget.state.posTerminalCode,
+            terminalBusinessUnitId: widget.state.posBusinessUnitId, selectedRole: selected);
+          if (!mounted || authenticated['success'] != true) return;
+          final sessionUser = (authenticated['data'] as Map)['user'] as Map<String, dynamic>;
           _gatewayPinCtrl.clear();
-          widget.state.loginWithUserData(user);
+          widget.state.loginWithUserData(sessionUser);
         }
       } else {
         if (res['offlineEligible'] == true) {
@@ -425,7 +448,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     // The shared terminal grid is for waiters, bartenders, and kitchen staff.
     // Frontline staff can remain selectable when they also have cashier access.
     if (emp.status.toLowerCase() != 'active') return false;
-    if (_posRoles(emp).isEmpty) return false;
+    final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
+    if (!roles.any(_isFrontlinePosRole)) return false;
 
     // Strictly lock to this terminal's venue when provisioned
     final buId = widget.state.posBusinessUnitId;
@@ -440,12 +464,16 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
 
   List<String> _posRoles(EmployeeAccount emp) {
     final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
-    return roles.where((r) {
+    return roles.where(_isPosRole).toList();
+  }
+
+  static bool _isPosRole(String r) {
       final n = r.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
-      return _isFrontlinePosRole(r) || n.contains('barcashier') ||
+      return _isFrontlinePosRole(r) || n == 'cashier' || n == 'keshia' || n.contains('barcashier') ||
         n.contains('mainstoremanager') || n.contains('baroperationsmanager') ||
-        n.contains('barsupervisor');
-    }).toList();
+        n.contains('barsupervisor') || n.contains('groupbarmanager') ||
+        n.contains('managingdirector') || n.contains('directorofoperations') ||
+        n.contains('executiveowner');
   }
 
   bool _matchesRoleFilter(EmployeeAccount emp) {
