@@ -110,7 +110,7 @@ SELECT count(*) AS catalog_rows FROM seed_catalog;
         rows = []
         seen = set()
         for number, category, name, price in list(menu.values)[1:]:
-            key = re.sub(r"[^A-Z0-9]", "", name.upper())
+            key = (category, re.sub(r"[^A-Z0-9]", "", name.upper()))
             if key in seen:
                 continue
             seen.add(key)
@@ -122,6 +122,11 @@ SELECT count(*) AS catalog_rows FROM seed_catalog;
         )
         sql = re.sub(r"(?<=INSERT INTO seed_catalog VALUES\n).*?(?=;\nDO)", lambda _: values, sql, flags=re.S)
         sql = sql.replace("MGL-", "MENU-")
+        sql = sql.replace(
+            """regexp_replace(upper(p."Name"),'[^A-Z0-9]','','g')=regexp_replace(upper(c.name),'[^A-Z0-9]','','g')""",
+            """(regexp_replace(upper(p."Name"),'[^A-Z0-9]','','g')=regexp_replace(upper(c.name),'[^A-Z0-9]','','g')
+                AND (p."Category"=c.category OR (SELECT count(*) FROM seed_catalog variant WHERE variant.name=c.name)=1))"""
+        )
         start = sql.index('  IF (SELECT count(*) FROM hospitality.bar_stations')
         end = sql.index('  IF EXISTS', start)
         sql = sql[:start] + """  IF (SELECT count(*) FROM hospitality.bar_stations s JOIN org.business_units b ON b."Id"=s."BusinessUnitId"
