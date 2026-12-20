@@ -162,15 +162,6 @@ class _PosCountersTabState extends State<PosCountersTab> {
   }
 
   void _onProductTileTapped(BarCatalogItem p) {
-    if (p.isOutOfStock) {
-      widget.onNotify(
-        widget.isSwahili
-            ? '${p.name} imeisha stokoo, haiuzwi.'
-            : '${p.name} is out of stock and cannot be sold.',
-        isError: true,
-      );
-      return;
-    }
     if (p.allowTotSale) {
       PosSpiritModal.show(
         context,
@@ -422,7 +413,6 @@ class _PosCountersTabState extends State<PosCountersTab> {
     final products = widget.snapshot.products.where((p) {
       // Keep sold-out items out of the selling catalog entirely. The stock
       // guard below still protects the cart if stock changes after loading.
-      if (p.isOutOfStock) return false;
       if (_selectedCategory != null && _selectedCategory != 'All' && p.category != _selectedCategory) {
         return false;
       }

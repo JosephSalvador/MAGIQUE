@@ -12,8 +12,6 @@ internal static class KitchenPortionStock
             .OrderBy(b => b.CreatedAt).ThenBy(b => b.Id).ToListAsync(ct);
         // Existing menu items remain untracked until the kitchen registers its first batch.
         if (batches.Count == 0) return;
-        if (batches.Sum(b => (long)b.RemainingPortions - b.ReservedPortions) < item.Quantity)
-            throw new InvalidOperationException($"Sahani za {product.Name} hazitoshi. Rekodi batch mpya jikoni.");
         var remaining = item.Quantity;
         foreach (var batch in batches.Where(b => b.RemainingPortions > b.ReservedPortions))
         {
@@ -25,6 +23,15 @@ internal static class KitchenPortionStock
                 KitchenBatchId = batch.Id, OrderItemId = item.Id, Portions = take
             });
             remaining -= take;
+        }
+        if (remaining > 0)
+        {
+            var deficitBatch = batches[^1];
+            deficitBatch.RemainingPortions -= remaining;
+            db.KitchenPortionAllocations.Add(new KitchenPortionAllocation
+            {
+                KitchenBatchId = deficitBatch.Id, OrderItemId = item.Id, Portions = remaining
+            });
         }
     }
 

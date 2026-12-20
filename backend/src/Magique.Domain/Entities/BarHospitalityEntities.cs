@@ -105,10 +105,7 @@ public class StationStockBalance
     public void DeductWholeUnits(int units)
     {
         if (units <= 0) return;
-        if (SealedUnits < units || AvailableUnits < units)
-        {
-            throw new InvalidOperationException($"Insufficient sealed counter stock. Required: {units}, Available: {SealedUnits}.");
-        }
+        // A negative balance records sales awaiting stock reconciliation.
         SealedUnits -= units;
         UpdatedAt = DateTime.UtcNow;
     }
@@ -119,14 +116,7 @@ public class StationStockBalance
         int yield = totsPerBottle > 0 ? totsPerBottle : 25;
         decimal bottlesNeeded = Math.Round(totUnits / yield, 4, MidpointRounding.AwayFromZero);
 
-        if (AvailableUnits < bottlesNeeded)
-        {
-            throw new InvalidOperationException(
-                $"Insufficient spirit stock on counter. Required: {totUnits:0.##} tot(s), Available: {TotalEquivalentUnits * yield:0.#} tot(s).");
-        }
-
         decimal remaining = TotalEquivalentUnits - bottlesNeeded;
-        if (remaining < 0m) remaining = 0m;
 
         int newSealed = (int)Math.Floor(remaining);
         decimal newOpen = Math.Round(remaining - newSealed, 4);
@@ -134,7 +124,7 @@ public class StationStockBalance
         // If an open bottle crossed 0 into a fresh bottle, increment empty bottle counter
         int previousTotalWholeDepleted = (int)Math.Floor(SealedUnits + (OpenFraction > 0m ? 1m : 0m));
         int currentTotalWholeRemaining = newSealed + (newOpen > 0.001m ? 1 : 0);
-        int bottlesFinished = Math.Max(0, previousTotalWholeDepleted - currentTotalWholeRemaining);
+        int bottlesFinished = Math.Max(0, Math.Max(0, previousTotalWholeDepleted) - Math.Max(0, currentTotalWholeRemaining));
 
         SealedUnits = newSealed;
         OpenFraction = newOpen < 0.001m ? 0m : newOpen;

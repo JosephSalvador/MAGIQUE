@@ -34,7 +34,7 @@ class _PosCashierViewState extends State<PosCashierView> {
   String _statusFilter = 'ALL';
 
   Future<void> _amendLine(BarOrderModel order, BarOrderLineModel line, bool sw, {bool remove = false}) async {
-    final available = widget.snapshot.products.where((p) => !p.isOutOfStock).toList();
+    final available = widget.snapshot.products.toList();
     if (!remove && available.isEmpty) {
       widget.onNotify(sw ? 'Hakuna bidhaa mbadala yenye stokoo.' : 'No in-stock replacement products.', isError: true);
       return;

@@ -1847,7 +1847,10 @@ internal static class BarStationStockHelper
                 var batches = await db.KitchenBatches.AsNoTracking()
                     .Where(b => b.BusinessUnitId == product.BusinessUnitId && b.BarProductId == product.Id)
                     .Select(b => b.RemainingPortions - b.ReservedPortions).ToListAsync(ct);
-                if (batches.Count > 0 && batches.Sum() < group.Sum(i => i.Quantity))
+                var reservedPortions = await db.KitchenBatches.AsNoTracking()
+                    .Where(b => b.BusinessUnitId == product.BusinessUnitId && b.BarProductId == product.Id)
+                    .SumAsync(b => b.ReservedPortions, ct);
+                if (reservedPortions > 0 && batches.Sum() < group.Sum(i => i.Quantity))
                     throw new InvalidOperationException($"Sahani za {product.Name} hazitoshi.");
                 continue;
             }
@@ -1862,7 +1865,10 @@ internal static class BarStationStockHelper
                 .Sum(i => i.Quantity);
             decimal tots = group.Sum(i => i.SaleMode == BarOrderItemSaleMode.SingleTot ? i.Quantity
                 : i.SaleMode == BarOrderItemSaleMode.DoubleTot ? 2 * i.Quantity : 0);
-            if (whole > sealedUnits || sealedUnits + open - (balance?.ReservedUnits ?? 0) - whole < tots / Math.Max(1, product.TotsPerBottle))
+            // Protect units allocated to offline devices. Unallocated shortages may be sold.
+            if ((balance?.ReservedUnits ?? 0) > 0 &&
+                (whole > sealedUnits - (balance?.ReservedUnits ?? 0) ||
+                 sealedUnits + open - (balance?.ReservedUnits ?? 0) - whole < tots / Math.Max(1, product.TotsPerBottle)))
                 throw new InvalidOperationException($"Stock haitoshi kwa {product.Name} kwenye kaunta.");
         }
     }
