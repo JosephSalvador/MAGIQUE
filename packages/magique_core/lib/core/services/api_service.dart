@@ -308,16 +308,14 @@ class ApiService {
     required String password,
   }) async {
     try {
-      final response = await _postWithTransientRetry(
-        () => http.post(
+      final response = await http.post(
           Uri.parse('$baseUrl/api/v1/auth/login'),
           headers: _headers(requiresAuth: false),
           body: jsonEncode({
             'email': email.trim(),
             'password': password,
           }),
-        ),
-      );
+        ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -332,6 +330,8 @@ class ApiService {
       } else {
         return {'success': false, 'error': _extractError(response, 'Authentication failed')};
       }
+    } on FormatException {
+      return {'success': false, 'error': 'Invalid response from the login server. Please try again.'};
     } catch (_) {
       return {
         'success': false,
@@ -405,7 +405,6 @@ class ApiService {
   }
 
   /// Workstation & Bar/Stoo Terminal quick PIN authentication (for shared touch tablets).
-  static DateTime? _terminalLoginNetworkFailure;
   static Future<Map<String, dynamic>> terminalPinLogin({
     required String employeeCodeOrEmail,
     required String pin,
@@ -415,10 +414,6 @@ class ApiService {
     String? terminalDeviceToken,
     bool applySession = true,
   }) async {
-    final failedAt = _terminalLoginNetworkFailure;
-    if (failedAt != null && DateTime.now().difference(failedAt) < const Duration(seconds: 15)) {
-      return {'success': false, 'error': 'No internet connection'};
-    }
     try {
       final payload = <String, dynamic>{
         'employeeCodeOrEmail': employeeCodeOrEmail.trim(),
@@ -438,9 +433,8 @@ class ApiService {
           Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
           headers: _headers(requiresAuth: false),
           body: jsonEncode(payload),
-        ).timeout(const Duration(seconds: 2));
+        ).timeout(const Duration(seconds: 4));
 
-      _terminalLoginNetworkFailure = null;
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final token = (data['token'] ?? data['accessToken'])?.toString();
@@ -455,7 +449,6 @@ class ApiService {
         return {'success': false, 'error': _extractError(response, 'Terminal PIN login failed')};
       }
     } catch (_) {
-      _terminalLoginNetworkFailure = DateTime.now();
       return {
         'success': false,
         'error': 'No internet connection — check Wi-Fi or switch to Offline Till and try again.',
