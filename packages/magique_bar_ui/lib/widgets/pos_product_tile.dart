@@ -41,7 +41,7 @@ class PosProductTile extends StatelessWidget {
       color: isOut ? palette.subtleSurface : palette.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        onTap: isOut ? null : onTap,
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
           constraints: const BoxConstraints(minHeight: 96),

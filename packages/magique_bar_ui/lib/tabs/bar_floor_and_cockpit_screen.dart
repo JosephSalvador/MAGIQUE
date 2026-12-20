@@ -245,13 +245,6 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   }
 
   void _addCatalogProduct(BarCatalogItem product, bool sw) {
-    if (product.isOutOfStock) {
-      widget.onNotify(
-        sw ? '${product.name} imeisha stoo ya kaunta.' : '${product.name} is out of stock at this counter.',
-        isError: true,
-      );
-      return;
-    }
     if (product.allowTotSale) {
       PosSpiritModal.show(
         context,
@@ -286,9 +279,6 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       ..sort();
     final query = _catalogSearch.trim().toLowerCase();
     final products = widget.snapshot.products.where((p) {
-      if (p.isOutOfStock) {
-        return false;
-      }
       if (_catalogCategory != null && p.category != _catalogCategory) {
         return false;
       }
