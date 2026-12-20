@@ -270,12 +270,12 @@ class _LiveFloorMapSheetState extends State<_LiveFloorMapSheet> {
     final sw = widget.isSwahili;
 
     // Atomic server-side table claim so two waiters cannot grab the same table simultaneously
-    if (ApiService.hasActiveSession) {
+    if ((ApiService.hasActiveSession || ApiService.usingLocalBarWorkspace)) {
       setState(() => _busy = true);
       final claim = await ApiService.claimBarTable(table.id);
       if (!mounted) return;
       setState(() => _busy = false);
-      if (claim['success'] != true && claim['networkError'] != true) {
+      if (claim['success'] != true) {
         widget.onNotify?.call(
           claim['error']?.toString() ??
               (sw

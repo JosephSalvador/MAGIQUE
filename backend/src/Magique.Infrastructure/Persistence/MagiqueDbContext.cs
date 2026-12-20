@@ -111,10 +111,10 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         foreach (var entry in ChangeTracker.Entries<StationStockBalance>().Where(e => e.State is EntityState.Added or EntityState.Modified))
-            if (entry.Entity.ReservedUnits < 0 || entry.Entity.SealedUnits + entry.Entity.OpenFraction < entry.Entity.ReservedUnits)
+            if (entry.Entity.ReservedUnits < 0 || entry.Entity.ReservedUnits > 0 && entry.Entity.SealedUnits + entry.Entity.OpenFraction < entry.Entity.ReservedUnits)
                 throw new InvalidOperationException("Stock is allocated to an offline POS. Sync and release its allocation before reducing this balance.");
         foreach (var entry in ChangeTracker.Entries<KitchenBatch>().Where(e => e.State is EntityState.Added or EntityState.Modified))
-            if (entry.Entity.ReservedPortions < 0 || entry.Entity.RemainingPortions < entry.Entity.ReservedPortions)
+            if (entry.Entity.ReservedPortions < 0 || entry.Entity.ReservedPortions > 0 && entry.Entity.RemainingPortions < entry.Entity.ReservedPortions)
                 throw new InvalidOperationException("Portions are allocated to an offline POS.");
         foreach (var entry in ChangeTracker.Entries<BarTerminalStockAllocation>().Where(e => e.State is EntityState.Added or EntityState.Modified))
             if (entry.Entity.RemainingUnits < 0) throw new InvalidOperationException("POS allocation cannot be negative.");

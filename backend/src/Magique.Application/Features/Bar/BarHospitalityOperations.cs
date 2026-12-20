@@ -353,7 +353,8 @@ public record BarWorkspaceSnapshotDto(
     List<BarBreakageDto> Breakages,
     List<BarShiftSummaryDto> RecentShifts,
     BarVenueGuestConfigDto? GuestConfig = null,
-    List<BarGuestFeedbackDto>? RecentFeedback = null
+    List<BarGuestFeedbackDto>? RecentFeedback = null,
+    FloorPlan? TablePlan = null
 );
 
 // ─── 1. WORKSPACE SNAPSHOT QUERY ─────────────────────────────────────────────
@@ -685,7 +686,8 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             buId, stationDtos, zoneDtos, productDtos, recipeDtos,
             grnDtos, restockDtos, orderDtos,
             allTicketDtos.OrderByDescending(t => t.CreatedAt).ToList(),
-            breakageDtos, shiftDtos, guestConfigDto, feedbackList);
+            breakageDtos, shiftDtos, guestConfigDto, feedbackList,
+            buId.HasValue ? await FloorPlan.LoadAsync(_db, buId.Value, zoneDtos, ct) : null);
     }
 }
 

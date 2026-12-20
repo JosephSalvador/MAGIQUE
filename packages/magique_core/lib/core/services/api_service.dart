@@ -1854,7 +1854,10 @@ class ApiService {
 
   /// Atomically claims a short-lived (90s) lease on a table so two waiters cannot open the same table simultaneously.
   static Future<Map<String, dynamic>> claimBarTable(String tableId) async {
-    if (BarOfflineTill.instance.localMode) return {'success': true};
+    if (BarOfflineTill.instance.localMode || !hasActiveSession) {
+      return {'success': await BarOfflineTill.instance.ownsTable(tableId),
+        'error': 'Meza hii haijapangiwa POS hii. / Table unavailable on this POS.'};
+    }
     try {
       final response = await _authenticatedRequest(() => http.post(
             Uri.parse('$baseUrl/api/v1/bar/tables/$tableId/claim'),

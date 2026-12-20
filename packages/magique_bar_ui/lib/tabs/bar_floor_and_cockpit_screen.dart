@@ -98,12 +98,12 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     if (_claimingTable) return;
     final sw = widget.isSwahili;
 
-    if (widget.canPlaceOrder && ApiService.hasActiveSession) {
+    if (widget.canPlaceOrder && (ApiService.hasActiveSession || ApiService.usingLocalBarWorkspace)) {
       setState(() => _claimingTable = true);
       final claim = await ApiService.claimBarTable(table.id);
       if (!mounted) return;
       setState(() => _claimingTable = false);
-      if (claim['success'] != true && claim['networkError'] != true) {
+      if (claim['success'] != true) {
         widget.onNotify(
           claim['error']?.toString() ??
               (sw

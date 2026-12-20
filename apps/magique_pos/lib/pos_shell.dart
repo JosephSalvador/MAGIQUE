@@ -114,6 +114,9 @@ class _PosShellState extends State<PosShell> {
   @override
   void initState() {
     super.initState();
+    BarOfflineTill.instance
+      ..floorCode = widget.state.posTerminalProvisioned ? widget.state.posTerminalCode : null
+      ..floorUnit = widget.state.posBusinessUnitId;
     _selectedIndex = _resolveDefaultTabIndex();
     _lastActiveUserId = widget.state.currentUserId;
     _lastActiveRole = widget.state.currentRole;

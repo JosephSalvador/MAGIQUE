@@ -9,6 +9,7 @@ import 'package:pointycastle/export.dart' show Argon2BytesGenerator, Argon2Param
 import 'api_service.dart';
 import 'bar_offline_journal.dart';
 import 'bar_local_workspace.dart';
+import 'bar_table_allocation.dart';
 import 'bar_stock_allocation.dart';
 
 // Run the same Argon2id parameters as the server away from the UI thread.
@@ -31,6 +32,14 @@ class BarOfflineTill {
   BarOfflineTill({this.storage = const FlutterSecureStorage()});
   static final instance = BarOfflineTill();
   bool localMode = false;
+  String? floorCode;
+  String? floorUnit;
+  Future<bool> ownsTable(String id) async {
+    final unit = floorUnit;
+    if (unit == null) return false;
+    final ws = await cachedWorkspace(unit);
+    return ws != null && assignedTables(ws, floorCode, DateTime.now().toUtc()).contains(id);
+  }
   String? currentUser;
   String? localUnit;
   final Map<String, List<Map<String, dynamic>>> preparedRosters = {};
@@ -140,7 +149,8 @@ class BarOfflineTill {
     if (context == null) return null;
     final base = await catalog(unit, context['station'] as String);
     if (base.isEmpty) return null;
-    return BarLocalWorkspace.project(base, await entries(), unit);
+    final projected = BarLocalWorkspace.project(base, await entries(), unit);
+    return terminalFloor(projected, floorUnit == unit ? floorCode : null, DateTime.now().toUtc());
   }
 
   Future<Map<String, dynamic>> localOrder({
@@ -162,6 +172,10 @@ class BarOfflineTill {
     }
     final workspace = await cachedWorkspace(unit);
     if (workspace == null) throw StateError('No cached workspace.');
+    if (tableId != null && (localMode || !ApiService.hasActiveSession) &&
+        (floorUnit != unit || !assignedTables(workspace, floorCode, DateTime.now().toUtc()).contains(tableId))) {
+      throw StateError('Meza hii haijapangiwa POS hii. / Table unavailable on this POS.');
+    }
     if (activeOrderId != null) {
       final existing = BarLocalWorkspace.rows(workspace['activeOrders'])
           .where((o) => o['id'] == activeOrderId).firstOrNull;

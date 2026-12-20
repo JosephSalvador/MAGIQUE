@@ -8,6 +8,22 @@ namespace Magique.Application.Tests;
 
 public class BarTerminalStockTests
 {
+    [Fact]
+    public async Task UnreservedDeficitSurvivesSaveAndDelivery()
+    {
+        await using var db = Database();
+        var stock = new StationStockBalance();
+        db.StationStockBalances.Add(stock);
+        stock.DeductWholeUnits(3);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        stock = await db.StationStockBalances.SingleAsync();
+        Assert.Equal(-3,stock.SealedUnits);
+        stock.SealedUnits += 10;
+        await db.SaveChangesAsync();
+        Assert.Equal(7,stock.SealedUnits);
+    }
+
     private static MagiqueDbContext Database(string? name = null) => new(new DbContextOptionsBuilder<MagiqueDbContext>()
         .UseInMemoryDatabase(name ?? Guid.NewGuid().ToString()).Options);
 
