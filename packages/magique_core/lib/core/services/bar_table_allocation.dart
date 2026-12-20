@@ -13,13 +13,20 @@ Set<String> assignedTables(Map workspace, String? terminal, DateTime now) {
   final released = pending is Map ? pending.keys.toSet() : <dynamic>{};
   return ids.whereType<String>().where((id) => !released.contains(id)).toSet();
 }
-Map<String,dynamic> terminalFloor(Map<String,dynamic> workspace, String? code, DateTime now) {
+bool waiterOwnsTable(Map table, String? name) {
+  final me = name?.trim().toLowerCase() ?? '';
+  if (me.isEmpty) return false;
+  if ((table['lockedByName']?.toString().trim().toLowerCase() ?? '') == me) return true;
+  return (table['activeTabs'] as List? ?? const []).any((t) =>
+      t is Map && t['waiterName']?.toString().trim().toLowerCase() == me);
+}
+Map<String,dynamic> terminalFloor(Map<String,dynamic> workspace, String? code, DateTime now, [String? waiter]) {
   final ids = assignedTables(workspace, code, now);
   return {...workspace,'zones': [
     for(final zone in (workspace['zones'] as List? ?? const []))
       <String,dynamic>{...zone as Map<String,dynamic>, 'tables': [
         for(final table in (zone['tables'] as List? ?? const []))
-          if(ids.contains(table['id'])) table
+          if(ids.contains(table['id']) || waiterOwnsTable(table as Map, waiter)) table
       ]}
   ]};
 }

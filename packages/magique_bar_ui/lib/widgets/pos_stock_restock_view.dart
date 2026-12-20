@@ -203,6 +203,8 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
         ? product.defaultStationId : widget.snapshot.stations.firstOrNull?.id;
     final quantity = TextEditingController(text: '24');
     final cost = TextEditingController(text: initial.costPriceTzs.toStringAsFixed(0));
+    final selling = TextEditingController(text: initial.priceTzs.toStringAsFixed(0));
+    PickedSlipFile? attachment;
     String? error;
     bool busy = false;
     await showDialog<void>(context: context, barrierDismissible: false, builder: (dialog) => StatefulBuilder(
@@ -214,6 +216,7 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             onChanged: busy ? null : (id) => update(() {
               product = widget.snapshot.products.firstWhere((p) => p.id == id);
               cost.text = product.costPriceTzs.toStringAsFixed(0);
+              selling.text = product.priceTzs.toStringAsFixed(0);
             })),
           if (!receive) DropdownButtonFormField<String>(initialValue: station, isExpanded: true,
             decoration: InputDecoration(labelText: sw ? 'Kaunta' : 'Counter'),
@@ -223,12 +226,23 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             decoration: InputDecoration(labelText: sw ? 'Idadi ya vipande' : 'Units')),
           if (receive) TextField(controller: cost, enabled: !busy, keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: sw ? 'Bei ya kununua kipande (TZS)' : 'Purchase cost per unit (TZS)')),
+          if (receive) TextField(controller: selling, enabled: !busy, keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: sw ? 'Bei ya kuuza (TZS)' : 'Selling price (TZS)')),
+          if (receive) TextButton.icon(onPressed: busy ? null : () async {
+            final picked = await pickSupplierSlipFile();
+            if (picked != null && dialog.mounted) update(() => attachment = picked);
+          }, icon: const Icon(Icons.attach_file), label: Text(attachment?.fileName ??
+            (sw ? 'Ambatisha risiti (hiari)' : 'Attach receipt (optional)'))),
           if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
         ]))),
         actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: Text(sw ? 'Funga' : 'Close')),
           FilledButton(onPressed: busy ? null : () async {
             final units = int.tryParse(quantity.text);
             final price = double.tryParse(cost.text);
+            final salePrice = double.tryParse(selling.text);
+            if (receive && (salePrice == null || !salePrice.isFinite || salePrice < 0)) {
+              update(() => error = sw ? 'Kagua bei ya kuuza.' : 'Invalid selling price.'); return;
+            }
             if (units == null || units <= 0 || (!receive && station == null) || (receive && (price == null || price <= 0))) {
               update(() => error = sw ? 'Kagua idadi na bei.' : 'Check quantity and cost.'); return;
             }
@@ -236,8 +250,12 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             try {
               Map<String,dynamic> result;
               if (receive) {
+                if (salePrice != product.priceTzs && !await ApiService.setStorePrice(product.id, salePrice!)) {
+                  update(() { busy = false; error = sw ? 'Bei haijahifadhiwa.' : 'Price could not be saved.'; }); return;
+                }
                 result = await ApiService.submitBarGrn(barProductId: product.id, supplierName: 'General Supplier',
-                  cratesReceived: 0, looseUnitsReceived: units, unitCostTzs: price!);
+                  cratesReceived: 0, looseUnitsReceived: units, unitCostTzs: price!,
+                  invoiceAttachmentName: attachment?.fileName, invoiceAttachmentDataUrl: attachment?.dataUrl);
               } else {
                 result = await ApiService.createBarRestockRequest(barStationId: station!, barProductId: product.id, requestedUnits: units);
                 if (result['success'] == true) {
@@ -457,6 +475,46 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
     receiptCtrl.dispose();
   }
 
+  Future<void> _addProduct() async {
+    final unit = widget.snapshot.businessUnitId;
+    if (unit == null) return;
+    final name = TextEditingController();
+    final price = TextEditingController();
+    final categories = widget.snapshot.products.map((p) => p.category).where((c) => c.isNotEmpty).toSet().toList()..sort();
+    String category = categories.isEmpty ? 'Other' : categories.first;
+    String? station;
+    String? error;
+    bool busy = false;
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (dialog) => StatefulBuilder(
+      builder: (dialog, update) => AlertDialog(title: Text(widget.isSwahili ? 'Bidhaa mpya' : 'New product'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+          TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Selling price TZS')),
+          DropdownButtonFormField<String>(initialValue: category, decoration: const InputDecoration(labelText: 'Category'),
+            items: (categories.isEmpty ? ['Other'] : categories).map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+            onChanged: (v) => update(() => category = v ?? category)),
+          DropdownButtonFormField<String>(initialValue: station, decoration: const InputDecoration(labelText: 'Counter / Station'),
+            items: widget.snapshot.stations.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(),
+            onChanged: (v) => update(() => station = v)),
+          if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+        ])),
+        actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Close')),
+          FilledButton(onPressed: busy ? null : () async {
+            final amount = double.tryParse(price.text);
+            if (name.text.trim().isEmpty || amount == null || !amount.isFinite || amount < 0 || station == null) {
+              update(() => error = 'Enter name, price and counter.'); return;
+            }
+            update(() { busy = true; error = null; });
+            final result = await ApiService.createBarProduct(businessUnitId: unit,
+              code: 'POS-${DateTime.now().microsecondsSinceEpoch}', name: name.text, category: category,
+              unitType: 'BTL', volumeMl: 750, priceTzs: amount, defaultStationId: station);
+            if (!dialog.mounted) return;
+            if (result['success'] == true) { Navigator.pop(dialog); await widget.onRefresh(); }
+            else { update(() { busy = false; error = result['error']?.toString() ?? 'Failed'; }); }
+          }, child: const Text('Save'))],
+      )));
+  }
+
   Future<void> _removeStock(BarCatalogItem product) async {
     final sw = widget.isSwahili;
     final qty = TextEditingController();
@@ -596,6 +654,8 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
               IconButton(tooltip: 'Requests', onPressed: () => _showRequests(widget.canApproveAndMove ? pendingRequests : [], incomingDeliveries), icon: Badge(label: Text(((widget.canApproveAndMove ? pendingRequests.length : 0) + incomingDeliveries.length).toString()), child: const Icon(Icons.notifications_outlined))),
             if (widget.canApproveAndMove)
               IconButton(tooltip: 'Receive multiple', onPressed: _receiveBatch, icon: const Icon(Icons.playlist_add)),
+            if (widget.storeManager)
+              IconButton(tooltip: 'New product', onPressed: _addProduct, icon: const Icon(Icons.add_box_outlined)),
             if (widget.canApproveAndMove)
               ElevatedButton.icon(
                 onPressed: () => _openReceiveSupplierModal(stockItems),

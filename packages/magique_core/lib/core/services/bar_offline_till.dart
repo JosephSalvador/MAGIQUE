@@ -33,10 +33,11 @@ class BarOfflineTill {
   static final instance = BarOfflineTill();
   bool localMode = false;
   bool floorBusy = false;
+  String? waiterName;
   final Map<String, Map<String, dynamic>> _floorWorkspaces = {};
   Map<String, dynamic>? instantWorkspace(String unit) {
     final raw = _floorWorkspaces[unit];
-    return raw == null ? null : terminalFloor(raw, floorCode, DateTime.now().toUtc());
+    return raw == null ? null : terminalFloor(raw, floorCode, DateTime.now().toUtc(), waiterName);
   }
   String? floorCode;
   String? floorUnit;
@@ -44,7 +45,8 @@ class BarOfflineTill {
     final unit = floorUnit;
     if (unit == null) return false;
     final ws = await cachedWorkspace(unit);
-    return ws != null && assignedTables(ws, floorCode, DateTime.now().toUtc()).contains(id);
+    return ws != null && ((ws['zones'] as List? ?? const []).any((z) =>
+      z is Map && (z['tables'] as List? ?? const []).any((t) => t is Map && t['id'] == id)));
   }
   String? currentUser;
   String? localUnit;
@@ -156,7 +158,7 @@ class BarOfflineTill {
     if (cached.isNotEmpty) {
       _floorWorkspaces[unit] = cached;
       return terminalFloor(BarLocalWorkspace.project(cached, await entries(), unit),
-          floorUnit == unit ? floorCode : null, DateTime.now().toUtc());
+            floorUnit == unit ? floorCode : null, DateTime.now().toUtc(), waiterName);
     }
     final context = (await contexts()).where((c) => c['unit'] == unit).firstOrNull;
     if (context == null) return null;
@@ -164,7 +166,7 @@ class BarOfflineTill {
     if (base.isEmpty) return null;
     _floorWorkspaces[unit] = base;
     final projected = BarLocalWorkspace.project(base, await entries(), unit);
-    return terminalFloor(projected, floorUnit == unit ? floorCode : null, DateTime.now().toUtc());
+    return terminalFloor(projected, floorUnit == unit ? floorCode : null, DateTime.now().toUtc(), waiterName);
   }
 
   Future<Map<String, dynamic>> localOrder({
@@ -517,7 +519,7 @@ class BarOfflineTill {
       // Preserve a table being edited and any unsynchronized sale on this device.
       if (floorBusy || (await entries()).any((e) => !e.acknowledged)) {
         final old = _floorWorkspaces[unit];
-        return terminalFloor(old ?? workspace, floorCode, DateTime.now().toUtc());
+        return terminalFloor(old ?? workspace, floorCode, DateTime.now().toUtc(), waiterName);
       }
       await refreshCatalogs(unit, workspace);
       final plan = workspace['tablePlan'];
@@ -533,7 +535,7 @@ class BarOfflineTill {
           await refreshCatalogs(unit, workspace);
         }
       }
-      return terminalFloor(workspace, floorCode, DateTime.now().toUtc());
+      return terminalFloor(workspace, floorCode, DateTime.now().toUtc(), waiterName);
     });
   }
 

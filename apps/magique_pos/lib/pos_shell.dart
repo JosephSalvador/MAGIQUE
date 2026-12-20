@@ -117,6 +117,7 @@ class _PosShellState extends State<PosShell> {
     super.initState();
     BarOfflineTill.instance
       ..floorCode = widget.state.posTerminalProvisioned ? widget.state.posTerminalCode : null
+      ..waiterName = widget.state.currentRole == UserRole.waiterFloorStaff ? widget.state.currentPersona.name : null
       ..floorUnit = widget.state.posBusinessUnitId;
     final cachedUnit = widget.state.posBusinessUnitId;
     final instant = cachedUnit == null ? null : BarOfflineTill.instance.instantWorkspace(cachedUnit);
@@ -222,6 +223,7 @@ class _PosShellState extends State<PosShell> {
       _lastActiveUserId = widget.state.currentUserId;
       _lastActiveRole = widget.state.currentRole;
       final till = BarOfflineTill.instance;
+      till.waiterName = widget.state.currentRole == UserRole.waiterFloorStaff ? widget.state.currentPersona.name : null;
       till.floorCode = widget.state.posTerminalProvisioned ? widget.state.posTerminalCode : null;
       till.floorUnit = widget.state.posBusinessUnitId;
       final unit = widget.state.posBusinessUnitId;
