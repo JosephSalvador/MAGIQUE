@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
 import 'package:magique_core/core/models/app_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
 import 'app_toast.dart';
@@ -254,6 +255,33 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
           );
           Navigator.of(context).pop(true);
           return;
+        }
+      }
+
+      if (res['offlineEligible'] == true) {
+        final matches = widget.state.employees.where((e) =>
+          e.code.toUpperCase() == staffCode.toUpperCase() ||
+          e.email?.toLowerCase() == staffCode.toLowerCase());
+        if (matches.isNotEmpty) {
+          try {
+            final user = await BarOfflineTill.instance.offlineLogin(matches.first.id, _pin);
+            if (!mounted) return;
+            if (user != null) {
+              widget.state.loginWithUserData(user);
+              Navigator.of(context).pop(true);
+              return;
+            }
+          } on StateError catch (e) {
+            if (!mounted) return;
+            setState(() {
+              _errorMessage = e.message == 'Incorrect PIN.'
+                ? (widget.state.isSwahili ? 'PIN si sahihi' : 'Incorrect PIN')
+                : (widget.state.isSwahili ? 'Ruhusa ya offline haipatikani. Unganisha mtandao.'
+                    : 'Offline access unavailable. Connect to refresh.');
+              _pin = '';
+            });
+            return;
+          }
         }
       }
 
@@ -1012,14 +1040,32 @@ class _WorkstationTerminalDialogState extends State<WorkstationTerminalDialog> {
             color: (_isLocked ? AppColors.dangerRed : AppColors.warningAmber).withValues(alpha: 0.35),
           ),
         ),
-        child: Text(
-          _errorMessage!,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: _isLocked ? AppColors.dangerRed : const Color(0xFFB45309),
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: _isLocked ? AppColors.dangerRed : const Color(0xFFB45309),
+              ),
+            ),
+            if (ApiService.baseUrl != ApiService.defaultBaseUrl)
+              TextButton(
+                onPressed: () async {
+                  await ApiService.savePosServerAddress('');
+                  if (mounted) setState(() {
+                    _errorMessage = widget.state.isSwahili
+                      ? 'Cloud imechaguliwa. Weka PIN tena.'
+                      : 'Cloud selected. Enter your PIN again.';
+                    _pin = '';
+                  });
+                },
+                child: Text(widget.state.isSwahili ? 'Tumia Cloud' : 'Use Cloud'),
+              ),
+          ],
         ),
       );
     }

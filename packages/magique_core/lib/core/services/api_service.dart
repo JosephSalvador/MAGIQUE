@@ -139,10 +139,11 @@ class ApiService {
   // Configurable Backend API Base URL
   // Override at build time: flutter build web --dart-define=API_URL=https://magique-api.joberthix.xyz
   // Local dev default: http://localhost:5206 (Android Emulator: http://10.0.2.2:5206)
-  static String baseUrl = const String.fromEnvironment(
+  static const String defaultBaseUrl = String.fromEnvironment(
     'API_URL',
     defaultValue: 'http://localhost:5206',
   );
+  static String baseUrl = defaultBaseUrl;
 
   static Future<void> loadPosServerAddress() async {
     final prefs = await SharedPreferences.getInstance();
@@ -184,6 +185,7 @@ class ApiService {
     } else {
       await prefs.setString('pos_lan_server_address', clean);
     }
+    baseUrl = clean.isEmpty ? defaultBaseUrl : clean;
   }
 
   // Google OAuth 2.0 Web Client ID
@@ -494,7 +496,7 @@ class ApiService {
           Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
           headers: _headers(requiresAuth: false),
           body: jsonEncode(payload),
-        ).timeout(const Duration(seconds: 4));
+        ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -509,11 +511,20 @@ class ApiService {
       } else {
         return {'success': false, 'error': _extractError(response, 'Terminal PIN login failed')};
       }
-    } catch (_) {
+    } on TimeoutException {
       return {
         'success': false,
+        'offlineEligible': true,
+        'error': 'Login server is taking longer to respond. Offline access may be available.',
+      };
+    } on http.ClientException {
+      return {
+        'success': false,
+        'offlineEligible': true,
         'error': 'No internet connection — check Wi-Fi or switch to Offline Till and try again.',
       };
+    } catch (_) {
+      return {'success': false, 'error': 'Terminal PIN login could not be completed.'};
     }
   }
 

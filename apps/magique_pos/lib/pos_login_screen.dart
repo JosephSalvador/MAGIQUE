@@ -182,7 +182,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           widget.state.loginWithUserData(user);
         }
       } else {
-        if (res['error']?.toString().startsWith('No internet connection') == true) {
+        if (res['offlineEligible'] == true) {
           final identity = codeOrEmail.toLowerCase();
           final matches = widget.state.employees.where((e) =>
             e.code.toLowerCase() == identity || e.email?.toLowerCase() == identity);
@@ -303,7 +303,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         return;
       }
 
-      if (res['error']?.toString().startsWith('No internet connection') == true) {
+      if (res['offlineEligible'] == true) {
         try {
           final offline = await BarOfflineTill.instance.offlineLogin(staff.id, _pin);
           if (offline != null && mounted) {
