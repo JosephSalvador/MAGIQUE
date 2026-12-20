@@ -9,6 +9,7 @@ import 'package:pointycastle/export.dart' show Argon2BytesGenerator, Argon2Param
 import 'api_service.dart';
 import 'bar_offline_journal.dart';
 import 'bar_local_workspace.dart';
+import 'bar_stock_allocation.dart';
 
 // Run the same Argon2id parameters as the server away from the UI thread.
 Uint8List deriveBarPinHash(Map<String, String> input) {
@@ -146,6 +147,15 @@ class BarOfflineTill {
     required String unit, required String? tableId, required String? label,
     required String? mode, required List<Map<String, dynamic>> items, String? activeOrderId,
   }) async {
+    await journal();
+    return _serial(() => _localOrder(unit: unit, tableId: tableId, label: label,
+      mode: mode, items: items, activeOrderId: activeOrderId));
+  }
+
+  Future<Map<String, dynamic>> _localOrder({
+    required String unit, required String? tableId, required String? label,
+    required String? mode, required List<Map<String, dynamic>> items, String? activeOrderId,
+  }) async {
     final profile = await _sessionProfile(unit);
     if (!const {'WaiterFloorStaff', 'FrontBarBartender'}.contains(profile['role'])) {
       throw StateError('This role cannot place orders.');
@@ -160,11 +170,17 @@ class BarOfflineTill {
         throw StateError('This bill cannot be amended on the cached workspace.');
       }
     }
-    BarLocalWorkspace.validateStock(workspace, items);
     final orderId = activeOrderId ?? BarLocalWorkspace.id();
     var paymentMode = mode ?? 'OpenTab';
     final order = BarLocalWorkspace.order(workspace, orderId: orderId, label: label ?? 'Counter',
       waiter: profile['name'].toString(), waiterId: currentUser, mode: paymentMode, items: items, tableId: tableId);
+    if (await storage.read(key: 'bar_stock_request_$unit') != null) {
+      throw StateError('Complete the pending stock allocation request while online.');
+    }
+    final rawAllocation = await storage.read(key: 'bar_stock_allocation_$unit');
+    if (rawAllocation == null) throw StateError('Msimamizi aandae allocation ya stock kwa POS hii.');
+    BarStockAllocation.validate(jsonDecode(rawAllocation) as Map<String, dynamic>, workspace,
+      await entries(), unit, BarLocalWorkspace.rows(order['items']));
     if (BarLocalWorkspace.rows(order['tickets']).every((t) => t['status'] == 'AwaitingPayment')) {
       paymentMode = 'PayFirst';
       order['paymentMode'] = paymentMode;
@@ -316,6 +332,36 @@ class BarOfflineTill {
       jsonDecode(await storage.read(key: 'bar_catalog_${unit}_$station') ?? '{}') as Map<String, dynamic>;
 
   final Map<String, String> _catalogHashes = {};
+  Future<bool> hasStockAllocation(String unit) async => !kIsWeb &&
+      await storage.read(key: 'bar_stock_allocation_$unit') != null;
+
+  Future<void> allocateStock(String unit, String pin, List<Map<String, dynamic>> items, {bool release = false}) async {
+    final device = await deviceId();
+    await journal();
+    await sync();
+    await _serial(() async {
+      if ((await entries()).any((e) => !e.acknowledged && e.payload['unit'] == unit)) {
+        throw StateError('Sync all pending sales before changing the allocation.');
+      }
+      final key = 'bar_stock_request_$unit';
+      final previous = await storage.read(key: key);
+      final request = previous == null ? <String, dynamic>{
+        'deviceId': device, 'requestId': BarLocalWorkspace.id().replaceAll('-', ''), 'items': items, 'release': release,
+      } : jsonDecode(previous) as Map<String, dynamic>;
+      // Retain an uncertain request so a timeout can never allocate twice.
+      await storage.write(key: key, value: jsonEncode(request));
+      final response = await ApiService.barOfflinePost('offline-stock/$unit', {...request, 'pin': pin,
+        'verifierKey': await storage.read(key: 'bar_pin_verifier_key')});
+      if (response['allocations'] is! List) {
+        if (response['statusCode'] == 400 || response['statusCode'] == 409 || response['statusCode'] == 403) {
+          await storage.delete(key: key);
+        }
+        throw StateError(response['error']?.toString() ?? 'Allocation was not confirmed. Retry while online.');
+      }
+      await storage.write(key: 'bar_stock_allocation_$unit', value: jsonEncode(response));
+      await storage.delete(key: key);
+    });
+  }
 
   /// Provision eligible staff together and download the terminal workspace.
   Future<Map<String, dynamic>> prepareOffline(String unit, String pin) async {
@@ -338,6 +384,9 @@ class BarOfflineTill {
 
   Future<Map<String, dynamic>> _saveProfiles(String unit, Map<String, dynamic> workspace,
       Map<String, dynamic> response) async {
+    if (response['stockAllocation'] is Map) {
+      await _serial(() => storage.write(key: 'bar_stock_allocation_$unit', value: jsonEncode(response['stockAllocation'])));
+    }
     final station = response['stationId'] as String?;
     final profiles = response['profiles'] as List?;
     if (station == null || profiles == null) {

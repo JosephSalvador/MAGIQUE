@@ -94,6 +94,7 @@ public interface IMagiqueDbContext
     DbSet<BarInterVenueTransfer> BarInterVenueTransfers { get; }
     DbSet<BarStockAdjustment> BarStockAdjustments { get; }
     DbSet<BarOfflineSyncRecord> BarOfflineSyncRecords { get; }
+    DbSet<BarTerminalStockAllocation> BarTerminalStockAllocations { get; }
     DbSet<PosTerminal> PosTerminals { get; }
 
     // Security Audit & Notifications (audit)

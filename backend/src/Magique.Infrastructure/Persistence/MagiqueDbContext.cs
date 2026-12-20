@@ -17,6 +17,7 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<EmployeeProfile> EmployeeProfiles => Set<EmployeeProfile>();
     public DbSet<IdentityCodeSequence> IdentityCodeSequences => Set<IdentityCodeSequence>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<BarTerminalStockAllocation> BarTerminalStockAllocations => Set<BarTerminalStockAllocation>();
     public DbSet<HardwareDevice> HardwareDevices => Set<HardwareDevice>();
 
     // Identity & Access Management (iam)
@@ -109,6 +110,23 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        foreach (var entry in ChangeTracker.Entries<StationStockBalance>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+            if (entry.Entity.ReservedUnits < 0 || entry.Entity.SealedUnits + entry.Entity.OpenFraction < entry.Entity.ReservedUnits)
+                throw new InvalidOperationException("Stock is allocated to an offline POS. Sync and release its allocation before reducing this balance.");
+        foreach (var entry in ChangeTracker.Entries<KitchenBatch>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+            if (entry.Entity.ReservedPortions < 0 || entry.Entity.RemainingPortions < entry.Entity.ReservedPortions)
+                throw new InvalidOperationException("Portions are allocated to an offline POS.");
+        foreach (var entry in ChangeTracker.Entries<BarTerminalStockAllocation>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+            if (entry.Entity.RemainingUnits < 0) throw new InvalidOperationException("POS allocation cannot be negative.");
+        foreach (var entry in ChangeTracker.Entries<BarProduct>().Where(e => e.State == EntityState.Modified))
+        {
+            var reducesLegacyStock = entry.Entity.FrontBarUnits < entry.OriginalValues.GetValue<int>(nameof(BarProduct.FrontBarUnits)) ||
+                entry.Entity.FrontBarOpenMl < entry.OriginalValues.GetValue<int>(nameof(BarProduct.FrontBarOpenMl));
+            var updatesStation = ChangeTracker.Entries<StationStockBalance>().Any(b => b.Entity.BarProductId == entry.Entity.Id &&
+                b.State is EntityState.Modified or EntityState.Added);
+            if (reducesLegacyStock && !updatesStation && await StationStockBalances.AnyAsync(b => b.BarProductId == entry.Entity.Id && b.ReservedUnits > 0, cancellationToken))
+                throw new InvalidOperationException("Use station stock accounting for products allocated to offline terminals.");
+        }
         var ids = ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Where(e => e.Entity is not EmployeeUser && !e.Metadata.ClrType.Name.Contains("Audit"))
             .SelectMany(e => e.Properties.Where(p => p.Metadata.Name.EndsWith("BusinessUnitId") || p.Metadata.Name.EndsWith("VenueId")))
@@ -122,6 +140,18 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MagiqueDbContext).Assembly);
+        modelBuilder.Entity<BarTerminalStockAllocation>(b =>
+        {
+            b.ToTable("bar_terminal_stock_allocations", DbSchemas.Hospitality);
+            b.HasKey(x => x.Id);
+            b.Property(x => x.DeviceId).HasMaxLength(80);
+            b.Property(x => x.RemainingUnits).HasPrecision(18, 4).IsConcurrencyToken();
+            b.HasIndex(x => new { x.BusinessUnitId, x.DeviceId });
+            b.HasOne<StationStockBalance>().WithMany().HasForeignKey(x => x.StationStockBalanceId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<KitchenBatch>().WithMany().HasForeignKey(x => x.KitchenBatchId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<StationStockBalance>().Property(x => x.ReservedUnits).HasPrecision(18, 4).IsConcurrencyToken();
+        modelBuilder.Entity<KitchenBatch>().Property(x => x.ReservedPortions).IsConcurrencyToken();
         modelBuilder.Entity<BarSplitBill>(b =>
         {
             b.ToTable("bar_split_bills", DbSchemas.Hospitality);

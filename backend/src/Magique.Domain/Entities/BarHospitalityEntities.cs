@@ -85,6 +85,8 @@ public class StationStockBalance
     public BarProduct? BarProduct { get; set; }
 
     public int SealedUnits { get; set; } = 0;
+    public decimal ReservedUnits { get; set; }
+    public decimal AvailableUnits => Math.Max(0, SealedUnits + OpenFraction - ReservedUnits);
 
     /// <summary>
     /// Fractional remaining level of the single open bottle (0.00 = none open, 0.50 = half, 0.99 = nearly full).
@@ -103,7 +105,7 @@ public class StationStockBalance
     public void DeductWholeUnits(int units)
     {
         if (units <= 0) return;
-        if (SealedUnits < units)
+        if (SealedUnits < units || AvailableUnits < units)
         {
             throw new InvalidOperationException($"Insufficient sealed counter stock. Required: {units}, Available: {SealedUnits}.");
         }
@@ -117,7 +119,7 @@ public class StationStockBalance
         int yield = totsPerBottle > 0 ? totsPerBottle : 25;
         decimal bottlesNeeded = Math.Round(totUnits / yield, 4, MidpointRounding.AwayFromZero);
 
-        if (TotalEquivalentUnits + 0.0001m < bottlesNeeded)
+        if (AvailableUnits < bottlesNeeded)
         {
             throw new InvalidOperationException(
                 $"Insufficient spirit stock on counter. Required: {totUnits:0.##} tot(s), Available: {TotalEquivalentUnits * yield:0.#} tot(s).");

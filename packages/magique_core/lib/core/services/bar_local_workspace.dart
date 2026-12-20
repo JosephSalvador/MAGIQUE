@@ -16,36 +16,72 @@ class BarLocalWorkspace {
 
   static void validateStock(Map<String, dynamic> workspace, List<Map<String, dynamic>> requested) {
     final products = {for (final p in rows(workspace['products'])) p['id']: p};
-    final requestedIds = requested.map((line) => line['barProductId']).whereType<String>().toSet();
-    final reserved = <String, List<Map<String, dynamic>>>{};
+    final recipes = {for (final r in rows(workspace['recipes'])) r['id']: r};
+    final cocktail = rows(workspace['stations']).where((s) => s['stationType'] == 'Cocktail').firstOrNull?['id'];
+    final reserved = <(String, String?), (num, num)>{};
+    void add(String productId, String? station, num whole, num tots) {
+      final product = products[productId];
+      if (product == null) throw StateError('Product is unavailable in the cached catalog.');
+      if (product['trackingMode'] == 'PortionOrService') station = null;
+      final key = (productId, station);
+      final old = reserved[key] ?? (0, 0);
+      reserved[key] = (old.$1 + whole, old.$2 + tots);
+    }
+    void reserve(Map<String, dynamic> line, [dynamic ticketStation]) {
+      final qty = line['quantity'] as num? ?? 0;
+      if (qty <= 0 || qty != qty.roundToDouble()) throw StateError('Invalid quantity.');
+      final recipeId = line['drinkRecipeId'];
+      if (recipeId != null) {
+        final recipe = recipes[recipeId];
+        if (recipe == null || line['barStationId'] == null && ticketStation == null && cocktail == null) {
+          throw StateError('Recipe station is unavailable.');
+        }
+        final ingredients = rows(recipe['ingredients']);
+        if (ingredients.isEmpty) throw StateError('Recipe ingredients are unavailable.');
+        for (final ingredient in ingredients) {
+          final id = ingredient['barProductId'] as String?;
+          if (id == null || !ingredient.containsKey('totUnits')) throw StateError('Refresh the recipe catalog online.');
+          final tots = ingredient['totUnits'] as num? ?? 0;
+          add(id, (line['barStationId'] ?? ticketStation ?? cocktail) as String?,
+            tots > 0 ? 0 : (ingredient['servingsCount'] as num? ?? 0) * qty, tots * qty);
+        }
+        return;
+      }
+      final id = line['barProductId'] as String?;
+      final product = products[id];
+      if (id == null || product == null) throw StateError('Product is unavailable in the cached catalog.');
+      final station = (line['barStationId'] ?? ticketStation ?? product['defaultStationId']) as String?;
+      final mode = line['saleMode'];
+      add(id, station, mode == 'SingleTot' || mode == 'DoubleTot' ? 0 : qty,
+        mode == 'SingleTot' ? qty : mode == 'DoubleTot' ? qty * 2 : 0);
+    }
+    for (final line in requested) { reserve(line); }
+    final wanted = reserved.keys.toSet();
+    reserved.clear();
     for (final ticket in rows(workspace['stationTickets']).where((t) =>
         t['status'] == 'Queued' || t['status'] == 'AwaitingPayment')) {
       for (final line in rows(ticket['items'])) {
-        final id = line['barProductId'] as String?;
-        if (id != null && requestedIds.contains(id)) (reserved[id] ??= []).add(line);
+        reserve(line, ticket['barStationId']);
       }
     }
     for (final line in requested) {
-      final id = line['barProductId'] as String?;
-      if (id != null) (reserved[id] ??= []).add(line);
+      reserve(line);
     }
     for (final entry in reserved.entries) {
-      final p = products[entry.key];
-      if (p == null) continue;
-      num whole = 0, tots = 0;
-      for (final line in entry.value) {
-        final q = line['quantity'] as num? ?? 0;
-        if (line['saleMode'] == 'SingleTot') { tots += q; }
-        else if (line['saleMode'] == 'DoubleTot') { tots += q * 2; }
-        else { whole += q; }
-      }
+      if (!wanted.contains(entry.key)) continue;
+      final p = products[entry.key.$1]!;
+      final whole = entry.value.$1;
+      final tots = entry.value.$2;
       if (p['trackingMode'] == 'PortionOrService') {
         final available = p['availablePortions'] as num?;
         if (available != null && whole > available) throw StateError('Insufficient portions for ${p['name']}.');
       } else {
-        final sealed = p['counterSealedUnits'] as num? ?? 0;
-        final open = p['counterOpenFraction'] as num? ?? 0;
-        final perBottle = p['totsPerBottle'] as num? ?? 25;
+        final balances = rows(p['stationBalances']);
+        final balance = balances.where((b) => b['stationId'] == entry.key.$2).firstOrNull;
+        final legacy = balances.isEmpty && entry.key.$2 == p['defaultStationId'];
+        final sealed = balance?['sealedUnits'] as num? ?? (legacy ? p['counterSealedUnits'] as num? ?? 0 : 0);
+        final open = balance?['openFraction'] as num? ?? (legacy ? p['counterOpenFraction'] as num? ?? 0 : 0);
+        final perBottle = max(1, (p['totsPerBottle'] as num? ?? 25).toInt());
         if (whole > sealed || (sealed - whole + open) * perBottle + 0.0001 < tots) {
           throw StateError('Insufficient stock for ${p['name']}.');
         }
@@ -67,8 +103,15 @@ class BarLocalWorkspace {
       final product = products[item['barProductId']];
       final recipe = recipes[item['drinkRecipeId']];
       final source = product ?? recipe;
-      final station = product?['defaultStationId'] ??
-          (recipe == null ? null : stations.values.where((s) => s['stationType'] == 'Cocktail').firstOrNull?['id']);
+      var station = product?['defaultStationId'] ?? recipe?['defaultStationId'] ??
+          (recipe == null ? null : stations.values.where((s) => s['stationType'] == 'Cocktail').firstOrNull?['id']) ??
+          stations.keys.firstOrNull;
+      final zone = rows(workspace['zones']).where((z) => rows(z['tables']).any((t) => t['id'] == tableId)).firstOrNull;
+      final zoneStation = zone?['defaultBarStationId'];
+      if (product != null && product['trackingMode'] != 'PortionOrService' && zoneStation != null &&
+          stations.containsKey(zoneStation) && !const {'Kitchen', 'Chipsi', 'Shisha'}.contains(stations[station]?['stationType'])) {
+        station = zoneStation;
+      }
       final quantity = (item['quantity'] as num?)?.toInt() ?? 0;
       if (source == null || station is! String || quantity <= 0) {
         throw StateError('Item or station is unavailable in the cached catalog.');
@@ -90,7 +133,7 @@ class BarLocalWorkspace {
       }
       if (price == null || price <= 0) throw StateError('Cached price is unavailable.');
       final line = <String, dynamic>{
-        'id': id(), 'barProductId': item['barProductId'], 'barStationId': station, 'stationName': stations[station]?['name'] ?? '',
+        'id': id(), 'barProductId': item['barProductId'], 'drinkRecipeId': item['drinkRecipeId'], 'barStationId': station, 'stationName': stations[station]?['name'] ?? '',
         'saleMode': saleMode, 'itemName': source['name'], 'quantity': quantity,
         'unitPriceTzs': price, 'lineTotalTzs': price * quantity,
       };
@@ -125,6 +168,50 @@ class BarLocalWorkspace {
     final orders = rows(result['activeOrders']);
     final tickets = rows(result['stationTickets']);
     final products = rows(result['products']);
+    final recipes = {for (final r in rows(result['recipes'])) r['id']: r};
+    void consume(Map<String, dynamic> line, String? station) {
+      if (line['offlineStockDeducted'] == true) return;
+      final recipe = recipes[line['drinkRecipeId']];
+      final qty = line['quantity'] as num? ?? 0;
+      void deduct(dynamic id, num whole, num tots) {
+        final p = products.where((p) => p['id'] == id).firstOrNull;
+        if (p == null) return;
+        if (p['trackingMode'] == 'PortionOrService') {
+          if (p['availablePortions'] != null) {
+            p['availablePortions'] = (p['availablePortions'] as num) - whole;
+          }
+          return;
+        }
+        final balances = rows(p['stationBalances']);
+        final balance = balances.where((b) => b['stationId'] == station).firstOrNull;
+        final primary = p['defaultStationId'] == station;
+        if (balance == null && !primary) return;
+        var sealed = (balance?['sealedUnits'] ?? p['counterSealedUnits']) as num? ?? 0;
+        var open = (balance?['openFraction'] ?? p['counterOpenFraction']) as num? ?? 0;
+        sealed -= whole;
+        open -= tots / max(1, (p['totsPerBottle'] as num? ?? 25).toInt());
+        while (open < -0.00001 && sealed > 0) { sealed--; open++; }
+        if (open.abs() < 0.00001) open = 0;
+        if (balance != null) {
+          balance.addAll({'sealedUnits': sealed, 'openFraction': open});
+          p['stationBalances'] = balances;
+        }
+        if (primary) {
+          p['counterSealedUnits'] = sealed;
+          p['counterOpenFraction'] = open;
+        }
+      }
+      if (recipe != null) {
+        for (final ingredient in rows(recipe['ingredients'])) {
+          final tots = ingredient['totUnits'] as num? ?? 0;
+          deduct(ingredient['barProductId'], tots > 0 ? 0 : (ingredient['servingsCount'] as num? ?? 0) * qty, tots * qty);
+        }
+      } else {
+        final mode = line['saleMode'];
+        deduct(line['barProductId'], mode == 'SingleTot' || mode == 'DoubleTot' ? 0 : qty,
+          mode == 'SingleTot' ? qty : mode == 'DoubleTot' ? qty * 2 : 0);
+      }
+    }
     for (final entry in entries.where((e) => !e.acknowledged && e.payload['unit'] == unit)) {
       final local = entry.payload['localOrder'];
       if (local is Map) {
@@ -197,24 +284,7 @@ class BarLocalWorkspace {
         final issued = tickets.where((t) => t['id'] == id && t['status'] != 'Issued').firstOrNull;
         if (issued != null) {
           for (final line in rows(issued['items'])) {
-            final product = products.where((p) => p['id'] == line['barProductId']).firstOrNull;
-            if (product == null) continue;
-            final qty = line['quantity'] as num? ?? 0;
-            if (product['trackingMode'] == 'PortionOrService') {
-              if (product['availablePortions'] != null) {
-                product['availablePortions'] = (product['availablePortions'] as num) - qty;
-              }
-              continue;
-            }
-            var sealed = product['counterSealedUnits'] as num? ?? 0;
-            var open = product['counterOpenFraction'] as num? ?? 0;
-            final mode = line['saleMode'];
-            if (mode == 'SingleTot' || mode == 'DoubleTot') {
-              open -= qty * (mode == 'DoubleTot' ? 2 : 1) / (product['totsPerBottle'] as num? ?? 25);
-              while (open < -0.00001 && sealed > 0) { sealed--; open++; }
-            } else { sealed -= qty; }
-            product['counterSealedUnits'] = sealed;
-            product['counterOpenFraction'] = open < 0 ? 0 : open;
+            consume(line, issued['barStationId'] as String?);
           }
         }
         for (final ticket in tickets.where((t) => t['id'] == id)) { ticket['status'] = 'Issued'; }

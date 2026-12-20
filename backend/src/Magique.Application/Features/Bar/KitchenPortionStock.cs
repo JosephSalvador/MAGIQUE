@@ -12,13 +12,13 @@ internal static class KitchenPortionStock
             .OrderBy(b => b.CreatedAt).ThenBy(b => b.Id).ToListAsync(ct);
         // Existing menu items remain untracked until the kitchen registers its first batch.
         if (batches.Count == 0) return;
-        if (batches.Sum(b => (long)b.RemainingPortions) < item.Quantity)
+        if (batches.Sum(b => (long)b.RemainingPortions - b.ReservedPortions) < item.Quantity)
             throw new InvalidOperationException($"Sahani za {product.Name} hazitoshi. Rekodi batch mpya jikoni.");
         var remaining = item.Quantity;
-        foreach (var batch in batches.Where(b => b.RemainingPortions > 0))
+        foreach (var batch in batches.Where(b => b.RemainingPortions > b.ReservedPortions))
         {
             if (remaining == 0) break;
-            var take = Math.Min(remaining, batch.RemainingPortions);
+            var take = Math.Min(remaining, batch.RemainingPortions - batch.ReservedPortions);
             batch.RemainingPortions -= take;
             db.KitchenPortionAllocations.Add(new KitchenPortionAllocation
             {

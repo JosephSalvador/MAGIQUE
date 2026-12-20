@@ -40,7 +40,11 @@ public partial class BarController
             setting = new SystemSetting { BusinessUnitId = unit, Key = settingKey, Category = "BarOffline" };
             _db.SystemSettings.Add(setting);
         }
-        setting.Value = Convert.ToHexString(SHA256.HashData(key));
+        var fingerprint = Convert.ToHexString(SHA256.HashData(key));
+        if (setting.Value.Length > 0 && setting.Value != fingerprint &&
+            await _db.BarTerminalStockAllocations.AnyAsync(a => a.BusinessUnitId == unit && a.DeviceId == request.DeviceId && a.RemainingUnits > 0, ct))
+            return Conflict(new { error = "Sync and release the existing terminal allocation before resetting its identity." });
+        setting.Value = fingerprint;
         setting.UpdatedByUserId = GetCurrentUserId();
         setting.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
@@ -109,7 +113,8 @@ public partial class BarController
         }
         CryptographicOperations.ZeroMemory(key);
         var workspace = includeWorkspace ? await _mediator.Send(new GetBarWorkspaceQuery(unit), ct) : null;
-        return Ok(new { stationId = stations[0].Id, profiles, workspace });
+        return Ok(new { stationId = stations[0].Id, profiles, workspace,
+            stockAllocation = await TerminalStockSnapshot(unit, deviceId, ct) });
     }
 
     [HttpPost("offline-grant/{unit:guid}")]
@@ -211,7 +216,7 @@ public partial class BarController
                     : new List<Guid>();
                 var created = await mediator.Send(new CreateBarOrderCommand(unit, entry.VenueTableId,
                     entry.Label ?? "Offline counter", entry.Operation == "CashOrder" ? "PayFirst" : "OpenTab",
-                    entry.Items, actor.Id, existingId), ct);
+                    entry.Items, actor.Id, existingId, OfflineDeviceId: grant.DeviceId), ct);
                 if (entry.Operation == "TabOrder" && created.PaymentMode != "OpenTab")
                     return Conflict(new { error = "This table requires payment first." });
                 if (role == UserRole.FrontBarBartender)

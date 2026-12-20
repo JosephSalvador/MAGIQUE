@@ -33,7 +33,8 @@ public record DrinkRecipeIngredientDto(
     string ProductCode,
     string ProductName,
     int PortionMl,
-    int ServingsCount
+    int ServingsCount,
+    decimal TotUnits = 0
 );
 
 public record DrinkRecipeDto(
@@ -45,7 +46,8 @@ public record DrinkRecipeDto(
     string Category,
     decimal SellingPriceTzs,
     bool IsActive,
-    List<DrinkRecipeIngredientDto> Ingredients
+    List<DrinkRecipeIngredientDto> Ingredients,
+    Guid? DefaultStationId = null
 );
 
 public record DispenseResultDto(

@@ -9,6 +9,7 @@ public class KitchenBatch
     public string InputUnit { get; set; } = "kg";
     public int ProducedPortions { get; set; }
     public int RemainingPortions { get; set; }
+    public int ReservedPortions { get; set; }
     public Guid CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

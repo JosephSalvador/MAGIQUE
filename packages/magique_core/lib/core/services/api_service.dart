@@ -6,6 +6,12 @@ import '../models/app_release_models.dart';
 import 'bar_offline_till.dart';
 
 class ApiService {
+  static Future<Map<String, dynamic>> offlineStockSources(String unit) async {
+    final response = await _authenticatedRequest(() => http.get(
+      Uri.parse('$baseUrl/api/v1/bar/offline-stock/$unit'), headers: _headers()).timeout(const Duration(seconds: 20)));
+    if (response.statusCode != 200) throw StateError(_extractError(response, 'Could not load stock.'));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
   static bool get usingLocalBarWorkspace => BarOfflineTill.instance.localMode;
   static Future<Map<String, dynamic>> verifyTerminalPrinter(String venue, String pin, String? station) async {
     try {
@@ -54,7 +60,7 @@ class ApiService {
   static Future<Map<String, dynamic>> barOfflinePost(
     String path, Object body,
   ) async {
-    if (!RegExp(r'^offline-(grant|journal|prepare|refresh)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
+    if (!RegExp(r'^offline-(grant|journal|prepare|refresh|stock)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
       throw ArgumentError('Invalid offline endpoint');
     }
     try {
@@ -2561,12 +2567,15 @@ class ApiService {
     String? activeOrderId,
     String? barGuestProfileId,
   }) async {
-    if (BarOfflineTill.instance.localMode) {
+    final allocationUnit = businessUnitId ?? BarOfflineTill.instance.localUnit ?? '';
+    if (BarOfflineTill.instance.localMode || await BarOfflineTill.instance.hasStockAllocation(allocationUnit)) {
       try {
         final data = await BarOfflineTill.instance.localOrder(
           unit: businessUnitId ?? BarOfflineTill.instance.localUnit ?? '',
           tableId: venueTableId, label: tableOrTabLabel, mode: paymentModeOverride,
           items: items, activeOrderId: activeOrderId);
+        BarOfflineTill.instance.localMode = true;
+        unawaited(BarOfflineTill.instance.sync().catchError((Object _) => 0));
         return {'success': true, 'data': data};
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }

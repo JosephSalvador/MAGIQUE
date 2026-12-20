@@ -78,6 +78,7 @@ public class BarOrderItem
     public Guid? BarStationId { get; set; }
     public Guid? BarStationTicketId { get; set; }
     public Guid? DrinkRecipeId { get; set; }
+    public bool OfflineStockDeducted { get; set; }
     public Guid? BarProductId { get; set; }
     public BarOrderItemSaleMode SaleMode { get; set; } = BarOrderItemSaleMode.WholeUnit;
     public string ItemName { get; set; } = string.Empty;

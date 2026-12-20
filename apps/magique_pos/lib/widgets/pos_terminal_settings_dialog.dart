@@ -107,6 +107,8 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
       await widget.state.cachePreparedPosStaff(
         (result['roster'] as List).cast<Map<String, dynamic>>());
       if (!mounted) return;
+      await _allocateOfflineStock(unit, pin);
+      if (!mounted) return;
       final n = result['enrolled'];
       AppToast.info(context, sw
         ? 'POS iko tayari offline. Wafanyakazi: $n.'
@@ -116,6 +118,50 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
     } finally {
       if (mounted) setState(() => _preparingOffline = false);
     }
+  }
+
+  Future<void> _allocateOfflineStock(String unit, String pin) async {
+    final response = await ApiService.offlineStockSources(unit);
+    if (!mounted) return;
+    final sources = (response['sources'] as List).cast<Map<String, dynamic>>();
+    final quantities = <String, int>{};
+    var query = '';
+    final sw = widget.state.isSwahili;
+    final selection = await showDialog<List<Map<String, dynamic>>>(context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, update) {
+        final visible = sources.where((s) => '${s['name']} ${s['stationName']}'.toLowerCase().contains(query)).toList();
+        return AlertDialog(
+          title: Text(sw ? 'Stock ya POS hii kwa offline' : 'Offline stock for this POS'),
+          content: SizedBox(width: 650, height: 480, child: Column(children: [
+            Text(sw ? 'Weka kiasi cha kuongeza. Stock iliyotengwa haitauzwa na POS nyingine.'
+              : 'Enter quantities to add. Other terminals cannot sell this reserved stock.'),
+            TextField(onChanged: (value) => update(() => query = value.toLowerCase()),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), labelText: sw ? 'Tafuta bidhaa au kaunta' : 'Search product or counter')),
+            Expanded(child: ListView.builder(itemCount: visible.length, itemBuilder: (_, index) {
+              final row = visible[index];
+              final id = row['sourceId'] as String;
+              return ListTile(key: ValueKey(id), title: Text(row['name'] as String),
+                subtitle: Text('${row['stationName']} · ${sw ? 'Inapatikana' : 'Available'} ${row['available']}'),
+                trailing: SizedBox(width: 100, child: TextFormField(key: ValueKey('quantity-$id'),
+                  initialValue: quantities[id]?.toString() ?? '', keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (value) => quantities[id] = int.tryParse(value) ?? 0,
+                  decoration: InputDecoration(labelText: sw ? 'Ongeza' : 'Add'))));
+            })),
+          ])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(sw ? 'Baadaye' : 'Later')),
+            TextButton(onPressed: () => Navigator.pop(dialog, <Map<String, dynamic>>[{'release': true}]),
+              child: Text(sw ? 'Rudisha stock iliyobaki' : 'Release remaining stock')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, quantities.entries.where((e) => e.value > 0)
+              .map((e) => <String, dynamic>{'sourceId': e.key, 'units': e.value}).toList()),
+              child: Text(sw ? 'Hifadhi allocation' : 'Save allocation')),
+          ],
+        );
+      }));
+    if (selection == null) return;
+    final release = selection.length == 1 && selection.first['release'] == true;
+    await BarOfflineTill.instance.allocateStock(unit, pin, release ? [] : selection, release: release);
   }
 
   @override
