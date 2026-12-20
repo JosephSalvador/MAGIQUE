@@ -33,11 +33,13 @@ class _PosShellState extends State<PosShell> {
   int _selectedIndex = 0;
   bool _loading = true;
   bool _isOfflineFallback = false;
+  String? _connectionIssue;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   ShiftAuditMode _shiftMode = ShiftAuditMode.close;
   Timer? _idleTimer;
   Timer? _workspaceSyncTimer;
   bool _isSyncingWorkspace = false;
+  String? _cachedWorkspaceOwner;
   int _idleSecondsRemaining = 60;
   String? _lastActiveUserId;
   UserRole? _lastActiveRole;
@@ -117,6 +119,7 @@ class _PosShellState extends State<PosShell> {
     _loadWorkspace();
     _workspaceSyncTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted && widget.state.isLoggedIn) {
+        unawaited(BarOfflineTill.instance.syncAutomatically());
         _loadWorkspace(silent: true);
       }
     });
@@ -224,6 +227,19 @@ class _PosShellState extends State<PosShell> {
         widget.state.currentPersona.businessUnitId;
     till.currentUser = widget.state.currentUserId;
     till.localUnit = unit;
+    if (_loading && unit != null && _cachedWorkspaceOwner != widget.state.currentUserId) {
+      final owner = widget.state.currentUserId;
+      final cached = await till.cachedWorkspace(unit);
+      if (!mounted || owner != widget.state.currentUserId) return;
+      if (cached != null && owner != null) {
+        setState(() {
+          _snapshot = BarWorkspaceSnapshot.fromJson(cached);
+          _cachedWorkspaceOwner = owner;
+          _loading = false;
+        });
+        silent = true;
+      }
+    }
     Future<void> useCache() async {
       if (!mounted) return;
       setState(() {
@@ -252,11 +268,17 @@ class _PosShellState extends State<PosShell> {
       return;
     }
     _isSyncingWorkspace = true;
-    if (!silent && mounted) setState(() => _loading = true);
+    if (!silent && mounted && _cachedWorkspaceOwner != widget.state.currentUserId) {
+      setState(() => _loading = true);
+    }
     try {
       if (till.localMode) {
         try {
-          if ((await till.entries()).any((e) => !e.acknowledged)) await till.sync();
+          await till.syncAutomatically();
+          if ((await till.entries()).any((e) => !e.acknowledged)) {
+            await useCache();
+            return;
+          }
         } catch (_) {
           await useCache();
           return;
@@ -267,10 +289,20 @@ class _PosShellState extends State<PosShell> {
       final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: unitId);
       if (!mounted) return;
       if (user != widget.state.currentUserId) return;
-      if (wsJson == null) { await useCache(); return; }
+      if (wsJson == null) {
+        final failure = ApiService.barWorkspaceFailure(businessUnitId: unitId);
+        if (failure != 'unreachable' && _cachedWorkspaceOwner == user && user != null) {
+          setState(() { _loading = false; _isOfflineFallback = false; _connectionIssue = failure; });
+          return;
+        }
+        await useCache();
+        return;
+      }
       setState(() {
         _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
+        _cachedWorkspaceOwner = user;
         _isOfflineFallback = false;
+        _connectionIssue = null;
         till.localMode = false;
         _loading = false;
       });
@@ -591,7 +623,10 @@ class _PosShellState extends State<PosShell> {
             if (size.maxWidth < 100) {
               return FittedBox(fit: BoxFit.scaleDown, child: Text(
                 showAutoLockWarning ? '${_idleSecondsRemaining}s' :
-                    _isOfflineFallback ? (sw ? 'NJE' : 'OFFLINE') : 'POS',
+                    _isOfflineFallback ? (sw ? 'IMEHIFADHIWA KIFAA' : 'LOCAL MODE') :
+                    _connectionIssue == 'session' ? (sw ? 'INGIA TENA' : 'SESSION EXPIRED') :
+                    _connectionIssue == 'permission' ? (sw ? 'RUHUSA IMEKATALIWA' : 'ACCESS DENIED') :
+                    _connectionIssue != null ? (sw ? 'SERVER HAIJAJIBU' : 'SERVER DELAYED') : 'POS',
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
               ));
             }
@@ -636,6 +671,15 @@ class _PosShellState extends State<PosShell> {
                   ),
                 ),
               ],
+              ValueListenableBuilder<String>(
+                valueListenable: BarOfflineTill.instance.syncStatus,
+                builder: (context, status, _) => status == 'pending' || status == 'review'
+                  ? Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(
+                      status == 'review' ? (sw ? 'Inahitaji ukaguzi' : 'Needs review') :
+                        (sw ? 'Imehifadhiwa · inasubiri kutumwa' : 'Saved · pending sync'),
+                      style: const TextStyle(fontSize: 11, color: Colors.amber)))
+                  : const SizedBox.shrink(),
+              ),
               if (_isOfflineFallback) ...[
                 const SizedBox(width: 6),
                 Container(

@@ -568,6 +568,31 @@ class BarOfflineTill {
   }
 
   Future<int>? _syncInFlight;
+  DateTime? _nextSyncAttempt;
+  int _syncFailures = 0;
+  final syncStatus = ValueNotifier<String>('idle');
+
+  Future<void> syncAutomatically() async {
+    if (_nextSyncAttempt != null && DateTime.now().isBefore(_nextSyncAttempt!)) return;
+    if (!(await entries()).any((e) => !e.acknowledged)) return;
+    syncStatus.value = 'pending';
+    try {
+      await sync();
+      _syncFailures = 0;
+      _nextSyncAttempt = null;
+      syncStatus.value = 'synced';
+    } catch (error) {
+      final message = error.toString();
+      if (message.contains('requires manager review') || message.contains('Forbidden')) {
+        syncStatus.value = 'review';
+        _nextSyncAttempt = DateTime.now().add(const Duration(minutes: 5));
+      } else {
+        syncStatus.value = 'pending';
+        _syncFailures = min(_syncFailures + 1, 6);
+        _nextSyncAttempt = DateTime.now().add(Duration(seconds: min(300, 5 * (1 << (_syncFailures - 1)))));
+      }
+    }
+  }
 
   Future<int> sync() {
     final active = _syncInFlight;
@@ -608,7 +633,12 @@ class BarOfflineTill {
       final rows = result['results'] as List?;
       if (rows == null || rows.length != 1 || rows.first['id'] != entry.id ||
           !const {'Applied', 'AlreadySynced'}.contains(rows.first['status'])) {
-        throw StateError(result['error']?.toString() ?? 'Journal requires manager review.');
+        final status = result['statusCode'] as int?;
+        if (status == 403 || status == 409 || status == 400) {
+          throw StateError('Journal requires manager review.');
+        }
+        if (status == 401) throw StateError('Session authorization expired.');
+        throw StateError(result['error']?.toString() ?? 'Sync temporarily unavailable.');
       }
       await journal.acknowledge(entry.id);
       synced++;

@@ -19,6 +19,8 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
     return rounded.replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
   }
   bool _loading = true;
+  bool _loaded = false;
+  int _loadVersion = 0;
   List<Map<String, dynamic>> _requests = [];
   Map<String, dynamic>? _arAging;
   Map<String, dynamic>? _pnl;
@@ -61,7 +63,9 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
 
   Future<void> _loadData() async {
     if (!mounted) return;
-    setState(() => _loading = true);
+    final version = ++_loadVersion;
+    final tab = _tabIndex;
+    if (!_loaded) setState(() => _loading = true);
     final buId = _buId;
     final params = buId != null ? {'businessUnitId': buId} : <String, String>{};
 
@@ -118,8 +122,9 @@ class _FinanceAccountingScreenState extends State<FinanceAccountingScreen> {
       periods = results[5] as List<Map<String, dynamic>>;
     }
 
-    if (!mounted) return;
+    if (!mounted || version != _loadVersion || tab != _tabIndex) return;
     setState(() {
+      _loaded = true;
       _requests = reqs;
       _arAging = aging;
       _pnl = pnl;

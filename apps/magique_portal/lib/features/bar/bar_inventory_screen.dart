@@ -70,6 +70,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
 
   @override
   void dispose() {
+    _workspaceRefreshTimer?.cancel();
     _idle?.cancel();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_touch);
     HardwareKeyboard.instance.removeHandler(_key);
@@ -80,6 +81,9 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   int _reportSection = 0;
   ShiftAuditMode _shiftMode = ShiftAuditMode.open;
   bool _loading = true;
+  bool _refreshingWorkspace = false;
+  Timer? _workspaceRefreshTimer;
+  String? _workspaceOwner;
   bool _isOfflineFallback = false;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   BarReportsModel? _reports;
@@ -140,7 +144,16 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       _reportSection = 1;
     }
     _activeScreen = _resolveAuthorizedScreen(widget.state.subScreenIndex);
+    final cached = ApiService.cachedBarWorkspace();
+    if (cached != null) {
+      _snapshot = BarWorkspaceSnapshot.fromJson(cached);
+      _workspaceOwner = ApiService.currentUserId;
+      _loading = false;
+    }
     _loadWorkspace();
+    _workspaceRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && ApiService.hasActiveSession) _loadWorkspace();
+    });
   }
 
   @override
@@ -154,29 +167,35 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   }
 
   Future<void> _loadWorkspace() async {
+    if (_refreshingWorkspace) return;
+    _refreshingWorkspace = true;
+    final owner = ApiService.currentUserId;
+    try {
     final wsJson = await ApiService.fetchBarWorkspace();
     Map<String, dynamic>? repJson;
-    if (_canAuditOrReport) {
+    if (_canAuditOrReport && _activeScreen == 6) {
       repJson = await _fetchReports();
     }
-    if (!mounted) return;
+    if (!mounted || owner != ApiService.currentUserId) return;
     setState(() {
       if (wsJson != null) {
         _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
+        _workspaceOwner = owner;
         _isOfflineFallback = false;
       } else {
-        _snapshot = BarClassic.offlineFallback();
-        _isOfflineFallback = true;
+        if (_workspaceOwner != owner) _snapshot = BarClassic.offlineFallback();
+        _isOfflineFallback = ApiService.barWorkspaceFailure() == 'unreachable';
       }
       if (repJson != null) {
         _reports = BarReportsModel.fromJson(repJson);
         _reportsFailed = false;
-      } else if (_canAuditOrReport) {
+      } else if (_canAuditOrReport && _activeScreen == 6) {
         _reportsFailed = true;
       }
       _reportsLoading = false;
       _loading = false;
     });
+    } finally { _refreshingWorkspace = false; }
   }
 
   Future<void> _loadReportsOnly() async {
@@ -308,9 +327,13 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
 
   Widget _buildSyncStatusPill(bool sw) {
     final online = !_isOfflineFallback;
-    final tone = online ? TrafficLightTone.green : TrafficLightTone.amber;
+    final failure = ApiService.barWorkspaceFailure();
+    final tone = online && failure == null ? TrafficLightTone.green : TrafficLightTone.amber;
     return MagiqueStatusBadge.trafficLight(
-      status: online
+      status: failure == 'session' ? (sw ? 'Ingia tena' : 'Session expired') :
+          failure == 'permission' ? (sw ? 'Ruhusa imekataliwa' : 'Access denied') :
+          failure == 'timeout' ? (sw ? 'Server inachelewa' : 'Server slow') :
+          failure == 'server' ? (sw ? 'Hitilafu ya server' : 'Server error') : online
           ? (sw ? 'Mkondoni' : 'Online')
           : (sw ? 'Nje ya Mtandao' : 'Offline'),
       tone: tone,

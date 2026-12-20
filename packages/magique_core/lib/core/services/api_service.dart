@@ -6,6 +6,25 @@ import '../models/app_release_models.dart';
 import 'bar_offline_till.dart';
 
 class ApiService {
+  static final _workspaceCache = <String, Map<String, dynamic>>{};
+  static final _workspaceRequests = <String, Future<Map<String, dynamic>?>>{};
+  static final _workspaceFailures = <String, String>{};
+  static Future<bool>? _healthProbe;
+  static Future<bool> apiReachable() {
+    if (_healthProbe != null) return _healthProbe!;
+    final probe = () async {
+      try {
+        final response = await http.get(Uri.parse('$baseUrl/health')).timeout(const Duration(seconds: 3));
+        return response.statusCode >= 200 && response.statusCode < 500;
+      } catch (_) { return false; }
+    }();
+    _healthProbe = probe;
+    return probe.whenComplete(() { if (identical(_healthProbe, probe)) _healthProbe = null; });
+  }
+  static String? barWorkspaceFailure({String? businessUnitId}) => _workspaceFailures[_workspaceKey(businessUnitId)];
+  static String _workspaceKey(String? unit) => '$baseUrl|$_currentUserId|${unit ?? "default"}';
+  static Map<String, dynamic>? cachedBarWorkspace({String? businessUnitId}) =>
+      _currentUserId == null ? null : _workspaceCache[_workspaceKey(businessUnitId)];
   static Future<Map<String, dynamic>> offlineStockSources(String unit) async {
     final response = await _authenticatedRequest(() => http.get(
       Uri.parse('$baseUrl/api/v1/bar/offline-stock/$unit'), headers: _headers()).timeout(const Duration(seconds: 20)));
@@ -163,6 +182,7 @@ class ApiService {
   }
 
   static void clearAuthToken() {
+    _workspaceCache.clear();
     _authToken = null;
     _refreshToken = null;
     _currentUserId = null;
@@ -2326,16 +2346,39 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>?> fetchBarWorkspace({String? businessUnitId}) async {
+    final key = _workspaceKey(businessUnitId);
+    final existing = _workspaceRequests[key];
+    if (existing != null) return existing;
+    final request = _fetchBarWorkspace(businessUnitId, key);
+    _workspaceRequests[key] = request;
+    try { return await request; } finally {
+      if (identical(_workspaceRequests[key], request)) _workspaceRequests.remove(key);
+    }
+  }
+
+  static Future<Map<String, dynamic>?> _fetchBarWorkspace(String? businessUnitId, String key) async {
     try {
       final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';
       final response = await _authenticatedRequest(() => http
           .get(Uri.parse('$baseUrl/api/v1/bar/workspace$query'), headers: _headers())
           .timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
+        _workspaceFailures.remove(key);
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if (_currentUserId != null && key == _workspaceKey(businessUnitId)) _workspaceCache[key] = data;
+        return data;
       }
+      _workspaceFailures[key] = response.statusCode == 401 ? 'session' :
+          response.statusCode == 403 ? 'permission' : 'server';
+      return null;
+    } on TimeoutException {
+      _workspaceFailures[key] = await apiReachable() ? 'timeout' : 'unreachable';
+      return null;
+    } on FormatException {
+      _workspaceFailures[key] = 'server';
       return null;
     } catch (_) {
+      _workspaceFailures[key] = await apiReachable() ? 'server' : 'unreachable';
       return null;
     }
   }

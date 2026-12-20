@@ -15,6 +15,8 @@ class AuditLogsScreen extends StatefulWidget {
 
 class _AuditLogsScreenState extends State<AuditLogsScreen> {
   bool _loading = true;
+  bool _loaded = false;
+  int _loadVersion = 0;
   String? _selectedModule;
   String? _selectedOperation;
   final _searchCtrl = TextEditingController();
@@ -46,7 +48,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
 
   Future<void> _loadData() async {
     if (!mounted) return;
-    setState(() => _loading = true);
+    final version = ++_loadVersion;
+    final tab = _tabIndex;
+    if (!_loaded) setState(() => _loading = true);
     final search = _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim();
 
     if (_tabIndex == 0) {
@@ -56,18 +60,20 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
         operation: _selectedOperation,
         search: search,
       );
-      _entityChanges = (res?['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+      if (!mounted || version != _loadVersion || tab != _tabIndex) return;
+      if (res != null) _entityChanges = (res['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
     } else if (_tabIndex == 1) {
       final res = await ApiService.fetchPagedAuditLogs(
         pageSize: 100,
         search: search,
       );
-      _securityLogs = (res?['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
+      if (!mounted || version != _loadVersion || tab != _tabIndex) return;
+      if (res != null) _securityLogs = (res['items'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
     } else {
       _integrityResult = await ApiService.verifyAuditIntegrity();
     }
 
-    if (mounted) setState(() => _loading = false);
+    if (mounted && version == _loadVersion) setState(() { _loading = false; _loaded = true; });
   }
 
   @override

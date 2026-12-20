@@ -38,7 +38,7 @@ class _GuestQrHubScreenState extends State<GuestQrHubScreen> {
   }
 
   Future<void> _loadHub() async {
-    setState(() => _loading = true);
+    if (_hub == null) setState(() => _loading = true);
     final prefs = await SharedPreferences.getInstance();
     _savedOrderNumber = prefs.getString('guest_last_order_number');
     _savedOrderId = prefs.getString('guest_last_order_id');
@@ -46,7 +46,7 @@ class _GuestQrHubScreenState extends State<GuestQrHubScreen> {
     final data = await ApiService.fetchPublicGuestHub(widget.qrToken);
     if (!mounted) return;
     setState(() {
-      _hub = data;
+      if (data != null) _hub = data;
       _loading = false;
     });
 
