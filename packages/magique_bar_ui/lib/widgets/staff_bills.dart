@@ -33,10 +33,10 @@ class StaffBills extends StatefulWidget {
           if (error.isNotEmpty) Text(error, style: const TextStyle(color: Colors.red)),
         ])),
         actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Close')),
-          for (final release in [false, true])
+          for (final release in [false])
             FilledButton(onPressed: busy || bill == null || (!release && person == null) ? null : () async {
               if (reason.trim().isEmpty) { update(() => error = 'Enter reason'); return; }
-              final pin = await BarClassic.promptPin(dialog, title: sw ? 'PIN ya meneja' : 'Manager PIN',
+              final pin = await BarClassic.promptPin(dialog, title: sw ? 'PIN ya keshia' : 'Cashier PIN',
                 subtitle: reason, isSwahili: sw);
               if (pin == null || !dialog.mounted) return;
               update(() => busy = true);
@@ -130,6 +130,18 @@ class _StaffBillsState extends State<StaffBills> {
       error = res['error'];
       rows = (res['bills'] as List? ?? []).cast<_Bill>();
     });
+  }
+
+  Map<String, num> _allocatePayment(List<_Bill> bills, num total) {
+    var remaining = (total * 100).round();
+    final amounts = <String, num>{};
+    for (final bill in bills) {
+      if (remaining <= 0) break;
+      final amount = min(remaining, ((bill['due'] as num) * 100).round());
+      amounts[bill['id'] as String] = amount / 100;
+      remaining -= amount;
+    }
+    return amounts;
   }
 
   Future<void> choose(List<_Bill> list, [String? initial]) async {
@@ -229,7 +241,7 @@ class _StaffBillsState extends State<StaffBills> {
                               ]),
                               TextField(
                                   controller: amount,
-                                  enabled: !sending && chosen.length == 1,
+                                  enabled: !sending,
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
                                       labelText: sw
@@ -299,12 +311,7 @@ class _StaffBillsState extends State<StaffBills> {
                                               ? 'M-Pesa'
                                               : method,
                                           'reference': reference.text,
-                                          'amounts': {
-                                            for (final b in chosen)
-                                              b['id']: chosen.length == 1
-                                                  ? pay
-                                                  : b['due']
-                                          },
+                                          'amounts': _allocatePayment(chosen, pay),
                                           'collectorId':
                                               ApiService.currentUserId,
                                         });
@@ -422,6 +429,10 @@ class _StaffBillsState extends State<StaffBills> {
             onTap: () => setState(() => selectedStaff = list.first['staff'])),
       ]);
       final bills = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextButton.icon(onPressed: () async {
+          await StaffBills.manageSigned(context, widget.venue, sw, widget.refresh);
+          await load();
+        }, icon: const Icon(Icons.draw_outlined), label: Text(sw ? 'Saini Bili' : 'Sign Bill')),
         if (chosen == null) Text(error ?? (sw ? 'Hakuna bili' : 'No bills')),
         if (chosen != null) ...[
           Text(chosen.first['waiter'] ?? 'POS', style: Theme.of(context).textTheme.titleLarge),

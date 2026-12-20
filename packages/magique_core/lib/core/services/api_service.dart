@@ -2445,6 +2445,18 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> submitBarGrnBatch(List<Map<String, dynamic>> lines) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/grn/batch'), headers: _headers(), body: jsonEncode(lines),
+      ).timeout(const Duration(seconds: 60)));
+      return response.statusCode == 200 ? {'success': true} :
+        {'error': _extractError(response, 'Stock receipt failed')};
+    } catch (_) {
+      return {'error': 'Check stock history before retrying.'};
+    }
+  }
+
   static Future<Map<String, dynamic>> submitBarGrn({
     required String barProductId,
     required String supplierName,

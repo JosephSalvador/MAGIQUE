@@ -16,6 +16,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True)
     parser.add_argument("--commit", action="store_true")
+    parser.add_argument("--menu", type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     sheet = openpyxl.load_workbook(root / "$stocksheet.xlsx", read_only=True, data_only=True).active
@@ -104,6 +105,34 @@ FROM inserted_seed WHERE NOT service;
 SELECT count(*) AS inserted, count(*) FILTER (WHERE NOT active) AS inactive_missing_price FROM inserted_seed;
 SELECT count(*) AS catalog_rows FROM seed_catalog;
 """ + ("COMMIT;\n" if args.commit else "ROLLBACK;\n")
+    if args.menu:
+        menu = openpyxl.load_workbook(args.menu, read_only=True, data_only=True)["Menu"]
+        rows = []
+        seen = set()
+        for number, category, name, price in list(menu.values)[1:]:
+            key = re.sub(r"[^A-Z0-9]", "", name.upper())
+            if key in seen:
+                continue
+            seen.add(key)
+            service = category != "Vinywaji"
+            rows.append((int(number), name, category, "PLATE" if service else "Unit", 0, price, service))
+        values = ",\n".join(
+            f"({n},{literal(name)},{literal(cat)},{literal(unit)},{ml},{price},{str(service).lower()})"
+            for n, name, cat, unit, ml, price, service in rows
+        )
+        sql = re.sub(r"(?<=INSERT INTO seed_catalog VALUES\n).*?(?=;\nDO)", lambda _: values, sql, flags=re.S)
+        sql = sql.replace("MGL-", "MENU-")
+        start = sql.index('  IF (SELECT count(*) FROM hospitality.bar_stations')
+        end = sql.index('  IF EXISTS', start)
+        sql = sql[:start] + """  IF (SELECT count(*) FROM hospitality.bar_stations s JOIN org.business_units b ON b."Id"=s."BusinessUnitId"
+          WHERE b."Code"='MQ-MAGICA' AND s."IsActive" AND s."StationType"='Kitchen') <> 1
+      THEN RAISE EXCEPTION 'Kitchen station not uniquely identified'; END IF;
+""" + sql[end:]
+        start = sql.index(' AND s."TracksStock"\n    AND s."Code"=CASE')
+        end = sql.index('  WHERE NOT EXISTS', start)
+        sql = sql[:start] + """
+    AND ((c.service AND s."StationType"='Kitchen') OR (NOT c.service AND s."Code"='MAIN-BAR'))
+""" + sql[end:]
     Path(args.output).write_text(sql, encoding="utf-8")
     print(f"Prepared {len(rows)} rows ({'commit' if args.commit else 'dry run'})")
 

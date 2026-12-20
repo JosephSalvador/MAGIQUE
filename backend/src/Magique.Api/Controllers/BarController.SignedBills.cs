@@ -19,11 +19,11 @@ public partial class BarController
     public async Task<IActionResult> SignBill(Guid unit, SignedBillRequest input, CancellationToken ct)
     {
         await Staff(unit);
-        if (!User.IsInRole(nameof(UserRole.BarOperationsManager)) && !User.IsInRole(nameof(UserRole.BarSupervisor)) &&
+        if (!User.IsInRole(nameof(UserRole.BarCashier)) && !User.IsInRole(nameof(UserRole.BarOperationsManager)) && !User.IsInRole(nameof(UserRole.BarSupervisor)) &&
             !User.IsInRole(nameof(UserRole.ManagingDirector)) && !User.IsInRole(nameof(UserRole.ExecutiveOwner)) &&
             !User.IsInRole(nameof(UserRole.GroupBarManager))) return Forbid();
         if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 500) return BadRequest();
-        await ConfirmAsync(unit, input.Pin, "BAR_SIGN_BILL", input.OrderId, UserRole.BarOperationsManager,
+        await ConfirmAsync(unit, input.Pin, "BAR_SIGN_BILL", input.OrderId, UserRole.BarCashier, UserRole.BarOperationsManager,
             UserRole.BarSupervisor, UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.GroupBarManager);
         var order = await _db.BarOrders.SingleOrDefaultAsync(o => o.Id == input.OrderId && o.BusinessUnitId == unit, ct);
         var staff = await _db.Users.SingleOrDefaultAsync(u => u.Id == input.StaffId && u.AccountStatus == AccountStatus.Active, ct);
@@ -41,24 +41,6 @@ public partial class BarController
 
     [HttpPost("controls/{unit:guid}/release-signed-bill")]
     [HasPermission(Permissions.BarRead)]
-    public async Task<IActionResult> ReleaseSignedBill(Guid unit, SignedBillRequest input, CancellationToken ct)
-    {
-        await Staff(unit);
-        if (!User.IsInRole(nameof(UserRole.BarOperationsManager)) && !User.IsInRole(nameof(UserRole.BarSupervisor)) &&
-            !User.IsInRole(nameof(UserRole.ManagingDirector)) && !User.IsInRole(nameof(UserRole.ExecutiveOwner)) &&
-            !User.IsInRole(nameof(UserRole.GroupBarManager))) return Forbid();
-        if (string.IsNullOrWhiteSpace(input.Reason)) return BadRequest();
-        await ConfirmAsync(unit, input.Pin, "BAR_RELEASE_SIGNED_BILL", input.OrderId, UserRole.BarOperationsManager,
-            UserRole.BarSupervisor, UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.GroupBarManager);
-        var row = await _db.SystemSettings.SingleOrDefaultAsync(s => s.BusinessUnitId == unit &&
-            s.Key == "signed-bill-" + input.OrderId, ct);
-        if (row == null) return NotFound();
-        var entry = JsonSerializer.Deserialize<SignedBillEntry>(row.Value);
-        if (entry == null || entry.Released) return Conflict();
-        // Retain the original signature and the reason for release in the audit log.
-        row.Value = JsonSerializer.Serialize(entry with { Released = true, ReleasedBy = GetCurrentUserId(),
-            ReleasedAt = DateTime.UtcNow, Reason = entry.Reason + " | Release: " + input.Reason.Trim().Substring(0, Math.Min(500, input.Reason.Trim().Length)) });
-        await _db.SaveChangesAsync(ct);
-        return Ok(new { success = true });
-    }
+    public IActionResult ReleaseSignedBill() =>
+        StatusCode(StatusCodes.Status410Gone, new { error = "A signed bill remains outstanding until paid." });
 }

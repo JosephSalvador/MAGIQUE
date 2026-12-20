@@ -66,8 +66,8 @@ public partial class BarController
             d.EmployeeId == actor.Id && (d.ExtendedUntilUtc ?? d.UntilUtc) > now)
             .OrderBy(d => d.FromUtc).ToListAsync();
 
-        var staff = manage ? (await _db.Users.AsNoTracking().Where(x => x.AccountStatus == AccountStatus.Active &&
-            !x.IsLocked && x.Id != actor.Id && (x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
+        var staff = (manage || cashier) ? (await _db.Users.AsNoTracking().Where(x => x.AccountStatus == AccountStatus.Active &&
+            !x.IsLocked && (x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
             .Where(x => x.GetAllBusinessUnitIds().Contains(unit))
             .OrderBy(x => x.FullName)
             .Select(x => new

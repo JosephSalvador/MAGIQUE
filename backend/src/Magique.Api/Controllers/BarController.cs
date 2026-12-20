@@ -440,6 +440,22 @@ public partial class BarController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, grn);
     }
 
+    [HttpPost("grn/batch")]
+    [HasPermission(Permissions.BarGrnManage)]
+    public async Task<IActionResult> SubmitGrnBatch([FromBody] SubmitBarGrnRequest[] lines, CancellationToken ct)
+    {
+        if (lines.Length is < 1 or > 500 || lines.Select(x => x.BarProductId).Distinct().Count() != lines.Length)
+            return BadRequest();
+        await using var transaction = await ((DbContext)_db).Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        foreach (var line in lines)
+        {
+            var result = await SubmitGrn(line);
+            if (result is not ObjectResult { StatusCode: StatusCodes.Status201Created }) return result;
+        }
+        await transaction.CommitAsync(ct);
+        return Ok(new { success = true });
+    }
+
     [HttpPost("grn/{id:guid}/review")]
     [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(BarGrnDto), StatusCodes.Status200OK)]

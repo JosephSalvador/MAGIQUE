@@ -300,181 +300,6 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
     controller.dispose();
   }
 
-  Future<void> _openReceiveSupplierModal(List<BarCatalogItem> stockItems) async {
-    if (stockItems.isEmpty) return;
-    if (widget.storeManager) { await _quickStock(stockItems.first, receive: true); return; }
-    final sw = widget.isSwahili;
-    BarCatalogItem selected = stockItems.first;
-    final vendors = await ApiService.fetchFinanceVendors(businessUnitId: widget.snapshot.businessUnitId);
-    if (!mounted) return;
-    final vendorNames = vendors
-        .map((v) => v['name']?.toString() ?? '')
-        .where((n) => n.isNotEmpty)
-        .toSet()
-        .toList();
-    if (vendorNames.isEmpty) {
-      vendorNames.add('Msambazaji wa Jumla (General Supplier)');
-    }
-    String selectedSupplier = vendorNames.first;
-    final receiptCtrl = TextEditingController();
-    int crates = selected.isCrateAndUnit ? 2 : 0;
-    int loose = selected.isCrateAndUnit ? 0 : 12;
-    PickedSlipFile? slip;
-
-    int step = 0;
-    String? errorMsg;
-    bool submitting = false;
-
-    await MagiqueFormPanel.show<void>(
-      context: context,
-      width: 520,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => MagiqueStepFormScaffold(
-          title: sw ? 'Pokea Mzigo (Stoo Kuu)' : 'Receive Supplier Stock',
-          subtitle: sw ? 'Ingiza mzigo mpya na pakia slip/invoice' : 'Record delivery & attach slip/invoice',
-          icon: Icons.local_shipping_rounded,
-          steps: sw ? const ['Bidhaa & Idadi', 'Msambazaji & Slip', 'Tayari'] : const ['Item & Qty', 'Supplier & Slip', 'Done'],
-          currentStep: step,
-          errorMessage: errorMsg,
-          isSubmitting: submitting,
-          submitLabel: sw ? 'Hifadhi Mzigo' : 'Save Stock',
-          onClose: () => Navigator.pop(ctx),
-          onBack: () => setDlg(() {
-            errorMsg = null;
-            step = (step - 1).clamp(0, 2);
-          }),
-          onStepTap: (i) => setDlg(() => step = i),
-          onNext: () {
-            if (crates <= 0 && loose <= 0) {
-              setDlg(() => errorMsg = sw ? 'Weka idadi ya kreti au chupa.' : 'Enter quantity.');
-              return;
-            }
-            setDlg(() {
-              errorMsg = null;
-              step = 1;
-            });
-          },
-          onSubmit: () async {
-            if (selectedSupplier.trim().isEmpty) {
-              setDlg(() => errorMsg = sw ? 'Chagua msambazaji.' : 'Select a supplier.');
-              return;
-            }
-            setDlg(() {
-              submitting = true;
-              errorMsg = null;
-            });
-            final res = await ApiService.submitBarGrn(
-              barProductId: selected.id,
-              supplierName: selectedSupplier.trim(),
-              supplierInvoiceRef: receiptCtrl.text.trim().isEmpty ? null : receiptCtrl.text.trim(),
-              cratesReceived: crates,
-              looseUnitsReceived: loose,
-              unitCostTzs: selected.costPriceTzs,
-              invoiceAttachmentName: slip?.fileName,
-              invoiceAttachmentDataUrl: slip?.dataUrl,
-            );
-            setDlg(() => submitting = false);
-            if (res['success'] == true) {
-              await widget.onRefresh();
-              setDlg(() => step = 2);
-              widget.onNotify(sw ? 'Mzigo umehifadhiwa Stoo Kuu.' : 'Supplier stock saved.');
-            } else {
-              setDlg(() => errorMsg = res['error']?.toString() ?? (sw ? 'Imeshindwa' : 'Failed'));
-            }
-          },
-          child: step == 0
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DropdownButtonFormField<BarCatalogItem>(
-                      initialValue: selected,
-                      decoration: InputDecoration(labelText: sw ? 'Bidhaa *' : 'Item *', border: const OutlineInputBorder()),
-                      items: stockItems.map((p) => DropdownMenuItem(value: p, child: Text(p.name))).toList(),
-                      onChanged: (v) {
-                        if (v != null) {
-                          setDlg(() {
-                            selected = v;
-                            crates = v.isCrateAndUnit ? 1 : 0;
-                            loose = v.isCrateAndUnit ? 0 : 1;
-                          });
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    if (selected.isCrateAndUnit)
-                      _FastCountBlock(
-                        label: sw ? 'Kreti (x${selected.unitsPerCrate})' : 'Crates (x${selected.unitsPerCrate})',
-                        value: crates,
-                        presets: const [1, 2, 5, 10],
-                        isSwahili: sw,
-                        onChanged: (v) => setDlg(() {
-                          crates = v;
-                          loose = 0;
-                        }),
-                      )
-                    else
-                      _FastCountBlock(
-                        label: sw ? 'Chupa (${selected.unitType})' : 'Units (${selected.unitType})',
-                        value: loose,
-                        presets: const [1, 6, 12, 24],
-                        isSwahili: sw,
-                        onChanged: (v) => setDlg(() {
-                          crates = 0;
-                          loose = v;
-                        }),
-                      ),
-                  ],
-                )
-              : step == 1
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DropdownButtonFormField<String>(
-                          initialValue: selectedSupplier,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: sw ? 'Msambazaji (kutoka Fedha) *' : 'Supplier (from Finance) *',
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: vendorNames
-                              .map((n) => DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setDlg(() => selectedSupplier = v);
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: receiptCtrl,
-                          decoration: InputDecoration(labelText: sw ? 'Namba ya Risiti / Invoice' : 'Receipt / Invoice #', border: const OutlineInputBorder()),
-                        ),
-                        const SizedBox(height: 14),
-                        OutlinedButton.icon(
-                          onPressed: () async {
-                            final picked = await pickSupplierSlipFile();
-                            if (picked != null) setDlg(() => slip = picked);
-                          },
-                          icon: const Icon(Icons.upload_file_outlined, size: 18),
-                          label: Text(slip != null ? slip!.fileName : (sw ? 'Pakia Slip / Invoice (PDF/Picha)' : 'Attach Slip / Invoice')),
-                          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                        ),
-                      ],
-                    )
-                  : MagiqueStepDoneView(
-                      title: sw ? 'Mzigo Umepokelewa!' : 'Stock Received!',
-                      summaryItems: [
-                        MapEntry(sw ? 'Bidhaa' : 'Item', selected.name),
-                        MapEntry(sw ? 'Msambazaji' : 'Supplier', selectedSupplier.trim()),
-                        if (slip != null) MapEntry('Slip', slip!.fileName),
-                      ],
-                    ),
-        ),
-      ),
-    );
-
-    receiptCtrl.dispose();
-  }
-
   Future<void> _addProduct() async {
     final unit = widget.snapshot.businessUnitId;
     if (unit == null) return;
@@ -541,6 +366,7 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
   }
 
   Future<void> _receiveBatch() async {
+    PickedSlipFile? attachment;
     final quantities = <String, TextEditingController>{};
     final costs = <String, TextEditingController>{};
     String search = '';
@@ -577,6 +403,11 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
                     costs[p.id] = TextEditingController(text: p.costPriceTzs.toStringAsFixed(0));
                   }), icon: const Icon(Icons.add))),
             ])),
+            TextButton.icon(onPressed: busy ? null : () async {
+              final picked = await pickSupplierSlipFile();
+              if (picked != null && dialog.mounted) update(() => attachment = picked);
+            }, icon: const Icon(Icons.attach_file), label: Text(attachment?.fileName ??
+              (widget.isSwahili ? 'Ambatisha risiti (hiari)' : 'Attach receipt (optional)'))),
             if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
           ])),
           actions: [
@@ -588,16 +419,19 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
                 update(() => error = 'Enter valid quantities and costs.'); return;
               }
               update(() { busy = true; error = null; });
-              for (final id in ids) {
-                final result = await ApiService.submitBarGrn(barProductId: id, supplierName: 'General Supplier',
-                  cratesReceived: 0, looseUnitsReceived: int.parse(quantities[id]!.text),
-                  unitCostTzs: double.parse(costs[id]!.text));
-                if (!dialog.mounted) return;
-                if (result['success'] != true) {
-                  update(() { busy = false; error = result['error']?.toString() ?? 'Failed'; });
-                  return;
-                }
-                quantities.remove(id); costs.remove(id);
+              final result = await ApiService.submitBarGrnBatch([
+                for (final id in ids) {
+                  'barProductId': id, 'supplierName': 'General Supplier', 'cratesReceived': 0,
+                  'looseUnitsReceived': int.parse(quantities[id]!.text),
+                  'unitCostTzs': double.parse(costs[id]!.text),
+                  if (id == ids.first && attachment != null) 'invoiceAttachmentName': attachment!.fileName,
+                  if (id == ids.first && attachment != null) 'invoiceAttachmentDataUrl': attachment!.dataUrl,
+                },
+              ]);
+              if (!dialog.mounted) return;
+              if (result['success'] != true) {
+                update(() { busy = false; error = result['error']?.toString() ?? 'Failed'; });
+                return;
               }
               if (dialog.mounted) Navigator.pop(dialog);
               await widget.onRefresh();
@@ -652,13 +486,11 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             ),
             if ((widget.canApproveAndMove && pendingRequests.isNotEmpty) || incomingDeliveries.isNotEmpty)
               IconButton(tooltip: 'Requests', onPressed: () => _showRequests(widget.canApproveAndMove ? pendingRequests : [], incomingDeliveries), icon: Badge(label: Text(((widget.canApproveAndMove ? pendingRequests.length : 0) + incomingDeliveries.length).toString()), child: const Icon(Icons.notifications_outlined))),
-            if (widget.canApproveAndMove)
-              IconButton(tooltip: 'Receive multiple', onPressed: _receiveBatch, icon: const Icon(Icons.playlist_add)),
             if (widget.storeManager)
               IconButton(tooltip: 'New product', onPressed: _addProduct, icon: const Icon(Icons.add_box_outlined)),
             if (widget.canApproveAndMove)
               ElevatedButton.icon(
-                onPressed: () => _openReceiveSupplierModal(stockItems),
+                onPressed: _receiveBatch,
                 style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryBlue, foregroundColor: Colors.white),
                 icon: const Icon(Icons.local_shipping_outlined, size: 16),
                 label: Text(sw ? 'Pokea Mzigo' : 'Receive Stock', style: const TextStyle(fontSize: 12)),
