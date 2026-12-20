@@ -250,6 +250,8 @@ class BarCatalogItem {
   final double salesScore;
   final bool isPopularQuickPick;
   final int? availablePortions;
+  final String? kitchenSourceId;
+  final int kitchenUnitsPerSale;
 
   BarCatalogItem({
     required this.id,
@@ -283,8 +285,11 @@ class BarCatalogItem {
     this.salesScore = 0,
     this.isPopularQuickPick = false,
     this.availablePortions,
+    this.kitchenSourceId,
+    this.kitchenUnitsPerSale = 1,
   });
 
+  bool get isStockMaterial => category.toLowerCase() == 'malighafi';
   bool get isBottleAndTot => trackingMode == 'BottleAndTot';
   bool get isCrateAndUnit => trackingMode == 'CrateAndUnit';
   bool get isPortion => trackingMode == 'PortionOrService';
@@ -294,7 +299,7 @@ class BarCatalogItem {
   /// order and are never treated as out of stock here.
   bool get isOutOfStock =>
       isPortion
-          ? availablePortions != null && availablePortions! <= 0
+          ? (unitType.toUpperCase() == 'SERVICE' ? (availablePortions ?? 1) <= 0 : (availablePortions ?? 0) <= 0)
           : counterSealedUnits <= 0 && counterOpenFraction <= 0;
 
   bool get supportsScale =>
@@ -353,6 +358,8 @@ class BarCatalogItem {
         salesScore: (j['salesScore'] as num?)?.toDouble() ?? 0,
         isPopularQuickPick: j['isPopularQuickPick'] == true,
         availablePortions: (j['availablePortions'] as num?)?.toInt(),
+        kitchenSourceId: j['kitchenSourceId']?.toString(),
+        kitchenUnitsPerSale: (j['kitchenUnitsPerSale'] as num?)?.toInt() ?? 1,
       );
 }
 
@@ -1100,6 +1107,7 @@ class BarWorkspaceSnapshot {
   final List<BarBreakageModel> breakages;
   final List<BarShiftSummaryModel> recentShifts;
   final BarVenueGuestConfigModel? guestConfig;
+  final DateTime? stockOverrideUntilUtc;
   final List<BarGuestFeedbackModel> recentFeedback;
 
   const BarWorkspaceSnapshot({
@@ -1115,11 +1123,13 @@ class BarWorkspaceSnapshot {
     required this.breakages,
     required this.recentShifts,
     this.guestConfig,
+    this.stockOverrideUntilUtc,
     this.recentFeedback = const [],
   });
 
   factory BarWorkspaceSnapshot.fromJson(Map<String, dynamic> j) => BarWorkspaceSnapshot(
         businessUnitId: j['businessUnitId']?.toString(),
+        stockOverrideUntilUtc: DateTime.tryParse(j['stockOverrideUntilUtc']?.toString() ?? ''),
         stations: ((j['stations'] as List<dynamic>?) ?? [])
             .map((e) => BarStationModel.fromJson(e as Map<String, dynamic>))
             .toList(),

@@ -212,7 +212,7 @@ class BarOfflineTill {
         ? <String, dynamic>{'allocations': []}
         : jsonDecode(rawAllocation) as Map<String, dynamic>;
     BarStockAllocation.validate(allocation, workspace, await entries(), unit,
-        BarLocalWorkspace.rows(order['items']), allowDeficit: true);
+        BarLocalWorkspace.rows(order['items']));
     if (BarLocalWorkspace.rows(order['tickets']).every((t) => t['status'] == 'AwaitingPayment')) {
       paymentMode = 'PayFirst';
       order['paymentMode'] = paymentMode;

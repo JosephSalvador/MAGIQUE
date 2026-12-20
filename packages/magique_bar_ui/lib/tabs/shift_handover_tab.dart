@@ -225,6 +225,8 @@ class _ShiftHandoverTabState extends State<ShiftHandoverTab> {
     if (picked != null && picked != _selectedStationId) {
       setState(() {
         _selectedStationId = picked;
+        _inputs.clear();
+        for (final p in widget.snapshot.products) { _inputs[p.id] = _BlindLineState(); }
         _lastUnmaskedResult = null;
         _lastOpeningResult = null;
       });

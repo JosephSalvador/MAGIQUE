@@ -4,7 +4,7 @@ import 'bar_offline_journal.dart';
 /// Quantities use 1/10000 of a bottle, matching backend decimal precision.
 class BarStockAllocation {
   static void validate(Map<String, dynamic> snapshot, Map<String, dynamic> workspace,
-      List<BarJournalEntry> journal, String unit, List<Map<String, dynamic>> requested, {bool allowDeficit = false}) {
+      List<BarJournalEntry> journal, String unit, List<Map<String, dynamic>> requested) {
     final available = <(String, String?), int>{};
     for (final row in BarLocalWorkspace.rows(snapshot['allocations'])) {
       final key = (row['productId'] as String, row['stationId'] as String?);
@@ -16,14 +16,14 @@ class BarStockAllocation {
     void consume(Map<String, dynamic> line) {
       final quantity = line['quantity'] as num? ?? 0;
       if (quantity <= 0 || quantity != quantity.roundToDouble()) throw StateError('Invalid quantity.');
-      void debit(String id, num units, {bool ingredient = false}) {
+      void debit(String id, num units, {bool ingredient = false, bool kitchen = false}) {
         final product = products[id];
         if (product == null) throw StateError('Refresh the product catalog.');
         final portions = product['trackingMode'] == 'PortionOrService';
         if (portions && product['availablePortions'] == null && !ingredient) return;
-        final key = (id, portions ? null : line['barStationId'] as String?);
+        final key = (id, portions || kitchen ? null : line['barStationId'] as String?);
         final remaining = (available[key] ?? 0) - (units * 10000).round();
-        if (!allowDeficit && remaining < 0) throw StateError('Allocation haitoshi kwa ${product['name']}. Msimamizi aongeze stock ya POS hii.');
+        if (remaining < 0) throw StateError('Allocation haitoshi kwa ${product['name']}. Msimamizi aongeze stock ya POS hii.');
         available[key] = remaining;
       }
       if (line['drinkRecipeId'] != null) {
@@ -40,6 +40,12 @@ class BarStockAllocation {
         }
       } else {
         final id = line['barProductId'] as String;
+        final source = products[id]?['kitchenSourceId'] as String?;
+        if (source != null) {
+          debit(source, quantity * (products[id]?['kitchenUnitsPerSale'] as num? ?? 1), kitchen: true);
+          return;
+        }
+        if (products[id]?['category']?.toString().toLowerCase() == 'malighafi') throw StateError('Stock material cannot be sold.');
         final mode = line['saleMode'];
         final tots = mode == 'SingleTot' ? 1 : mode == 'DoubleTot' ? 2 : 0;
         final yield = (products[id]?['totsPerBottle'] as num? ?? 25).clamp(1, 1000000);

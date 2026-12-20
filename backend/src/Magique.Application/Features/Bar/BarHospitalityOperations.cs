@@ -101,7 +101,9 @@ public record BarCatalogItemDto(
     bool IsPopularQuickPick = false,
     double SalesScore = 0,
     int? AvailablePortions = null,
-    List<BarStationBalanceDto>? StationBalances = null
+    List<BarStationBalanceDto>? StationBalances = null,
+    Guid? KitchenSourceId = null,
+    int KitchenUnitsPerSale = 1
 );
 
 public record BarGrnDto(
@@ -354,7 +356,8 @@ public record BarWorkspaceSnapshotDto(
     List<BarShiftSummaryDto> RecentShifts,
     BarVenueGuestConfigDto? GuestConfig = null,
     List<BarGuestFeedbackDto>? RecentFeedback = null,
-    FloorPlan? TablePlan = null
+    FloorPlan? TablePlan = null,
+    DateTime? StockOverrideUntilUtc = null
 );
 
 // ─── 1. WORKSPACE SNAPSHOT QUERY ─────────────────────────────────────────────
@@ -511,6 +514,21 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             g => g.Key,
             g => .5 * g.Sum(x => x.Recent) / 7.0 + .3 * g.Sum(x => x.Monthly) / 30.0 + .2 * g.Sum(x => x.Comparable) / 4.0);
 
+        var kitchenLinks = new Dictionary<Guid, BarStockPolicy.SourceLink>();
+        if (buId.HasValue)
+        {
+            var links = await _db.SystemSettings.AsNoTracking().Where(s => s.BusinessUnitId == buId &&
+                s.Key.StartsWith("bar.kitchen.link.")).ToListAsync(ct);
+            foreach (var link in links)
+                if (Guid.TryParse(link.Key["bar.kitchen.link.".Length..], out var id))
+                {
+                    var parsed = System.Text.Json.JsonSerializer.Deserialize<BarStockPolicy.SourceLink>(link.Value);
+                    if (parsed != null) kitchenLinks[id] = parsed;
+                }
+        }
+        var serviceAvailability = new Dictionary<Guid, bool>();
+        foreach (var p in products.Where(p => p.UnitType.Equals("SERVICE", StringComparison.OrdinalIgnoreCase)))
+            serviceAvailability[p.Id] = await BarStockPolicy.ServiceAvailableAsync(_db, p.BusinessUnitId, p.Id, ct);
         var productDtos = products.Select(p =>
         {
             balanceByProduct.TryGetValue(p.Id, out var prodBalances);
@@ -540,8 +558,12 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
                 scores.TryGetValue((p.Id, p.DefaultStationId ?? Guid.Empty), out var stationScore)
                     ? stationScore
                     : venueScores.GetValueOrDefault(p.Id, 0d),
-                portions.TryGetValue(p.Id, out var remaining) ? remaining : null,
-                prodBalances?.Select(b => new BarStationBalanceDto(b.BarStationId, b.SealedUnits, b.OpenFraction)).ToList());
+                kitchenLinks.TryGetValue(p.Id, out var link)
+                    ? Math.Max(0, portions.GetValueOrDefault(link.SourceId) / link.UnitsPerSale)
+                    : serviceAvailability.TryGetValue(p.Id, out var available) ? (available ? 1 : 0)
+                    : portions.TryGetValue(p.Id, out var remaining) ? remaining : null,
+                prodBalances?.Select(b => new BarStationBalanceDto(b.BarStationId, b.SealedUnits, b.OpenFraction)).ToList(),
+                link?.SourceId, link?.UnitsPerSale ?? 1);
         }).ToList();
 
         var recipes = await _db.DrinkRecipes.AsNoTracking()
@@ -687,7 +709,8 @@ public class GetBarWorkspaceQueryHandler : IRequestHandler<GetBarWorkspaceQuery,
             grnDtos, restockDtos, orderDtos,
             allTicketDtos.OrderByDescending(t => t.CreatedAt).ToList(),
             breakageDtos, shiftDtos, guestConfigDto, feedbackList,
-            buId.HasValue ? await FloorPlan.LoadAsync(_db, buId.Value, zoneDtos, ct) : null);
+            buId.HasValue ? await FloorPlan.LoadAsync(_db, buId.Value, zoneDtos, ct) : null,
+            buId.HasValue ? await BarStockPolicy.OverrideUntilAsync(_db, buId.Value, ct) : null);
     }
 }
 
@@ -1233,10 +1256,12 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 {
     private readonly IMagiqueDbContext _db;
     private readonly INotificationService? _notifications;
-    public CreateBarOrderCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null)
+    private readonly ISecurityAuditService? _stockAudit;
+    public CreateBarOrderCommandHandler(IMagiqueDbContext db, INotificationService? notifications = null, ISecurityAuditService? stockAudit = null)
     {
         _db = db;
         _notifications = notifications;
+        _stockAudit = stockAudit;
     }
 
     public async Task<BarOrderDto> Handle(CreateBarOrderCommand request, CancellationToken ct)
@@ -1434,7 +1459,7 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
             foreach (var item in newOrderItems)
                 await BarTerminalStock.ConsumeAsync(_db, buId, request.OfflineDeviceId, item, order.OrderNumber, request.WaiterUserId, ct);
         }
-        else await BarStationStockHelper.ValidateOrderAvailabilityAsync(_db, newOrderItems, ct);
+        else await BarStationStockHelper.ValidateOrderAvailabilityAsync(_db, buId, newOrderItems, ct);
 
         var effectiveModes = await BarCounterRules.ModesAsync(_db, stations, ct);
         bool requiresPrepayment = newOrderItems.All(i =>
@@ -1532,6 +1557,15 @@ public class CreateBarOrderCommandHandler : IRequestHandler<CreateBarOrderComman
 
         await _db.SaveChangesAsync(ct);
 
+        if (_stockAudit != null && request.OfflineDeviceId == null &&
+            await BarStockPolicy.OverrideUntilAsync(_db, buId, ct) is DateTime overrideUntil)
+        {
+            await _stockAudit.LogAsync(action: "BAR_ORDER_DURING_STOCK_EMERGENCY", category: "BAR_INVENTORY",
+                resource: "BarOrder", resourceId: order.OrderNumber, actorUserId: request.WaiterUserId,
+                businessUnitId: buId, isSuccess: true,
+                metadataJson: System.Text.Json.JsonSerializer.Serialize(new { overrideUntil, orderId = order.Id }), cancellationToken: ct);
+        }
+
         bool hasKitchen = order.Tickets.Any(t =>
             stationMap.TryGetValue(t.BarStationId, out var st) && st.StationType == BarStationType.Kitchen);
         bool hasBar = order.Tickets.Any(t =>
@@ -1603,7 +1637,8 @@ public record RecordBarOrderPaymentCommand(
     string? ReferenceCode,
     Guid CashierUserId,
     string? ClientRequestId = null,
-    Guid? SplitBillId = null
+    Guid? SplitBillId = null,
+    Guid? DebtorCreditId = null
 ) : IRequest<BarOrderDto>;
 
 public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrderPaymentCommand, BarOrderDto>
@@ -1644,7 +1679,15 @@ public class RecordBarOrderPaymentCommandHandler : IRequestHandler<RecordBarOrde
         else if (request.SplitBillId.HasValue)
             throw new InvalidOperationException("Split bill not found.");
 
-        if (request.AmountTzs > order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs - order.CashInTransitTzs ||
+        var credits = await BarDebtorCredits.LoadAsync(_db, order.BusinessUnitId, ct);
+        decimal reservedCredit = credits.Values.Where(c => c.OrderId == order.Id).Sum(c => c.Remaining);
+        if (request.DebtorCreditId.HasValue)
+        {
+            if (!credits.TryGetValue(request.DebtorCreditId.Value, out var credit) || credit.OrderId != order.Id ||
+                request.AmountTzs > credit.Remaining) throw new InvalidOperationException("Invalid debtor payment.");
+            reservedCredit -= credit.Remaining;
+        }
+        if (request.AmountTzs > order.TotalAmountTzs - order.DiscountTzs - order.PaidAmountTzs - order.CashInTransitTzs - reservedCredit ||
             request.AmountTzs != decimal.Round(request.AmountTzs, 2))
             throw new InvalidOperationException("Check the amount. Payment cannot exceed the remaining bill.");
 
@@ -1780,6 +1823,8 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
         var items = order.Items.Where(i => i.BarStationTicketId == ticket.Id && !i.IsVoided).ToList();
 
         if (items.Count == 0) throw new InvalidOperationException("No items to issue.");
+        await BarStationStockHelper.ValidateOrderAvailabilityAsync(_db, order.BusinessUnitId,
+            items.Where(i => !i.OfflineStockDeducted).ToList(), ct);
         // Kitchen tickets are made-to-order. Food and kitchen items are never
         // decremented from beverage inventory, even if a station is configured
         // to track stock accidentally. Stock deduction is limited to beverage
@@ -1846,40 +1891,49 @@ public class IssueStationTicketCommandHandler : IRequestHandler<IssueStationTick
 internal static class BarStationStockHelper
 {
     public static async Task ValidateOrderAvailabilityAsync(
-        IMagiqueDbContext db, List<BarOrderItem> items, CancellationToken ct)
+        IMagiqueDbContext db, Guid unit, List<BarOrderItem> items, CancellationToken ct)
     {
-        foreach (var group in items.Where(i => i.BarProductId.HasValue)
-                     .GroupBy(i => new { ProductId = i.BarProductId!.Value, StationId = i.BarStationId!.Value }))
+        bool emergency = await BarStockPolicy.OverrideUntilAsync(db, unit, ct) is not null;
+        var needs = new Dictionary<(Guid Product, Guid Station), decimal>();
+        foreach (var item in items)
         {
-            var product = await db.BarProducts.AsNoTracking().SingleAsync(p => p.Id == group.Key.ProductId, ct);
-            if (product.TrackingMode == BarProductTrackingMode.PortionOrService)
+            if (!item.BarStationId.HasValue) throw new InvalidOperationException("Counter is required.");
+            if (item.BarProductId.HasValue)
+            {
+                var p = await db.BarProducts.AsNoTracking().SingleAsync(p => p.Id == item.BarProductId && p.BusinessUnitId == unit, ct);
+                if (p.UnitType.Equals("SERVICE", StringComparison.OrdinalIgnoreCase) &&
+                    !await BarStockPolicy.ServiceAvailableAsync(db, unit, p.Id, ct))
+                    throw new InvalidOperationException($"Imeisha: {p.Name}.");
+            }
+            foreach (var need in await BarTerminalStock.NeedsAsync(db, item, ct))
+            {
+                var key = (need.Product, item.BarStationId.Value);
+                needs[key] = needs.GetValueOrDefault(key) + need.Units;
+            }
+        }
+        foreach (var (key, required) in needs)
+        {
+            var product = await db.BarProducts.AsNoTracking().SingleAsync(p => p.Id == key.Product && p.BusinessUnitId == unit, ct);
+            if (product.TrackingMode == BarProductTrackingMode.PortionOrService || BarStockPolicy.IsSource(product.Category))
             {
                 var batches = await db.KitchenBatches.AsNoTracking()
-                    .Where(b => b.BusinessUnitId == product.BusinessUnitId && b.BarProductId == product.Id)
+                    .Where(b => b.BusinessUnitId == unit && b.BarProductId == product.Id)
                     .Select(b => b.RemainingPortions - b.ReservedPortions).ToListAsync(ct);
-                var reservedPortions = await db.KitchenBatches.AsNoTracking()
-                    .Where(b => b.BusinessUnitId == product.BusinessUnitId && b.BarProductId == product.Id)
+                if (batches.Count == 0 && product.UnitType.Equals("SERVICE", StringComparison.OrdinalIgnoreCase)) continue;
+                var reserved = await db.KitchenBatches.AsNoTracking().Where(b => b.BusinessUnitId == unit && b.BarProductId == product.Id)
                     .SumAsync(b => b.ReservedPortions, ct);
-                if (reservedPortions > 0 && batches.Sum() < group.Sum(i => i.Quantity))
-                    throw new InvalidOperationException($"Sahani za {product.Name} hazitoshi.");
+                if (!BarStockPolicy.CanSell(batches.Sum() + reserved, reserved, required, emergency))
+                    throw new InvalidOperationException($"Hakuna stoo ya kutosha: {product.Name}.");
                 continue;
             }
-            var balance = await db.StationStockBalances.AsNoTracking().FirstOrDefaultAsync(
-                b => b.BarStationId == group.Key.StationId && b.BarProductId == product.Id, ct);
-            bool hasOtherBalances = balance == null && await db.StationStockBalances.AsNoTracking()
-                .AnyAsync(b => b.BarProductId == product.Id, ct);
-            int sealedUnits = balance?.SealedUnits ?? (hasOtherBalances ? 0 : product.FrontBarUnits);
-            decimal open = balance?.OpenFraction ?? (!hasOtherBalances && product.VolumeMl > 0
-                ? (decimal)product.FrontBarOpenMl / product.VolumeMl : 0m);
-            int whole = group.Where(i => i.SaleMode is not (BarOrderItemSaleMode.SingleTot or BarOrderItemSaleMode.DoubleTot))
-                .Sum(i => i.Quantity);
-            decimal tots = group.Sum(i => i.SaleMode == BarOrderItemSaleMode.SingleTot ? i.Quantity
-                : i.SaleMode == BarOrderItemSaleMode.DoubleTot ? 2 * i.Quantity : 0);
-            // Protect units allocated to offline devices. Unallocated shortages may be sold.
-            if ((balance?.ReservedUnits ?? 0) > 0 &&
-                (whole > sealedUnits - (balance?.ReservedUnits ?? 0) ||
-                 sealedUnits + open - (balance?.ReservedUnits ?? 0) - whole < tots / Math.Max(1, product.TotsPerBottle)))
-                throw new InvalidOperationException($"Stock haitoshi kwa {product.Name} kwenye kaunta.");
+            var balance = await db.StationStockBalances.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.BarStationId == key.Station && b.BarProductId == product.Id, ct);
+            bool other = balance == null && await db.StationStockBalances.AnyAsync(b => b.BarProductId == product.Id, ct);
+            decimal available = balance != null ? balance.SealedUnits + balance.OpenFraction - balance.ReservedUnits
+                : other ? 0m : product.FrontBarUnits + (product.VolumeMl > 0 ? (decimal)product.FrontBarOpenMl / product.VolumeMl : 0m);
+            // Never consume stock reserved for an offline terminal, even in emergency mode.
+            if (!BarStockPolicy.CanSell(available + (balance?.ReservedUnits ?? 0), balance?.ReservedUnits ?? 0, required, emergency))
+                throw new InvalidOperationException($"Hakuna stoo ya kutosha: {product.Name}.");
         }
     }
 
@@ -1911,7 +1965,15 @@ internal static class BarStationStockHelper
         else if (item.BarProductId.HasValue)
         {
             var prod = await db.BarProducts.FirstOrDefaultAsync(p => p.Id == item.BarProductId.Value, ct);
-            if (prod != null && IsKitchenFood(prod))
+            if (prod != null && BarStockPolicy.IsSource(prod.Category))
+                throw new InvalidOperationException("Stock material cannot be sold directly.");
+            if (prod != null && await BarStockPolicy.LinkAsync(db, prod.BusinessUnitId, prod.Id, ct) is { } link)
+            {
+                var source = await db.BarProducts.SingleAsync(p => p.Id == link.SourceId && p.BusinessUnitId == prod.BusinessUnitId, ct);
+                await KitchenPortionStock.DeductAsync(db, source, item, ct, checked(item.Quantity * link.UnitsPerSale));
+                return;
+            }
+            if (prod != null && (prod.TrackingMode == BarProductTrackingMode.PortionOrService || IsKitchenFood(prod)))
             {
                 await KitchenPortionStock.DeductAsync(db, prod, item, ct);
                 return;
@@ -1949,7 +2011,12 @@ internal static class BarStationStockHelper
         else if (item.BarProductId.HasValue)
         {
             var prod = await db.BarProducts.FirstOrDefaultAsync(p => p.Id == item.BarProductId.Value, ct);
-            if (prod != null && IsKitchenFood(prod))
+            if (await db.KitchenPortionAllocations.AnyAsync(a => a.OrderItemId == item.Id, ct))
+            {
+                await KitchenPortionStock.RestoreAsync(db, item.Id, ct);
+                return;
+            }
+            if (prod != null && (prod.TrackingMode == BarProductTrackingMode.PortionOrService || IsKitchenFood(prod)))
             {
                 await KitchenPortionStock.RestoreAsync(db, item.Id, ct);
                 return;
@@ -2949,6 +3016,7 @@ public class QuickCounterSaleCommandHandler : IRequestHandler<QuickCounterSaleCo
         if (orderItems.Count != request.Items.Count || orderItems.Any(item => item.UnitPriceTzs <= 0))
             throw new InvalidOperationException("Check each item and selling price before taking payment.");
 
+        await BarStationStockHelper.ValidateOrderAvailabilityAsync(_db, station.BusinessUnitId, orderItems, ct);
         if (station.StationType is BarStationType.Kitchen or BarStationType.Chipsi)
         {
             foreach (var item in orderItems)

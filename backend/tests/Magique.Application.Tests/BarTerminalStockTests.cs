@@ -27,7 +27,7 @@ public class BarTerminalStockTests
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
-    public async Task OfflineDeficitDebitsOnlyOnce(int allocated)
+    public async Task OfflineRejectsInsufficientAllocation(int allocated)
     {
         await using var db = Database();
         var unit = Guid.NewGuid();
@@ -43,12 +43,33 @@ public class BarTerminalStockTests
         await db.SaveChangesAsync();
         var line = new BarOrderItem { BarProductId = product.Id, BarStationId = station,
             Quantity = 5, SaleMode = BarOrderItemSaleMode.WholeUnit };
-        for (int i = 0; i < 2; i++)
-            await BarTerminalStock.ConsumeAsync(db, unit, "A", line, "SALE", Guid.NewGuid(), default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            BarTerminalStock.ConsumeAsync(db, unit, "A", line, "SALE", Guid.NewGuid(), default));
+        Assert.Equal(allocated, balance.SealedUnits);
+        Assert.Empty(db.BarStockMovements);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1, false, false)]
+    [InlineData(0, 0, 1, true, true)]
+    [InlineData(3, 2, 2, true, false)]
+    [InlineData(3, 2, 1, false, true)]
+    public void StockPolicyProtectsReservedStock(int total, int reserved, int required, bool emergency, bool expected)
+        => Assert.Equal(expected, BarStockPolicy.CanSell(total, reserved, required, emergency));
+
+    [Fact]
+    public async Task MenuUsesConfiguredMeasuredSource()
+    {
+        await using var db = Database();
+        var unit = Guid.NewGuid();
+        var source = new BarProduct { BusinessUnitId = unit, Name = "Mbuzi", Category = "Malighafi", UnitType = "G" };
+        var menu = new BarProduct { BusinessUnitId = unit, Name = "Mbuzi Choma", TrackingMode = BarProductTrackingMode.PortionOrService };
+        db.BarProducts.AddRange(source, menu);
+        db.SystemSettings.Add(new SystemSetting { BusinessUnitId = unit, Key = "bar.kitchen.link." + menu.Id,
+            Value = System.Text.Json.JsonSerializer.Serialize(new BarStockPolicy.SourceLink(source.Id, 250)) });
         await db.SaveChangesAsync();
-        Assert.Equal(allocated - 5, balance.SealedUnits);
-        Assert.Equal(0m, balance.ReservedUnits);
-        Assert.Single(db.BarStockMovements);
+        var needs = await BarTerminalStock.NeedsAsync(db, new BarOrderItem { BarProductId = menu.Id, Quantity = 2 }, default);
+        Assert.Equal((source.Id, 500m), Assert.Single(needs));
     }
 
     private static MagiqueDbContext Database(string? name = null) => new(new DbContextOptionsBuilder<MagiqueDbContext>()

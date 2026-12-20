@@ -12,11 +12,23 @@ public static class BarTerminalStock
     {
         if (item.OfflineStockDeducted) return;
         var needs = await NeedsAsync(db, item, ct);
-        foreach (var need in needs)
+        foreach (var need in needs.GroupBy(n => n.Product).Select(g => (Product: g.Key, Units: g.Sum(n => n.Units))))
         {
             var allocations = await db.BarTerminalStockAllocations.Where(a => a.BusinessUnitId == unit &&
                 a.DeviceId == device && a.BarProductId == need.Product && a.RemainingUnits > 0)
                 .OrderBy(a => a.Id).ToListAsync(ct);
+            decimal eligible = 0;
+            foreach (var allocation in allocations)
+            {
+                if (allocation.StationStockBalanceId.HasValue)
+                {
+                    var balance = await db.StationStockBalances.SingleAsync(b => b.Id == allocation.StationStockBalanceId, ct);
+                    if (balance.BarStationId == item.BarStationId) eligible += allocation.RemainingUnits;
+                }
+                else if (allocation.KitchenBatchId.HasValue) eligible += allocation.RemainingUnits;
+            }
+            if (eligible < need.Units)
+                throw new InvalidOperationException("Stock ya POS hii haitoshi. Unganisha POS na ongeza mgawanyo wa stock.");
             decimal remaining = need.Units;
             foreach (var allocation in allocations)
             {
@@ -66,8 +78,14 @@ public static class BarTerminalStock
         else if (item.BarProductId.HasValue)
         {
             var p = await db.BarProducts.SingleAsync(p => p.Id == item.BarProductId, ct);
+            if (BarStockPolicy.IsSource(p.Category)) throw new InvalidOperationException("Stock material cannot be sold directly.");
+            if (await BarStockPolicy.LinkAsync(db, p.BusinessUnitId, p.Id, ct) is { } link)
+            {
+                needs.Add((link.SourceId, checked(item.Quantity * link.UnitsPerSale)));
+                return needs;
+            }
             if (p.TrackingMode == BarProductTrackingMode.PortionOrService &&
-                !await db.KitchenBatches.AnyAsync(b => b.BarProductId == p.Id, ct)) return needs;
+                p.UnitType.Equals("SERVICE", StringComparison.OrdinalIgnoreCase)) return needs;
             var tots = item.SaleMode == BarOrderItemSaleMode.SingleTot ? 1 : item.SaleMode == BarOrderItemSaleMode.DoubleTot ? 2 : 0;
             needs.Add((p.Id, tots == 0 ? item.Quantity :
                 Math.Round((decimal)tots * item.Quantity / Math.Max(1, p.TotsPerBottle), 4, MidpointRounding.AwayFromZero)));

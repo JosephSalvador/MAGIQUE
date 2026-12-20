@@ -150,6 +150,8 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
             b.HasOne<StationStockBalance>().WithMany().HasForeignKey(x => x.StationStockBalanceId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<KitchenBatch>().WithMany().HasForeignKey(x => x.KitchenBatchId).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<StationStockBalance>().Property(x => x.SealedUnits).IsConcurrencyToken();
+        modelBuilder.Entity<StationStockBalance>().Property(x => x.OpenFraction).IsConcurrencyToken();
         modelBuilder.Entity<StationStockBalance>().Property(x => x.ReservedUnits).HasPrecision(18, 4).IsConcurrencyToken();
         modelBuilder.Entity<KitchenBatch>().Property(x => x.ReservedPortions).IsConcurrencyToken();
         modelBuilder.Entity<BarSplitBill>(b =>

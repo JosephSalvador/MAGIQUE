@@ -2672,6 +2672,26 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> measuredStock(String unit, Map<String, dynamic> body) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/measured-stock/$unit'), headers: _headers(), body: jsonEncode(body)));
+      if (response.statusCode == 200) return {'success': true};
+      return {'success': false, 'error': _extractError(response, 'Stock update failed.')};
+    } catch (_) { return {'success': false, 'error': 'Connection required.'}; }
+  }
+
+  static Future<Map<String, dynamic>> setBarStockEmergency(String unit, bool enabled, String pin) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/stock-emergency/$unit'),
+        headers: _headers(), body: jsonEncode({'enabled': enabled, 'pin': pin}),
+      ));
+      if (response.statusCode == 200) return {'success': true, 'data': jsonDecode(response.body)};
+      return {'success': false, 'error': _extractError(response, 'Could not change emergency mode.')};
+    } catch (_) { return {'success': false, 'error': 'Connection required.'}; }
+  }
+
   static Future<Map<String, dynamic>> createBarOrder({
     String? businessUnitId,
     String? venueTableId,
@@ -2682,7 +2702,11 @@ class ApiService {
     String? barGuestProfileId,
   }) async {
     final allocationUnit = businessUnitId ?? BarOfflineTill.instance.localUnit ?? '';
-    if (BarOfflineTill.instance.localMode || await BarOfflineTill.instance.hasStockAllocation(allocationUnit)) {
+    final cached = await BarOfflineTill.instance.cachedWorkspace(allocationUnit);
+    final emergencyUntil = DateTime.tryParse(cached?['stockOverrideUntilUtc']?.toString() ?? '');
+    final onlineEmergency = !BarOfflineTill.instance.localMode &&
+        (emergencyUntil?.isAfter(DateTime.now().toUtc()) ?? false);
+    if (BarOfflineTill.instance.localMode || (!onlineEmergency && await BarOfflineTill.instance.hasStockAllocation(allocationUnit))) {
       try {
         final data = await BarOfflineTill.instance.localOrder(
           unit: businessUnitId ?? BarOfflineTill.instance.localUnit ?? '',

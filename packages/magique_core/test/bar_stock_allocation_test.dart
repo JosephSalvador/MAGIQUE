@@ -15,9 +15,9 @@ void main() {
     operation: 'TabOrder', occurredUtc: DateTime.utc(2026), acknowledged: acknowledged,
     payload: {'unit': 'venue', 'localOrder': {'items': [line(3)]}});
 
-  test('till permits a deficit with missing or exhausted allocation', () {
+  test('till blocks a deficit with missing or exhausted allocation', () {
     for (final n in [0, 2]) {
-      BarStockAllocation.validate(allocation(n), workspace, [], 'venue', [line(5)], allowDeficit: true);
+      expect(() => BarStockAllocation.validate(allocation(n), workspace, [], 'venue', [line(5)]), throwsStateError);
     }
   });
   test('a terminal cannot use another terminal allocation or another counter', () {
@@ -33,6 +33,16 @@ void main() {
   });
   test('new snapshot does not deduct a synced sale twice even if acknowledgement was lost', () {
     BarStockAllocation.validate(allocation(1, applied: ['sale-1']), workspace, [sale()], 'venue', [line(1)]);
+  });
+  test('mapped menu items consume the shared kitchen material allocation', () {
+    final mapped = <String, dynamic>{'products': [
+      {'id': 'half', 'name': 'Half chicken', 'trackingMode': 'PortionOrService', 'kitchenSourceId': 'chicken', 'kitchenUnitsPerSale': 2},
+      {'id': 'chicken', 'name': 'Chicken quarters', 'trackingMode': 'CrateAndUnit'},
+    ]};
+    final stock = <String, dynamic>{'allocations': [{'productId': 'chicken', 'stationId': null, 'units': 3}]};
+    final item = {'barProductId': 'half', 'barStationId': 'kitchen', 'quantity': 2, 'saleMode': 'Portion'};
+    expect(() => BarStockAllocation.validate(stock, mapped, [], 'venue', [item]), throwsStateError);
+    BarStockAllocation.validate(stock, mapped, [], 'venue', [{...item, 'quantity': 1}]);
   });
   test('tracked kitchen portions require a device allocation', () {
     expect(() => BarStockAllocation.validate(allocation(4), workspace, [], 'venue', [

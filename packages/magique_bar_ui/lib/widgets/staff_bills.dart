@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import '../bar_ui_kit.dart';
+import 'settlement_tools.dart';
 import 'package:magique_hardware/services/bar_bill.dart';
 
 typedef _Bill = Map<String, dynamic>;
@@ -91,6 +92,7 @@ class StaffBills extends StatefulWidget {
 class _StaffBillsState extends State<StaffBills> {
   List<_Bill> rows = [];
   List<_Bill> history = [];
+  List<_Bill> staff = [];
   bool busy = false;
   String? error;
   Timer? timer;
@@ -133,6 +135,7 @@ class _StaffBillsState extends State<StaffBills> {
       error = res['error'];
       rows = (res['bills'] as List? ?? []).cast<_Bill>();
       history = (res['history'] as List? ?? []).cast<_Bill>();
+      staff = (res['staff'] as List? ?? []).cast<_Bill>();
     });
   }
 
@@ -420,45 +423,7 @@ class _StaffBillsState extends State<StaffBills> {
     final sorted = groups.values.toList()
       ..sort((a, b) => sum(b, 'due').compareTo(sum(a, 'due')));
     if (widget.cashier) {
-      final visible = sorted.where((list) => list.any((b) =>
-        "${b['waiter']} ${b['table']} ${b['number']}".toLowerCase().contains(filter))).toList();
-      final chosen = visible.where((l) => l.first['staff'] == selectedStaff).firstOrNull ??
-          visible.firstOrNull;
-      final staffList = Column(children: [
-        TextField(onChanged: (v) => setState(() => filter = v.trim().toLowerCase()),
-          decoration: InputDecoration(hintText: sw ? 'Tafuta mfanyakazi' : 'Search staff')),
-        for (final list in visible)
-          ListTile(selected: identical(list, chosen), title: Text(list.first['waiter'] ?? 'POS'),
-            subtitle: Text(money(sum(list, 'due'))),
-            onTap: () => setState(() => selectedStaff = list.first['staff'])),
-      ]);
-      final bills = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextButton.icon(onPressed: () async {
-          await StaffBills.manageSigned(context, widget.venue, sw, widget.refresh);
-          await load();
-        }, icon: const Icon(Icons.draw_outlined), label: Text(sw ? 'Saini Bili' : 'Sign Bill')),
-        if (chosen == null) Text(error ?? (sw ? 'Hakuna bili' : 'No bills')),
-        if (chosen != null) ...[
-          Text(chosen.first['waiter'] ?? 'POS', style: Theme.of(context).textTheme.titleLarge),
-          for (final b in chosen)
-            ListTile(title: Text("${b['number']} · ${b['table']}"),
-              onTap: widget.onOpenBill == null ? null : () => widget.onOpenBill!(b['id'] as String),
-              subtitle: Text("${money(b['due'])}${b['signed'] == true ? (sw ? ' · Imesainiwa' : ' · Signed') : ''}"),
-              trailing: TextButton(onPressed: b['due'] > 0 ? () => choose([b], b['id']) : null,
-                child: Text(sw ? 'Lipa' : 'Pay'))),
-          TextButton(onPressed: () => choose(chosen), child: Text(sw ? 'Lipa zilizochaguliwa' : 'Pay selected')),
-          for (final b in history.where((b) => b['staff'] == chosen.first['staff']))
-            ListTile(title: Text("${b['number']} · ${b['table']}"),
-              subtitle: Text("${money(b['paid'])} · ${sw ? 'Imelipwa' : 'Paid'}")),
-        ],
-      ]);
-      return Card(child: Padding(padding: const EdgeInsets.all(12), child: LayoutBuilder(
-        builder: (context, c) => c.maxWidth < 560
-          ? Column(children: [staffList, bills])
-          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 2, child: staffList), const VerticalDivider(),
-              Expanded(flex: 3, child: bills),
-            ]))));
+      return QuickSettlement(venue: widget.venue, sw: sw, bills: rows, staff: staff, refresh: () { load(); widget.refresh(); });
     }
     return Card(
         child: ExpansionTile(

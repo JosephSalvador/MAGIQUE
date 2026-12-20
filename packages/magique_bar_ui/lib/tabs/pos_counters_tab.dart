@@ -411,6 +411,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
     }
 
     final products = widget.snapshot.products.where((p) {
+      if (p.isStockMaterial) return false;
       // Keep sold-out items out of the selling catalog entirely. The stock
       // guard below still protects the cart if stock changes after loading.
       if (_selectedCategory != null && _selectedCategory != 'All' && p.category != _selectedCategory) {
@@ -620,6 +621,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
                 itemCount: products.length,
                 itemBuilder: (ctx, i) => PosProductTile(
                   product: products[i],
+                  emergencyEnabled: widget.snapshot.stockOverrideUntilUtc?.isAfter(DateTime.now().toUtc()) ?? false,
                   darkMode: widget.darkMode,
                   isSwahili: sw,
                   inCartQuantity: _inCartQuantityFor(products[i].id),
@@ -841,7 +843,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
     final counters = widget.snapshot.stations;
     final selected = counters.any((s) => s.id == _quickStation) ? _quickStation : null;
     final ranked = widget.snapshot.products
-        .where((p) => !p.isOutOfStock)
+        .where((p) => !p.isStockMaterial && !p.isOutOfStock)
         .where((p) => selected == null || p.defaultStationId == selected)
         .toList()
       ..sort((a, b) {

@@ -1,3 +1,5 @@
+import 'package:magique_bar_ui/widgets/measured_stock_control.dart';
+import 'package:magique_bar_ui/widgets/stock_emergency_control.dart';
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -354,6 +356,14 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_isManagerOrStore)
+            MeasuredStockControl(snapshot: _snapshot, sw: sw, refresh: _loadWorkspace),
+          StockEmergencyControl(unit: resolvedBusinessUnitId, until: _snapshot.stockOverrideUntilUtc,
+            canManage: widget.state.currentRole == UserRole.barOperationsManager ||
+              widget.state.currentRole == UserRole.barSupervisor ||
+              widget.state.currentRole == UserRole.managingDirector ||
+              widget.state.currentRole == UserRole.systemAdministrator || widget.state.currentPersona.isGroupOwner,
+            sw: sw, offline: false, refresh: _loadWorkspace),
           ModulePageHeader(
             title: _activeTitle(s),
             actions: [

@@ -40,14 +40,36 @@ class BarBill {
       ]),
       footer: (context) => pw.Align(alignment: pw.Alignment.centerRight,
         child: pw.Text('${context.pageNumber} / ${context.pagesCount}', style: const pw.TextStyle(fontSize: 8))),
-      build: (_) => [pw.TableHelper.fromTextArray(headers: headers, data: rows,
+      build: (_) => thermal ? [
+        for (final row in rows) pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(vertical: 3),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            for (var i = 0; i < row.length && i < headers.length; i++)
+              if (row[i].isNotEmpty) pw.Text('${headers[i]}  ${row[i]}',
+                style: pw.TextStyle(fontSize: i == row.length - 1 ? 10 : 9,
+                  fontWeight: i == row.length - 1 ? pw.FontWeight.bold : pw.FontWeight.normal)),
+            pw.Divider(thickness: 0.4),
+          ])),
+      ] : [pw.TableHelper.fromTextArray(headers: headers, data: rows,
         headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-        cellStyle: pw.TextStyle(fontSize: thermal ? 7 : 9),
-        headerStyle: pw.TextStyle(fontSize: thermal ? 7 : 9, fontWeight: pw.FontWeight.bold))],
+        cellStyle: const pw.TextStyle(fontSize: 9),
+        headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))],
     ));
     final bytes = await doc.save();
     if (thermal) {
-      await Printing.layoutPdf(name: name, format: paper, onLayout: (_) => bytes);
+      final config = await WorkstationHardwareStore.instance.load();
+      final route = config.printRoutes['customerBill'];
+      if (windows && (route != null || config.receiptPrinterName.isNotEmpty)) {
+        final devices = await printers();
+        final printer = route != null
+            ? devices.where((p) => p.url == route).firstOrNull
+            : devices.where((p) => p.name == config.receiptPrinterName || p.url == config.receiptTarget).firstOrNull;
+        if (printer == null || !printer.isAvailable) throw StateError('Receipt printer unavailable.');
+        if (!await Printing.directPrintPdf(printer: printer, name: name, format: paper,
+            dynamicLayout: false, onLayout: (_) => bytes)) throw StateError('Printer rejected report.');
+      } else {
+        await Printing.layoutPdf(name: name, format: paper, onLayout: (_) => bytes);
+      }
     } else if (BarBill.windows || kIsWeb) {
       await downloadReport(bytes, '$name.pdf', 'application/pdf');
     } else {

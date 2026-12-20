@@ -1,3 +1,6 @@
+import 'package:magique_bar_ui/widgets/settlement_tools.dart';
+import 'package:magique_bar_ui/widgets/measured_stock_control.dart';
+import 'package:magique_bar_ui/widgets/stock_emergency_control.dart';
 import 'dart:async';
 import 'package:magique_bar_ui/widgets/staff_bills.dart';
 import 'package:magique_bar_ui/widgets/pos_reports.dart';
@@ -36,7 +39,7 @@ class _PosShellState extends State<PosShell> {
   bool _isOfflineFallback = false;
   String? _connectionIssue;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
-  ShiftAuditMode _shiftMode = ShiftAuditMode.close;
+  ShiftAuditMode _shiftMode = ShiftAuditMode.open;
   Timer? _idleTimer;
   bool _downloadingConfiguration = false;
   Timer? _workspaceSyncTimer;
@@ -48,7 +51,7 @@ class _PosShellState extends State<PosShell> {
 
   bool get _canManageShift {
     final role = widget.state.currentRole;
-    return _canManageBarOperations || role == UserRole.mainStoreManager;
+    return _canManageBarOperations || role == UserRole.mainStoreManager || role == UserRole.barCashier;
   }
 
   bool get _canQuickRegisterStaff =>
@@ -808,6 +811,7 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
+          RoleSummaryReport(unit: _snapshot.businessUnitId, sw: sw),
           if (_canManageBarOperations && role != UserRole.mainStoreManager)
             PosReports(snapshot: _snapshot, sw: sw, stock: false),
           if (_canManageBarOperations && role != UserRole.mainStoreManager)
@@ -978,6 +982,16 @@ class _PosShellState extends State<PosShell> {
         children: [
           if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
             CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
+          if (_canManageBarOperations)
+            MeasuredStockControl(snapshot: _snapshot, sw: sw, refresh: () => _loadWorkspace()),
+          if (!_canManageBarOperations && (role == UserRole.kitchenChef || role == UserRole.barCashier))
+            MeasuredStockControl(snapshot: _snapshot, sw: sw, serviceOnly: true, refresh: () => _loadWorkspace()),
+          StockEmergencyControl(unit: _snapshot.businessUnitId, until: _snapshot.stockOverrideUntilUtc,
+            canManage: role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
+              role == UserRole.managingDirector || role == UserRole.systemAdministrator ||
+              widget.state.currentPersona.isGroupOwner,
+            sw: sw, offline: _isOfflineFallback || BarOfflineTill.instance.localMode,
+            refresh: () => _loadWorkspace()),
           AppUpdateBanner(
             appId: 'magique-pos',
             isSwahili: sw,

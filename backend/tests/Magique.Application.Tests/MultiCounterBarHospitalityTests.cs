@@ -114,6 +114,9 @@ public class MultiCounterBarHospitalityTests
         await db.VenueZones.AddRangeAsync(mainZone, vipZone);
         await db.VenueTables.AddRangeAsync(mainTable, vipTable);
         await db.BarProducts.AddRangeAsync(kili, hennessy, kuku, shisha);
+        await db.KitchenBatches.AddRangeAsync(
+            new KitchenBatch { BusinessUnitId = bu.Id, BarProductId = kuku.Id, ProducedPortions = 100, RemainingPortions = 100 },
+            new KitchenBatch { BusinessUnitId = bu.Id, BarProductId = shisha.Id, ProducedPortions = 100, RemainingPortions = 100 });
         await db.StationStockBalances.AddRangeAsync(
             new StationStockBalance { BusinessUnitId = bu.Id, BarStationId = stnBeer.Id, BarProductId = kili.Id, SealedUnits = 24, MinReorderPoint = 12 },
             new StationStockBalance { BusinessUnitId = bu.Id, BarStationId = stnSpirits.Id, BarProductId = hennessy.Id, SealedUnits = 4, OpenFraction = 0.50m, MinReorderPoint = 2 }
