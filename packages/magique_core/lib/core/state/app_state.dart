@@ -1179,7 +1179,6 @@ class AppState extends ChangeNotifier {
   }
 
   void _applyLiveUsers(List<Map<String, dynamic>> liveUsers) {
-  if (liveUsers != null) {
     employees
       ..clear()
       ..addAll(liveUsers.map((u) {
@@ -1239,8 +1238,6 @@ class AppState extends ChangeNotifier {
           officeLocation: u['officeLocation']?.toString(),
         );
       }));
-  }
-
   }
 
   /// Refresh the staff cache using the current authenticated session.
