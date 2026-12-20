@@ -102,7 +102,7 @@ class _PosShellState extends State<PosShell> {
     if (widget.state.currentRole == UserRole.barCashier ||
         dept.contains('cashier') ||
         dept.contains('keshia')) {
-      return 1; // Cashier
+      return 0; // Cashier is the first tab
     }
     if (widget.state.currentRole == UserRole.frontBarBartender) {
       return 1; // Bartender tabs: [order, queue, stock] -> Queue is index 1
@@ -512,7 +512,7 @@ class _PosShellState extends State<PosShell> {
         dept.contains('kitchen') ||
         dept.contains('jikoni') ||
         dept.contains('cook');
-    final isManagerOrSupervisor = _canManageShift;
+    final isManagerOrSupervisor = _canManageBarOperations;
 
     final canAccessOrder = role != UserRole.mainStoreManager && (isManagerOrSupervisor ||
         isBartender ||
