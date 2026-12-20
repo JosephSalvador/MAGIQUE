@@ -32,6 +32,12 @@ class BarOfflineTill {
   BarOfflineTill({this.storage = const FlutterSecureStorage()});
   static final instance = BarOfflineTill();
   bool localMode = false;
+  bool floorBusy = false;
+  final Map<String, Map<String, dynamic>> _floorWorkspaces = {};
+  Map<String, dynamic>? instantWorkspace(String unit) {
+    final raw = _floorWorkspaces[unit];
+    return raw == null ? null : terminalFloor(raw, floorCode, DateTime.now().toUtc());
+  }
   String? floorCode;
   String? floorUnit;
   Future<bool> ownsTable(String id) async {
@@ -145,10 +151,18 @@ class BarOfflineTill {
 
   Future<Map<String, dynamic>?> cachedWorkspace(String unit) async {
     if (kIsWeb) return null;
+    final cached = _floorWorkspaces[unit] ??
+        jsonDecode(await storage.read(key: 'bar_workspace_$unit') ?? '{}') as Map<String, dynamic>;
+    if (cached.isNotEmpty) {
+      _floorWorkspaces[unit] = cached;
+      return terminalFloor(BarLocalWorkspace.project(cached, await entries(), unit),
+          floorUnit == unit ? floorCode : null, DateTime.now().toUtc());
+    }
     final context = (await contexts()).where((c) => c['unit'] == unit).firstOrNull;
     if (context == null) return null;
     final base = await catalog(unit, context['station'] as String);
     if (base.isEmpty) return null;
+    _floorWorkspaces[unit] = base;
     final projected = BarLocalWorkspace.project(base, await entries(), unit);
     return terminalFloor(projected, floorUnit == unit ? floorCode : null, DateTime.now().toUtc());
   }
@@ -172,7 +186,7 @@ class BarOfflineTill {
     }
     final workspace = await cachedWorkspace(unit);
     if (workspace == null) throw StateError('No cached workspace.');
-    if (tableId != null && (localMode || !ApiService.hasActiveSession) &&
+    if (tableId != null &&
         (floorUnit != unit || !assignedTables(workspace, floorCode, DateTime.now().toUtc()).contains(tableId))) {
       throw StateError('Meza hii haijapangiwa POS hii. / Table unavailable on this POS.');
     }
@@ -497,11 +511,39 @@ class BarOfflineTill {
   Duration _refreshDelay = Duration.zero;
 
   /// Refresh only tills already enrolled for this business unit.
+  Future<Map<String,dynamic>> acceptFloor(String unit, Map<String,dynamic> workspace) async {
+    await journal();
+    return _serial(() async {
+      // Preserve a table being edited and any unsynchronized sale on this device.
+      if (floorBusy || (await entries()).any((e) => !e.acknowledged)) {
+        final old = _floorWorkspaces[unit];
+        return terminalFloor(old ?? workspace, floorCode, DateTime.now().toUtc());
+      }
+      await refreshCatalogs(unit, workspace);
+      final plan = workspace['tablePlan'];
+      final owned = plan is Map && plan['assignments'] is Map ? plan['assignments'][floorCode] : null;
+      final pending = plan is Map ? plan['pending'] : null;
+      final releases = owned is List && pending is Map
+          ? owned.whereType<String>().where(pending.containsKey).toList() : <String>[];
+      if (releases.isNotEmpty && floorCode != null) {
+        final next = await ApiService.releaseFloorTables(unit, floorCode!,
+            (plan['revision'] as num).toInt(), releases);
+        if (next != null) {
+          workspace = {...workspace, 'tablePlan': next};
+          await refreshCatalogs(unit, workspace);
+        }
+      }
+      return terminalFloor(workspace, floorCode, DateTime.now().toUtc());
+    });
+  }
+
   Future<void> refreshCatalogs(String unit, Map<String, dynamic> workspace) async {
     if (kIsWeb) return;
     final encoded = jsonEncode(workspace);
+    _floorWorkspaces[unit] = workspace;
     final digest = sha256.convert(utf8.encode(encoded)).toString();
     if (_catalogHashes[unit] == digest) return;
+    await storage.write(key: 'bar_workspace_$unit', value: encoded);
     final tills = await contexts();
     for (final till in tills.where((t) => t['unit'] == unit)) {
       await storage.write(key: 'bar_catalog_${unit}_${till['station']}', value: encoded);

@@ -1,3 +1,4 @@
+import '../services/bar_offline_till.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -1656,6 +1657,10 @@ class AppState extends ChangeNotifier {
         ? cfg['terminalCode'].toString().trim()
         : 'POS-BAR-01';
     _posBusinessUnitId = cfg['businessUnitId']?.toString();
+    final till = BarOfflineTill.instance;
+    till.floorCode = _posTerminalProvisioned ? _posTerminalCode : null;
+    till.floorUnit = _posBusinessUnitId;
+    if (_posBusinessUnitId != null) await till.cachedWorkspace(_posBusinessUnitId!);
     _posIdleTimeoutSeconds = LocalFirstStorageService.sanitizePosIdleTimeout(
       cfg['idleTimeoutSeconds'] is int ? cfg['idleTimeoutSeconds'] as int : null,
     );
@@ -1730,6 +1735,8 @@ class AppState extends ChangeNotifier {
     } else if (_posBusinessUnitId == null && selectedBusinessUnitId != null) {
       _posBusinessUnitId = selectedBusinessUnitId;
     }
+    BarOfflineTill.instance.floorCode = _posTerminalCode;
+    BarOfflineTill.instance.floorUnit = _posBusinessUnitId;
     await LocalFirstStorageService.savePosTerminalConfig(
       provisioned: true,
       terminalCode: _posTerminalCode,

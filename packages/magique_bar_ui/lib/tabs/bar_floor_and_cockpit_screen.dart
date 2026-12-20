@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_ui/magique_ui.dart';
@@ -80,6 +81,12 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     _selectedTableLabel = widget.isSwahili ? 'Kaunta' : 'Bar Counter';
   }
 
+  @override
+  void dispose() {
+    BarOfflineTill.instance.floorBusy = false;
+    super.dispose();
+  }
+
   String? _selectedOrderId;
   bool _newTableOrder = false;
   BarOrderModel? get _activeTableOrder {
@@ -117,6 +124,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     }
 
     setState(() {
+      BarOfflineTill.instance.floorBusy = true;
       _selectedTableId = table.id;
       _selectedOrderId = table.activeOrderId;
       _newTableOrder = false;
@@ -131,6 +139,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   }
 
   Future<void> _backToFloorMap() async {
+    BarOfflineTill.instance.floorBusy = false;
     final tableId = _selectedTableId;
     final hadNoOrder = _activeTableOrder == null && _cart.isEmpty;
     setState(() {

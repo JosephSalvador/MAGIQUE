@@ -4,6 +4,32 @@ namespace Magique.Application.Tests;
 public class FloorPlanTests
 {
     [Fact]
+    public void NewTerminalReceivesOnlyFreeTablesAndWaitsForRelease()
+    {
+        var tables = Enumerable.Range(0, 10).Select(_ => Guid.NewGuid()).ToArray();
+        var state = FloorPlan.Divide(DateTime.MaxValue, ["A"], tables) with { Revision = 1 };
+        var busy = tables.Take(3).ToHashSet();
+        var plan = FloorPlan.Rebalance(state, ["A", "B"], tables, busy);
+        Assert.Empty(plan.Assignments["B"]);
+        Assert.Equal(5, plan.Pending!.Count);
+        Assert.DoesNotContain(plan.Pending.Keys, busy.Contains);
+        Assert.Equal(10, plan.Assignments["A"].Count);
+        Assert.Equal(plan.Pending, FloorPlan.Rebalance(plan, ["A", "B"], tables, busy).Pending);
+    }
+
+    [Fact]
+    public void ExchangesFreeTablesToReduceActivityImbalance()
+    {
+        var tables = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
+        var state = FloorPlan.Divide(DateTime.MaxValue, ["A", "B"], tables);
+        var activity = new Dictionary<Guid, int> { [tables[0]] = 100, [tables[1]] = 100 };
+        var plan = FloorPlan.Rebalance(state, ["A", "B"], tables, new HashSet<Guid> { tables[1] }, activity);
+        Assert.NotEmpty(plan.Pending!);
+        Assert.DoesNotContain(tables[1], plan.Pending!.Keys);
+        Assert.Equal(2, plan.Pending.Count);
+    }
+
+    [Fact]
     public void BalancedAndExclusive()
     {
         foreach(var n in new[]{1,50,61,1000})

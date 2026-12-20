@@ -88,6 +88,16 @@ class ApiService {
       return {'error': 'Network unavailable. Refresh before retrying.'};
     }
   }
+  static Future<Map<String,dynamic>?> releaseFloorTables(String unit, String code, int revision, List<String> tables) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/floor/$unit/release'), headers: _headers(),
+        body: jsonEncode({'terminalCode': code, 'revision': revision, 'tableIds': tables}),
+      ).timeout(const Duration(seconds: 8)));
+      return response.statusCode == 200 ? jsonDecode(response.body) as Map<String,dynamic>? : null;
+    } catch (_) { return null; }
+  }
+
   static Future<bool> setStorePrice(String id, double price) async {
     final response = await _authenticatedRequest(() => http.post(
       Uri.parse('$baseUrl/api/v1/bar/products/$id/store-price'),
@@ -1862,6 +1872,10 @@ class ApiService {
 
   /// Atomically claims a short-lived (90s) lease on a table so two waiters cannot open the same table simultaneously.
   static Future<Map<String, dynamic>> claimBarTable(String tableId) async {
+    final till = BarOfflineTill.instance;
+    if (till.floorCode != null && !await till.ownsTable(tableId)) {
+      return {'success': false, 'error': 'Meza hii imepangiwa POS nyingine. / This table belongs to another POS.'};
+    }
     if (BarOfflineTill.instance.localMode || !hasActiveSession) {
       return {'success': await BarOfflineTill.instance.ownsTable(tableId),
         'error': 'Meza hii haijapangiwa POS hii. / Table unavailable on this POS.'};

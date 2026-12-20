@@ -88,6 +88,7 @@ class _PosShellState extends State<PosShell> {
   }
 
   int _resolveDefaultTabIndex() {
+    if (widget.state.currentRole == UserRole.mainStoreManager) return 0;
     if (widget.state.currentRole == UserRole.barOperationsManager ||
         widget.state.currentRole == UserRole.barSupervisor ||
         widget.state.currentPersona.isGroupOwner) {
@@ -117,6 +118,13 @@ class _PosShellState extends State<PosShell> {
     BarOfflineTill.instance
       ..floorCode = widget.state.posTerminalProvisioned ? widget.state.posTerminalCode : null
       ..floorUnit = widget.state.posBusinessUnitId;
+    final cachedUnit = widget.state.posBusinessUnitId;
+    final instant = cachedUnit == null ? null : BarOfflineTill.instance.instantWorkspace(cachedUnit);
+    if (instant != null) {
+      _snapshot = BarWorkspaceSnapshot.fromJson(instant);
+      _loading = false;
+      _cachedWorkspaceOwner = widget.state.currentUserId;
+    }
     _selectedIndex = _resolveDefaultTabIndex();
     _lastActiveUserId = widget.state.currentUserId;
     _lastActiveRole = widget.state.currentRole;
@@ -213,7 +221,14 @@ class _PosShellState extends State<PosShell> {
         widget.state.currentRole != _lastActiveRole) {
       _lastActiveUserId = widget.state.currentUserId;
       _lastActiveRole = widget.state.currentRole;
-      _snapshot = BarClassic.offlineFallback();
+      final till = BarOfflineTill.instance;
+      till.floorCode = widget.state.posTerminalProvisioned ? widget.state.posTerminalCode : null;
+      till.floorUnit = widget.state.posBusinessUnitId;
+      final unit = widget.state.posBusinessUnitId;
+      final cached = unit == null ? null : till.instantWorkspace(unit);
+      _snapshot = cached == null ? BarClassic.offlineFallback() : BarWorkspaceSnapshot.fromJson(cached);
+      _cachedWorkspaceOwner = cached == null ? null : widget.state.currentUserId;
+      _loading = false;
       _selectedIndex = _resolveDefaultTabIndex();
       _resetIdleTimer();
       _loadWorkspace(silent: true);
@@ -239,6 +254,8 @@ class _PosShellState extends State<PosShell> {
     final till = BarOfflineTill.instance;
     final unit = widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId ??
         widget.state.currentPersona.businessUnitId;
+    till.floorCode = widget.state.posTerminalProvisioned ? widget.state.posTerminalCode : null;
+    till.floorUnit = widget.state.posBusinessUnitId;
     till.currentUser = widget.state.currentUserId;
     till.localUnit = unit;
     if (_loading && unit != null && _cachedWorkspaceOwner != widget.state.currentUserId) {
@@ -298,6 +315,15 @@ class _PosShellState extends State<PosShell> {
           return;
         }
       }
+      if (!widget.state.posTerminalProvisioned && unit != null) {
+        final registration = await ApiService.registerPosTerminal(businessUnitId: unit);
+        final terminal = registration['data'];
+        if (registration['success'] == true && terminal is Map && terminal['terminalCode'] is String) {
+          await widget.state.provisionPosTerminal(terminalCode: terminal['terminalCode'] as String, businessUnitId: unit);
+          till.floorCode = widget.state.posTerminalCode;
+          till.floorUnit = unit;
+        }
+      }
       final user = widget.state.currentUserId;
       final unitId = unit;
       final wsJson = await ApiService.fetchBarWorkspace(businessUnitId: unitId);
@@ -312,18 +338,17 @@ class _PosShellState extends State<PosShell> {
         await useCache();
         return;
       }
+      final assigned = unitId == null ? wsJson : await till.acceptFloor(unitId, wsJson);
+      if (!mounted || user != widget.state.currentUserId) return;
       setState(() {
-        _snapshot = BarWorkspaceSnapshot.fromJson(wsJson);
+        _snapshot = BarWorkspaceSnapshot.fromJson(assigned);
         _cachedWorkspaceOwner = user;
         _isOfflineFallback = false;
         _connectionIssue = null;
         till.localMode = false;
         _loading = false;
       });
-      final workspaceUnit = wsJson['businessUnitId']?.toString();
-      if (workspaceUnit != null) {
-        unawaited(till.refreshCatalogs(workspaceUnit, wsJson).catchError((Object _) {}));
-      }
+
     } finally {
       _isSyncingWorkspace = false;
     }
@@ -390,7 +415,9 @@ class _PosShellState extends State<PosShell> {
       if (mounted) {
         Navigator.of(context, rootNavigator: true).pop();
       }
-      if (mounted) AppToast.error(context, sw ? 'Imeshindwa kuhifadhi configuration.' : 'Could not save configuration.');
+      if (mounted) {
+        AppToast.error(context, sw ? 'Imeshindwa kuhifadhi configuration.' : 'Could not save configuration.');
+      }
     } finally {
       if (mounted) setState(() {
         _downloadingConfiguration = false;
@@ -481,12 +508,12 @@ class _PosShellState extends State<PosShell> {
         dept.contains('cook');
     final isManagerOrSupervisor = _canManageShift;
 
-    final canAccessOrder = isManagerOrSupervisor ||
+    final canAccessOrder = role != UserRole.mainStoreManager && (isManagerOrSupervisor ||
         isBartender ||
-        (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen);
+        (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen));
     final canAccessCashier = !isManagerOrSupervisor && isCashier;
     final canAccessQueue = !isManagerOrSupervisor && (isBartender || isKitchen);
-    final canAccessStock = !isManagerOrSupervisor && isBartender;
+    final canAccessStock = role == UserRole.mainStoreManager || (!isManagerOrSupervisor && isBartender);
 
     final queuedCount = _snapshot.stationTickets.where((t) => t.status == 'Queued').length;
     final incomingRestockCount = _snapshot.restockTransfers.where((r) => r.status == 'Dispatched').length;
@@ -643,6 +670,7 @@ class _PosShellState extends State<PosShell> {
               snapshot: _snapshot,
               isSwahili: sw,
               canApproveAndMove: _canManageShift,
+              storeManager: role == UserRole.mainStoreManager,
               darkMode: isDark,
               onRefresh: _loadWorkspace,
               onNotify: _notify,

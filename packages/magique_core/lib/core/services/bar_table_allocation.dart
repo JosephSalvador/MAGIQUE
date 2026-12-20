@@ -1,15 +1,18 @@
-/// Only use the server's frozen plan while it is valid.
+/// Persisted server ownership has no daily expiry. Pending handovers are hidden
+/// on the old POS before it acknowledges their release to the server.
 Set<String> assignedTables(Map workspace, String? terminal, DateTime now) {
   final plan = workspace['tablePlan'];
   if (terminal == null || plan is! Map) return {};
-  final expiry = DateTime.tryParse(plan['untilUtc'].toString());
-  if (expiry == null || !now.isBefore(expiry) ||
-      now.isBefore(expiry.subtract(const Duration(days: 1)))) return {};
   final map = plan['assignments'];
   final ids = map is Map ? map[terminal] : null;
-  return ids is List ? ids.whereType<String>().toSet() : {};
+  if (ids is! List) return {};
+  final expiry = DateTime.tryParse(plan['untilUtc'].toString());
+  // Only legacy daily plans expire. The server keeps new assignments until release.
+  if ((plan['revision'] as num? ?? 0) == 0 && (expiry == null || !now.isBefore(expiry))) return {};
+  final pending = plan['pending'];
+  final released = pending is Map ? pending.keys.toSet() : <dynamic>{};
+  return ids.whereType<String>().where((id) => !released.contains(id)).toSet();
 }
-
 Map<String,dynamic> terminalFloor(Map<String,dynamic> workspace, String? code, DateTime now) {
   final ids = assignedTables(workspace, code, now);
   return {...workspace,'zones': [
