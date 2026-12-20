@@ -473,7 +473,8 @@ public partial class BarController : ControllerBase
     public async Task<IActionResult> FulfillRestock(Guid id, [FromBody] FulfillBarRestockRequest request)
     {
         var transfer = await _mediator.Send(new FulfillBarRestockCommand(
-            id, request.IssuedUnits, request.EmptyBottlesReturned, request.Pin, GetCurrentUserId(), request.ReceiverPin));
+            id, request.IssuedUnits, request.EmptyBottlesReturned, request.Pin, GetCurrentUserId(), request.ReceiverPin,
+            request.AllocationDeviceId, request.AllocationUnits));
         return Ok(transfer);
     }
 
@@ -915,7 +916,8 @@ public record SubmitBarGrnRequest(
 );
 public record ReviewBarGrnRequest(bool Approve, string? Pin = null, decimal? UnitCostTzs = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);
-public record FulfillBarRestockRequest(int IssuedUnits, int EmptyBottlesReturned = 0, string? Pin = null, string? ReceiverPin = null);
+public record FulfillBarRestockRequest(int IssuedUnits, int EmptyBottlesReturned = 0, string? Pin = null, string? ReceiverPin = null,
+    string? AllocationDeviceId = null, int AllocationUnits = 0);
 public record ConfirmBarRestockReceiptRequest(string? Pin = null, string? Notes = null);
 public record CreateBarOrderRequest(
     Guid? BusinessUnitId,

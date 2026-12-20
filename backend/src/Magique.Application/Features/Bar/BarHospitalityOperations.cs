@@ -928,7 +928,9 @@ public record FulfillBarRestockCommand(
     int EmptyBottlesReturned,
     string? Pin,
     Guid ActorUserId,
-    string? ReceiverPin = null
+    string? ReceiverPin = null,
+    string? AllocationDeviceId = null,
+    int AllocationUnits = 0
 ) : IRequest<BarRestockDto>;
 
 public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestockCommand, BarRestockDto>
@@ -957,6 +959,19 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
 
         var product = transfer.BarProduct ?? throw new KeyNotFoundException("Product not found.");
         int units = request.IssuedUnits > 0 ? request.IssuedUnits : transfer.RequestedUnits;
+        if (request.AllocationUnits < 0 || request.AllocationUnits > units ||
+            (request.AllocationUnits > 0 && string.IsNullOrWhiteSpace(request.AllocationDeviceId)))
+            throw new InvalidOperationException("Check terminal allocation quantity.");
+        if (request.AllocationUnits > 0)
+        {
+            if (!await _db.SystemSettings.AnyAsync(s => s.BusinessUnitId == transfer.BusinessUnitId &&
+                s.Key == "offline-terminal-" + request.AllocationDeviceId && s.Value != "disabled", ct))
+                throw new InvalidOperationException("Select a prepared POS terminal.");
+            _db.SystemSettings.Add(new SystemSetting { BusinessUnitId = transfer.BusinessUnitId,
+                Key = "restock-allocation-" + transfer.Id, Category = "BarOffline", DataType = "Json",
+                Value = System.Text.Json.JsonSerializer.Serialize(new { device = request.AllocationDeviceId, units = request.AllocationUnits }),
+                UpdatedByUserId = request.ActorUserId });
+        }
 
         if (_pinVerifier != null)
         {
@@ -1090,6 +1105,21 @@ public class ConfirmBarRestockReceiptCommandHandler : IRequestHandler<ConfirmBar
             balance.UpdatedAt = DateTime.UtcNow;
         }
 
+        var allocationPlan = await _db.SystemSettings.SingleOrDefaultAsync(s => s.BusinessUnitId == transfer.BusinessUnitId &&
+            s.Key == "restock-allocation-" + transfer.Id, ct);
+        if (allocationPlan != null)
+        {
+            using var plan = System.Text.Json.JsonDocument.Parse(allocationPlan.Value);
+            var device = plan.RootElement.GetProperty("device").GetString()!;
+            var reserved = plan.RootElement.GetProperty("units").GetInt32();
+            if (reserved <= 0 || reserved > units || !await _db.SystemSettings.AnyAsync(s =>
+                s.BusinessUnitId == transfer.BusinessUnitId && s.Key == "offline-terminal-" + device && s.Value != "disabled", ct))
+                throw new InvalidOperationException("Terminal allocation is no longer valid. Review the transfer.");
+            balance.ReservedUnits += reserved;
+            _db.BarTerminalStockAllocations.Add(new BarTerminalStockAllocation { BusinessUnitId = transfer.BusinessUnitId,
+                DeviceId = device, BarProductId = transfer.BarProductId, StationStockBalanceId = balance.Id, RemainingUnits = reserved });
+            _db.SystemSettings.Remove(allocationPlan);
+        }
         transfer.Status = BarRestockStatus.Received;
         transfer.ReceivedByUserId = actor.Id;
         transfer.ReceivedByName = actor.FullName;

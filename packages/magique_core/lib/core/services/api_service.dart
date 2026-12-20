@@ -2451,6 +2451,8 @@ class ApiService {
     int emptyBottlesReturned = 0,
     String? pin,
     String? receiverPin,
+    String? allocationDeviceId,
+    int allocationUnits = 0,
   }) async {
     try {
       final response = await _authenticatedRequest(() => http.post(
@@ -2458,6 +2460,8 @@ class ApiService {
             headers: _headers(),
             body: jsonEncode({
               'issuedUnits': issuedUnits,
+              if (allocationDeviceId != null) 'allocationDeviceId': allocationDeviceId,
+              'allocationUnits': allocationUnits,
               'emptyBottlesReturned': emptyBottlesReturned,
               if (pin != null) 'pin': pin.trim(),
               if (receiverPin != null) 'receiverPin': receiverPin.trim(),

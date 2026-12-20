@@ -26,7 +26,9 @@ public partial class BarController
                 sourceId = b.Id, productId = b.BarProductId, stationId = (Guid?)null,
                 name = p.Name, stationName = "Kitchen", kind = "kitchen",
                 available = (decimal)(b.RemainingPortions - b.ReservedPortions) }).ToListAsync(ct);
-        return Ok(new { sources = counters.Concat(kitchen) });
+        var terminals = await _db.SystemSettings.AsNoTracking().Where(s => s.BusinessUnitId == unit &&
+            s.Key.StartsWith("offline-terminal-") && s.Value != "disabled").Select(s => s.Key).ToListAsync(ct);
+        return Ok(new { sources = counters.Concat(kitchen), terminals = terminals.Select(k => k.Substring("offline-terminal-".Length)) });
     }
 
     private async Task<object> TerminalStockSnapshot(Guid unit, string device, CancellationToken ct)

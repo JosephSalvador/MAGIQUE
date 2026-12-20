@@ -260,6 +260,17 @@ class _StockRestockTabState extends State<StockRestockTab> {
     final requiresEmpties = matchingProduct?.requiresEmptyBottleReturn ?? false;
 
     int issuedUnits = transfer.requestedUnits;
+    int allocationUnits = 0;
+    String? allocationDevice;
+    final unit = widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId;
+    List<String> terminals = [];
+    if (unit != null) {
+      try {
+        final stock = await ApiService.offlineStockSources(unit);
+        terminals = (stock['terminals'] as List? ?? []).whereType<String>().toList();
+      } catch (_) {}
+    }
+    if (!mounted) return;
     int emptiesReturned = requiresEmpties ? transfer.requestedUnits : 0;
 
     int step = 0;
@@ -310,6 +321,8 @@ class _StockRestockTabState extends State<StockRestockTab> {
               issuedUnits: issuedUnits,
               emptyBottlesReturned: requiresEmpties ? emptiesReturned : 0,
               pin: storePin,
+              allocationDeviceId: allocationDevice,
+              allocationUnits: allocationUnits,
             );
             setDlg(() => submitting = false);
             if (res['success'] == true) {
@@ -326,14 +339,30 @@ class _StockRestockTabState extends State<StockRestockTab> {
             }
           },
           child: step == 0
-              ? MagiqueQuickStepper(
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [MagiqueQuickStepper(
                   label: sw ? 'Idadi Inayotoka Stoo Kuu' : 'Units Issued',
                   value: issuedUnits,
                   min: 1,
                   presets: [transfer.requestedUnits, 6, 12, 24],
                   additivePresets: false,
-                  onChanged: (v) => setDlg(() => issuedUnits = v),
-                )
+                  onChanged: (v) => setDlg(() { issuedUnits = v; if (allocationUnits > v) allocationUnits = v; }),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: allocationDevice,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: sw ? 'Terminal ya POS (hiari)' : 'POS terminal (optional)'),
+                  items: [DropdownMenuItem<String>(value: '', child: Text(sw ? 'Stock ya kaunta tu' : 'Counter stock only')),
+                    ...terminals.map((id) => DropdownMenuItem(value: id, child: Text(id, overflow: TextOverflow.ellipsis)))],
+                  onChanged: (v) => setDlg(() { allocationDevice = v == '' ? null : v; allocationUnits = allocationDevice == null ? 0 : issuedUnits; }),
+                ),
+                if (allocationDevice != null) MagiqueQuickStepper(
+                  label: sw ? 'Kiasi cha terminal' : 'Terminal allocation quantity', value: allocationUnits,
+                  min: 0, presets: [0, issuedUnits], additivePresets: false,
+                  onChanged: (v) => setDlg(() => allocationUnits = v.clamp(0, issuedUnits)),
+                ),
+                if (terminals.isEmpty) Text(sw ? 'Hakuna POS iliyoandaliwa. Andaa POS kwanza.' : 'Prepare a POS first to allocate stock.'),
+              ])
               : step == 1
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
