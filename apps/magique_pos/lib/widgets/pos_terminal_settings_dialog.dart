@@ -32,6 +32,7 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
   bool _saving = false;
   bool _updatingApp = false;
   bool _preparingOffline = false;
+  String? _offlinePreparationStep;
 
   Future<void> _configureServer() async {
     final saved = await ApiService.savedPosServerAddress();
@@ -75,6 +76,7 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
   }
 
   Future<void> _prepareOffline() async {
+    if (_preparingOffline) return;
     final unit = widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId ??
         widget.state.currentPersona.businessUnitId;
     final sw = widget.state.isSwahili;
@@ -101,12 +103,21 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
       );
     });
     if (!mounted || pin == null) return;
-    setState(() => _preparingOffline = true);
+    final state = widget.state;
+    state.beginPosBackgroundOperation();
+    setState(() {
+      _preparingOffline = true;
+      _offlinePreparationStep = sw ? 'Inapakua taarifa za POS…' : 'Downloading POS data…';
+    });
     try {
       final result = await BarOfflineTill.instance.prepareOffline(unit, pin);
-      await widget.state.cachePreparedPosStaff(
+      if (mounted) setState(() => _offlinePreparationStep =
+          sw ? 'Inahifadhi taarifa za wafanyakazi…' : 'Saving staff access…');
+      await state.cachePreparedPosStaff(
         (result['roster'] as List).cast<Map<String, dynamic>>());
       if (!mounted) return;
+      setState(() => _offlinePreparationStep =
+          sw ? 'Inaandaa stock ya offline…' : 'Preparing offline stock…');
       await _allocateOfflineStock(unit, pin);
       if (!mounted) return;
       final n = result['enrolled'];
@@ -116,7 +127,11 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
     } catch (e) {
       if (mounted) AppToast.error(context, e.toString());
     } finally {
-      if (mounted) setState(() => _preparingOffline = false);
+      state.endPosBackgroundOperation();
+      if (mounted) setState(() {
+        _preparingOffline = false;
+        _offlinePreparationStep = null;
+      });
     }
   }
 
@@ -466,7 +481,12 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
               FilledButton.icon(onPressed: _preparingOffline ? null : _prepareOffline,
                 icon: _preparingOffline ? const SizedBox(width: 18, height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_sync_outlined),
-                label: Text(sw ? 'Andaa POS kwa offline' : 'Prepare POS for offline')),
+                label: Text(_offlinePreparationStep ??
+                    (sw ? 'Andaa POS kwa offline' : 'Prepare POS for offline'))),
+              if (_preparingOffline) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
+              ],
               const SizedBox(height: 6),
               Text(sw
                 ? 'Andaa mara moja ukiwa online. Data na ruhusa zitasasishwa kiotomatiki.'
