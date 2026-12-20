@@ -233,11 +233,11 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
       _pinError = null;
     });
     if (_pin.length == 4) {
-      final roles = _selectedStaff!.allRoles;
+      final roles = _posRoles(_selectedStaff!);
       if (roles.length >= 2) {
         setState(() => _awaitingRolePick = true);
       } else {
-        _submitStaffPin(onCloseSheet: onCloseSheet);
+        _submitStaffPin(selectedRole: roles.firstOrNull, onCloseSheet: onCloseSheet);
       }
     }
   }
@@ -413,23 +413,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
 
   String _roleFilter = 'all'; // 'all' | 'waiter' | 'bartender' | 'kitchen'
 
-  static bool _isPortalOrHighRole(String rawRole) {
-    final norm = rawRole.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
-    return norm.contains('director') ||
-        norm.contains('owner') ||
-        norm.contains('admin') ||
-        norm.contains('manager') ||
-        norm.contains('supervisor') ||
-        norm.contains('baroperations') ||
-        norm.contains('mainstore') ||
-        norm.contains('accountant') ||
-        norm.contains('auditor') ||
-        norm.contains('keshia') ||
-        norm.contains('departmenthead') ||
-        norm.contains('assetstore') ||
-        norm.contains('requester');
-  }
-
   static bool _isFrontlinePosRole(String rawRole) {
     final norm = rawRole.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
     return norm.contains('waiter') ||
@@ -442,9 +425,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     // The shared terminal grid is for waiters, bartenders, and kitchen staff.
     // Frontline staff can remain selectable when they also have cashier access.
     if (emp.status.toLowerCase() != 'active') return false;
-    final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
-    if (roles.any(_isPortalOrHighRole)) return false;
-    if (!roles.any(_isFrontlinePosRole)) return false;
+    if (_posRoles(emp).isEmpty) return false;
 
     // Strictly lock to this terminal's venue when provisioned
     final buId = widget.state.posBusinessUnitId;
@@ -455,6 +436,16 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
       return emp.businessUnitId == buId;
     }
     return true;
+  }
+
+  List<String> _posRoles(EmployeeAccount emp) {
+    final roles = emp.allRoles.isNotEmpty ? emp.allRoles : [emp.roleTitle];
+    return roles.where((r) {
+      final n = r.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
+      return _isFrontlinePosRole(r) || n.contains('barcashier') ||
+        n.contains('mainstoremanager') || n.contains('baroperationsmanager') ||
+        n.contains('barsupervisor');
+    }).toList();
   }
 
   bool _matchesRoleFilter(EmployeeAccount emp) {
@@ -939,7 +930,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     final staff = _selectedStaff;
     final accent = PosBrandTheme.accent(isDark);
 
-    if (_awaitingRolePick && staff != null && staff.allRoles.length >= 2) {
+    if (_awaitingRolePick && staff != null && _posRoles(staff).length >= 2) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -967,7 +958,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          for (final role in staff.allRoles)
+          for (final role in _posRoles(staff))
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: SizedBox(

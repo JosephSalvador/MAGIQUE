@@ -55,7 +55,7 @@ public partial class BarController
     {
         var actor = await Staff(unit);
         var roles = actor.GetAllAssignedRoles();
-        var manage = roles.Any(r => r is UserRole.BarOperationsManager or UserRole.ManagingDirector
+        var manage = roles.Any(r => r is UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.ManagingDirector
             or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations or UserRole.GroupBarManager);
         var cashier = roles.Contains(UserRole.BarCashier);
         var collect = roles.Contains(UserRole.WaiterFloorStaff) || roles.Contains(UserRole.FrontBarBartender);

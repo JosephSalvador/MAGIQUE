@@ -807,6 +807,11 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
+          if ((role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
+              role == UserRole.managingDirector ||
+              widget.state.currentPersona.isGroupOwner) && _snapshot.businessUnitId != null)
+            IconButton(tooltip: sw ? 'Saini Bili' : 'Sign Bill', icon: const Icon(Icons.draw_outlined),
+              onPressed: () => StaffBills.manageSigned(context, _snapshot.businessUnitId!, sw, _loadWorkspace)),
           if((role==UserRole.waiterFloorStaff||isBartender)&&_snapshot.businessUnitId!=null)
             StaffBills.button(context,_snapshot.businessUnitId!,sw,_loadWorkspace),
           BarDutyButton(

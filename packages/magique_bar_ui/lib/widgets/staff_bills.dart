@@ -8,6 +8,47 @@ import 'package:magique_hardware/services/bar_bill.dart';
 typedef _Bill = Map<String, dynamic>;
 
 class StaffBills extends StatefulWidget {
+  static Future<void> manageSigned(BuildContext context, String venue, bool sw, VoidCallback refresh) async {
+    final data = await ApiService.barControls(venue, action: 'till-balances', body: {});
+    final directory = await ApiService.barControls(venue);
+    if (!context.mounted) return;
+    final bills = (data['bills'] as List? ?? []).cast<_Bill>();
+    final staff = (directory['staff'] as List? ?? []).cast<_Bill>();
+    String? bill, person;
+    String reason = '', error = '';
+    bool busy = false;
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (dialog) => StatefulBuilder(
+      builder: (dialog, update) => AlertDialog(title: Text(sw ? 'Saini Bili' : 'Sign Bill'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(initialValue: bill, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Bill'),
+            items: bills.map((b) => DropdownMenuItem(value: b['id'] as String,
+              child: Text("${b['number']} · ${b['table']} · ${BarClassic.tzs(b['due'])}"))).toList(),
+            onChanged: busy ? null : (v) => update(() => bill = v)),
+          DropdownButtonFormField<String>(initialValue: person, isExpanded: true,
+            decoration: InputDecoration(labelText: sw ? 'Mfanyakazi' : 'Employee'),
+            items: staff.map((s) => DropdownMenuItem(value: s['id'] as String, child: Text(s['fullName'] ?? 'Staff'))).toList(),
+            onChanged: busy ? null : (v) => update(() => person = v)),
+          TextField(onChanged: (v) => reason = v, decoration: InputDecoration(labelText: sw ? 'Sababu' : 'Reason')),
+          if (error.isNotEmpty) Text(error, style: const TextStyle(color: Colors.red)),
+        ])),
+        actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Close')),
+          for (final release in [false, true])
+            FilledButton(onPressed: busy || bill == null || (!release && person == null) ? null : () async {
+              if (reason.trim().isEmpty) { update(() => error = 'Enter reason'); return; }
+              final pin = await BarClassic.promptPin(dialog, title: sw ? 'PIN ya meneja' : 'Manager PIN',
+                subtitle: reason, isSwahili: sw);
+              if (pin == null || !dialog.mounted) return;
+              update(() => busy = true);
+              final res = await ApiService.barControls(venue, action: release ? 'release-signed-bill' : 'signed-bill',
+                body: {'orderId': bill, 'staffId': person ?? '00000000-0000-0000-0000-000000000000',
+                  'reason': reason, 'pin': pin});
+              if (!dialog.mounted) return;
+              if (res['success'] == true) { Navigator.pop(dialog); refresh(); }
+              else update(() { busy = false; error = res['error']?.toString() ?? 'Failed'; });
+            }, child: Text(release ? (sw ? 'Ondoa saini' : 'Release') : (sw ? 'Saini' : 'Sign'))),
+        ])));
+  }
   static Widget button(
           BuildContext context, String venue, bool sw, VoidCallback refresh) =>
       IconButton(
@@ -51,6 +92,7 @@ class _StaffBillsState extends State<StaffBills> {
   String? error;
   Timer? timer;
   String filter = '';
+  dynamic selectedStaff;
   bool get sw => widget.sw;
   String money(num v) => BarClassic.tzs(v);
   num sum(List<_Bill> items, String field) =>
@@ -90,10 +132,13 @@ class _StaffBillsState extends State<StaffBills> {
     });
   }
 
-  Future<void> choose(List<_Bill> list) async {
+  Future<void> choose(List<_Bill> list, [String? initial]) async {
     final bills = list.where((b) => b['due'] > 0).toList();
-    final selected = <String>{};
+    final selected = <String>{if (initial != null) initial};
     final amount = TextEditingController();
+    if (initial != null) {
+      amount.text = sum(bills.where((b) => b['id'] == initial).toList(), 'due').toString();
+    }
     final cash = TextEditingController();
     final reference = TextEditingController();
     String method = 'Cash';
@@ -363,6 +408,39 @@ class _StaffBillsState extends State<StaffBills> {
     }
     final sorted = groups.values.toList()
       ..sort((a, b) => sum(b, 'due').compareTo(sum(a, 'due')));
+    if (widget.cashier) {
+      final visible = sorted.where((list) => list.any((b) =>
+        "${b['waiter']} ${b['table']} ${b['number']}".toLowerCase().contains(filter))).toList();
+      final chosen = visible.where((l) => l.first['staff'] == selectedStaff).firstOrNull ??
+          visible.firstOrNull;
+      final staffList = Column(children: [
+        TextField(onChanged: (v) => setState(() => filter = v.trim().toLowerCase()),
+          decoration: InputDecoration(hintText: sw ? 'Tafuta mfanyakazi' : 'Search staff')),
+        for (final list in visible)
+          ListTile(selected: identical(list, chosen), title: Text(list.first['waiter'] ?? 'POS'),
+            subtitle: Text(money(sum(list, 'due'))),
+            onTap: () => setState(() => selectedStaff = list.first['staff'])),
+      ]);
+      final bills = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (chosen == null) Text(error ?? (sw ? 'Hakuna bili' : 'No bills')),
+        if (chosen != null) ...[
+          Text(chosen.first['waiter'] ?? 'POS', style: Theme.of(context).textTheme.titleLarge),
+          for (final b in chosen)
+            ListTile(title: Text("${b['number']} · ${b['table']}"),
+              subtitle: Text(money(b['due'])),
+              trailing: TextButton(onPressed: b['due'] > 0 ? () => choose([b], b['id']) : null,
+                child: Text(sw ? 'Lipa' : 'Pay'))),
+          TextButton(onPressed: () => choose(chosen), child: Text(sw ? 'Lipa zilizochaguliwa' : 'Pay selected')),
+        ],
+      ]);
+      return Card(child: Padding(padding: const EdgeInsets.all(12), child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth < 560
+          ? Column(children: [staffList, bills])
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 2, child: staffList), const VerticalDivider(),
+              Expanded(flex: 3, child: bills),
+            ]))));
+    }
     return Card(
         child: ExpansionTile(
             initiallyExpanded: widget.cashier || widget.expand,

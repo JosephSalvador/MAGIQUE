@@ -5,6 +5,7 @@ using Magique.Domain.Enums;
 using Magique.Infrastructure.Security.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace Magique.Api.Controllers;
 
@@ -137,15 +138,33 @@ public partial class BarController
     {
         var actor = await Staff(unit);
         await RequireDuty(unit);
-        var all = actor.GetAllAssignedRoles().Any(r => r is UserRole.BarCashier or UserRole.BarOperationsManager
-            or UserRole.BarSupervisor or UserRole.ManagingDirector or UserRole.ExecutiveOwner);
+        var all = new[] { UserRole.BarCashier, UserRole.BarOperationsManager, UserRole.BarSupervisor,
+            UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.GroupBarManager }.Any(r => User.IsInRole(r.ToString()));
+        var signed = await SignedBills(unit, ct);
+        var mine = signed.Where(x => x.Value.StaffId == actor.Id).Select(x => x.Key).ToArray();
         var orders = await _db.BarOrders.AsNoTracking().AsSplitQuery().Include(o => o.Items).Include(o => o.Tickets)
             .Where(o => o.BusinessUnitId == unit && o.Status == BarOrderStatus.Open && o.PaymentStatus != BarPaymentStatus.Paid &&
-                (all || o.WaiterUserId == actor.Id)).OrderBy(o => o.CreatedAt).ToListAsync(ct);
-        return Ok(new { bills = orders.Select(o => new { o.Id, staff = o.WaiterUserId, waiter = o.WaiterName,
+                (all || o.WaiterUserId == actor.Id || mine.Contains(o.Id))).OrderBy(o => o.CreatedAt).ToListAsync(ct);
+        var staffIds = signed.Values.Select(x => x.StaffId).Distinct().ToArray();
+        var names = await _db.Users.AsNoTracking().Where(u => staffIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        return Ok(new { bills = orders.Select(o => new { o.Id,
+            staff = signed.TryGetValue(o.Id, out var s) ? s.StaffId : o.WaiterUserId,
+            waiter = signed.TryGetValue(o.Id, out var s2) && names.ContainsKey(s2.StaffId) ? names[s2.StaffId] : o.WaiterName,
+            signed = signed.ContainsKey(o.Id),
             number = o.ReceiptNumber ?? o.OrderNumber, table = o.TableOrTabLabel, o.CreatedAt,
             due = Collectable(o), transit = o.CashInTransitTzs, mode = o.PaymentMode.ToString() })
             .Where(b => b.due > 0 || b.transit > 0) });
+    }
+
+    private async Task<Dictionary<Guid, SignedBillEntry>> SignedBills(Guid unit, CancellationToken ct)
+    {
+        var rows = await _db.SystemSettings.AsNoTracking().Where(s => s.BusinessUnitId == unit && s.Category == "BarSignedBill")
+            .Select(s => new { s.Key, s.Value }).ToListAsync(ct);
+        var result = new Dictionary<Guid, SignedBillEntry>();
+        foreach (var row in rows)
+            if (Guid.TryParse(row.Key.Replace("signed-bill-", ""), out var id) &&
+                JsonSerializer.Deserialize<SignedBillEntry>(row.Value) is { Released: false } entry) result[id] = entry;
+        return result;
     }
 
     public record BundlePayment(Guid RequestId, Dictionary<Guid, decimal> Amounts, string Pin, string Method,
@@ -167,7 +186,8 @@ public partial class BarController
         var ids = input.Amounts.Keys.ToArray();
         var bills = await _db.BarOrders.Include(o => o.Items).Include(o => o.Tickets).Include(o => o.Payments)
             .Where(o => o.BusinessUnitId == unit && ids.Contains(o.Id)).OrderBy(o => o.Id).ToListAsync(ct);
-        if (bills.Count != ids.Length || bills.Select(o => o.WaiterUserId).Distinct().Count() != 1 ||
+        var signed = await SignedBills(unit, ct);
+        if (bills.Count != ids.Length || bills.Select(o => signed.TryGetValue(o.Id, out var s) ? (Guid?)s.StaffId : o.WaiterUserId).Distinct().Count() != 1 ||
             bills.Any(o => o.Status != BarOrderStatus.Open || input.Amounts[o.Id] > Collectable(o) ||
                 (input.Cash > 0 && o.WaiterUserId == GetCurrentUserId())))
             return Conflict(new { error = "Refresh bills and check the amount or collector." });
