@@ -619,8 +619,43 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
   }
 
   Widget _buildTerminalHeader(bool isDark, bool sw) {
+    return LayoutBuilder(builder: (context, constraints) =>
+      _buildTerminalHeaderContent(isDark, sw, constraints.maxWidth < 560));
+  }
+
+  Widget _buildTerminalHeaderContent(bool isDark, bool sw, bool isCompact) {
     final accent = PosBrandTheme.accent(isDark);
-    final isCompact = MediaQuery.sizeOf(context).width < 560;
+    if (isCompact) {
+      return Container(
+        color: PosBrandTheme.surface(isDark),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Magique POS • ${widget.state.posTerminalCode}',
+              style: TextStyle(fontWeight: FontWeight.w800, color: PosBrandTheme.ink(isDark))),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: () => setState(() { _showManagementGateway = true; _gatewayTab = 0; }),
+                  icon: const Icon(Icons.admin_panel_settings_rounded, size: 18),
+                  label: const Text('Portal'),
+                ),
+                IconButton(tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
+                  onPressed: _forceUpdateWithoutLogin, icon: const Icon(Icons.system_update_alt_rounded)),
+                IconButton(tooltip: isDark ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'),
+                  onPressed: widget.state.togglePosDarkMode,
+                  icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: accent)),
+                for (final language in AppLanguage.values)
+                  TextButton(onPressed: () => widget.state.setLanguage(language),
+                    child: Text(language == AppLanguage.swahili ? 'SW' : 'EN')),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

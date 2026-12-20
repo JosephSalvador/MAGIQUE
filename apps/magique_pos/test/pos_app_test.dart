@@ -24,10 +24,10 @@ void main() {
 
       final ctx = tester.element(find.byType(PosLoginScreen));
       expect(MagiqueL10n.of(ctx)?.localeName, 'sw');
-      expect(find.text('Namba ya Siri (PIN)'), findsOneWidget);
+      expect(find.text('Kuingia kwa Wafanyakazi'), findsOneWidget);
     });
 
-    testWidgets('Unauthenticated launch lands on PosLoginScreen with 4-Digit PIN option first', (tester) async {
+    testWidgets('Unconfigured POS offers staff setup', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -38,8 +38,9 @@ void main() {
 
       expect(find.byType(PosLoginScreen), findsOneWidget);
       expect(find.byType(PosShell), findsNothing);
-      expect(find.byIcon(Icons.dialpad_rounded), findsOneWidget);
-      expect(find.text('4-Digit PIN'), findsOneWidget);
+      expect(find.text('Staff Login'), findsOneWidget);
+      await tester.tap(find.text('Set Up Terminal'));
+      await tester.pumpAndSettle();
       expect(find.text('Provision Terminal'), findsOneWidget);
     });
 
