@@ -100,7 +100,8 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
                 throw new UnauthorizedAccessException(
                     "Bar Manager can only register Muhudumu, Bartender, Cashier, or Kitchen staff.");
             }
-            if (admin.BusinessUnitId.HasValue && admin.BusinessUnitId.Value != business.Id)
+            if (!admin.BusinessUnitId.HasValue || admin.BusinessUnitId.Value != business.Id ||
+                (request.AdditionalBusinessUnitIds?.Any(id => id != business.Id) ?? false))
             {
                 throw new UnauthorizedAccessException(
                     "Bar Manager can only register staff for their assigned bar.");

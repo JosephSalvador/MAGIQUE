@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:magique_bar_ui/widgets/staff_bills.dart';
+import 'package:magique_bar_ui/widgets/quick_staff_register_dialog.dart';
 import 'bulk_bottles.dart';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/localization/app_strings.dart';
@@ -359,6 +360,20 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
             title: _activeTitle(s),
             trailing: _buildSyncStatusPill(sw),
             actions: [
+              if (resolvedBusinessUnitId != null &&
+                  (widget.state.currentRole == UserRole.barOperationsManager ||
+                   widget.state.currentRole == UserRole.managingDirector ||
+                   widget.state.currentRole == UserRole.systemAdministrator ||
+                   widget.state.currentPersona.isGroupOwner))
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                  label: Text(sw ? 'Sajili Mhudumu Haraka' : 'Quick Add Staff'),
+                  onPressed: () => QuickStaffRegisterDialog.show(
+                    context, widget.state,
+                    businessUnitId: resolvedBusinessUnitId,
+                    onStaffAdded: _loadWorkspace,
+                  ),
+                ),
               if (_isManagerOrStore ||
                   widget.state.currentRole == UserRole.waiterFloorStaff ||
                   widget.state.currentRole == UserRole.frontBarBartender ||

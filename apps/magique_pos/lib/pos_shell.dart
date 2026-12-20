@@ -50,6 +50,12 @@ class _PosShellState extends State<PosShell> {
     return _canManageBarOperations || role == UserRole.mainStoreManager;
   }
 
+  bool get _canQuickRegisterStaff =>
+      widget.state.currentRole == UserRole.barOperationsManager ||
+      widget.state.currentRole == UserRole.managingDirector ||
+      widget.state.currentRole == UserRole.systemAdministrator ||
+      widget.state.currentPersona.isGroupOwner;
+
   bool get _canManageBarOperations {
     final role = widget.state.currentRole;
     return role == UserRole.barOperationsManager ||
@@ -822,6 +828,15 @@ class _PosShellState extends State<PosShell> {
                 PopupMenuItem(
                   value: 'download_staff_config',
                   child: Text(sw ? 'Pakua Configuration ya Staff' : 'Download Staff Configuration'),
+                ),
+              if (_canQuickRegisterStaff)
+                PopupMenuItem(
+                  value: 'quick_staff',
+                  child: Row(children: [
+                    const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    const SizedBox(width: 10),
+                    Flexible(child: Text(sw ? 'Sajili Mhudumu Haraka' : 'Quick Add Staff')),
+                  ]),
                 ),
               PopupMenuItem(value: 'theme', child: Text(isDark
                   ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'))),
