@@ -516,7 +516,7 @@ class _QuickSettlementState extends State<QuickSettlement> {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         color: ReferencePos.navy,
         child: LayoutBuilder(builder: (_, c) {
-          final brand = Row(mainAxisSize: MainAxisSize.min, children: [
+          final brand = SizedBox(width: c.maxWidth < 360 ? c.maxWidth : 360, child: Row(children: [
             Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -524,12 +524,12 @@ class _QuickSettlementState extends State<QuickSettlement> {
                     borderRadius: BorderRadius.circular(12)),
                 child: const Icon(Icons.receipt_long, color: Colors.white)),
             const SizedBox(width: 12),
-            Text(t('Skrini ya Keshia (POS)', 'Cashier POS'),
+            Expanded(child: Text(t('Skrini ya Keshia (POS)', 'Cashier POS'),
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
-                    fontWeight: FontWeight.w800))
-          ]);
+                    fontWeight: FontWeight.w800)))
+          ]));
           return c.maxWidth < 850
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -29,7 +29,9 @@ public partial class BarController
             s.BusinessUnitId == station.BusinessUnitId && s.Key == key, ct);
         if (existing != null) return Ok(new { success = true, reference = input.RequestId });
         var ids = input.Lines.Select(l => l.ProductId).ToArray();
-        var products = await _db.BarProducts.Where(p => p.BusinessUnitId == station.BusinessUnitId && ids.Contains(p.Id) && p.IsActive).ToListAsync(ct);
+        var unitId = station.BusinessUnitId;
+        var products = await _db.BarProducts.Where(p => p.BusinessUnitId == unitId && p.IsActive).ToListAsync(ct);
+        products = products.Where(p => ids.Contains(p.Id)).ToList();
         if (products.Count != ids.Length || input.Lines.Any(l => products.Single(p => p.Id == l.ProductId).MainStoreUnits < l.Units))
             return Conflict(new { error = "Insufficient main store stock. Refresh quantities." });
         foreach (var line in input.Lines)
