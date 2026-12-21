@@ -166,8 +166,24 @@ class _PosShellState extends State<PosShell> {
     return false;
   }
 
-  int get _timeout => widget.state.posLockAfterOrder && widget.state.currentRole==UserRole.waiterFloorStaff
-      ? 15 : widget.state.posIdleTimeoutSeconds;
+  bool get _isManagerRole => const {
+        UserRole.barOperationsManager,
+        UserRole.groupBarManager,
+        UserRole.mainStoreManager,
+        UserRole.barSupervisor,
+        UserRole.directorOfOperations,
+        UserRole.managingDirector,
+        UserRole.executiveOwner,
+        UserRole.systemAdministrator,
+      }.contains(widget.state.currentRole);
+
+  int get _timeout {
+    if (_isManagerRole) return 0;
+    return widget.state.posLockAfterOrder &&
+            widget.state.currentRole == UserRole.waiterFloorStaff
+        ? 15
+        : widget.state.posIdleTimeoutSeconds;
+  }
   void _resetIdleTimer() {
     final configured = _timeout;
     _idleSecondsRemaining = configured;
@@ -722,7 +738,7 @@ class _PosShellState extends State<PosShell> {
     }
 
     final showAutoLockWarning =
-        widget.state.posIdleTimeoutSeconds > 0 && _idleSecondsRemaining <= 5;
+        _timeout > 0 && _idleSecondsRemaining <= 5;
 
     return Scaffold(
       backgroundColor: PosBrandTheme.canvas(isDark),

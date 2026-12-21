@@ -140,10 +140,10 @@ class BarReceiveStockTab extends StatefulWidget {
                     : 'Add at least one delivered item.');
                 return;
               }
-              if (validEntries.any((e) => (costs[e.key] ?? 0) <= 0)) {
+              if (validEntries.any((e) => (costs[e.key] ?? 0) < 0)) {
                 setPanel(() => errorMsg = sw
-                    ? 'Weka bei ya kununua kwa kila bidhaa.'
-                    : 'Enter the purchase price per unit for each product.');
+                    ? 'Bei ya kununua haiwezi kuwa hasi.'
+                    : 'Purchase price cannot be negative.');
                 return;
               }
               setPanel(() {
@@ -356,7 +356,8 @@ class BarReceiveStockTab extends StatefulWidget {
                                         initialValue: (costs[prod.id] ?? 0) <= 0 ? '' : costs[prod.id]!.toString(),
                                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                         decoration: InputDecoration(
-                                          labelText: sw ? 'Bei ya kununua kwa kipande (TZS)' : 'Purchase price per unit (TZS)',
+                                          labelText: sw ? 'Bei ya kununua kwa kipande (hiari)' : 'Purchase price per unit (optional)',
+                                          hintText: '0',
                                           border: const OutlineInputBorder(),
                                         ),
                                         onChanged: (v) => costs[prod.id] = double.tryParse(v.replaceAll(',', '')) ?? 0,

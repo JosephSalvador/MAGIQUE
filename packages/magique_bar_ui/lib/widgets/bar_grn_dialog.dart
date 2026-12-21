@@ -152,8 +152,8 @@ class _BarGrnDialogState extends State<BarGrnDialog> {
 
   Future<void> _submit() async {
     final unitCost = double.tryParse(_costCtrl.text.trim()) ?? 0;
-    if (unitCost <= 0) {
-      setState(() => _error = widget.isSwahili ? 'Weka bei ya kununua.' : 'Enter unit purchase cost.');
+    if (unitCost < 0) {
+      setState(() => _error = widget.isSwahili ? 'Bei ya kununua haiwezi kuwa hasi.' : 'Unit purchase cost cannot be negative.');
       return;
     }
 

@@ -229,7 +229,7 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
           TextField(controller: quantity, enabled: !busy, keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: sw ? 'Idadi ya vipande' : 'Units')),
           if (receive) TextField(controller: cost, enabled: !busy, keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: sw ? 'Bei ya kununua kipande (TZS)' : 'Purchase cost per unit (TZS)')),
+            decoration: InputDecoration(labelText: sw ? 'Bei ya kununua kipande (hiari)' : 'Purchase cost per unit (optional)', hintText: '0')),
           if (receive) TextField(controller: selling, enabled: !busy, keyboardType: TextInputType.number,
             decoration: InputDecoration(labelText: sw ? 'Bei ya kuuza (TZS)' : 'Selling price (TZS)')),
           if (receive) TextButton.icon(onPressed: busy ? null : () async {
@@ -242,12 +242,13 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
         actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: Text(sw ? 'Funga' : 'Close')),
           FilledButton(onPressed: busy ? null : () async {
             final units = int.tryParse(quantity.text);
-            final price = double.tryParse(cost.text);
+            final rawCost = cost.text.trim();
+            final price = rawCost.isEmpty ? 0.0 : double.tryParse(rawCost);
             final salePrice = double.tryParse(selling.text);
             if (receive && (salePrice == null || !salePrice.isFinite || salePrice < 0)) {
               update(() => error = sw ? 'Kagua bei ya kuuza.' : 'Invalid selling price.'); return;
             }
-            if (units == null || units <= 0 || (!receive && station == null) || (receive && (price == null || price <= 0))) {
+            if (units == null || units <= 0 || (!receive && station == null) || (receive && (price == null || !price.isFinite || price < 0))) {
               update(() => error = sw ? 'Kagua idadi na bei.' : 'Check quantity and cost.'); return;
             }
             update(() { busy = true; error = null; });
@@ -395,7 +396,8 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
                       Expanded(child: TextField(controller: quantities[p.id], enabled: !busy,
                         keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Units'))),
                       Expanded(child: TextField(controller: costs[p.id], enabled: !busy,
-                        keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cost TZS'))),
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: widget.isSwahili ? 'Bei ya kipande (hiari)' : 'Cost TZS (optional)', hintText: '0'))),
                       IconButton(onPressed: busy ? null : () => update(() {
                         quantities.remove(p.id); costs.remove(p.id);
                       }), icon: const Icon(Icons.delete_outline)),
@@ -418,16 +420,19 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
             TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Close')),
             FilledButton(onPressed: busy ? null : () async {
               final ids = quantities.keys.toList();
-              if (ids.isEmpty || ids.any((id) => (int.tryParse(quantities[id]!.text) ?? 0) <= 0 ||
-                  (double.tryParse(costs[id]!.text) ?? 0) <= 0)) {
-                update(() => error = 'Enter valid quantities and costs.'); return;
+              if (ids.isEmpty || ids.any((id) {
+                final raw = costs[id]!.text.trim();
+                final parsed = raw.isEmpty ? 0.0 : double.tryParse(raw);
+                return (int.tryParse(quantities[id]!.text) ?? 0) <= 0 || parsed == null || !parsed.isFinite || parsed < 0;
+              })) {
+                update(() => error = widget.isSwahili ? 'Kagua idadi na bei.' : 'Enter valid quantities and costs.'); return;
               }
               update(() { busy = true; error = null; });
               final result = await ApiService.submitBarGrnBatch([
                 for (final id in ids) {
                   'barProductId': id, 'supplierName': 'General Supplier', 'cratesReceived': 0,
                   'looseUnitsReceived': int.parse(quantities[id]!.text),
-                  'unitCostTzs': double.parse(costs[id]!.text),
+                  'unitCostTzs': double.tryParse(costs[id]!.text.trim()) ?? 0,
                   if (id == ids.first && attachment != null) 'invoiceAttachmentName': attachment!.fileName,
                   if (id == ids.first && attachment != null) 'invoiceAttachmentDataUrl': attachment!.dataUrl,
                 },
