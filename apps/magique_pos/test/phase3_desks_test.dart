@@ -59,6 +59,17 @@ BarWorkspaceSnapshot _fixture() => BarWorkspaceSnapshot.fromJson({
           ]
         }
       ],
+      'grnReceipts': [
+        {
+          'id': 'grn-1',
+          'grnNumber': 'GRN-231',
+          'productName': 'Castle Lite 350ml',
+          'supplierName': 'TBL Direct',
+          'totalUnits': 24,
+          'totalCostTzs': 39600,
+          'status': 'Pending',
+        }
+      ],
     });
 
 void main() {
@@ -82,7 +93,7 @@ void main() {
     expect(find.text('Live Overview'), findsOneWidget);
     expect(find.textContaining('Pending Bills'), findsWidgets);
     expect(find.text('Billing & Checkout'), findsOneWidget);
-    expect(find.text('Closed Bills'), findsWidgets);
+    expect(find.textContaining('Closed & Signed'), findsWidgets);
     expect(find.text('Customer Prepaids'), findsOneWidget);
     expect(find.text('Attendant Sales & Close Shift'), findsOneWidget);
 
@@ -90,6 +101,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Discount Manager'), findsOneWidget);
     expect(find.text('Collect Payment'), findsOneWidget);
+    expect(find.byTooltip('Replace Item'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -119,6 +131,73 @@ void main() {
     // Modern redesigned Stock Sheet includes 5 KPI cards & Finish & Submit Count
     expect(find.text('Finish & Submit Count'), findsOneWidget);
     expect(find.text('Opening Value'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('StockManagerWorkspace separates GRN approval between Manager and Storekeeper', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    // Manager sees Approve (PIN) / Reject
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StockManagerWorkspace(
+            snapshot: _fixture(),
+            sw: false,
+            canApproveStock: true,
+            refresh: () async {},
+            notify: (_, {isError = false}) {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Receive Stock (GRN)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending GRNs Awaiting Approval'), findsOneWidget);
+    expect(find.text('Approve (PIN)'), findsOneWidget);
+    expect(find.text('Reject'), findsOneWidget);
+
+    // Storekeeper sees Pending Manager Approval pill only
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: StockManagerWorkspace(
+            snapshot: _fixture(),
+            sw: false,
+            canApproveStock: false,
+            refresh: () async {},
+            notify: (_, {isError = false}) {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending GRNs Awaiting Approval'), findsOneWidget);
+    expect(find.text('Pending Manager Approval'), findsOneWidget);
+    expect(find.text('Approve (PIN)'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MagiqueReportsCenter respects allowedTabs scoping', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MagiqueReportsCenter(
+          snapshot: _fixture(),
+          isSwahili: false,
+          allowedTabs: const [1, 2, 3],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Sales & Item Profit'), findsNothing);
+    expect(find.text('Purchases (GRN) & Suppliers'), findsOneWidget);
+    expect(find.text('Transfers & Stock Value'), findsOneWidget);
+    expect(find.text('Spoilages & Cancellations'), findsOneWidget);
+    expect(find.text('Signed Debts & Activity Log'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

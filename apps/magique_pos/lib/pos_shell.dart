@@ -67,15 +67,14 @@ class _PosShellState extends State<PosShell> {
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
         role == UserRole.systemAdministrator ||
-        role == UserRole.mainStoreManager ||
         widget.state.currentPersona.isGroupOwner;
   }
 
   bool get _canVoidItems {
     final role = widget.state.currentRole;
-    return role == UserRole.barOperationsManager ||
+    return role == UserRole.barCashier ||
+        role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
-        role == UserRole.mainStoreManager ||
         widget.state.currentPersona.isGroupOwner;
   }
 
@@ -98,7 +97,7 @@ class _PosShellState extends State<PosShell> {
     if (widget.state.currentRole == UserRole.barOperationsManager ||
         widget.state.currentRole == UserRole.barSupervisor ||
         widget.state.currentPersona.isGroupOwner) {
-      return 2; // Order, shift, sales dashboard
+      return 0; // Stock & Approvals (use Switch Role for waiter/cashier duties)
     }
     final dept = widget.state.currentPersona.department.toLowerCase();
     if (widget.state.currentRole == UserRole.barCashier ||
@@ -608,9 +607,9 @@ class _PosShellState extends State<PosShell> {
         dept.contains('cook');
     final isManagerOrSupervisor = _canManageBarOperations;
 
-    final canAccessOrder = role != UserRole.mainStoreManager && (isManagerOrSupervisor ||
-        isBartender ||
-        (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen));
+    final canAccessOrder = role != UserRole.mainStoreManager &&
+        !isManagerOrSupervisor &&
+        (isBartender || (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen));
     final canAccessCashier = !isManagerOrSupervisor && isCashier;
     final canAccessQueue = !isManagerOrSupervisor && (isBartender || isKitchen);
     final canAccessStock = role == UserRole.mainStoreManager || isManagerOrSupervisor || isBartender;
@@ -736,8 +735,7 @@ class _PosShellState extends State<PosShell> {
               snapshot: _snapshot,
               isSwahili: sw,
               canConfirmPayments: widget.state.currentRole == UserRole.barCashier ||
-                  widget.state.currentRole == UserRole.barOperationsManager ||
-                  widget.state.currentRole == UserRole.barSupervisor ||
+                  widget.state.currentRole == UserRole.managingDirector ||
                   widget.state.currentPersona.isGroupOwner,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
@@ -985,15 +983,22 @@ class _PosShellState extends State<PosShell> {
             ),
           IconButton(tooltip: sw ? 'Toka' : 'Logout', onPressed: widget.state.logout, icon: const Icon(Icons.logout_rounded)),
           RoleSummaryReport(unit: _snapshot.businessUnitId, sw: sw),
-          if (_canManageBarOperations && role != UserRole.mainStoreManager)
+          if (_canManageBarOperations || isCashier || role == UserRole.mainStoreManager)
             IconButton(
               tooltip: sw ? 'Kituo cha Ripoti' : 'Reports Center',
               icon: const Icon(Icons.analytics_outlined),
-              onPressed: () => MagiqueReportsCenter.showModal(context, snapshot: _snapshot, isSwahili: sw),
+              onPressed: () => MagiqueReportsCenter.showModal(
+                context,
+                snapshot: _snapshot,
+                isSwahili: sw,
+                allowedTabs: _canManageBarOperations
+                    ? null
+                    : (role == UserRole.mainStoreManager ? const [1, 2, 3] : const [0, 4]),
+              ),
             ),
-          if (_canManageBarOperations && role != UserRole.mainStoreManager)
+          if (_canManageBarOperations)
             PosReports(snapshot: _snapshot, sw: sw, stock: false),
-          if (_canManageBarOperations && role != UserRole.mainStoreManager)
+          if (_canManageBarOperations)
             PosReports(snapshot: _snapshot, sw: sw, stock: true),
           if ((role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
               role == UserRole.managingDirector ||

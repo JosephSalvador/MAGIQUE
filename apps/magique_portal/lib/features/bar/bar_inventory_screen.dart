@@ -97,12 +97,18 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
   bool _reportsFailed = false;
   int _reportRequestId = 0;
 
-  bool get _isManagerOrStore {
+  bool get _isStorekeeper => widget.state.currentRole == UserRole.mainStoreManager;
+
+  bool get _isBarManager {
     final role = widget.state.currentRole;
-    return role == UserRole.mainStoreManager ||
-        role == UserRole.barOperationsManager ||
+    return role == UserRole.barOperationsManager ||
+        role == UserRole.barSupervisor ||
+        role == UserRole.managingDirector ||
+        role == UserRole.systemAdministrator ||
         widget.state.currentPersona.isGroupOwner;
   }
+
+  bool get _isManagerOrStore => _isBarManager || _isStorekeeper;
 
   bool get _canAuditOrReport =>
       widget.state.currentRole == UserRole.managingDirector ||
@@ -113,8 +119,10 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
 
   int _resolveAuthorizedScreen(int requested) {
     final role = widget.state.currentRole;
-    if (role == UserRole.mainStoreManager) return requested == 4 ? 4 : 3;
-    if (_isManagerOrStore) {
+    if (role == UserRole.mainStoreManager) {
+      return const [3, 4, 6].contains(requested) ? requested : 3;
+    }
+    if (_isBarManager) {
       if ((requested == 5 || requested == 6) && !_canAuditOrReport) return 3;
       return requested.clamp(0, 8);
     }
@@ -127,7 +135,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
     if (role == UserRole.barSupervisor) {
       return const [0, 1, 2, 5, 6].contains(requested) ? requested : 6;
     }
-    if (role == UserRole.barCashier) return 1;
+    if (role == UserRole.barCashier) return requested == 6 ? 6 : 1;
     if (role == UserRole.frontBarBartender) {
       return requested == 0 || requested == 2 ? requested : 2;
     }
@@ -548,8 +556,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               isSwahili: sw,
               canConfirmPayments: widget.state.currentRole ==
                       UserRole.barCashier ||
-                  widget.state.currentRole == UserRole.barOperationsManager ||
-                  widget.state.currentRole == UserRole.barSupervisor ||
+                  widget.state.currentRole == UserRole.managingDirector ||
                   widget.state.currentPersona.isGroupOwner,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
@@ -574,7 +581,14 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               onNotify: _notify,
             )
           else if (_activeScreen == 3 || _activeScreen == 4)
-            StockManagerWorkspace(snapshot: _snapshot, sw: sw, refresh: _loadWorkspace, notify: _notify, transferPinRequired: widget.state.currentRole != UserRole.mainStoreManager)
+            StockManagerWorkspace(
+              snapshot: _snapshot,
+              sw: sw,
+              refresh: _loadWorkspace,
+              notify: _notify,
+              transferPinRequired: _isBarManager,
+              canApproveStock: _isBarManager,
+            )
           else if (_activeScreen == 5)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -612,6 +626,27 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                   onNotify: _notify,
                 ),
               ],
+            )
+          else if (_activeScreen == 6 && !_canAuditOrReport)
+            SizedBox(
+              height: 640,
+              child: MagiqueReportsCenter(
+                snapshot: _snapshot,
+                isSwahili: sw,
+                allowedTabs: _isStorekeeper
+                    ? const [1, 2, 3]
+                    : (widget.state.currentRole == UserRole.barCashier
+                        ? const [0, 4]
+                        : null),
+                onNotify: (msg, {bool isError = false}) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(msg),
+                    backgroundColor:
+                        isError ? AppColors.dangerRed : AppColors.successGreen,
+                  ));
+                },
+              ),
             )
           else if (_activeScreen == 6)
             Column(
@@ -707,7 +742,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
-              canManageGuestsAndOffers: _isManagerOrStore,
+              canManageGuestsAndOffers: _isBarManager,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
@@ -716,7 +751,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               snapshot: _snapshot,
               fallbackBusinessUnitId: resolvedBusinessUnitId,
               isSwahili: sw,
-              canManageSetup: _isManagerOrStore,
+              canManageSetup: _isBarManager,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             ),

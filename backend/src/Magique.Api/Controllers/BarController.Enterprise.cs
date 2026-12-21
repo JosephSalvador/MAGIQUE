@@ -11,7 +11,7 @@ namespace Magique.Api.Controllers;
 public partial class BarController
 {
     [HttpPost("orders/{orderId:guid}/approve-credit")]
-    [HasPermission(Permissions.BarAudit)]
+    [HasPermission(Permissions.BarOrderCreate)]
     public async Task<IActionResult> ApproveCredit(Guid orderId, [FromBody] ApproveBarCreditRequest request, CancellationToken ct)
     {
         var order = await _db.BarOrders.Include(o => o.Tickets).SingleOrDefaultAsync(o => o.Id == orderId, ct);
@@ -29,7 +29,8 @@ public partial class BarController
         if (tickets.Count == 0 || tickets.Sum(t => t.RequiredPaymentTzs) > request.LimitTzs)
             return Conflict(new { error = "Check the outstanding credit tickets and limit." });
         await ConfirmAsync(order.BusinessUnitId, request.Pin, "BAR_CREDIT_APPROVE", orderId,
-            UserRole.BarOperationsManager, UserRole.BarSupervisor);
+            UserRole.BarCashier, UserRole.BarOperationsManager, UserRole.BarSupervisor,
+            UserRole.ManagingDirector, UserRole.ExecutiveOwner);
         foreach (var ticket in tickets)
         {
             ticket.CreditApprovedBy = actor.Id;

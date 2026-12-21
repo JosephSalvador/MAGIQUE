@@ -640,7 +640,7 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("orders/{orderId:guid}/items/{itemId:guid}/void")]
-    [HasPermission(Permissions.BarAudit)]
+    [HasPermission(Permissions.BarOrderCreate)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> VoidOrderItem(Guid orderId, Guid itemId, [FromBody] VoidBarOrderItemRequest request)
     {
@@ -648,7 +648,7 @@ public partial class BarController : ControllerBase
         if (bill == null) return NotFound();
         var approver = await Staff(bill.BusinessUnitId);
         if (bill.WaiterUserId == approver.Id || !approver.GetAllAssignedRoles().Any(r =>
-            r is UserRole.BarSupervisor or UserRole.BarOperationsManager)) return Forbid();
+            r is UserRole.BarCashier or UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner)) return Forbid();
         await RequireDuty(bill.BusinessUnitId);
         var order = await _mediator.Send(new VoidBarOrderItemCommand(
             orderId, itemId, request.Reason, request.ManagerPin, GetCurrentUserId()));
@@ -656,7 +656,7 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("orders/{orderId:guid}/items/{itemId:guid}/replace")]
-    [HasPermission(Permissions.BarAudit)]
+    [HasPermission(Permissions.BarOrderCreate)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ReplaceOrderItem(
         Guid orderId, Guid itemId, [FromBody] ReplaceBarOrderItemRequest request, CancellationToken ct)
@@ -670,7 +670,7 @@ public partial class BarController : ControllerBase
             return Conflict(new { error = "A settled or voided order needs a manager adjustment. This order was not changed." });
 
         var approver = await Staff(bill.BusinessUnitId);
-        if (!approver.GetAllAssignedRoles().Any(r => r is UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
+        if (bill.WaiterUserId == approver.Id || !approver.GetAllAssignedRoles().Any(r => r is UserRole.BarCashier or UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
             return Forbid();
         await RequireDuty(bill.BusinessUnitId);
 
@@ -726,10 +726,17 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("breakages")]
-    [HasPermission(Permissions.BarDispense)]
+    [HasPermission(Permissions.BarRead)]
     [ProducesResponseType(typeof(BarBreakageDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> ReportBreakage([FromBody] ReportBarBreakageRequest request)
     {
+        var station = await _db.BarStations.AsNoTracking().SingleOrDefaultAsync(s => s.Id == request.BarStationId);
+        if (station == null) return NotFound();
+        var actor = await Staff(station.BusinessUnitId);
+        if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.FrontBarBartender or UserRole.KitchenChef
+            or UserRole.MainStoreManager or UserRole.BarOperationsManager or UserRole.BarSupervisor
+            or UserRole.GroupBarManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
+            return Forbid();
         var rec = await _mediator.Send(new ReportBarBreakageCommand(
             request.BarStationId, request.BarProductId, request.Quantity, request.Reason, request.PhotoUrl, GetCurrentUserId()));
         return StatusCode(StatusCodes.Status201Created, rec);

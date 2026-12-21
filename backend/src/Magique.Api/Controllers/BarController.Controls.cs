@@ -144,7 +144,7 @@ public partial class BarController
             cashHoldBlocked
         } : null;
 
-        var creditOrders = manage || roles.Contains(UserRole.BarSupervisor)
+        var creditOrders = manage || cashier || roles.Contains(UserRole.BarSupervisor)
             ? await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
                 o.Tickets.Any(t => t.RequiresCreditApproval && t.Status == BarTicketStatus.AwaitingPayment))
                 .Select(o => new { o.Id, OrderNumber = o.ReceiptNumber ?? o.OrderNumber, o.BarGuestProfileId }).ToListAsync()

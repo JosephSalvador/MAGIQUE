@@ -31,16 +31,21 @@ class _R {
 class MagiqueReportsCenter extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool isSwahili;
+  final List<int>? allowedTabs;
   final void Function(String message, {bool isError})? onNotify;
 
   const MagiqueReportsCenter({
     super.key,
     required this.snapshot,
     required this.isSwahili,
+    this.allowedTabs,
     this.onNotify,
   });
 
-  static Future<void> showModal(BuildContext context, {required BarWorkspaceSnapshot snapshot, required bool isSwahili}) =>
+  static Future<void> showModal(BuildContext context,
+          {required BarWorkspaceSnapshot snapshot,
+          required bool isSwahili,
+          List<int>? allowedTabs}) =>
       showDialog<void>(
         context: context,
         builder: (ctx) => Dialog(
@@ -64,7 +69,7 @@ class MagiqueReportsCenter extends StatefulWidget {
                     IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: Colors.white)),
                   ]),
                 ),
-                Expanded(child: MagiqueReportsCenter(snapshot: snapshot, isSwahili: isSwahili)),
+                Expanded(child: MagiqueReportsCenter(snapshot: snapshot, isSwahili: isSwahili, allowedTabs: allowedTabs)),
               ]),
             ),
           ),
@@ -87,9 +92,12 @@ class _MagiqueReportsCenterState extends State<MagiqueReportsCenter> {
   String t(String sw, String en) => widget.isSwahili ? sw : en;
   String money(num v) => BarBill.money(v);
 
+  List<int> get _visibleTabIndices => widget.allowedTabs ?? const [0, 1, 2, 3, 4];
+
   @override
   void initState() {
     super.initState();
+    _tab = _visibleTabIndices.first;
     final now = DateTime.now();
     _fromDate = DateTime(now.year, now.month, now.day);
     _toDate = DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
@@ -270,7 +278,7 @@ class _MagiqueReportsCenterState extends State<MagiqueReportsCenter> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: const BoxDecoration(color: _R.surface, border: Border(bottom: BorderSide(color: _R.border))),
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            for (var i = 0; i < tabs.length; i++)
+            for (final i in _visibleTabIndices)
               InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => setState(() => _tab = i),

@@ -61,6 +61,7 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
   Map<String, dynamic>? _recon;
   List<Map<String, dynamic>> _prepaidAccounts = [];
   List<Map<String, dynamic>> _prepaidLedger = [];
+  List<Map<String, dynamic>> _signedDebts = [];
   String? _selectedPrepaidId;
 
   // Tab 1 (Pending Bills) filters
@@ -131,11 +132,17 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
         ApiService.barControls(unit),
         ApiService.getCashierShiftReconciliation(businessUnitId: unit),
         ApiService.getBarPrepaids(unit),
+        ApiService.getBarReportsCenter(
+          businessUnitId: unit,
+          fromUtc: DateTime.now().toUtc().subtract(const Duration(days: 30)),
+          toUtc: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+        ),
       ]);
       if (!mounted) return;
       final controls = results[0];
       final recon = results[1];
       final prepaids = results[2];
+      final reportsCenter = results[3];
 
       final rawStaff = controls['staff'];
       final staffList = rawStaff is List
@@ -150,12 +157,18 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
       final led = rawLed is List
           ? rawLed.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
+      final signedSec = reportsCenter['signedDebtsAndAudit'];
+      final rawDebts = signedSec is Map ? signedSec['signedDebts'] : null;
+      final debts = rawDebts is List
+          ? rawDebts.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+          : <Map<String, dynamic>>[];
 
       setState(() {
         _allUsers = staffList;
         _recon = recon['error'] == null ? recon : _recon;
         _prepaidAccounts = accts;
         _prepaidLedger = led;
+        _signedDebts = debts;
         if (_selectedPrepaidId == null && accts.isNotEmpty) {
           _selectedPrepaidId = (accts.first['id'] ?? accts.first['Id'])?.toString();
         }
@@ -674,7 +687,7 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
           const SizedBox(height: 10),
           TextField(controller: reasonCtrl, decoration: _inputDeco(t('Sababu', 'Reason'))),
           const SizedBox(height: 10),
-          TextField(controller: pinCtrl, obscureText: true, keyboardType: TextInputType.number, decoration: _inputDeco(t('PIN ya Meneja', 'Manager PIN'))),
+          TextField(controller: pinCtrl, obscureText: true, keyboardType: TextInputType.number, decoration: _inputDeco(t('PIN ya Keshia / Meneja', 'Cashier / Manager PIN'))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('Ghairi', 'Cancel'))),
@@ -703,6 +716,149 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
     pinCtrl.dispose();
   }
 
+  Future<void> _replaceSelectedItem(BarOrderModel order, BarOrderLineModel line) async {
+    final available = widget.snapshot.products;
+    if (available.isEmpty) {
+      widget.onNotify(t('Hakuna bidhaa mbadala.', 'No replacement products available.'), isError: true);
+      return;
+    }
+    String selectedProdId = available.first.id;
+    final reasonCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Text(t('Badilisha Bidhaa (Replace)', 'Replace Order Item')),
+          content: SizedBox(
+            width: 390,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('${line.quantity}x ${line.itemName} · TZS ${money(line.lineTotalTzs)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: selectedProdId,
+                isExpanded: true,
+                decoration: _inputDeco(t('Bidhaa Mbadala', 'Replacement Item')),
+                items: [
+                  for (final p in available)
+                    DropdownMenuItem(value: p.id, child: Text('${p.name} · ${money(p.priceTzs)}', overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setDlg(() => selectedProdId = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: reasonCtrl, decoration: _inputDeco(t('Sababu fupi', 'Short Reason'))),
+              const SizedBox(height: 10),
+              TextField(controller: pinCtrl, obscureText: true, keyboardType: TextInputType.number, decoration: _inputDeco(t('PIN ya Keshia / Meneja', 'Cashier / Manager PIN'))),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('Ghairi', 'Cancel'))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _C.blue),
+              onPressed: () => Navigator.pop(ctx, reasonCtrl.text.trim().isNotEmpty && pinCtrl.text.trim().length >= 4),
+              child: Text(t('Badilisha', 'Replace Item')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      final prod = available.firstWhere((p) => p.id == selectedProdId);
+      final res = await ApiService.replaceBarOrderItem(
+        orderId: order.id,
+        itemId: line.id,
+        replacementProductId: prod.id,
+        saleMode: (line.saleMode == 'SingleTot' || line.saleMode == 'DoubleTot') && prod.allowTotSale ? line.saleMode : 'WholeUnit',
+        quantity: line.quantity,
+        reason: reasonCtrl.text.trim(),
+        managerPin: pinCtrl.text.trim(),
+      );
+      if (mounted) {
+        if (res['success'] == true) {
+          widget.onNotify(t('Bidhaa imebadilishwa kwenye bili.', 'Order item replaced.'));
+          widget.onRefresh();
+        } else {
+          widget.onNotify((res['error'] ?? 'Replace failed').toString(), isError: true);
+        }
+      }
+    }
+    reasonCtrl.dispose();
+    pinCtrl.dispose();
+  }
+
+  Future<void> _receiveSignedDebtDialog(Map<String, dynamic> debt) async {
+    final unit = _unit;
+    if (unit == null) return;
+    final bal = ((debt['balanceTzs'] as num?) ?? 0).toDouble();
+    final amtCtrl = TextEditingController(text: bal.toStringAsFixed(0));
+    final refCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    String method = 'Cash';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Text(t('Pokea Deni (Receive Debt)', 'Receive Signed Debt')),
+          content: SizedBox(
+            width: 390,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${debt['signerName']} · ${debt['orderNumber']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text('${t('Salio la Deni', 'Balance Due')}: TZS ${money(bal)}', style: const TextStyle(color: _C.amber, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              Row(children: [
+                ChoiceChip(label: const Text('Cash'), selected: method == 'Cash', onSelected: (_) => setDlg(() => method = 'Cash')),
+                const SizedBox(width: 8),
+                ChoiceChip(label: const Text('M-Pesa'), selected: method == 'M-Pesa', onSelected: (_) => setDlg(() => method = 'M-Pesa')),
+              ]),
+              const SizedBox(height: 10),
+              TextField(controller: amtCtrl, keyboardType: TextInputType.number, decoration: _inputDeco(t('Kiasi (TZS)', 'Amount (TZS)'))),
+              if (method != 'Cash') ...[
+                const SizedBox(height: 10),
+                TextField(controller: refCtrl, decoration: _inputDeco(t('Kumbukumbu ya M-Pesa', 'M-Pesa Reference Code'))),
+              ],
+              const SizedBox(height: 10),
+              TextField(controller: pinCtrl, obscureText: true, keyboardType: TextInputType.number, decoration: _inputDeco(t('PIN ya Keshia / Meneja', 'Cashier / Manager PIN'))),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('Ghairi', 'Cancel'))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _C.emerald),
+              onPressed: () => Navigator.pop(ctx, pinCtrl.text.trim().length >= 4),
+              child: Text(t('Thibitisha Malipo', 'Confirm Payment')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      final res = await ApiService.receiveSignedBarBill(
+        businessUnitId: unit,
+        orderId: debt['orderId'].toString(),
+        amountTzs: double.tryParse(amtCtrl.text.replaceAll(',', '')) ?? bal,
+        paymentMethod: method,
+        referenceCode: refCtrl.text.trim(),
+        pin: pinCtrl.text.trim(),
+      );
+      if (mounted) {
+        if (res['success'] == true) {
+          widget.onNotify(t('Malipo ya deni yamepokelewa.', 'Signed debt settled.'));
+          widget.onRefresh();
+          _loadDeskData();
+        } else {
+          widget.onNotify((res['error'] ?? 'Could not receive debt').toString(), isError: true);
+        }
+      }
+    }
+    amtCtrl.dispose();
+    refCtrl.dispose();
+    pinCtrl.dispose();
+  }
+
   InputDecoration _inputDeco(String label) => InputDecoration(
         labelText: label,
         isDense: true,
@@ -727,7 +883,9 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
       (Icons.dashboard_outlined, t('Muhtasari', 'Live Overview')),
       (Icons.receipt_long_outlined, '${t('Bili Wazi', 'Pending Bills')} (${_pendingOrders.length})'),
       (Icons.point_of_sale_rounded, t('Malipo & Bili', 'Billing & Checkout')),
-      (Icons.history_rounded, t('Zilizolipwa', 'Closed Bills')),
+      (Icons.history_rounded, _signedDebts.any((d) => d['released'] != true)
+          ? '${t('Zilizolipwa & Madeni', 'Closed & Signed')} (${_signedDebts.where((d) => d['released'] != true).length})'
+          : t('Zilizolipwa & Madeni', 'Closed & Signed')),
       (Icons.account_balance_wallet_outlined, t('Prepaids', 'Customer Prepaids')),
       (Icons.assessment_outlined, t('Mauzo & Funga Zamu', 'Attendant Sales & Close Shift')),
     ];
@@ -1242,7 +1400,12 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
                                   icon: const Icon(Icons.percent_rounded, size: 17, color: _C.amber),
                                 ),
                                 IconButton(
-                                  tooltip: 'Void (PIN)',
+                                  tooltip: t('Badilisha bidhaa', 'Replace Item'),
+                                  onPressed: () => _replaceSelectedItem(activeOrder, line),
+                                  icon: const Icon(Icons.swap_horiz_rounded, size: 18, color: _C.blue),
+                                ),
+                                IconButton(
+                                  tooltip: t('Void (PIN ya Keshia)', 'Void (Cashier PIN)'),
                                   onPressed: () => _voidSelectedItem(activeOrder, line),
                                   icon: const Icon(Icons.delete_outline_rounded, size: 18, color: _C.rose),
                                 ),
@@ -1306,7 +1469,19 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
     final total = (_recon?['totalCollectedTzs'] as num?)?.toDouble() ??
         _closedOrders.fold<double>(0, (s, o) => s + o.paidAmountTzs);
 
+    final openDebts = _signedDebts.where((d) => d['released'] != true).toList();
+    final showSignedOnly = _closedFilter == 'Signed';
+    final displayDebts = (showSignedOnly ? _signedDebts : openDebts).where((d) {
+      if (_closedSearch.trim().isEmpty) return true;
+      final q = _closedSearch.toLowerCase();
+      return '${d['orderNumber'] ?? ''} ${d['signerName'] ?? ''} ${d['signerRole'] ?? ''}'.toLowerCase().contains(q);
+    }).toList();
+
     final filtered = _closedOrders.where((o) {
+      if (showSignedOnly) return false;
+      if (_closedFilter == 'Cash' && o.paymentMode.toLowerCase() != 'cash') {
+        // Keep visible if payment mode is generic OpenTab; API reconciles exact method
+      }
       if (_closedSearch.trim().isNotEmpty) {
         final q = _closedSearch.toLowerCase();
         if (!o.orderNumber.toLowerCase().contains(q) && !o.tableOrTabLabel.toLowerCase().contains(q)) return false;
@@ -1320,7 +1495,7 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
         Wrap(spacing: 12, runSpacing: 12, children: [
           _kpiCard('Cash', 'TZS ${money(cash)}', t('Malipo ya taslimu', 'Cash settlements'), Icons.attach_money_rounded, _C.emerald, _C.emeraldTint),
           _kpiCard('M-Pesa', 'TZS ${money(mpesa)}', t('Lipa Namba / Simu', 'Mobile money'), Icons.phone_android_rounded, _C.blue, _C.blueTint),
-          _kpiCard('Signed Bills', 'TZS ${money(signed)}', t('Madeni yaliyosainiwa', 'Outstanding signed'), Icons.draw_rounded, _C.amber, _C.amberTint),
+          _kpiCard('Signed Bills', 'TZS ${money(signed)}', '${openDebts.length} ${t('madeni wazi', 'open debts')}', Icons.draw_rounded, _C.amber, _C.amberTint),
           _kpiCard(t('Jumla', 'Total Collected'), 'TZS ${money(total)}', '${_closedOrders.length} ${t('bili zilizofungwa', 'closed bills')}', Icons.summarize_outlined, _C.purple, _C.purpleTint),
         ]),
         const SizedBox(height: 14),
@@ -1329,8 +1504,9 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
-                label: Text(f),
+                label: Text(f == 'Signed' && openDebts.isNotEmpty ? 'Signed (${openDebts.length})' : f),
                 selected: _closedFilter == f,
+                selectedColor: f == 'Signed' ? _C.amberTint : _C.blueTint,
                 onSelected: (_) => setState(() => _closedFilter = f),
               ),
             ),
@@ -1339,38 +1515,92 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
             width: 240,
             child: TextField(
               onChanged: (v) => setState(() => _closedSearch = v),
-              decoration: _inputDeco(t('Tafuta risiti...', 'Search receipt...')).copyWith(prefixIcon: const Icon(Icons.search_rounded, size: 17)),
+              decoration: _inputDeco(t('Tafuta risiti au deni...', 'Search receipt or debt...')).copyWith(prefixIcon: const Icon(Icons.search_rounded, size: 17)),
             ),
           ),
         ]),
         const SizedBox(height: 10),
-        Expanded(
-          child: _card(
-            padding: EdgeInsets.zero,
-            child: filtered.isEmpty
-                ? Center(child: Text(t('Hakuna bili zilizofungwa bado.', 'No closed bills yet.'), style: const TextStyle(color: _C.muted)))
-                : ListView.separated(
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1, color: _C.border),
-                    itemBuilder: (_, i) {
-                      final o = filtered[i];
-                      return ListTile(
-                        title: Text('${o.orderNumber} · ${o.tableOrTabLabel}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _C.ink)),
-                        subtitle: Text('${o.waiterName} · ${o.paymentStatus}', style: const TextStyle(fontSize: 11.5, color: _C.muted)),
-                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Text('TZS ${money(o.paidAmountTzs)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: _C.emerald)),
-                          const SizedBox(width: 12),
-                          OutlinedButton.icon(
-                            onPressed: () => _printOrderBill(o, copy: 2),
-                            icon: const Icon(Icons.print_outlined, size: 15),
-                            label: Text(t('Reprint Copy', 'Reprint Copy')),
-                          ),
-                        ]),
-                      );
-                    },
-                  ),
+        if (displayDebts.isNotEmpty) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _C.amberTint,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFCD34D)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Icon(Icons.draw_rounded, size: 16, color: _C.amber),
+                const SizedBox(width: 6),
+                Text(
+                  t('Bili Zilizosainiwa (Madeni) — Keshia ndiye anayepokea malipo', 'Signed Bills / Debts — Cashier settles with PIN'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              for (final d in displayDebts.take(showSignedOnly ? 40 : 6))
+                Container(
+                  margin: const EdgeInsets.only(top: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(color: _C.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: _C.border)),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${d['signerName']} (${d['signerRole']}) · ${d['orderNumber']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _C.ink)),
+                        Text('${d['reason'] ?? ''}', style: const TextStyle(fontSize: 11, color: _C.muted), overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                    Text('TZS ${money((d['balanceTzs'] as num?) ?? 0)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: d['released'] == true ? _C.emerald : _C.amber)),
+                    const SizedBox(width: 10),
+                    if (d['released'] == true)
+                      Text(t('Imelipwa', 'Settled'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _C.emerald))
+                    else if (widget.canConfirmPayments)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: _C.emerald, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7)),
+                        onPressed: () => _receiveSignedDebtDialog(d),
+                        icon: const Icon(Icons.payments_outlined, size: 15),
+                        label: Text(t('Pokea Deni', 'Receive Debt'), style: const TextStyle(fontSize: 11.5)),
+                      ),
+                  ]),
+                ),
+            ]),
           ),
-        ),
+        ],
+        if (!showSignedOnly)
+          Expanded(
+            child: _card(
+              padding: EdgeInsets.zero,
+              child: filtered.isEmpty
+                  ? Center(child: Text(t('Hakuna bili zilizofungwa bado.', 'No closed bills yet.'), style: const TextStyle(color: _C.muted)))
+                  : ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1, color: _C.border),
+                      itemBuilder: (_, i) {
+                        final o = filtered[i];
+                        return ListTile(
+                          title: Text('${o.orderNumber} · ${o.tableOrTabLabel}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _C.ink)),
+                          subtitle: Text('${o.waiterName} · ${o.paymentStatus}', style: const TextStyle(fontSize: 11.5, color: _C.muted)),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text('TZS ${money(o.paidAmountTzs)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: _C.emerald)),
+                            const SizedBox(width: 12),
+                            OutlinedButton.icon(
+                              onPressed: () => _printOrderBill(o, copy: 2),
+                              icon: const Icon(Icons.print_outlined, size: 15),
+                              label: Text(t('Reprint Copy', 'Reprint Copy')),
+                            ),
+                          ]),
+                        );
+                      },
+                    ),
+            ),
+          )
+        else if (displayDebts.isEmpty)
+          Expanded(
+            child: _card(
+              child: Center(child: Text(t('Hakuna bili zilizosainiwa.', 'No signed bills recorded.'), style: const TextStyle(color: _C.muted))),
+            ),
+          ),
       ]),
     );
   }

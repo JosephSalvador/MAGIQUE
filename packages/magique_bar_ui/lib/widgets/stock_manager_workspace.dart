@@ -21,6 +21,7 @@ class StockManagerWorkspace extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool sw;
   final bool transferPinRequired;
+  final bool canApproveStock;
   final Future<void> Function() refresh;
   final void Function(String message, {bool isError}) notify;
   const StockManagerWorkspace(
@@ -28,6 +29,7 @@ class StockManagerWorkspace extends StatefulWidget {
       required this.snapshot,
       required this.sw,
       this.transferPinRequired = false,
+      this.canApproveStock = false,
       required this.refresh,
       required this.notify, this.editPrice, this.addProduct});
   @override
@@ -736,6 +738,66 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                 ])),
       ])),
       const SizedBox(height: 18),
+      if (receiving && widget.snapshot.grnReceipts.any((g) => g.status == 'Pending'))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFFCD34D)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Icon(Icons.pending_actions_rounded, color: Color(0xFFD97706), size: 19),
+                const SizedBox(width: 8),
+                Text(
+                  t('Mizigo Inayosubiri Idhini ya Meneja (Pending GRNs)', 'Pending GRNs Awaiting Approval'),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Color(0xFF92400E)),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              for (final g in widget.snapshot.grnReceipts.where((x) => x.status == 'Pending'))
+                Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: ReferencePos.border),
+                  ),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${g.grnNumber} · ${g.productName} (${g.totalUnits})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        Text('${g.supplierName} · TZS ${money(g.totalCostTzs)}', style: const TextStyle(fontSize: 11.5, color: ReferencePos.muted)),
+                      ]),
+                    ),
+                    if (widget.canApproveStock) ...[
+                      OutlinedButton(
+                        onPressed: busy ? null : () => _reviewGrn(g, false),
+                        child: Text(t('Kataa', 'Reject'), style: const TextStyle(color: ReferencePos.red, fontSize: 12)),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: ReferencePos.green),
+                        onPressed: busy ? null : () => _reviewGrn(g, true),
+                        icon: const Icon(Icons.verified_outlined, size: 15),
+                        label: Text(t('Idhinisha (PIN)', 'Approve (PIN)'), style: const TextStyle(fontSize: 12)),
+                      ),
+                    ] else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(999)),
+                        child: Text(t('Inasubiri Idhini', 'Pending Manager Approval'),
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF92400E))),
+                      ),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
       ReferencePos.card(receiving
           ? table<BarGrnModel>(
               t('Historia ya Manunuzi', 'Purchase History'),
@@ -772,6 +834,26 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                     r.status
                   ])),
     ]);
+  }
+
+  Future<void> _reviewGrn(BarGrnModel g, bool approve) async {
+    final pin = await BarClassic.promptPin(
+      context,
+      title: approve ? t('Idhinisha Mzigo (GRN)', 'Approve GRN') : t('Kataa Mzigo (GRN)', 'Reject GRN'),
+      subtitle: '${g.grnNumber} · ${g.productName}',
+      isSwahili: widget.sw,
+    );
+    if (pin == null || !mounted) return;
+    setState(() => busy = true);
+    final res = await ApiService.reviewBarGrn(grnId: g.id, approve: approve, pin: pin);
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (res['success'] == true) {
+      widget.notify(approve ? t('GRN imeidhinishwa.', 'GRN approved.') : t('GRN imekataliwa.', 'GRN rejected.'));
+      await widget.refresh();
+    } else {
+      widget.notify((res['error'] ?? 'Review failed').toString(), isError: true);
+    }
   }
 
   Future<void> submit(bool receiving) async {
@@ -1194,6 +1276,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                                       ? StockSpoilagesPanel(
                                           snapshot: widget.snapshot,
                                           sw: widget.sw,
+                                          canApproveStock: widget.canApproveStock,
                                           refresh: widget.refresh,
                                           notify: widget.notify,
                                         )

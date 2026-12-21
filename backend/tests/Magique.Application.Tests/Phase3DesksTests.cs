@@ -255,4 +255,97 @@ public class Phase3DesksTests
         Assert.Equal(4000m, kpis.GetProperty("grossProfitTzs").GetDecimal());
         Assert.Equal(40m, kpis.GetProperty("marginPercent").GetDecimal());
     }
+
+    private sealed class CapturingMediator : IMediator
+    {
+        public object? LastRequest { get; private set; }
+        public IAsyncEnumerable<TResponse> CreateStream<TResponse>(IStreamRequest<TResponse> request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public IAsyncEnumerable<object?> CreateStream(object request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task Publish(object notification, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task Publish<TNotification>(TNotification notification, CancellationToken cancellationToken = default) where TNotification : INotification => Task.CompletedTask;
+        public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult(default(TResponse)!);
+        }
+        public Task Send<TRequest>(TRequest request, CancellationToken cancellationToken = default) where TRequest : IRequest
+        {
+            LastRequest = request;
+            return Task.CompletedTask;
+        }
+        public Task<object?> Send(object request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult<object?>(null);
+        }
+    }
+
+    [Fact]
+    public async Task Cashier_CanVoidAnotherWaitersItem_CannotVoidOwn_AndCanApproveCredit()
+    {
+        await using var db = CreateDb(nameof(Cashier_CanVoidAnotherWaitersItem_CannotVoidOwn_AndCanApproveCredit));
+        var bu = new BusinessUnit { Code = "MQ-MAGICA", Name = "Magical Lounge", Category = "HospitalityBar", IsActive = true };
+        var waiter = new EmployeeUser { EmployeeCode = "EMP-1010", FullName = "Anna Waiter", Role = UserRole.WaiterFloorStaff, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
+        var cashier = new EmployeeUser { EmployeeCode = "EMP-1005", FullName = "Grace Cashier", Role = UserRole.BarCashier, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
+        SetPin(cashier, "1234");
+        var guest = new BarGuestProfile { BusinessUnitId = bu.Id, FullName = "VIP Guest", PhoneNumber = "0754111222" };
+        var waiterOrder = new BarOrder
+        {
+            BusinessUnitId = bu.Id, OrderNumber = "ORD-401", WaiterUserId = waiter.Id, BarGuestProfileId = guest.Id,
+            Status = BarOrderStatus.Open, PaymentStatus = BarPaymentStatus.Unpaid,
+            Items = [new BarOrderItem { ItemName = "Safari", Quantity = 1, UnitPriceTzs = 3000m, LineTotalTzs = 3000m }],
+            Tickets = [new BarStationTicket { BusinessUnitId = bu.Id, TicketNumber = "T1", Status = BarTicketStatus.AwaitingPayment, RequiresCreditApproval = true, RequiredPaymentTzs = 3000m }]
+        };
+        var ownOrder = new BarOrder
+        {
+            BusinessUnitId = bu.Id, OrderNumber = "ORD-402", WaiterUserId = cashier.Id,
+            Status = BarOrderStatus.Open, PaymentStatus = BarPaymentStatus.Unpaid,
+            Items = [new BarOrderItem { ItemName = "Safari", Quantity = 1, UnitPriceTzs = 3000m, LineTotalTzs = 3000m }]
+        };
+        db.BusinessUnits.Add(bu);
+        db.Users.AddRange(waiter, cashier);
+        db.BarGuestProfiles.Add(guest);
+        db.BarOrders.AddRange(waiterOrder, ownOrder);
+        await db.SaveChangesAsync();
+
+        var med = new CapturingMediator();
+        var ctrl = CreateController(db, cashier, med);
+
+        // Cashier CAN void another waiter's item
+        Assert.IsType<OkObjectResult>(await ctrl.VoidOrderItem(waiterOrder.Id, waiterOrder.Items[0].Id, new VoidBarOrderItemRequest("Wrong drink", "1234")));
+        // Cashier CANNOT void their own order item
+        Assert.IsType<ForbidResult>(await ctrl.VoidOrderItem(ownOrder.Id, ownOrder.Items[0].Id, new VoidBarOrderItemRequest("Self void", "1234")));
+        // Cashier CAN approve credit on identified guest ticket
+        Assert.IsType<OkObjectResult>(await ctrl.ApproveCredit(waiterOrder.Id, new ApproveBarCreditRequest("1234", 10000m, "Trusted VIP"), CancellationToken.None));
+        Assert.Equal(BarTicketStatus.Queued, (await db.BarStationTickets.SingleAsync(t => t.Id == waiterOrder.Tickets[0].Id)).Status);
+    }
+
+    [Fact]
+    public async Task Storekeeper_CanReportBreakage_WithoutBarDispense()
+    {
+        await using var db = CreateDb(nameof(Storekeeper_CanReportBreakage_WithoutBarDispense));
+        var bu = new BusinessUnit { Code = "MQ-MAGICA", Name = "Magical Lounge", Category = "HospitalityBar", IsActive = true };
+        var station = new BarStation { BusinessUnitId = bu.Id, Code = "MAIN-BAR", Name = "Main Bar", StationType = BarStationType.LocalBeerAndSoda, TracksStock = true, IsActive = true };
+        var storekeeper = new EmployeeUser { EmployeeCode = "EMP-1002", FullName = "Juma Store", Role = UserRole.MainStoreManager, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
+        var waiter = new EmployeeUser { EmployeeCode = "EMP-1010", FullName = "Anna Waiter", Role = UserRole.WaiterFloorStaff, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
+        var prod = new BarProduct { BusinessUnitId = bu.Id, Code = "SL", Name = "Safari Lager", DefaultStationId = station.Id, PriceTzs = 3000m };
+        db.BusinessUnits.Add(bu);
+        db.BarStations.Add(station);
+        db.Users.AddRange(storekeeper, waiter);
+        db.BarProducts.Add(prod);
+        await db.SaveChangesAsync();
+
+        var med = new CapturingMediator();
+        var storeCtrl = CreateController(db, storekeeper, med);
+        var ok = await storeCtrl.ReportBreakage(new ReportBarBreakageRequest(station.Id, prod.Id, 2, "Dropped crate"));
+        Assert.IsType<ObjectResult>(ok);
+        Assert.Equal(StatusCodes.Status201Created, ((ObjectResult)ok).StatusCode);
+
+        // Waiter cannot report breakage via storekeeper/bartender gate
+        var waiterCtrl = CreateController(db, waiter, med);
+        Assert.IsType<ForbidResult>(await waiterCtrl.ReportBreakage(new ReportBarBreakageRequest(station.Id, prod.Id, 1, "Oops")));
+
+        // Verify RolePermissionMatrix grants BarShiftOperate to MainStoreManager
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarShiftOperate, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+    }
 }

@@ -529,7 +529,9 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
 
   @override
   Widget build(BuildContext context) {
-    if(widget.storeManager) return StockManagerWorkspace(snapshot:widget.snapshot,sw:widget.isSwahili, transferPinRequired: widget.canApproveAndMove,
+    if(widget.storeManager) return StockManagerWorkspace(snapshot:widget.snapshot,sw:widget.isSwahili,
+      transferPinRequired: widget.canApproveAndMove,
+      canApproveStock: widget.canApproveAndMove,
       refresh:widget.onRefresh,notify:widget.onNotify);
     final sw = widget.isSwahili;
     final palette = BarPosPalette.of(widget.darkMode);

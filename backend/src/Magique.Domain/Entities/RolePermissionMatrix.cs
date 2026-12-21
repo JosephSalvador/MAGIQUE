@@ -223,7 +223,7 @@ public static class RolePermissionMatrix
         {
             Permissions.UsersRead,
             Permissions.BusinessUnitsRead,
-            Permissions.BarRead, Permissions.BarGrnManage,
+            Permissions.BarRead, Permissions.BarGrnManage, Permissions.BarShiftOperate,
             Permissions.FinanceRequestCreate, Permissions.FinanceRequestReadOwn, Permissions.FinanceImprestRetire,
             Permissions.SettingsRead, Permissions.HardwareBindLocal
         },

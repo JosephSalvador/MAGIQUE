@@ -8,6 +8,7 @@ import 'reference_pos_style.dart';
 class StockSpoilagesPanel extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool sw;
+  final bool canApproveStock;
   final Future<void> Function() refresh;
   final void Function(String message, {bool isError}) notify;
 
@@ -15,6 +16,7 @@ class StockSpoilagesPanel extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.sw,
+    this.canApproveStock = false,
     required this.refresh,
     required this.notify,
   });
@@ -88,6 +90,47 @@ class _StockSpoilagesPanelState extends State<StockSpoilagesPanel> {
       widget.notify(t('Matukio $okCount ya uharibifu yamerekodiwa.', '$okCount spoilage incident(s) recorded.'));
       await widget.refresh();
     }
+  }
+
+  Future<void> _reviewBreakage(BarBreakageModel b, bool approve) async {
+    final pinCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: Text(approve ? t('Idhinisha Uharibifu', 'Approve Breakage') : t('Kataa Uharibifu', 'Reject Breakage')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('${b.quantity}x ${b.productName} · ${b.reason}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: pinCtrl,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: t('PIN ya Meneja', 'Manager PIN')),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('Ghairi', 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: approve ? ReferencePos.green : ReferencePos.red),
+            onPressed: () => Navigator.pop(ctx, pinCtrl.text.trim().length >= 4),
+            child: Text(approve ? t('Idhinisha', 'Approve') : t('Kataa', 'Reject')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final res = await ApiService.reviewBarBreakage(breakageId: b.id, approve: approve, pin: pinCtrl.text.trim());
+      if (mounted) {
+        if (res['success'] == true) {
+          widget.notify(approve ? t('Uharibifu umeidhinishwa.', 'Breakage approved.') : t('Uharibifu umekataliwa.', 'Breakage rejected.'));
+          await widget.refresh();
+        } else {
+          widget.notify((res['error'] ?? 'Review failed').toString(), isError: true);
+        }
+      }
+    }
+    pinCtrl.dispose();
   }
 
   @override
@@ -188,13 +231,47 @@ class _StockSpoilagesPanelState extends State<StockSpoilagesPanel> {
             if (widget.snapshot.breakages.isEmpty)
               Padding(padding: const EdgeInsets.all(16), child: Text(t('Hakuna matukio bado.', 'No breakage incidents recorded.'), style: const TextStyle(color: ReferencePos.muted)))
             else
-              for (final b in widget.snapshot.breakages.take(12))
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.warning_amber_rounded, color: ReferencePos.red, size: 18),
-                  title: Text('${b.quantity}x ${b.productName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-                  subtitle: Text('${b.stationName} · ${b.reason} · ${b.status}', style: const TextStyle(fontSize: 11)),
-                  trailing: Text(BarBill.money(b.costImpactTzs), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: ReferencePos.red)),
+              for (final b in widget.snapshot.breakages.take(15))
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: b.status == 'Pending' ? const Color(0xFFFFFBEB) : ReferencePos.background,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: b.status == 'Pending' ? const Color(0xFFFCD34D) : ReferencePos.border),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      const Icon(Icons.warning_amber_rounded, color: ReferencePos.red, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${b.quantity}x ${b.productName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                          Text('${b.stationName} · ${b.reason} · ${b.status}', style: const TextStyle(fontSize: 11, color: ReferencePos.muted)),
+                        ]),
+                      ),
+                      Text('TZS ${BarBill.money(b.costImpactTzs)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: ReferencePos.red)),
+                    ]),
+                    if (b.status == 'Pending') ...[
+                      const SizedBox(height: 6),
+                      if (widget.canApproveStock)
+                        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                          OutlinedButton(
+                            onPressed: () => _reviewBreakage(b, false),
+                            child: Text(t('Kataa', 'Reject'), style: const TextStyle(fontSize: 11, color: ReferencePos.red)),
+                          ),
+                          const SizedBox(width: 6),
+                          FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: ReferencePos.green, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
+                            onPressed: () => _reviewBreakage(b, true),
+                            child: Text(t('Idhinisha (PIN)', 'Approve (PIN)'), style: const TextStyle(fontSize: 11)),
+                          ),
+                        ])
+                      else
+                        Text(t('Inasubiri idhini ya Meneja', 'Pending Manager Approval'),
+                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFB45309))),
+                    ],
+                  ]),
                 ),
           ]),
         )),
