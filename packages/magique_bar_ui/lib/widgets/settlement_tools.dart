@@ -136,15 +136,21 @@ class _QuickSettlementState extends State<QuickSettlement> {
     }
     final names = <String, String>{
       for (final p in widget.staff) p['id'].toString(): p['name'].toString(),
-      for (final b in widget.bills)
-        if (b['staff'] != null) b['staff'].toString(): b['waiter'].toString()
+      if (widget.staff.isEmpty)
+        for (final b in widget.bills)
+          if (b['staff'] != null) b['staff'].toString(): b['waiter'].toString()
     };
     num due(String id) =>
         (groups[id] ?? []).fold<num>(0, (s, b) => s + (b['due'] as num));
     final ids = names.keys
         .where((id) => names[id]!.toLowerCase().contains(search))
         .toList()
-      ..sort((a, b) => due(b).compareTo(due(a)));
+      ..sort((a, b) {
+        final byDue = due(b).compareTo(due(a));
+        return byDue != 0
+            ? byDue
+            : names[a]!.toLowerCase().compareTo(names[b]!.toLowerCase());
+      });
     final id = names.containsKey(selected) ? selected : ids.firstOrNull;
     final total = id == null ? 0 : due(id);
     final paid = value(cash) + value(mobile) + value(credit);
@@ -208,6 +214,16 @@ class _QuickSettlementState extends State<QuickSettlement> {
                   hintText: t('Tafuta jina', 'Search name'),
                   prefixIcon: const Icon(Icons.search, size: 18)),
               onChanged: (v) => setState(() => search = v.toLowerCase()))),
+      if (ids.isEmpty)
+        Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+            child: Text(
+                search.isEmpty
+                    ? t('Hakuna mhudumu aliyepatikana.', 'No waiters found.')
+                    : t('Hakuna mhudumu anayelingana na "$search".',
+                        'No waiter matches "$search".'),
+                style:
+                    const TextStyle(fontSize: 12, color: ReferencePos.muted))),
       for (final key in ids)
         Padding(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),

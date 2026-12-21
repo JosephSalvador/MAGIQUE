@@ -46,6 +46,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
   String? category, productId, destination;
   String search = '';
   final supplier = TextEditingController();
+  final searchCtrl = TextEditingController();
   final receive = <String, _StockDraft>{}, issue = <String, _StockDraft>{};
   final physical = <String, TextEditingController>{};
   PickedSlipFile? attachment;
@@ -68,6 +69,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
   @override
   void dispose() {
     supplier.dispose();
+    searchCtrl.dispose();
     for (final d in [...receive.values, ...issue.values]) {
       d.dispose();
     }
@@ -99,39 +101,250 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                       label: headers[i],
                       cellBuilder: (_, r) => Text(values(r)[i]))
               ]);
+  Future<T?> _showSearchPicker<T>({
+    required String title,
+    required String hintText,
+    required List<T> items,
+    required T? current,
+    required String Function(T) labelOf,
+    String Function(T)? searchTextOf,
+    String? Function(T)? trailingOf,
+    bool includeAllOption = false,
+    String? allLabel,
+  }) async {
+    String query = '';
+    final ctrl = TextEditingController();
+    final result = await showDialog<({bool selected, T? value})>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDlg) {
+          final q = query.trim().toLowerCase();
+          final matches = q.isEmpty
+              ? items
+              : items.where((item) {
+                  final text = (searchTextOf?.call(item) ?? labelOf(item))
+                      .toLowerCase();
+                  return text.contains(q);
+                }).toList();
+          return Dialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460, maxHeight: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: ReferencePos.navy,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(dialogCtx),
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        hintText: hintText,
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        suffixIcon: query.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.clear, size: 16),
+                                onPressed: () {
+                                  ctrl.clear();
+                                  setDlg(() => query = '');
+                                },
+                              ),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onChanged: (v) => setDlg(() => query = v),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Flexible(
+                    child: matches.isEmpty && !includeAllOption
+                        ? Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              t('Hakuna matokeo.', 'No matching items.'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: ReferencePos.muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          )
+                        : ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            children: [
+                              if (includeAllOption && q.isEmpty)
+                                ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    allLabel ?? t('Zote', 'All'),
+                                    style: TextStyle(
+                                      fontWeight: current == null
+                                          ? FontWeight.w800
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                  trailing: current == null
+                                      ? const Icon(Icons.check,
+                                          size: 18, color: ReferencePos.navy)
+                                      : null,
+                                  onTap: () => Navigator.pop(
+                                      dialogCtx, (selected: true, value: null)),
+                                ),
+                              for (final item in matches)
+                                ListTile(
+                                  dense: true,
+                                  selected: current == item,
+                                  title: Text(
+                                    labelOf(item),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: current == item
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                  trailing: trailingOf != null
+                                      ? Text(
+                                          trailingOf(item) ?? '',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: ReferencePos.muted,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        )
+                                      : (current == item
+                                          ? const Icon(Icons.check,
+                                              size: 18,
+                                              color: ReferencePos.navy)
+                                          : null),
+                                  onTap: () => Navigator.pop(dialogCtx,
+                                      (selected: true, value: item)),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    ctrl.dispose();
+    if (result == null || !result.selected) return current;
+    return result.value;
+  }
+
+  Widget _pickerField({
+    required String label,
+    required String displayText,
+    required bool enabled,
+    required VoidCallback onTap,
+    bool isEmpty = false,
+  }) =>
+      InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(10),
+        child: InputDecorator(
+          isEmpty: isEmpty,
+          decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+          ),
+          child: Text(
+            displayText,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: TextStyle(
+              color: isEmpty ? ReferencePos.muted : ReferencePos.navy,
+              fontWeight: isEmpty ? FontWeight.w400 : FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+
   Widget controls() => Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
       child: LayoutBuilder(builder: (_, c) {
-        final searchField = SizedBox(
-            width: c.maxWidth < 700 ? c.maxWidth : 360,
-            child: TextField(
-                decoration: InputDecoration(
-                    hintText: t('Tafuta bidhaa (mf. Safari, Sato, Mbuzi)...',
-                        'Search products...'),
-                    prefixIcon: const Icon(Icons.search)),
-                onChanged: (v) => setState(() => search = v.toLowerCase())));
-        final categories = Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final name in <String?>[
-            null,
-            ...products.map((p) => p.category).toSet()
-          ])
-            ChoiceChip(
-                label: Text(name ?? t('Zote', 'All'),
-                    style: const TextStyle(fontSize: 11)),
-                selected: category == name,
-                selectedColor: ReferencePos.navy,
-                labelStyle: TextStyle(
-                    color: category == name ? Colors.white : ReferencePos.navy),
-                onSelected: (_) => setState(() => category = name))
-        ]);
-        return c.maxWidth < 900
+        final categoryList = products
+            .map((p) => p.category)
+            .where((name) => name.trim().isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+        final searchField = TextField(
+            controller: searchCtrl,
+            decoration: InputDecoration(
+                hintText: t('Tafuta bidhaa (mf. Safari, Sato, Mbuzi)...',
+                    'Search products...'),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: search.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear, size: 16),
+                        onPressed: () {
+                          searchCtrl.clear();
+                          setState(() => search = '');
+                        })),
+            onChanged: (v) => setState(() => search = v.toLowerCase()));
+        final categoryPicker = _pickerField(
+          label: t('Kategoria', 'Category'),
+          displayText: category ?? t('Zote', 'All'),
+          enabled: true,
+          onTap: () async {
+            final picked = await _showSearchPicker<String>(
+              title: t('Chagua Kategoria', 'Select Category'),
+              hintText: t('Tafuta kategoria...', 'Search category...'),
+              items: categoryList,
+              current: category,
+              labelOf: (name) => name,
+              includeAllOption: true,
+              allLabel: t('Zote', 'All'),
+            );
+            if (mounted) setState(() => category = picked);
+          },
+        );
+        return c.maxWidth < 700
             ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [searchField, const SizedBox(height: 12), categories])
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  searchField,
+                  const SizedBox(height: 12),
+                  categoryPicker,
+                ])
             : Row(children: [
-                searchField,
-                const SizedBox(width: 18),
-                Expanded(child: categories)
+                Expanded(flex: 3, child: searchField),
+                const SizedBox(width: 14),
+                Expanded(flex: 2, child: categoryPicker),
               ]);
       }));
   num saleStock(BarCatalogItem p) => p.isPortion ? (p.availablePortions ?? 0) : p.counterSealedUnits;
@@ -254,26 +467,35 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                                 width: c.maxWidth < 650
                                     ? c.maxWidth
                                     : c.maxWidth * .55,
-                                child: DropdownButtonFormField<String>(
-                                    initialValue: productId,
-                                    isExpanded: true,
-                                    decoration: InputDecoration(
-                                        labelText: t(
-                                            'Chagua Bidhaa (Salio la Stoo Kuu)',
-                                            'Choose Product (Main Store Balance)')),
-                                    items: [
-                                      for (final p in products)
-                                        DropdownMenuItem(
-                                            value: p.id,
-                                            child: Text(
-                                                '${p.name} — ${p.mainStoreFormatted}',
-                                                overflow:
-                                                    TextOverflow.ellipsis))
-                                    ],
-                                    onChanged: busy
-                                        ? null
-                                        : (v) =>
-                                            setState(() => productId = v))),
+                                child: _pickerField(
+                                  label: t(
+                                      'Chagua Bidhaa (Salio la Stoo Kuu)',
+                                      'Choose Product (Main Store Balance)'),
+                                  displayText: selected == null
+                                      ? t('Bonyeza kutafuta bidhaa...',
+                                          'Tap to search product...')
+                                      : '${selected.name} — ${selected.mainStoreFormatted}',
+                                  isEmpty: selected == null,
+                                  enabled: !busy,
+                                  onTap: () async {
+                                    final picked =
+                                        await _showSearchPicker<BarCatalogItem>(
+                                      title: t('Chagua Bidhaa', 'Select Product'),
+                                      hintText: t(
+                                          'Tafuta bidhaa (jina au kodi)...',
+                                          'Search product (name or code)...'),
+                                      items: products,
+                                      current: selected,
+                                      labelOf: (p) => p.name,
+                                      searchTextOf: (p) =>
+                                          '${p.name} ${p.code} ${p.category}',
+                                      trailingOf: (p) => p.mainStoreFormatted,
+                                    );
+                                    if (mounted && picked != null) {
+                                      setState(() => productId = picked.id);
+                                    }
+                                  },
+                                )),
                             if (receiving)
                               SizedBox(
                                   width: c.maxWidth < 650
