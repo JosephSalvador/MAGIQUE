@@ -814,7 +814,9 @@ public class ApproveBarGrnCommandHandler : IRequestHandler<ApproveBarGrnCommand,
             throw new InvalidOperationException($"GRN {grn.GrnNumber} is already {grn.Status}.");
 
         var reviewer = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == request.ActorUserId, ct);
-        if (_pinVerifier != null && reviewer.Role != UserRole.MainStoreManager)
+        if (_pinVerifier != null &&
+            (!reviewer.GetAllAssignedRoles().Contains(UserRole.MainStoreManager) ||
+             !string.IsNullOrWhiteSpace(request.Pin)))
         {
             await _pinVerifier.VerifyAndAuditAsync(
                 actorUserId: request.ActorUserId,

@@ -441,7 +441,7 @@ public partial class BarController : ControllerBase
             request.Notes, GetCurrentUserId(),
             request.InvoiceAttachmentName, request.InvoiceAttachmentDataUrl));
         if (User.IsInRole(nameof(UserRole.MainStoreManager)))
-            grn = await _mediator.Send(new ApproveBarGrnCommand(grn.Id, true, null, GetCurrentUserId(), request.UnitCostTzs > 0 ? request.UnitCostTzs : null));
+            grn = await _mediator.Send(new ApproveBarGrnCommand(grn.Id, true, request.Pin, GetCurrentUserId(), request.UnitCostTzs > 0 ? request.UnitCostTzs : null));
         return StatusCode(StatusCodes.Status201Created, grn);
     }
 
@@ -954,7 +954,8 @@ public record SubmitBarGrnRequest(
     decimal UnitCostTzs = 0m,
     string? Notes = null,
     string? InvoiceAttachmentName = null,
-    string? InvoiceAttachmentDataUrl = null
+    string? InvoiceAttachmentDataUrl = null,
+    string? Pin = null
 );
 public record ReviewBarGrnRequest(bool Approve, string? Pin = null, decimal? UnitCostTzs = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);

@@ -13,6 +13,45 @@ namespace Magique.Application.Tests;
 
 public class MultiCounterBarHospitalityTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StockReceiptValidatesSuppliedPinForPrimaryAndSecondaryStoreManagers(bool secondary)
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        seed.manager.Role = secondary ? UserRole.BarCashier : UserRole.MainStoreManager;
+        seed.manager.SetSecondaryRoles(secondary ? new[] { UserRole.MainStoreManager } : Array.Empty<UserRole>());
+        await db.SaveChangesAsync();
+        var receipt = await new SubmitBarGrnCommandHandler(db).Handle(
+            new(seed.kili.Id, "QA Supplier", null, 0, 5, 1000m, null, seed.manager.Id), CancellationToken.None);
+        var verifier = new ReceiptPinVerifier(seed.manager);
+        var handler = new ApproveBarGrnCommandHandler(db, CreateAudit(db), verifier);
+        var before = seed.kili.MainStoreUnits;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.Handle(
+            new(receipt.Id, true, "0000", seed.manager.Id), CancellationToken.None));
+        Assert.Equal(before, seed.kili.MainStoreUnits);
+        Assert.Equal(BarGrnStatus.Pending, (await db.BarGrnReceipts.SingleAsync()).Status);
+        var approved = await handler.Handle(new(receipt.Id, true, "2468", seed.manager.Id), CancellationToken.None);
+        Assert.Equal("Approved", approved.Status);
+        Assert.Equal(before + 5, seed.kili.MainStoreUnits);
+        Assert.Equal(2, verifier.Calls);
+    }
+
+    private sealed class ReceiptPinVerifier(EmployeeUser actor) : Magique.Application.Common.Interfaces.IStepUpPinVerifier
+    {
+        public int Calls { get; private set; }
+        public Task<EmployeeUser> VerifyAndAuditAsync(Guid actorUserId, string? pin, string actionName,
+            string category, string resource, string resourceId, string? notes = null,
+            Dictionary<string, object>? additionalMetadata = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            Assert.Equal(actor.Id, actorUserId);
+            if (pin != "2468") throw new UnauthorizedAccessException("Invalid PIN");
+            return Task.FromResult(actor);
+        }
+    }
+
     private static MagiqueDbContext CreateDb()
     {
         var options = new DbContextOptionsBuilder<MagiqueDbContext>()

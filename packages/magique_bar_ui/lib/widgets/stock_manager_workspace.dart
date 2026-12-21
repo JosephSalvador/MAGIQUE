@@ -735,13 +735,20 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
       return;
     }
     String? transferPin;
-    if (!receiving && widget.transferPinRequired) {
+    if (receiving || widget.transferPinRequired) {
+      setState(() { busy = true; error = null; });
       transferPin = await BarClassic.promptPin(
         context,
-        title: t('Thibitisha kutoa mzigo', 'Confirm stock issue'),
+        title: receiving
+            ? t('Thibitisha kupokea mzigo', 'Confirm stock receipt')
+            : t('Thibitisha kutoa mzigo', 'Confirm stock issue'),
         isSwahili: widget.sw,
       );
-      if (transferPin == null || !mounted) return;
+      if (!mounted) return;
+      if (transferPin == null) {
+        setState(() => busy = false);
+        return;
+      }
     }
     setState(() {
       busy = true;
@@ -764,6 +771,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
             'cratesReceived': 0,
             'looseUnitsReceived': units(drafts[id]!).round(),
             'unitCostTzs': double.tryParse(drafts[id]!.cost.text.trim()) ?? 0,
+            'pin': transferPin,
             if (id == ids.first && attachment != null)
               'invoiceAttachmentName': attachment!.fileName,
             if (id == ids.first && attachment != null)
