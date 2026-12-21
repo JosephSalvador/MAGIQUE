@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Magique.Infrastructure.Persistence;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +25,15 @@ public class UsersController : ControllerBase
         _mediator = mediator;
     }
 
+    private async Task<IEnumerable<UserPersonaDto>> ScopedUsers(IEnumerable<UserPersonaDto> users)
+    {
+        var actor = await HttpContext.RequestServices.GetRequiredService<MagiqueDbContext>().Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId());
+        if (actor.Scope == UserScope.Global) return users;
+        var ids = actor.GetAllBusinessUnitIds();
+        return users.Where(u => u.Id == actor.Id || (u.BusinessUnitId.HasValue && ids.Contains(u.BusinessUnitId.Value)) ||
+            (u.AdditionalBusinessUnitIds?.Any(ids.Contains) ?? false));
+    }
+
     private Guid GetCurrentUserId()
     {
         var sub = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -39,7 +50,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> GetUsers([FromQuery] AccountStatus? status)
     {
         var users = await _mediator.Send(new GetUsersQuery(status));
-        return Ok(users);
+        return Ok(await ScopedUsers(users));
     }
 
     /// <summary>
@@ -51,7 +62,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> GetPendingActivations()
     {
         var users = await _mediator.Send(new GetUsersQuery(AccountStatus.PendingActivation));
-        return Ok(users);
+        return Ok(await ScopedUsers(users));
     }
 
     /// <summary>

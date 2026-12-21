@@ -35,7 +35,7 @@ class AuthSessionSlice extends ChangeNotifier {
       case MagiqueAppTarget.portal:
         return true;
       case MagiqueAppTarget.pos:
-        return role == UserRole.waiterFloorStaff ||
+        return _root.currentPersona.isGroupOwner || role == UserRole.waiterFloorStaff ||
             role == UserRole.frontBarBartender ||
             role == UserRole.barCashier ||
             role == UserRole.kitchenChef ||

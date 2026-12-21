@@ -97,7 +97,11 @@ public class BusinessUnitsController : ControllerBase
         var businesses = await _mediator.Send(new GetBusinessUnitsQuery());
         var actor = await HttpContext.RequestServices.GetRequiredService<MagiqueDbContext>().Users
             .AsNoTracking().SingleOrDefaultAsync(u => u.Id == GetCurrentUserId());
-        return Ok(actor?.Role == UserRole.ExecutiveOwner ? businesses : businesses.Where(b => b.IsActive));
+        if (actor == null || actor.AccountStatus != AccountStatus.Active || actor.IsLocked) return Forbid();
+        if (actor.Scope == UserScope.Global) return Ok(actor.Role == UserRole.ExecutiveOwner ? businesses : businesses.Where(b => b.IsActive));
+        var ids = actor.GetAllBusinessUnitIds();
+        return Ok(businesses.Where(b => b.IsActive && (ids.Contains(b.Id) ||
+            (actor.Scope == UserScope.Category && actor.AssignedCategory != null && b.Category == actor.AssignedCategory))));
     }
 
     /// <summary>

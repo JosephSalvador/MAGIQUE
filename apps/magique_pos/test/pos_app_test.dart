@@ -77,7 +77,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('BarOperationsManager sees only focused Orders and Shift tabs', (tester) async {
+    testWidgets('BarOperationsManager sees Orders, Stock and Shift without cashier or kitchen clutter', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -93,16 +93,16 @@ void main() {
       expect(find.text('Shift'), findsOneWidget);
       expect(find.text('Cashier'), findsNothing);
       expect(find.text('Queue'), findsNothing);
-      expect(find.text('Stock'), findsNothing);
+      expect(find.text('Stock'), findsOneWidget);
 
-      // Reports and detailed cashier, kitchen, and stock workflows remain in the Portal.
+      // Managers can manage stock from POS; cashier and kitchen retain their own workspaces.
       state.setLanguage(AppLanguage.swahili);
       await tester.pumpAndSettle();
       expect(find.text('Oda'), findsOneWidget);
       expect(find.text('Zamu'), findsOneWidget);
       expect(find.text('Keshia'), findsNothing);
       expect(find.text('Jikoni'), findsNothing);
-      expect(find.text('Stoo'), findsNothing);
+      expect(find.text('Stoo'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     });

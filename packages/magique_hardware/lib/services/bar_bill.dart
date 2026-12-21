@@ -26,36 +26,27 @@ class BarBill {
       return;
     }
     final thermal = format == 'print';
-    final paper = thermal ? const PdfPageFormat(80 * PdfPageFormat.mm,
-        230 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm) : PdfPageFormat.a4;
+    var paper = thermal ? PdfPageFormat(80 * PdfPageFormat.mm,
+        rows.length <= 15 ? double.infinity : 230 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm) : PdfPageFormat.a4;
     final logo = await _loungeLogo();
-    final doc = pw.Document();
-    doc.addPage(pw.MultiPage(
-      maxPages: 250, pageFormat: paper,
-      header: (_) => pw.Column(children: [
-        pw.Center(child: pw.Image(logo, width: 42, height: 42)),
-        pw.Text(title, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-        pw.Text('$date EAT', style: const pw.TextStyle(fontSize: 8)),
-        pw.Divider(),
-      ]),
-      footer: (context) => pw.Align(alignment: pw.Alignment.centerRight,
-        child: pw.Text('${context.pageNumber} / ${context.pagesCount}', style: const pw.TextStyle(fontSize: 8))),
-      build: (_) => thermal ? [
-        for (final row in rows) pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 3),
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            for (var i = 0; i < row.length && i < headers.length; i++)
-              if (row[i].isNotEmpty) pw.Text('${headers[i]}  ${row[i]}',
-                style: pw.TextStyle(fontSize: i == row.length - 1 ? 10 : 9,
-                  fontWeight: i == row.length - 1 ? pw.FontWeight.bold : pw.FontWeight.normal)),
-            pw.Divider(thickness: 0.4),
-          ])),
-      ] : [pw.TableHelper.fromTextArray(headers: headers, data: rows,
-        headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-        cellStyle: const pw.TextStyle(fontSize: 9),
-        headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))],
-    ));
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    pw.Widget rule() => pw.Column(children:[pw.Divider(height:2,thickness:.6),pw.Divider(height:2,thickness:.4)]);
+    pw.Widget heading() => pw.Column(children: [
+      pw.Center(child:pw.Image(logo,width:42,height:42)), pw.SizedBox(height:4),rule(),
+      pw.Text(title,style:pw.TextStyle(fontSize:thermal?12:16,fontWeight:pw.FontWeight.bold)),
+      pw.Text('$date EAT',style:const pw.TextStyle(fontSize:8)),rule(),pw.SizedBox(height:4)]);
+    pw.Widget contents() => pw.TableHelper.fromTextArray(headers:headers,data:rows,
+      border:null,headerDecoration:const pw.BoxDecoration(),cellPadding:const pw.EdgeInsets.symmetric(vertical:4,horizontal:2),
+      cellStyle:pw.TextStyle(fontSize:thermal?9:10),headerStyle:pw.TextStyle(fontSize:thermal?9:10,fontWeight:pw.FontWeight.bold));
+    if(thermal && rows.length<=15){
+      doc.addPage(pw.Page(pageFormat:paper,build:(_)=>pw.Column(mainAxisSize:pw.MainAxisSize.min,children:[
+        heading(),contents(),rule(),pw.SizedBox(height:5),pw.Text('THE LOUNGE EXPERIENCE',style:const pw.TextStyle(fontSize:8))])));
+    }else{
+      doc.addPage(pw.MultiPage(maxPages:250,pageFormat:paper,header:(_)=>heading(),
+        footer:(c)=>pw.Align(alignment:pw.Alignment.centerRight,child:pw.Text('${c.pageNumber} / ${c.pagesCount}',style:const pw.TextStyle(fontSize:8))),build:(_)=>[contents()]));
+    }
     final bytes = await doc.save();
+    if(thermal && rows.length<=15) paper=PdfPageFormat(80*PdfPageFormat.mm,doc.document.pdfPageList.pages.first.pageFormat.height.clamp(81*PdfPageFormat.mm,double.infinity).toDouble());
     if (thermal) {
       final config = await WorkstationHardwareStore.instance.load();
       final route = config.printRoutes['customerBill'];
@@ -84,7 +75,7 @@ class BarBill {
     return pw.MemoryImage(asset.buffer.asUint8List());
   }
   static Future<void> testPrinter(Printer printer) async {
-    final doc = pw.Document();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
     final format = PdfPageFormat(80 * PdfPageFormat.mm, 70 * PdfPageFormat.mm);
     doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Center(
       child: pw.Text('MAGIQUE · PRINTER TEST', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)))));
@@ -103,15 +94,15 @@ class BarBill {
 
   static Future<void> printStationTicket(BarStationTicketModel ticket, Printer printer,
       {String? venueName}) async {
-    final doc = pw.Document();
-    final logo = _isMagicalLounge(venueName) ? await _loungeLogo() : null;
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    final logo = await _loungeLogo();
     final width = (await WorkstationHardwareStore.instance.load()).receiptPaperWidthMm;
     final format = PdfPageFormat(width * PdfPageFormat.mm,
         (65 + ticket.items.length * 12) * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
     doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        if (logo != null) pw.Center(child: pw.Image(logo, width: 46, height: 46)),
+        pw.Center(child: pw.Image(logo, width: 46, height: 46)),
         pw.Center(child: pw.Text(ticket.stationName.toUpperCase(),
           style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
         pw.Center(child: pw.Text('ODA  ${ticket.orderNumber}', style: const pw.TextStyle(fontSize: 10))),
@@ -180,15 +171,10 @@ class BarBill {
   static Future<Uint8List> pdf(Map<String, dynamic> b, int copy,
       {int paperWidth = 80,
       void Function(PdfPageFormat)? measured}) async {
-    final doc = pw.Document();
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
     final items = b['items'] as List;
     final magical = b['magical'] == true || _isMagicalLounge(b['venue']);
-    final logo = magical
-        ? pw.MemoryImage((await rootBundle
-                .load('packages/magique_hardware/assets/lounge.png'))
-            .buffer
-            .asUint8List())
-        : null;
+    final logo = await _loungeLogo();
     final when = DateTime.parse(b['time'])
         .toUtc()
         .add(const Duration(hours: 3))
@@ -206,16 +192,14 @@ class BarBill {
           pw.Expanded(child: label(left, bold: bold)),
           label(right, bold: bold)
         ]);
-    pw.Widget line() => pw.Divider(height: 7, thickness: 0.6);
+    pw.Widget line() => pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 3),
+      child: pw.Column(children: [pw.Divider(height: 1, thickness: .6), pw.SizedBox(height: 1), pw.Divider(height: 1, thickness: .4)]));
     final page = PdfPageFormat(paperWidth * PdfPageFormat.mm, double.infinity,
         marginAll: 4 * PdfPageFormat.mm);
     doc.addPage(pw.Page(
         pageFormat: page,
         build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
-              if (logo != null)
-                pw.Image(logo, width: 45, height: 45)
-              else
-                label(b['venue'], bold: true, size: 12),
+              pw.Image(logo, width: 45, height: 45),
               if (copy > 0) label('COPY #$copy', bold: true, size: 12),
               label(b['receipt'] == true ? 'PAYMENT RECEIPT / RISITI YA MALIPO' : "CUSTOMER'S BILL / BILI YA MTEJA",
                   bold: true, size: 11),
@@ -226,7 +210,7 @@ class BarBill {
               row(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true),
               row(b['waiter'] ?? '', when),
               line(),
-              pw.Container(color: PdfColors.grey200, padding: const pw.EdgeInsets.all(4),
+              pw.Container(padding: const pw.EdgeInsets.all(3),
                 child: row('QTY   ITEM', 'TZS', bold: true)),
               line(),
               for (final i in items)
@@ -245,7 +229,7 @@ class BarBill {
                   row(p['paymentMethod'].toString(), money(p['amountTzs']),
                       bold: true),
               ] else if (b['paid'] != true)
-                pw.Container(color: PdfColors.grey200, padding: const pw.EdgeInsets.all(5),
+                pw.Container(padding: const pw.EdgeInsets.all(3),
                   child: row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true)),
               line(),
               row('Customer', '__________________________'),

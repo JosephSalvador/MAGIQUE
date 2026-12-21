@@ -52,8 +52,10 @@ public partial class BarController
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", ct);
         }
         string marker = "bar.settlement." + input.RequestId;
-        if (await _db.SystemSettings.AnyAsync(s => s.BusinessUnitId == unit && s.Key == marker, ct))
-            return Ok(new { success = true });
+        var previous = await _db.SystemSettings.AsNoTracking().SingleOrDefaultAsync(s => s.BusinessUnitId == unit && s.Key == marker, ct);
+        if (previous != null) return Ok(new { success = true, receipt = JsonSerializer.Deserialize<JsonElement>(previous.Value) });
+        if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_orders WHERE \"BusinessUnitId\" = {unit} AND \"Status\" = 'Open' FOR UPDATE", ct);
         var credits = await Credits(unit, ct);
         var signed = await SignedBills(unit, ct);
         var orders = await _db.BarOrders.Include(o => o.Items).Include(o => o.Tickets).Include(o => o.Payments)
@@ -63,6 +65,9 @@ public partial class BarController
             .Select(o => (Order: o, Due: Math.Max(0, Collectable(o) - credits.Values.Where(c => c.OrderId == o.Id).Sum(c => c.Remaining))))
             .Where(x => x.Due > 0).ToList();
         if (total > eligible.Sum(x => x.Due)) return Conflict(new { error = "Amount exceeds staff balance. Refresh and retry." });
+        var before = eligible.Sum(x => x.Due);
+        var staffName = await _db.Users.Where(u => u.Id == input.StaffId).Select(u => u.FullName).SingleAsync(ct);
+        var cashierName = await _db.Users.Where(u => u.Id == GetCurrentUserId()).Select(u => u.FullName).SingleAsync(ct);
         decimal cash = input.Cash, mobile = input.Mobile, credit = input.Credit;
         int n = 0;
         string? mobileReference = input.Reference;
@@ -85,13 +90,26 @@ public partial class BarController
                 var value = new BarDebtorCredit(id, input.DebtorName!.Trim(), k, k, DateTime.UtcNow);
                 _db.SystemSettings.Add(new SystemSetting { BusinessUnitId = unit, Category = "BarDebtorCredit",
                     Key = Guid.NewGuid().ToString(), Value = JsonSerializer.Serialize(value), UpdatedByUserId = GetCurrentUserId() });
+                if (entry.Order.PaidAmountTzs + k + credits.Values.Where(c => c.OrderId == id).Sum(c => c.Remaining) >=
+                    entry.Order.TotalAmountTzs - entry.Order.DiscountTzs && entry.Order.Tickets.All(t => t.Status is BarTicketStatus.Issued or BarTicketStatus.Voided))
+                {
+                    entry.Order.Status = BarOrderStatus.Completed;
+                    if (entry.Order.VenueTableId.HasValue && !await _db.BarOrders.AnyAsync(o => o.Id != id && o.VenueTableId == entry.Order.VenueTableId && o.Status == BarOrderStatus.Open, ct))
+                    {
+                        var table = await _db.VenueTables.SingleAsync(t => t.Id == entry.Order.VenueTableId, ct);
+                        table.LockedByUserId = null; table.LockedByName = null; table.LockedUntilUtc = null;
+                    }
+                }
             }
         }
+        var receipt = new { reference = input.RequestId, staff = staffName, cashier = cashierName, before,
+            cash = input.Cash, mobile = input.Mobile, method = input.MobileMethod, credit = input.Credit,
+            debtor = input.DebtorName, remaining = before - total, time = DateTime.UtcNow };
         _db.SystemSettings.Add(new SystemSetting { BusinessUnitId = unit, Category = "BarSettlement",
-            Key = marker, Value = input.StaffId.ToString(), UpdatedByUserId = GetCurrentUserId() });
+            Key = marker, Value = JsonSerializer.Serialize(receipt), UpdatedByUserId = GetCurrentUserId() });
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return Ok(new { success = true, cash = input.Cash, mobile = input.Mobile, credit = input.Credit });
+        return Ok(new { success = true, receipt });
     }
 
     [HttpPost("controls/{unit:guid}/credit-payment")]
@@ -118,6 +136,8 @@ public partial class BarController
             s.Category == "BarDebtorCredit" && s.Key == input.CreditId.ToString(), ct);
         if (setting == null || JsonSerializer.Deserialize<BarDebtorCredit>(setting.Value) is not { } credit) return NotFound();
         if (input.Amount > credit.Remaining) return Conflict(new { error = "Amount exceeds debtor balance." });
+        if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_orders WHERE \"Id\" = {credit.OrderId} FOR UPDATE", ct);
         await _mediator.Send(new RecordBarOrderPaymentCommand(credit.OrderId, input.Amount, input.Method,
             input.Reference, GetCurrentUserId(), Guid.NewGuid().ToString("N"), DebtorCreditId: input.CreditId), ct);
         setting.Value = JsonSerializer.Serialize(credit with { Remaining = credit.Remaining - input.Amount });
@@ -139,13 +159,13 @@ public partial class BarController
             UserRole.GroupBarManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations);
         var start = DateTime.UtcNow.AddHours(3).Date.AddHours(-3);
         var orders = await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
-            o.CreatedAt >= start && (management || o.WaiterUserId == actor.Id))
-            .Select(o => new { number = o.ReceiptNumber ?? o.OrderNumber, detail = o.TableOrTabLabel ?? "",
-                amount = o.TotalAmountTzs, paid = o.PaidAmountTzs }).ToListAsync(ct);
+            o.CreatedAt >= start && o.Status != BarOrderStatus.Voided && (management || o.WaiterUserId == actor.Id))
+            .Select(o => new { id = o.Id, number = o.ReceiptNumber ?? o.OrderNumber, detail = o.TableOrTabLabel ?? "", time = o.CreatedAt,
+                amount = o.TotalAmountTzs - o.DiscountTzs, paid = o.PaidAmountTzs, status = o.PaymentStatus.ToString(), items = o.Items.Where(i => !i.IsVoided).Select(i => new { name = i.ItemName, qty = i.Quantity, amount = i.LineTotalTzs }).ToList() }).ToListAsync(ct);
         var payments = await (from p in _db.BarOrderPayments.AsNoTracking()
             join o in _db.BarOrders.AsNoTracking() on p.BarOrderId equals o.Id
-            where o.BusinessUnitId == unit && p.PaidAt >= start && !p.IsReversed && (management || p.CashierUserId == actor.Id)
-            select new { number = o.ReceiptNumber ?? o.OrderNumber, detail = p.PaymentMethod, amount = p.AmountTzs }).ToListAsync(ct);
+            where o.BusinessUnitId == unit && p.PaidAt >= start && !p.IsReversed && (management || p.CashierUserId == actor.Id || o.WaiterUserId == actor.Id)
+            select new { number = o.ReceiptNumber ?? o.OrderNumber, detail = p.PaymentMethod, amount = p.AmountTzs, time = p.PaidAt, cashier = p.CashierName }).ToListAsync(ct);
         var stock = roles.Any(r => r is UserRole.MainStoreManager) ? await _db.BarStockMovements.AsNoTracking()
             .Where(m => m.BusinessUnitId == unit && m.PerformedByUserId == actor.Id && m.CreatedAt >= start)
             .Select(m => new { number = m.ReferenceCode ?? "", detail = m.MovementType.ToString(), amount = m.DeltaMainStoreUnits }).ToListAsync(ct) : null;

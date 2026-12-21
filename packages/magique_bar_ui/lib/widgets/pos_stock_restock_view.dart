@@ -1,3 +1,5 @@
+import 'dart:math';
+import 'stock_manager_workspace.dart';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -444,6 +446,63 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
     await widget.onRefresh();
   }
 
+  Future<void> _issueBatch() async {
+    final sw = widget.isSwahili;
+    final quantity = <String, TextEditingController>{};
+    String? station, error;
+    String query = '';
+    bool busy = false;
+    final random = Random.secure();
+    final requestId = [8,4,4,4,12].map((n) => List.generate(n, (_) => random.nextInt(16).toRadixString(16)).join()).join('-');
+    await showDialog<void>(context: context, barrierDismissible: false, builder: (dialog) => StatefulBuilder(
+      builder: (ctx, update) => PopScope(canPop: !busy, child: AlertDialog(
+        title: Text(sw ? 'Toa bidhaa nyingi' : 'Issue multiple products'),
+        content: SizedBox(width: 620, height: 460, child: Column(children: [
+          DropdownButtonFormField<String>(isExpanded: true, initialValue: station,
+            decoration: InputDecoration(labelText: sw ? 'Eneo linalopokea' : 'Destination'),
+            items: [for (final s in widget.snapshot.stations) DropdownMenuItem(value: s.id, child: Text(s.name))],
+            onChanged: busy ? null : (v) => update(() => station = v)),
+          TextField(enabled: !busy, decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+            hintText: sw ? 'Tafuta bidhaa' : 'Search products'), onChanged: (v) => update(() => query = v.toLowerCase())),
+          Expanded(child: ListView(children: [
+            for (final p in widget.snapshot.products.where((p) => p.name.toLowerCase().contains(query) || quantity.containsKey(p.id)))
+              ListTile(title: Text(p.name), subtitle: Text(p.mainStoreFormatted),
+                trailing: quantity.containsKey(p.id) ? SizedBox(width: 150, child: Row(children: [
+                  Expanded(child: TextField(controller: quantity[p.id], enabled: !busy,
+                    keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Units'))),
+                  IconButton(onPressed: busy ? null : () => update(() => quantity.remove(p.id)), icon: const Icon(Icons.close)),
+                ])) : IconButton(onPressed: busy ? null : () => update(() =>
+                  quantity[p.id] = TextEditingController(text: '1')), icon: const Icon(Icons.add_circle_outline))),
+          ])),
+          Text(sw ? 'Bidhaa ${quantity.length} zimechaguliwa' : '${quantity.length} products selected'),
+          if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+          if (busy) const LinearProgressIndicator(),
+        ])),
+        actions: [
+          TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: Text(sw ? 'Funga' : 'Close')),
+          FilledButton(onPressed: busy ? null : () async {
+            if (station == null || quantity.isEmpty || quantity.values.any((c) => (int.tryParse(c.text) ?? 0) <= 0)) {
+              update(() => error = sw ? 'Chagua eneo na idadi sahihi.' : 'Choose destination and valid quantities.'); return;
+            }
+            String? pin;
+            if (!widget.storeManager) {
+              pin = await BarClassic.promptPin(ctx, title: sw ? 'Thibitisha' : 'Confirm', subtitle: 'PIN', isSwahili: sw);
+              if (pin == null || !ctx.mounted) return;
+            }
+            update(() { busy = true; error = null; });
+            final result = await ApiService.issueBarStockBatch({'requestId': requestId, 'stationId': station, 'pin': pin,
+              'lines': [for (final e in quantity.entries) {'productId': e.key, 'units': int.parse(e.value.text)}]});
+            if (!ctx.mounted) return;
+            if (result['success'] == true) {
+              Navigator.pop(dialog);
+              await widget.onRefresh();
+              widget.onNotify(sw ? 'Mzigo wote umetolewa.' : 'All stock issued.');
+            } else { update(() { busy = false; error = result['error']?.toString() ?? 'Failed'; }); }
+          }, child: Text(sw ? 'TOA MZIGO WOTE' : 'ISSUE ALL')),
+        ],
+      ))));
+  }
+
   void _showRequests(List<dynamic> pending, List<dynamic> incoming) {
     showDialog<void>(context: context, builder: (dialog) => AlertDialog(
       title: Text(widget.isSwahili ? 'Maombi ya kaunta' : 'Counter requests'),
@@ -465,6 +524,8 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
 
   @override
   Widget build(BuildContext context) {
+    if(widget.storeManager) return StockManagerWorkspace(snapshot:widget.snapshot,sw:widget.isSwahili, transferPinRequired: widget.canApproveAndMove,
+      refresh:widget.onRefresh,notify:widget.onNotify);
     final sw = widget.isSwahili;
     final palette = BarPosPalette.of(widget.darkMode);
     final stockItems = widget.snapshot.products.toList();
@@ -507,14 +568,8 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
           child: Wrap(spacing: 10, runSpacing: 10, children: [
             FilledButton.icon(onPressed: _receiveBatch, icon: const Icon(Icons.add_box_outlined),
               label: Text(sw ? 'Pokea Stoo Kuu' : 'Receive Stock')),
-            OutlinedButton.icon(onPressed: () => showDialog<void>(context: context, builder: (c) => AlertDialog(
-              title: Text(sw ? 'Peleka Kaunta / Jikoni' : 'Issue to Counter / Kitchen'),
-              content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
-                children: [for (final p in stockItems) ListTile(title: Text(p.name),
-                  subtitle: Text(p.mainStoreFormatted), trailing: const Icon(Icons.arrow_forward),
-                  onTap: () { Navigator.pop(c); _requestForCounter(p); })]))),
-              actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))])),
-              icon: const Icon(Icons.swap_horiz), label: Text(sw ? 'Toa Mzigo' : 'Issue Stock')),
+            OutlinedButton.icon(onPressed: _issueBatch, icon: const Icon(Icons.swap_horiz),
+              label: Text(sw ? 'Toa Mzigo' : 'Issue Stock')),
             PosReports(snapshot: widget.snapshot, sw: sw, stock: true),
           ])),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
@@ -533,45 +588,30 @@ class _PosStockRestockViewState extends State<PosStockRestockView> {
           ),
         ),
         const SizedBox(height: 10),
-        for (final p in filtered)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: AppRadius.radiusMd,
-              border: Border.all(color: palette.border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.name, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: palette.ink)),
-                      Text(
-                        '${sw ? 'Stoo' : 'Store'}: ${p.mainStoreFormatted} · ${sw ? 'Kaunta' : 'Counter'}: ${p.counterStockFormatted}',
-                        style: TextStyle(fontSize: 11.5, color: p.needsRestock ? TrafficLightTone.red.foreground : palette.muted),
-                      ),
-                    ],
-                  ),
-                ),
+        MagiqueDataTable<BarCatalogItem>(
+          items: filtered, itemId: (p) => p.id, title: sw ? 'Salio la Stoo' : 'Stock Balances',
+          searchMatcher: (p, q) => '${p.name} ${p.code} ${p.category}'.toLowerCase().contains(q.toLowerCase()),
+          isSwahili: sw, initialPageSize: 10, availablePageSizes: const [10,25,50],
+          columns: [
+            MagiqueTableColumn<BarCatalogItem>(id: 'name', label: sw ? 'BIDHAA' : 'PRODUCT',
+              cellBuilder: (_, p) => Text(p.name)),
+            MagiqueTableColumn<BarCatalogItem>(id: 'category', label: sw ? 'KUNDI' : 'CATEGORY',
+              cellBuilder: (_, p) => Text(p.category)),
+            MagiqueTableColumn<BarCatalogItem>(id: 'main', label: sw ? 'STOO KUU' : 'MAIN STORE',
+              cellBuilder: (_, p) => Text(p.mainStoreFormatted)),
+            MagiqueTableColumn<BarCatalogItem>(id: 'counter', label: sw ? 'KAUNTA' : 'COUNTER',
+              cellBuilder: (_, p) => Text(p.counterStockFormatted)),
+            MagiqueTableColumn<BarCatalogItem>(id: 'action', label: sw ? 'HATUA' : 'ACTION', isActionColumn: true,
+              cellBuilder: (_, p) => Row(mainAxisSize: MainAxisSize.min, children: [
+                if (widget.storeManager) IconButton(tooltip: sw ? 'Bei' : 'Price', onPressed: () => _editStorePrice(p),
+                  icon: const Icon(Icons.edit_outlined)),
                 if (widget.storeManager) IconButton(tooltip: sw ? 'Ondoa stoo' : 'Remove stock',
                   onPressed: () => _removeStock(p), icon: const Icon(Icons.remove_circle_outline)),
-                if (widget.storeManager) IconButton(tooltip: sw ? 'Badili bei' : 'Edit price',
-                  onPressed: () => _editStorePrice(p), icon: const Icon(Icons.edit_outlined, size: 18)),
-                ElevatedButton(
-                  onPressed: () => _requestForCounter(p),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: p.needsRestock ? AppColors.primaryBlue : palette.subtleSurface,
-                    foregroundColor: p.needsRestock ? Colors.white : palette.ink,
-                    elevation: 0,
-                  ),
-                  child: Text(widget.storeManager ? (sw ? 'Peleka Kaunta' : 'Send to Counter') : (sw ? 'Omba' : 'Request'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ),
-          ),
+                IconButton(tooltip: sw ? 'Toa' : 'Issue', onPressed: () => _requestForCounter(p),
+                  icon: const Icon(Icons.arrow_forward)),
+              ])),
+          ]),
+
       ],
     );
   }

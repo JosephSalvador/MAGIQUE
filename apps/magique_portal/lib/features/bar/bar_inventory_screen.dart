@@ -1,3 +1,5 @@
+import 'package:magique_bar_ui/widgets/stock_manager_workspace.dart';
+import 'package:magique_bar_ui/widgets/settlement_tools.dart';
 import 'package:magique_bar_ui/widgets/measured_stock_control.dart';
 import 'package:magique_bar_ui/widgets/stock_emergency_control.dart';
 import 'dart:async';
@@ -17,11 +19,9 @@ import 'package:magique_ui/shared/widgets/common_widgets.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
 import 'tabs/reports_settlement_tab.dart';
-import 'tabs/stock_restock_tab.dart';
 import 'tabs/bar_guests_offers_tab.dart';
 import 'tabs/bar_receive_stock_tab.dart';
 import 'tabs/daily_stock_sheet.dart';
-import 'package:magique_bar_ui/widgets/pos_reports.dart';
 import 'tabs/bar_venue_setup_tab.dart';
 
 /// Standalone Router for Bar Screens.
@@ -367,6 +367,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
           ModulePageHeader(
             title: _activeTitle(s),
             actions: [
+              RoleSummaryReport(unit: resolvedBusinessUnitId, sw: sw),
               if (resolvedBusinessUnitId != null &&
                   (widget.state.currentRole == UserRole.barOperationsManager ||
                    widget.state.currentRole == UserRole.managingDirector ||
@@ -569,33 +570,8 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             )
-          else if (_activeScreen == 3)
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (_isManagerOrStore) Align(alignment: Alignment.centerRight,
-                child: PosReports(snapshot: _snapshot, sw: sw, stock: true)),
-              StockRestockTab(
-              onCloseShift: () {
-                setState(() => _shiftMode = ShiftAuditMode.close);
-                widget.state.setSubScreen(5);
-              },
-              snapshot: _snapshot,
-              fallbackBusinessUnitId: resolvedBusinessUnitId,
-              isSwahili: sw,
-              canManageGrnAndRestock: _isManagerOrStore,
-              onRefresh: _loadWorkspace,
-              onNotify: _notify,
-              ),
-            ])
-          else if (_activeScreen == 4)
-            BarReceiveStockTab(
-              snapshot: _snapshot,
-              fallbackBusinessUnitId: resolvedBusinessUnitId,
-              isSwahili: sw,
-              canApprove: widget.state.currentRole == UserRole.barOperationsManager ||
-                  widget.state.currentRole == UserRole.managingDirector,
-              onRefresh: _loadWorkspace,
-              onNotify: _notify,
-            )
+          else if (_activeScreen == 3 || _activeScreen == 4)
+            StockManagerWorkspace(snapshot: _snapshot, sw: sw, refresh: _loadWorkspace, notify: _notify, transferPinRequired: widget.state.currentRole != UserRole.mainStoreManager)
           else if (_activeScreen == 5)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

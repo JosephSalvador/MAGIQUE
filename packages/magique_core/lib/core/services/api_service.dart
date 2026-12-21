@@ -2529,6 +2529,28 @@ class ApiService {
     }
   }
 
+  static Future<Map<String,dynamic>> barCatalog(String unit,{String action='',Map<String,dynamic>? body}) async {
+    if(usingLocalBarWorkspace)return {'error':'Connect to the server to manage products and stock.'};
+    try {
+      final url=Uri.parse('$baseUrl/api/v1/bar/catalog/$unit$action');
+      final r=await _authenticatedRequest(()=>(body==null?http.get(url,headers:_headers()):http.post(url,headers:_headers(),body:jsonEncode(body))).timeout(const Duration(seconds:30)));
+      if(r.statusCode==200)return jsonDecode(r.body);
+      return {'error':_extractError(r,'Could not save catalog.')};
+    }catch(_){return {'error':'Connection interrupted. Refresh and check before retrying.'};}
+  }
+
+  static Future<Map<String, dynamic>> issueBarStockBatch(Map<String, dynamic> input) async {
+    try {
+      final response = await _authenticatedRequest(() => http.post(
+        Uri.parse('$baseUrl/api/v1/bar/stock-issue/batch'), headers: _headers(),
+        body: jsonEncode(input)).timeout(const Duration(seconds: 45)));
+      if (response.statusCode == 200) return jsonDecode(response.body);
+      return {'success': false, 'error': _extractError(response, 'Stock transfer failed')};
+    } catch (_) {
+      return {'success': false, 'error': 'Check connection and retry the same transfer.'};
+    }
+  }
+
   static Future<Map<String, dynamic>> createBarRestockRequest({
     required String barStationId,
     required String barProductId,
@@ -2744,6 +2766,13 @@ class ApiService {
     if (BarOfflineTill.instance.localMode && action != null && action.startsWith('till/')) {
       try { return await BarOfflineTill.instance.localCounter(venue, action, body ?? {}); }
       catch (e) { return {'error': e.toString()}; }
+    }
+    if (usingLocalBarWorkspace && action == 'role-summary') {
+      final ws = await BarOfflineTill.instance.cachedWorkspace(venue);
+      final own = ((ws?['activeOrders'] as List?) ?? []).where((o) => o['waiterUserId'] == currentUserId).toList();
+      return {'offline':true,'name':BarOfflineTill.instance.waiterName ?? 'Staff','orders':[
+        for(final o in own) {'id':o['id'],'number':o['orderNumber'],'detail':o['tableOrTabLabel'],'amount':o['totalAmountTzs']??0,'paid':o['paidAmountTzs']??0,'status':o['paymentStatus']??'Unpaid'}
+      ],'payments':[],'outstanding':[for(final o in own)if((o['balanceDueTzs'] as num? ??0)>0){'number':o['orderNumber'],'amount':o['balanceDueTzs']} ]};
     }
     if (usingLocalBarWorkspace) return {'error': 'This action requires a connection.'};
     final url = Uri.parse('$baseUrl/api/v1/bar/controls/$venue${action == null ? '' : '/$action'}');

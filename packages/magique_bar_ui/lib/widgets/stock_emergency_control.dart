@@ -5,6 +5,7 @@ class StockEmergencyControl extends StatelessWidget {
   final String? unit;
   final DateTime? until;
   final bool canManage, sw, offline;
+  final bool compact;
   final Future<void> Function() refresh;
   const StockEmergencyControl(
       {super.key,
@@ -13,12 +14,28 @@ class StockEmergencyControl extends StatelessWidget {
       required this.canManage,
       required this.sw,
       required this.offline,
-      required this.refresh});
+      required this.refresh,
+      this.compact = false});
   @override
   Widget build(BuildContext context) {
     final active =
         !offline && until != null && until!.isAfter(DateTime.now().toUtc());
     if (!active && !canManage) return const SizedBox.shrink();
+    if (compact)
+      return OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xff1e293b),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              side: const BorderSide(color: Color(0xff334155))),
+          onPressed:
+              offline || !canManage ? null : () => _change(context, !active),
+          icon: Icon(active ? Icons.lock_open : Icons.lock_outline, size: 16),
+          label: Text(
+              '${sw ? 'RUHUSU KUUZA BILA STOO' : 'SELL WITHOUT STOCK'}  ${active ? (sw ? 'IMEWASHWA' : 'ON') : (sw ? 'IMEZIMWA' : 'OFF')}',
+              style:
+                  const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)));
+
     return Material(
         color: active ? Colors.orange.shade100 : Colors.transparent,
         child: Padding(

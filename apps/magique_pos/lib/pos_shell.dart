@@ -51,7 +51,7 @@ class _PosShellState extends State<PosShell> {
 
   bool get _canManageShift {
     final role = widget.state.currentRole;
-    return _canManageBarOperations || role == UserRole.mainStoreManager || role == UserRole.barCashier;
+    return _canManageBarOperations || role == UserRole.mainStoreManager || role == UserRole.barCashier || role == UserRole.frontBarBartender;
   }
 
   bool get _canQuickRegisterStaff =>
@@ -519,7 +519,7 @@ class _PosShellState extends State<PosShell> {
         (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen));
     final canAccessCashier = !isManagerOrSupervisor && isCashier;
     final canAccessQueue = !isManagerOrSupervisor && (isBartender || isKitchen);
-    final canAccessStock = role == UserRole.mainStoreManager || (!isManagerOrSupervisor && isBartender);
+    final canAccessStock = role == UserRole.mainStoreManager || isManagerOrSupervisor || isBartender;
 
     final queuedCount = _snapshot.stationTickets.where((t) => t.status == 'Queued').length;
     final incomingRestockCount = _snapshot.restockTransfers.where((r) => r.status == 'Dispatched').length;
@@ -597,10 +597,10 @@ class _PosShellState extends State<PosShell> {
                   child: BarFloorAndCockpitScreen(
                     snapshot: _snapshot,
                     isSwahili: sw,
-                    canManageCatalog: _canManageShift,
+                    canManageCatalog: _canManageBarOperations,
                     canPlaceOrder: widget.state.currentRole == UserRole.waiterFloorStaff ||
                         widget.state.currentRole == UserRole.frontBarBartender,
-                    canCloseOrder: _canManageShift ||
+                    canCloseOrder: _canManageBarOperations ||
                         widget.state.currentRole == UserRole.barCashier,
                     currentUserName: widget.state.currentPersona.name,
                     showBarCounter: widget.state.currentRole != UserRole.waiterFloorStaff,
@@ -622,7 +622,7 @@ class _PosShellState extends State<PosShell> {
                     fallbackBusinessUnitId: widget.state.selectedBusinessUnitId,
                     isSwahili: sw,
                     canVoidItems: _canVoidItems,
-                    canManageCatalog: _canManageShift,
+                    canManageCatalog: _canManageBarOperations,
                     darkMode: isDark,
                     onRefresh: _loadWorkspace,
                     onNotify: _notify,
@@ -675,8 +675,8 @@ class _PosShellState extends State<PosShell> {
             child: PosStockRestockView(
               snapshot: _snapshot,
               isSwahili: sw,
-              canApproveAndMove: _canManageShift,
-              storeManager: role == UserRole.mainStoreManager,
+              canApproveAndMove: _canManageBarOperations,
+              storeManager: role == UserRole.mainStoreManager || isManagerOrSupervisor,
               darkMode: isDark,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
@@ -711,7 +711,7 @@ class _PosShellState extends State<PosShell> {
                   snapshot: _snapshot,
                   mode: _shiftMode,
                   isSwahili: sw,
-                  canApproveBreakage: _canManageShift,
+                  canApproveBreakage: _canManageBarOperations,
                   onRefresh: _loadWorkspace,
                   onNotify: _notify,
                 ),
@@ -811,6 +811,7 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
+          IconButton(tooltip: sw ? 'Toka' : 'Logout', onPressed: widget.state.logout, icon: const Icon(Icons.logout_rounded)),
           RoleSummaryReport(unit: _snapshot.businessUnitId, sw: sw),
           if (_canManageBarOperations && role != UserRole.mainStoreManager)
             PosReports(snapshot: _snapshot, sw: sw, stock: false),
@@ -982,7 +983,7 @@ class _PosShellState extends State<PosShell> {
         children: [
           if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
             CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
-          if (_canManageBarOperations)
+          if (_canManageBarOperations && role != UserRole.mainStoreManager)
             MeasuredStockControl(snapshot: _snapshot, sw: sw, refresh: () => _loadWorkspace()),
           if (!_canManageBarOperations && (role == UserRole.kitchenChef || role == UserRole.barCashier))
             MeasuredStockControl(snapshot: _snapshot, sw: sw, serviceOnly: true, refresh: () => _loadWorkspace()),

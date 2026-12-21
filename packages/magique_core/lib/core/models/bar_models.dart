@@ -219,6 +219,7 @@ class VenueZoneModel {
 }
 
 class BarCatalogItem {
+  final Map<String,int> stationSealedUnits;
   final String id;
   final String businessUnitId;
   final String? defaultStationId;
@@ -254,6 +255,7 @@ class BarCatalogItem {
   final int kitchenUnitsPerSale;
 
   BarCatalogItem({
+    this.stationSealedUnits = const {},
     required this.id,
     required this.businessUnitId,
     this.defaultStationId,
@@ -308,7 +310,11 @@ class BarCatalogItem {
       fullBottleWeightGrams! > emptyBottleWeightGrams!;
 
   String get mainStoreFormatted {
-    if (isPortion) return '—';
+    if (isStockMaterial) {
+      final factor=unitType=='G'||unitType=='ML'?1000:unitType=='QTR'?4:1;
+      return '${mainStoreUnits/factor} ${unitType=='G'?'kg':unitType=='ML'?'L':unitType=='QTR'?'whole':unitType}';
+    }
+    if (isPortion) return '$mainStoreUnits $unitType';
     if (unitsPerCrate > 1 && mainStoreUnits >= unitsPerCrate) {
       final crates = mainStoreUnits ~/ unitsPerCrate;
       final loose = mainStoreUnits % unitsPerCrate;
@@ -318,7 +324,7 @@ class BarCatalogItem {
   }
 
   String get counterStockFormatted {
-    if (isPortion) return 'Made to Order';
+    if (isPortion || isStockMaterial) return '${availablePortions ?? 0} $unitType';
     if (isBottleAndTot && counterOpenFraction > 0.01) {
       final pct = (counterOpenFraction * 100).round();
       return '$counterSealedUnits + $pct%';
@@ -327,6 +333,8 @@ class BarCatalogItem {
   }
 
   factory BarCatalogItem.fromJson(Map<String, dynamic> j) => BarCatalogItem(
+        stationSealedUnits: {for(final b in (j['stationBalances'] as List? ?? []))
+          b['stationId'].toString(): (b['sealedUnits'] as num).toInt()},
         id: (j['id'] ?? '').toString(),
         businessUnitId: (j['businessUnitId'] ?? '').toString(),
         defaultStationId: j['defaultStationId']?.toString(),
@@ -596,6 +604,7 @@ class BarStationTicketModel {
 }
 
 class BarOrderModel {
+  final String? waiterUserId;
   final String id;
   final String orderNumber;
   final String tableOrTabLabel;
@@ -614,6 +623,7 @@ class BarOrderModel {
   final double discountTzs;
 
   const BarOrderModel({
+    this.waiterUserId,
     required this.id,
     required this.orderNumber,
     required this.tableOrTabLabel,
@@ -633,6 +643,7 @@ class BarOrderModel {
   });
 
   factory BarOrderModel.fromJson(Map<String, dynamic> j) => BarOrderModel(
+        waiterUserId: j['waiterUserId']?.toString(),
         id: (j['id'] ?? '').toString(),
         orderNumber: (j['orderNumber'] ?? '').toString(),
         tableOrTabLabel: (j['tableOrTabLabel'] ?? '').toString(),
@@ -693,6 +704,8 @@ class BarBreakageModel {
 }
 
 class BarShiftSummaryModel {
+  final List<Map<String,dynamic>> lines;
+  final String? closedAt;
   final String id;
   final String shiftCode;
   final String stationName;
@@ -707,6 +720,8 @@ class BarShiftSummaryModel {
   final double overnightVarianceCostTzs;
 
   const BarShiftSummaryModel({
+    this.lines = const [],
+    this.closedAt,
     required this.id,
     required this.shiftCode,
     required this.stationName,
@@ -722,6 +737,8 @@ class BarShiftSummaryModel {
   });
 
   factory BarShiftSummaryModel.fromJson(Map<String, dynamic> j) => BarShiftSummaryModel(
+        lines: (j['lines'] as List? ?? []).cast<Map<String,dynamic>>(),
+        closedAt: j['closedAt']?.toString(),
         id: (j['id'] ?? '').toString(),
         shiftCode: (j['shiftCode'] ?? '').toString(),
         stationName: (j['stationName'] ?? '').toString(),

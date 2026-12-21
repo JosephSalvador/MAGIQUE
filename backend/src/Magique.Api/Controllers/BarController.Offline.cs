@@ -113,6 +113,7 @@ public partial class BarController
         }
         CryptographicOperations.ZeroMemory(key);
         var workspace = includeWorkspace ? await _mediator.Send(new GetBarWorkspaceQuery(unit), ct) : null;
+        if (workspace != null) workspace = workspace with { RecentShifts = new() };
         return Ok(new { stationId = stations[0].Id, profiles, workspace,
             stockAllocation = await TerminalStockSnapshot(unit, deviceId, ct) });
     }

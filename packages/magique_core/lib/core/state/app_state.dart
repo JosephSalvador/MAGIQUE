@@ -768,6 +768,11 @@ class AppState extends ChangeNotifier {
       );
     }
 
+    final backendRoleName = (userData['roleName'] ?? userData['roleTitle'] ?? userData['role']).toString().toLowerCase();
+    if (['executiveowner','directorofoperations','groupbarmanager'].contains(backendRoleName)) {
+      mappedRole = UserRole.managingDirector;
+    }
+
     // Map backend AccountStatus (0 = PendingActivation, 1 = Active, 2 = Locked, 3 = Rejected, 4 = Deactivated)
     final rawStatus = userData['accountStatus'];
     AccountStatus mappedStatus = AccountStatus.active;

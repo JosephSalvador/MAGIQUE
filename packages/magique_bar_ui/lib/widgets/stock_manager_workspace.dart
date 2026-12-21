@@ -1,0 +1,855 @@
+import 'stock_count_review.dart';
+import 'prepared_food_stock.dart';
+import 'product_catalog_workspace.dart';
+import 'dart:math';
+import 'stock_emergency_control.dart';
+import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
+import 'package:flutter/material.dart';
+import 'package:magique_core/core/models/bar_models.dart';
+import 'package:magique_core/core/services/api_service.dart';
+import 'package:magique_core/core/utils/slip_file_picker.dart';
+import 'package:magique_hardware/services/bar_bill.dart';
+import '../bar_ui_kit.dart';
+import 'reference_pos_style.dart';
+import 'measured_stock_control.dart';
+
+class StockManagerWorkspace extends StatefulWidget {
+  final Future<void> Function(BarCatalogItem)? editPrice;
+  final Future<void> Function()? addProduct;
+  final BarWorkspaceSnapshot snapshot;
+  final bool sw;
+  final bool transferPinRequired;
+  final Future<void> Function() refresh;
+  final void Function(String message, {bool isError}) notify;
+  const StockManagerWorkspace(
+      {super.key,
+      required this.snapshot,
+      required this.sw,
+      this.transferPinRequired = false,
+      required this.refresh,
+      required this.notify, this.editPrice, this.addProduct});
+  @override
+  State<StockManagerWorkspace> createState() => _StockManagerWorkspaceState();
+}
+
+class _StockDraft {
+  final qty = TextEditingController(text: '1'), cost = TextEditingController();
+  int factor = 1;
+  void dispose() {
+    qty.dispose();
+    cost.dispose();
+  }
+}
+
+class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
+  int tab = 0;
+  String? category, productId, destination;
+  String search = '';
+  final supplier = TextEditingController();
+  final receive = <String, _StockDraft>{}, issue = <String, _StockDraft>{};
+  final physical = <String, TextEditingController>{};
+  PickedSlipFile? attachment;
+  bool busy = false;
+  String? error;
+  String? issueRequest;
+  final List<List<String>> issuedHistory = [];
+  String t(String a, String b) => widget.sw ? a : b;
+  List<BarCatalogItem> get products => widget.snapshot.products;
+  BarCatalogItem item(String id) => products.firstWhere((p) => p.id == id);
+  String money(num n) => BarBill.money(n);
+  String newId() {
+    final r = Random.secure();
+    return [8, 4, 4, 4, 12]
+        .map((n) =>
+            List.generate(n, (_) => r.nextInt(16).toRadixString(16)).join())
+        .join('-');
+  }
+
+  @override
+  void dispose() {
+    supplier.dispose();
+    for (final d in [...receive.values, ...issue.values]) {
+      d.dispose();
+    }
+    for (final c in physical.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double units(_StockDraft d) => (double.tryParse(d.qty.text) ?? 0) * d.factor;
+  Widget table<T>(String title, List<T> rows, List<String> headers,
+          List<String> Function(T) values,
+          {List<MagiqueTableColumn<T>>? columns}) =>
+      MagiqueDataTable<T>(
+          items: rows,
+          itemId: (r) => rows.indexOf(r).toString(),
+          title: title,
+          isSwahili: widget.sw,
+          initialPageSize: 10,
+          availablePageSizes: const [10, 25, 50],
+          showDensityToggle: false,
+          searchMatcher: (r, q) =>
+              values(r).join(' ').toLowerCase().contains(q.toLowerCase()),
+          columns: columns ??
+              [
+                for (var i = 0; i < headers.length; i++)
+                  MagiqueTableColumn<T>(
+                      id: 'c$i',
+                      label: headers[i],
+                      cellBuilder: (_, r) => Text(values(r)[i]))
+              ]);
+  Widget controls() => Padding(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+      child: LayoutBuilder(builder: (_, c) {
+        final searchField = SizedBox(
+            width: c.maxWidth < 700 ? c.maxWidth : 360,
+            child: TextField(
+                decoration: InputDecoration(
+                    hintText: t('Tafuta bidhaa (mf. Safari, Sato, Mbuzi)...',
+                        'Search products...'),
+                    prefixIcon: const Icon(Icons.search)),
+                onChanged: (v) => setState(() => search = v.toLowerCase())));
+        final categories = Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final name in <String?>[
+            null,
+            ...products.map((p) => p.category).toSet()
+          ])
+            ChoiceChip(
+                label: Text(name ?? t('Zote', 'All'),
+                    style: const TextStyle(fontSize: 11)),
+                selected: category == name,
+                selectedColor: ReferencePos.navy,
+                labelStyle: TextStyle(
+                    color: category == name ? Colors.white : ReferencePos.navy),
+                onSelected: (_) => setState(() => category = name))
+        ]);
+        return c.maxWidth < 900
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [searchField, const SizedBox(height: 12), categories])
+            : Row(children: [
+                searchField,
+                const SizedBox(width: 18),
+                Expanded(child: categories)
+              ]);
+      }));
+  Widget overview() {
+    final visible = products
+        .where((p) =>
+            (category == null || p.category == category) &&
+            ('${p.name} ${p.code}').toLowerCase().contains(search))
+        .toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ReferencePos.responsiveRow([
+        ReferencePos.metric(
+            t('Jumla ya Bidhaa', 'Total Products'), '${products.length}',
+            icon: Icons.inventory_2_outlined, color: ReferencePos.blue),
+        ReferencePos.metric(t('Zinazokaribia Kuisha', 'Running Low'),
+            '${products.where((p) => p.needsRestock && p.counterSealedUnits > 0).length}',
+            icon: Icons.warning_amber, color: ReferencePos.amber),
+        ReferencePos.metric(t('Zilizoisha (0)', 'Out of Stock'),
+            '${products.where((p) => p.counterSealedUnits <= 0).length}',
+            icon: Icons.block, color: ReferencePos.red),
+        ReferencePos.metric(
+            t('Thamani ya Stoo (TZS)', 'Stock Value (TZS)'),
+            money(products.fold<num>(
+                0, (v, p) => v + p.mainStoreUnits * p.costPriceTzs)),
+            icon: Icons.payments_outlined,
+            color: ReferencePos.green),
+      ]),
+      const SizedBox(height: 18),
+      ReferencePos.card(Column(children: [
+        controls(),
+        table<BarCatalogItem>(
+            '',
+            visible,
+            [
+              t('BIDHAA', 'PRODUCT'),
+              t('KATEGORIA', 'CATEGORY'),
+              t('KIPIMO', 'UNIT'),
+              t('STOO KUU', 'MAIN STORE'),
+              t('KAUNTA / JIKONI', 'COUNTER / KITCHEN'),
+              t('HALI / UDHIBITI', 'STATUS')
+            ],
+            (p) => [
+                  p.name,
+                  p.category,
+                  p.unitType,
+                  p.mainStoreFormatted,
+                  p.counterStockFormatted,
+                  p.counterSealedUnits <= 0
+                      ? t('Imeisha', 'Sold out')
+                      : t('Sawa', 'Available')
+                ],
+            columns: [
+              MagiqueTableColumn<BarCatalogItem>(
+                  id: 'name',
+                  label: t('BIDHAA', 'PRODUCT'),
+                  cellBuilder: (_, p) => Text(p.name,
+                      style: const TextStyle(fontWeight: FontWeight.w800))),
+              MagiqueTableColumn<BarCatalogItem>(
+                  id: 'cat',
+                  label: t('KATEGORIA', 'CATEGORY'),
+                  cellBuilder: (_, p) =>
+                      ReferencePos.badge(p.category, ReferencePos.muted)),
+              MagiqueTableColumn<BarCatalogItem>(
+                  id: 'unit',
+                  label: t('KIPIMO', 'UNIT'),
+                  cellBuilder: (_, p) => Text(p.unitType)),
+              MagiqueTableColumn<BarCatalogItem>(
+                  id: 'main',
+                  label: t('STOO KUU', 'MAIN STORE'),
+                  cellBuilder: (_, p) => Text(p.mainStoreFormatted,
+                      style: const TextStyle(fontWeight: FontWeight.w800))),
+              MagiqueTableColumn<BarCatalogItem>(
+                  id: 'counter',
+                  label: t('KAUNTA / JIKONI', 'COUNTER / KITCHEN'),
+                  cellBuilder: (_, p) => Text(p.counterStockFormatted)),
+              MagiqueTableColumn<BarCatalogItem>(
+                  id: 'status',
+                  label: t('HALI / UDHIBITI', 'STATUS'),
+                  cellBuilder: (_, p) => ReferencePos.badge(
+                      p.counterSealedUnits <= 0
+                          ? t('Imeisha', 'Sold out')
+                          : p.needsRestock
+                              ? t('Chini', 'Low')
+                              : t('Sawa', 'Available'),
+                      p.counterSealedUnits <= 0
+                          ? ReferencePos.red
+                          : p.needsRestock
+                              ? ReferencePos.amber
+                              : ReferencePos.green)),
+            ]),
+      ])),
+    ]);
+  }
+
+  Widget form(bool receiving) {
+    final drafts = receiving ? receive : issue;
+    final title = receiving
+        ? t('Ingiza Mzigo Mpya (Stoo Kuu)', 'Receive New Stock (Main Store)')
+        : t('Toa Mzigo Kutoka Stoo Kuu kwenda Kaunta / Jikoni',
+            'Issue Stock to Counter / Kitchen');
+    final selected = productId == null
+        ? null
+        : products.where((p) => p.id == productId).firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ReferencePos.card(
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ReferencePos.heading(title,
+            trailing: ReferencePos.badge(
+                receiving ? 'Manunuzi / Receiving' : 'Daily Stock Issue',
+                receiving ? ReferencePos.blue : ReferencePos.amber)),
+        Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LayoutBuilder(
+                      builder: (_, c) =>
+                          Wrap(spacing: 14, runSpacing: 14, children: [
+                            SizedBox(
+                                width: c.maxWidth < 650
+                                    ? c.maxWidth
+                                    : c.maxWidth * .55,
+                                child: DropdownButtonFormField<String>(
+                                    initialValue: productId,
+                                    isExpanded: true,
+                                    decoration: InputDecoration(
+                                        labelText: t(
+                                            'Chagua Bidhaa (Salio la Stoo Kuu)',
+                                            'Choose Product (Main Store Balance)')),
+                                    items: [
+                                      for (final p in products)
+                                        DropdownMenuItem(
+                                            value: p.id,
+                                            child: Text(
+                                                '${p.name} — ${p.mainStoreFormatted}',
+                                                overflow:
+                                                    TextOverflow.ellipsis))
+                                    ],
+                                    onChanged: busy
+                                        ? null
+                                        : (v) =>
+                                            setState(() => productId = v))),
+                            if (receiving)
+                              SizedBox(
+                                  width: c.maxWidth < 650
+                                      ? c.maxWidth
+                                      : c.maxWidth * .38,
+                                  child: TextField(
+                                      controller: supplier,
+                                      enabled: !busy,
+                                      decoration: InputDecoration(
+                                          labelText: t('Msambazaji / Soko',
+                                              'Supplier / Market'))))
+                            else
+                              SizedBox(
+                                  width: c.maxWidth < 650
+                                      ? c.maxWidth
+                                      : c.maxWidth * .38,
+                                  child: DropdownButtonFormField<String>(
+                                      initialValue: destination,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                          labelText: t('Eneo Linapokwenda',
+                                              'Destination')),
+                                      items: [
+                                        for (final s
+                                            in widget.snapshot.stations)
+                                          DropdownMenuItem(
+                                              value: s.id, child: Text(s.name))
+                                      ],
+                                      onChanged: busy
+                                          ? null
+                                          : (v) =>
+                                              setState(() => destination = v))),
+                          ])),
+                  const SizedBox(height: 12),
+                  Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                          onPressed: busy || selected == null
+                              ? null
+                              : () => setState(() {
+                                    drafts.putIfAbsent(selected.id, () {
+                                      final d = _StockDraft();
+                                      d.cost.text =
+                                          selected.costPriceTzs.toString();
+                                      return d;
+                                    });
+                                  }),
+                          icon: const Icon(Icons.add),
+                          label: Text(t('Ongeza Bidhaa kwenye Orodha',
+                              'Add Product to List')))),
+                  if (drafts.isNotEmpty)
+                    SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                            headingRowColor:
+                                const WidgetStatePropertyAll(Color(0xfff8fafc)),
+                            columns: [
+                              DataColumn(label: Text(t('BIDHAA', 'PRODUCT'))),
+                              DataColumn(label: Text(t('KIPIMO', 'UNIT'))),
+                              DataColumn(label: Text(t('IDADI', 'QUANTITY'))),
+                              if (receiving)
+                                DataColumn(
+                                    label: Text(t('BEI YA KIPANDE (TZS)',
+                                        'UNIT COST (TZS)'))),
+                              const DataColumn(label: Text(''))
+                            ],
+                            rows: [
+                              for (final e in drafts.entries)
+                                DataRow(cells: [
+                                  DataCell(Text(item(e.key).name,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700))),
+                                  DataCell(DropdownButton<int>(
+                                      value: e.value.factor,
+                                      items: [
+                                        DropdownMenuItem(
+                                            value: 1,
+                                            child: Text(item(e.key).unitType)),
+                                        if (item(e.key).unitsPerCrate > 1)
+                                          DropdownMenuItem(
+                                              value: item(e.key).unitsPerCrate,
+                                              child: Text(item(e.key)
+                                                      .isStockMaterial
+                                                  ? item(e.key).unitType == 'G'
+                                                      ? 'kg'
+                                                      : item(e.key).unitType ==
+                                                              'ML'
+                                                          ? 'L'
+                                                          : t('Mzima', 'Whole')
+                                                  : t('Kreti / Katoni',
+                                                      'Crate / Carton'))),
+                                      ],
+                                      onChanged: busy
+                                          ? null
+                                          : (v) => setState(
+                                              () => e.value.factor = v!))),
+                                  DataCell(SizedBox(
+                                      width: 95,
+                                      child: TextField(
+                                          controller: e.value.qty,
+                                          enabled: !busy,
+                                          keyboardType: const TextInputType
+                                              .numberWithOptions(decimal: true),
+                                          onChanged: (_) => setState(() {})))),
+                                  if (receiving)
+                                    DataCell(SizedBox(
+                                        width: 130,
+                                        child: TextField(
+                                            controller: e.value.cost,
+                                            enabled: !busy,
+                                            keyboardType: const TextInputType
+                                                .numberWithOptions(
+                                                decimal: true),
+                                            onChanged: (_) =>
+                                                setState(() {})))),
+                                  DataCell(IconButton(
+                                      onPressed: busy
+                                          ? null
+                                          : () => setState(
+                                              () => drafts.remove(e.key)),
+                                      icon: const Icon(Icons.delete_outline,
+                                          color: ReferencePos.red))),
+                                ])
+                            ])),
+                  if (receiving)
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    final file = await pickSupplierSlipFile();
+                                    if (file != null && mounted)
+                                      setState(() => attachment = file);
+                                  },
+                            icon: const Icon(Icons.attach_file),
+                            label: Text(attachment?.fileName ??
+                                t('Ambatisha risiti (hiari)',
+                                    'Attach receipt (optional)')))),
+                  const SizedBox(height: 18),
+                  Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                          color: ReferencePos.background,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: ReferencePos.border)),
+                      child: Wrap(
+                          spacing: 24,
+                          runSpacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text('${t('Bidhaa', 'Products')}: ${drafts.length}',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
+                            if (receiving)
+                              Text(
+                                  '${t('Jumla ya Gharama', 'Total Cost')}: TZS ${money(drafts.entries.fold<num>(0, (v, e) => v + units(e.value) * (double.tryParse(e.value.cost.text) ?? 0)))}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: ReferencePos.green)),
+                            FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: receiving
+                                        ? ReferencePos.green
+                                        : ReferencePos.amber),
+                                onPressed: busy || drafts.isEmpty
+                                    ? null
+                                    : () => submit(receiving),
+                                icon: Icon(receiving
+                                    ? Icons.check
+                                    : Icons.print_outlined),
+                                label: Text(receiving
+                                    ? t('INGIZA STOO KUU', 'RECEIVE MAIN STORE')
+                                    : t('TOA MZIGO NA CHAPA VOCHA',
+                                        'ISSUE STOCK AND PRINT'))),
+                          ])),
+                ])),
+      ])),
+      const SizedBox(height: 18),
+      ReferencePos.card(receiving
+          ? table<BarGrnModel>(
+              t('Historia ya Manunuzi', 'Purchase History'),
+              widget.snapshot.grnReceipts,
+              [
+                'REF',
+                t('BIDHAA', 'PRODUCT'),
+                t('KIASI', 'QUANTITY'),
+                t('MSAMBAZAJI', 'SUPPLIER'),
+                'TZS'
+              ],
+              (r) => [
+                    r.grnNumber,
+                    r.productName,
+                    '${r.totalUnits}',
+                    r.supplierName,
+                    money(r.totalCostTzs)
+                  ])
+          : table<BarRestockModel>(
+              t('Historia ya Mzigo Uliotolewa', 'Stock Issue History'),
+              widget.snapshot.restockTransfers,
+              [
+                'VOCHA',
+                t('BIDHAA', 'PRODUCT'),
+                t('KIASI', 'QUANTITY'),
+                t('ENEO', 'DESTINATION'),
+                t('HALI', 'STATUS')
+              ],
+              (r) => [
+                    r.transferCode,
+                    r.productName,
+                    '${r.issuedUnits}',
+                    r.stationName,
+                    r.status
+                  ])),
+    ]);
+  }
+
+  Future<void> submit(bool receiving) async {
+    final drafts = receiving ? receive : issue;
+    if (drafts.isEmpty ||
+        (!receiving && destination == null) ||
+        drafts.values.any((d) =>
+            units(d) <= 0 ||
+            units(d) != units(d).round() ||
+            (receiving && (double.tryParse(d.cost.text) ?? 0) <= 0))) {
+      setState(() => error = t('Kagua eneo, vipimo, idadi na bei.',
+          'Check destination, quantities and costs.'));
+      return;
+    }
+    String? transferPin;
+    if (!receiving && widget.transferPinRequired) {
+      transferPin = await BarClassic.promptPin(context, title: t('Thibitisha kutoa mzigo', 'Confirm stock issue'));
+      if (transferPin == null || !mounted) return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final copy = [
+      for (final e in drafts.entries)
+        [item(e.key).name, '${units(e.value).round()} ${item(e.key).unitType}']
+    ];
+    Map<String, dynamic> result;
+    if (receiving) {
+      final ids = drafts.keys.toList();
+      result = await ApiService.submitBarGrnBatch([
+        for (final id in ids)
+          {
+            'barProductId': id,
+            'supplierName': supplier.text.trim().isEmpty
+                ? 'General Supplier'
+                : supplier.text.trim(),
+            'cratesReceived': 0,
+            'looseUnitsReceived': units(drafts[id]!).round(),
+            'unitCostTzs': double.parse(drafts[id]!.cost.text),
+            if (id == ids.first && attachment != null)
+              'invoiceAttachmentName': attachment!.fileName,
+            if (id == ids.first && attachment != null)
+              'invoiceAttachmentDataUrl': attachment!.dataUrl,
+          }
+      ]);
+    } else {
+      issueRequest ??= newId();
+      result = await ApiService.issueBarStockBatch({
+        'requestId': issueRequest,
+        'stationId': destination,
+        if (transferPin != null) 'pin': transferPin,
+        'lines': [
+          for (final e in drafts.entries)
+            {'productId': e.key, 'units': units(e.value).round()}
+        ]
+      });
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (result['success'] != true) {
+      setState(() => error = result['error']?.toString() ?? 'Failed');
+      return;
+    }
+    final stationName = widget.snapshot.stations
+            .where((s) => s.id == destination)
+            .firstOrNull
+            ?.name ??
+        '';
+    setState(() {
+      drafts.clear();
+      issueRequest = null;
+    });
+    await widget.refresh();
+    widget.notify(t('Imehifadhiwa', 'Saved'));
+    if (!receiving) {
+      try {
+        await BarBill.report(
+            'Vocha ya Stoo - $stationName', ['Bidhaa', 'Kiasi'], copy, 'print');
+      } catch (e) {
+        if (mounted)
+          widget.notify(
+              t('Mzigo umetolewa. Printer imeshindwa.',
+                  'Stock issued. Printing failed.'),
+              isError: true);
+      }
+    }
+  }
+
+  Widget count() {
+    final station = destination ?? widget.snapshot.stations.firstOrNull?.id;
+    final rows = products
+        .where((p) => (p.defaultStationId == station || p.stationSealedUnits.containsKey(station)) && !p.isStockMaterial)
+        .toList();
+    int expected(BarCatalogItem p)=>p.isPortion?(p.availablePortions??0):(p.stationSealedUnits[station]??(p.defaultStationId==station?p.counterSealedUnits:0));
+    num delta(BarCatalogItem p) =>
+        (num.tryParse(physical[p.id]?.text ?? '') ?? expected(p)) -
+        expected(p);
+    final loss =
+        rows.fold<num>(0, (n, p) => n + max(0, -delta(p)) * p.costPriceTzs);
+    return ReferencePos.card(
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ReferencePos.heading(t('Hesabu ya Jioni — Uhakiki na Upotevu',
+          'Stock Count — Reconciliation and Variance')),
+      Padding(
+          padding: const EdgeInsets.all(18),
+          child: DropdownButtonFormField<String>(
+              initialValue: station,
+              isExpanded: true,
+              decoration: InputDecoration(
+                  labelText: t('Kaunta / Jikoni', 'Counter / Kitchen')),
+              items: [
+                for (final s in widget.snapshot.stations)
+                  DropdownMenuItem(value: s.id, child: Text(s.name))
+              ],
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() {
+                        destination = v;
+                        physical.clear();
+                      }))),
+      table<BarCatalogItem>(
+          '',
+          rows,
+          ['BIDHAA', 'KIPIMO', 'MFUMO', 'PHYSICAL', 'TOFAUTI', 'HASARA'],
+          (p) => [
+                p.name,
+                p.unitType,
+                '${expected(p)}',
+                physical[p.id]?.text ?? '',
+                '${delta(p)}',
+                money(max(0, -delta(p)) * p.costPriceTzs)
+              ],
+          columns: [
+            MagiqueTableColumn<BarCatalogItem>(
+                id: 'name',
+                label: t('BIDHAA', 'PRODUCT'),
+                cellBuilder: (_, p) => Text(p.name)),
+            MagiqueTableColumn<BarCatalogItem>(
+                id: 'unit',
+                label: t('KIPIMO', 'UNIT'),
+                cellBuilder: (_, p) => Text(p.unitType)),
+            MagiqueTableColumn<BarCatalogItem>(
+                id: 'expected',
+                label: t('SALIO LA MFUMO', 'EXPECTED'),
+                cellBuilder: (_, p) => Text('${expected(p)}')),
+            MagiqueTableColumn<BarCatalogItem>(
+                id: 'physical',
+                label: t('SALIO HALISI', 'PHYSICAL'),
+                cellBuilder: (_, p) => SizedBox(
+                    width: 110,
+                    child: TextField(
+                        controller: physical.putIfAbsent(
+                            p.id, () => TextEditingController()),
+                        enabled: !busy,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(hintText: '—'),
+                        onChanged: (_) => setState(() {})))),
+            MagiqueTableColumn<BarCatalogItem>(
+                id: 'delta',
+                label: t('TOFAUTI', 'VARIANCE'),
+                cellBuilder: (_, p) => Text(
+                    physical[p.id]?.text.isNotEmpty == true
+                        ? '${delta(p)}'
+                        : '—',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: delta(p) == 0
+                            ? ReferencePos.green
+                            : ReferencePos.red))),
+            MagiqueTableColumn<BarCatalogItem>(
+                id: 'loss',
+                label: t('HASARA (TZS)', 'LOSS (TZS)'),
+                cellBuilder: (_, p) => Text(
+                    money(max(0, -delta(p)) * p.costPriceTzs),
+                    style: const TextStyle(color: ReferencePos.red))),
+          ]),
+      Padding(
+          padding: const EdgeInsets.all(18),
+          child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                    '${t('Jumla ya Hasara / Upotevu', 'Total Loss')}: TZS ${money(loss)}',
+                    style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: ReferencePos.red)),
+                FilledButton(
+                    onPressed: busy || station == null
+                        ? null
+                        : () => saveCount(station, rows),
+                    child: Text(t('Hifadhi Hesabu', 'Save Count'))),
+                for (final format in ['print', 'pdf', 'xlsx'])
+                  OutlinedButton.icon(
+                      icon: Icon(format == 'print'
+                          ? Icons.print_outlined
+                          : Icons.download),
+                      label: Text(format == 'print'
+                          ? 'Print 80mm'
+                          : format == 'pdf'
+                              ? 'PDF'
+                              : 'Excel'),
+                      onPressed: () => BarBill.report(
+                          t('Hesabu ya Stoo', 'Stock Count'),
+                          ['Bidhaa', 'Mfumo', 'Physical', 'Tofauti', 'Hasara'],
+                          [
+                            for (final p in rows)
+                              if (physical[p.id]?.text.isNotEmpty == true)
+                                [
+                                  p.name,
+                                  '${expected(p)}',
+                                  physical[p.id]!.text,
+                                  '${delta(p)}',
+                                  money(max(0, -delta(p)) * p.costPriceTzs)
+                                ]
+                          ],
+                          format)),
+              ])),
+    ]));
+  }
+
+  Future<void> saveCount(String station, List<BarCatalogItem> rows) async {
+    final chosen =
+        rows.where((p) => physical[p.id]?.text.isNotEmpty == true).toList();
+    if (chosen.isEmpty ||
+        chosen.any((p) => (int.tryParse(physical[p.id]!.text) ?? -1) < 0)) {
+      setState(() =>
+          error = t('Ingiza physical sahihi.', 'Enter valid physical counts.'));
+      return;
+    }
+    final pin = await BarClassic.promptPin(context,
+        title: t('Thibitisha Hesabu', 'Confirm Count'),
+        subtitle: 'PIN',
+        isSwahili: widget.sw);
+    if (pin == null || !mounted) return;
+    setState(() => busy = true);
+    final result = await ApiService.completeBarShiftHandover(
+        barStationId: station,
+        pin: pin,
+        lines: [
+          for (final p in chosen)
+            {
+              'barProductId': p.id,
+              'countedSealedUnits': int.parse(physical[p.id]!.text),
+              'countedEmptyBottles': 0,
+              'measureMethod': 'None'
+            }
+        ]);
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      error = result['success'] == true ? null : result['error']?.toString();
+    });
+    if (result['success'] == true) {
+      widget.notify(t('Hesabu imehifadhiwa', 'Count saved'));
+      await widget.refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+        data: ReferencePos.theme(context),
+        child: Container(
+            color: ReferencePos.background,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                      padding: const EdgeInsets.all(18),
+                      color: ReferencePos.navy,
+                      child: Wrap(
+                          spacing: 24,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                      color: ReferencePos.green,
+                                      borderRadius: BorderRadius.circular(12)),
+                                  child: const Icon(Icons.inventory_2_outlined,
+                                      color: Colors.white)),
+                              const SizedBox(width: 12),
+                              Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text('STOCK MANAGER POS',
+                                        style: TextStyle(
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white)),
+                                    const Text(
+                                        'Stoo Kuu • Kaunta (Bar) • Jikoni',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xff94a3b8))),
+                                  ])
+                            ]),
+                            Wrap(spacing: 8, children: [
+                    StockEmergencyControl(unit:widget.snapshot.businessUnitId,until:widget.snapshot.stockOverrideUntilUtc,
+                      canManage:true,sw:widget.sw,offline:ApiService.usingLocalBarWorkspace,refresh:widget.refresh,compact:true),
+                              OutlinedButton.icon(
+                                  onPressed: () => BarBill.report(
+                                      'Salio la Stoo',
+                                      ['Bidhaa', 'Stoo Kuu', 'Kaunta'],
+                                      [
+                                        for (final p in products)
+                                          [
+                                            p.name,
+                                            p.mainStoreFormatted,
+                                            p.counterStockFormatted
+                                          ]
+                                      ],
+                                      'print'),
+                                  icon: const Icon(Icons.print_outlined,
+                                      color: Colors.white),
+                                  label: const Text('Print 80mm',
+                                      style: TextStyle(color: Colors.white))),
+                              MeasuredStockControl(
+                                  snapshot: widget.snapshot,
+                                  sw: widget.sw,
+                                  refresh: widget.refresh),
+                              PreparedFoodStock(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
+                            ]),
+                          ])),
+                  Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
+                      child: ReferencePos.tabs(
+                          [
+                            t('Stoo Yote', 'All Stock'),
+                            t('Ingiza Mzigo', 'Receive Stock'),
+                            t('Toa Mzigo (Kaunta / Jikoni)', 'Issue Stock'),
+                            t('Hesabu Zilizotumwa', 'Submitted Counts'), t('Bidhaa na Makundi', 'Products and Categories')
+                          ],
+                          tab,
+                          (v) => setState(() {
+                                tab = v;
+                                error = null;
+                              }))),
+                  if (busy) const LinearProgressIndicator(),
+                  if (error != null)
+                    Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(error!,
+                            style: const TextStyle(color: ReferencePos.red))),
+                  Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: tab == 0
+                          ? overview()
+                          : tab == 1
+                              ? form(true)
+                              : tab == 2
+                                  ? form(false)
+                                  : tab == 3 ? StockCountReview(snapshot:widget.snapshot,sw:widget.sw) : ProductCatalogWorkspace(snapshot:widget.snapshot,sw:widget.sw,refresh:widget.refresh)),
+                ])));
+  }
+}

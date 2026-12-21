@@ -162,9 +162,17 @@ public partial class BarController
             .OrderByDescending(o => o.CreatedAt)
             .Select(o => new { staff = o.WaiterUserId, number = o.ReceiptNumber ?? o.OrderNumber,
                 table = o.TableOrTabLabel, paid = o.PaidAmountTzs }).ToListAsync(ct) : null;
-        var staff = all ? await _db.Users.AsNoTracking().Where(u => u.BusinessUnitId == unit && u.AccountStatus == AccountStatus.Active &&
-            (u.Role == UserRole.WaiterFloorStaff || u.Role == UserRole.FrontBarBartender))
+        var start = DateTime.UtcNow.AddHours(3).Date.AddHours(-3);
+        var directory = all ? await _db.Users.AsNoTracking().Where(u => u.BusinessUnitId == unit && u.AccountStatus == AccountStatus.Active)
             .Select(u => new { id = u.Id, name = u.FullName }).ToListAsync(ct) : null;
+        var salesRows = all ? await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
+            o.CreatedAt >= start && o.Status != BarOrderStatus.Voided)
+            .Select(o => new { o.WaiterUserId, Sales = o.TotalAmountTzs - o.DiscountTzs, Paid = o.PaidAmountTzs }).ToListAsync(ct) : null;
+        var staff = directory?.Where(p => debtors.Contains(p.id) || salesRows!.Any(o => o.WaiterUserId == p.id)).Select(p => new {
+            p.id, p.name, sales = salesRows!.Where(o => o.WaiterUserId == p.id).Sum(o => o.Sales),
+            paid = salesRows!.Where(o => o.WaiterUserId == p.id).Sum(o => o.Paid),
+            previousDebt = bills.Where(b => b.staff == p.id && b.CreatedAt < start).Sum(b => b.due)
+        }).ToList();
         return Ok(new { bills, history, staff });
     }
 

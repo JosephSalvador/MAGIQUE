@@ -32,8 +32,7 @@ public partial class BarController
         if (input.InputQuantity <= 0 || input.Portions <= 0 || string.IsNullOrWhiteSpace(input.Unit) || input.Unit.Trim().Length > 32)
             return BadRequest(new { error = "Enter a positive input quantity, unit and portion count." });
         var product = await _db.BarProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == input.ProductId && p.BusinessUnitId == unit && p.IsActive, ct);
-        if (product == null || !(product.UnitType.Equals("PLATE", StringComparison.OrdinalIgnoreCase) || product.Category.Equals("Food", StringComparison.OrdinalIgnoreCase) ||
-            product.Category.Equals("Chipsi", StringComparison.OrdinalIgnoreCase) || product.Category.Equals("Kitchen", StringComparison.OrdinalIgnoreCase)))
+        if (product == null || product.TrackingMode != BarProductTrackingMode.PortionOrService || product.Category == "Malighafi")
             return BadRequest(new { error = "Select an active kitchen menu product in this venue." });
         var batch = new KitchenBatch { BusinessUnitId = unit, BarProductId = product.Id, InputQuantity = input.InputQuantity,
             InputUnit = input.Unit.Trim(), ProducedPortions = input.Portions, RemainingPortions = input.Portions, CreatedBy = GetCurrentUserId() };

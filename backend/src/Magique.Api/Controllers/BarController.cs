@@ -41,6 +41,11 @@ public partial class BarController : ControllerBase
             cancellationToken: HttpContext.RequestAborted);
     }
 
+    private bool CanReviewStock() => new[] { UserRole.MainStoreManager, UserRole.BarOperationsManager,
+        UserRole.BarSupervisor, UserRole.InventoryAuditor, UserRole.ExecutiveOwner, UserRole.ManagingDirector,
+        UserRole.DirectorOfOperations, UserRole.GroupBarManager, UserRole.SystemAdministrator }
+        .Any(r => User.IsInRole(r.ToString()));
+
     private Guid GetCurrentUserId()
     {
         var sub = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -417,7 +422,7 @@ public partial class BarController : ControllerBase
     public async Task<IActionResult> GetWorkspace([FromQuery] Guid? businessUnitId)
     {
         var snapshot = await _mediator.Send(new GetBarWorkspaceQuery(await ScopeAsync(businessUnitId)));
-        return Ok(snapshot);
+        return Ok(CanReviewStock() ? snapshot : snapshot with { RecentShifts = new() });
     }
 
     [HttpPost("grn")]
@@ -607,6 +612,10 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> RecordOrderPayment(Guid id, [FromBody] RecordBarOrderPaymentRequest request)
     {
+        var database = (DbContext)_db;
+        await using var paymentTransaction = await database.Database.BeginTransactionAsync();
+        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_orders WHERE \"Id\" = {id} FOR UPDATE");
         var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
         if (bill == null) return NotFound();
         await RequireDuty(bill.BusinessUnitId);
@@ -626,6 +635,7 @@ public partial class BarController : ControllerBase
         var order = await _mediator.Send(new RecordBarOrderPaymentCommand(
             id, request.AmountTzs, request.PaymentMethod, request.ReferenceCode, GetCurrentUserId(),
             request.ClientRequestId));
+        await paymentTransaction.CommitAsync();
         return Ok(order);
     }
 
@@ -746,7 +756,7 @@ public partial class BarController : ControllerBase
     {
         var result = await _mediator.Send(new OpenBarShiftCommand(
             request.BarStationId, request.OpeningCashFloatTzs, request.Lines, request.Notes, request.Pin, GetCurrentUserId()));
-        return Ok(result);
+        return CanReviewStock() ? Ok(result) : Ok(new { success = true, submitted = true });
     }
 
     [HttpPost("shifts/handover")]
@@ -756,7 +766,7 @@ public partial class BarController : ControllerBase
     {
         var result = await _mediator.Send(new CompleteBlindShiftHandoverCommand(
             request.BarStationId, request.Lines, request.IncomingStaffName, request.Pin, request.Notes, GetCurrentUserId()));
-        return Ok(result);
+        return CanReviewStock() ? Ok(result) : Ok(new { success = true, submitted = true });
     }
 
     [HttpGet("reports")]
