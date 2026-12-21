@@ -29,15 +29,15 @@ class BarBill {
     var paper = thermal ? PdfPageFormat(80 * PdfPageFormat.mm,
         rows.length <= 15 ? double.infinity : 230 * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm) : PdfPageFormat.a4;
     final logo = await _loungeLogo();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
     pw.Widget rule() => pw.Column(children:[pw.Divider(height:2,thickness:.6),pw.Divider(height:2,thickness:.4)]);
     pw.Widget heading() => pw.Column(children: [
-      pw.Center(child:pw.Image(logo,width:42,height:42)), pw.SizedBox(height:4),rule(),
-      pw.Text(title,style:pw.TextStyle(fontSize:thermal?12:16,fontWeight:pw.FontWeight.bold)),
-      pw.Text('$date EAT',style:const pw.TextStyle(fontSize:8)),rule(),pw.SizedBox(height:4)]);
+      pw.Center(child:pw.Image(logo,width:32*PdfPageFormat.mm,height:32*PdfPageFormat.mm)), pw.SizedBox(height:4),rule(),
+      pw.Text(title,style:pw.TextStyle(fontSize:thermal?14:16,fontWeight:pw.FontWeight.bold)),
+      pw.Text('$date EAT',style:const pw.TextStyle(fontSize:11)),rule(),pw.SizedBox(height:4)]);
     pw.Widget contents() => pw.TableHelper.fromTextArray(headers:headers,data:rows,
       border:null,headerDecoration:const pw.BoxDecoration(),cellPadding:const pw.EdgeInsets.symmetric(vertical:4,horizontal:2),
-      cellStyle:pw.TextStyle(fontSize:thermal?9:10),headerStyle:pw.TextStyle(fontSize:thermal?9:10,fontWeight:pw.FontWeight.bold));
+      cellStyle:pw.TextStyle(fontSize:thermal?11:10),headerStyle:pw.TextStyle(fontSize:thermal?11:10,fontWeight:pw.FontWeight.bold));
     if(thermal && rows.length<=15){
       doc.addPage(pw.Page(pageFormat:paper,build:(_)=>pw.Column(mainAxisSize:pw.MainAxisSize.min,children:[
         heading(),contents(),rule(),pw.SizedBox(height:5),pw.Text('THE LOUNGE EXPERIENCE',style:const pw.TextStyle(fontSize:8))])));
@@ -75,7 +75,7 @@ class BarBill {
     return pw.MemoryImage(asset.buffer.asUint8List());
   }
   static Future<void> testPrinter(Printer printer) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
     final format = PdfPageFormat(80 * PdfPageFormat.mm, 70 * PdfPageFormat.mm);
     doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Center(
       child: pw.Text('MAGIQUE · PRINTER TEST', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)))));
@@ -109,27 +109,27 @@ class BarBill {
 
   static Future<Uint8List> stationTicketPdf(BarStationTicketModel ticket,
       {int paperWidth = 80, void Function(PdfPageFormat)? measured}) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
     final logo = await _loungeLogo();
     final format = PdfPageFormat(paperWidth * PdfPageFormat.mm, double.infinity, marginAll: 4 * PdfPageFormat.mm);
     doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Column(
       mainAxisSize: pw.MainAxisSize.min,
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Center(child: pw.Image(logo, width: 46, height: 46)),
-        pw.Center(child: pw.Text(ticket.stationName.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
-        pw.Text('ODA  ${ticket.orderNumber}', style: const pw.TextStyle(fontSize: 10)),
+        pw.Center(child: pw.Image(logo, width: 32 * PdfPageFormat.mm, height: 32 * PdfPageFormat.mm)),
+        pw.Center(child: pw.Text(ticket.stationName.toUpperCase(), style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+        pw.Text('ODA  ${ticket.orderNumber}', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
         pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Expanded(child: pw.Text(ticket.tableOrTabLabel, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+          pw.Expanded(child: pw.Text(ticket.tableOrTabLabel, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
           pw.SizedBox(width: 6),
-          pw.Expanded(child: pw.Text(ticket.waiterName, style: const pw.TextStyle(fontSize: 9))),
+          pw.Expanded(child: pw.Text(ticket.waiterName, style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold))),
         ]),
         pw.Divider(),
         for (final item in ticket.items.where((i) => !i.isVoided))
           pw.Padding(padding: const pw.EdgeInsets.only(bottom: 5), child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.SizedBox(width: 26, child: pw.Text('${item.quantity}x', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12))),
-            pw.Expanded(child: pw.Text(item.itemName, style: const pw.TextStyle(fontSize: 11))),
+            pw.SizedBox(width: 34, child: pw.Text('${item.quantity}x', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 16))),
+            pw.Expanded(child: pw.Text(item.itemName, style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
           ])),
       ])));
     final bytes = await doc.save();
@@ -192,7 +192,7 @@ class BarBill {
   static Future<Uint8List> pdf(Map<String, dynamic> b, int copy,
       {int paperWidth = 80,
       void Function(PdfPageFormat)? measured}) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
     final items = b['items'] as List;
     final magical = b['magical'] == true || _isMagicalLounge(b['venue']);
     final logo = await _loungeLogo();
@@ -202,17 +202,23 @@ class BarBill {
         .toIso8601String()
         .substring(0, 16)
         .replaceFirst('T', ' ');
-    pw.Widget label(Object? text, {bool bold = false, double size = 9}) =>
+    pw.Widget label(Object? text, {bool bold = false, double size = 12}) =>
         pw.Text(
             (text ?? '').toString().replaceAll(RegExp(r'[^\x20-\x7e]'), '?'),
             style: pw.TextStyle(
                 fontSize: size,
                 fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal));
-    pw.Widget row(String left, String right, {bool bold = false}) =>
-        pw.Row(children: [
-          pw.Expanded(child: label(left, bold: bold)),
-          label(right, bold: bold)
+    pw.Widget row(String left, String right, {bool bold = false, double size = 12}) =>
+        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Expanded(child: label(left, bold: bold, size: size)),
+          pw.SizedBox(width: 6),
+          label(right, bold: bold, size: size)
         ]);
+    pw.Widget writingLine(String title) => pw.Row(children: [
+      label(title), pw.SizedBox(width: 8),
+      pw.Expanded(child: pw.Container(height: 14, decoration: const pw.BoxDecoration(
+        border: pw.Border(bottom: pw.BorderSide(width: .6))))),
+    ]);
     pw.Widget line() => pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 3),
       child: pw.Column(children: [pw.Divider(height: 1, thickness: .6), pw.SizedBox(height: 1), pw.Divider(height: 1, thickness: .4)]));
     final page = PdfPageFormat(paperWidth * PdfPageFormat.mm, double.infinity,
@@ -220,47 +226,52 @@ class BarBill {
     doc.addPage(pw.Page(
         pageFormat: page,
         build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
-              pw.Image(logo, width: 45, height: 45),
+              pw.Image(logo, width: 32 * PdfPageFormat.mm, height: 32 * PdfPageFormat.mm),
               if (copy > 0) label('COPY #$copy', bold: true, size: 12),
               label(b['receipt'] == true ? 'PAYMENT RECEIPT / RISITI YA MALIPO' : "CUSTOMER'S BILL / BILI YA MTEJA",
-                  bold: true, size: 11),
+                  bold: true, size: 14),
               if (b['amended'] == true)
-                label('ADJUSTED ORDER / ODA IMEREKEBISHWA', bold: true, size: 9),
+                label('ADJUSTED ORDER / ODA IMEREKEBISHWA', bold: true, size: 11),
               if ((b['sequence'] as num? ?? 0) > 1)
                 label('NYONGEZA / ADDITION #${b['sequence']}', bold: true),
               row(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true),
-              row(b['waiter'] ?? '', when),
+              row(b['waiter'] ?? '', when, size: 11),
               line(),
               pw.Container(padding: const pw.EdgeInsets.all(3),
                 child: row('QTY   ITEM', 'TZS', bold: true)),
               line(),
               for (final i in items)
-                row("${i['qty']}    ${i['name']}", money(i['amount'] as num? ?? 0)),
+                pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 3), child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                    pw.SizedBox(width: 30, child: label(i['qty'], bold: true, size: 13)),
+                    pw.Expanded(child: label(i['name'], bold: true, size: 13)),
+                    pw.SizedBox(width: 6), label(money(i['amount'] as num? ?? 0), bold: true, size: 13),
+                  ])),
               if (b['amended'] == true) ...[
                 line(),
                 for (final a in (b['amendments'] as List? ?? const []))
-                  label('${a['from']} -> ${a['to'] ?? 'Removed'}: ${a['reason'] ?? ''}', size: 8),
+                  label('${a['from']} -> ${a['to'] ?? 'Removed'}: ${a['reason'] ?? ''}', size: 11),
               ],
               line(),
               row('SUBTOTAL', money(b['total'] as num? ?? 0)),
               if (b['receipt'] == true) ...[
-                row('PAYMENT / MALIPO', '${money(b['paidAmount'] ?? 0)}', bold: true),
-                row('BALANCE', '${money(b['balance'] as num? ?? 0)}/=', bold: true),
+                row('MALIPO', '${money(b['paidAmount'] ?? 0)}', bold: true, size: 16),
+                row('SALIO', '${money(b['balance'] as num? ?? 0)}/=', bold: true, size: 14),
                 for (final p in (b['payments'] as List? ?? const []))
                   row(p['paymentMethod'].toString(), money(p['amountTzs']),
                       bold: true),
               ] else if (b['paid'] != true)
                 pw.Container(padding: const pw.EdgeInsets.all(3),
-                  child: row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true)),
+                  child: row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true, size: 16)),
               line(),
-              row('Customer', '__________________________'),
+              writingLine('Customer'),
               pw.SizedBox(height: 6),
-              row('Note', '__________________________'),
+              writingLine('Note'),
               line(),
               if (magical) ...[
                 if (b['paid'] != true)
                   label('M-PESA   LIPA NAMBA 36201460', bold: true),
-                label('THE LOUNGE EXPERIENCE', bold: true, size: 8),
+                label('THE LOUNGE EXPERIENCE', bold: true, size: 11),
               ],
             ])));
     final result = await doc.save();

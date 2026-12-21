@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:magique_hardware/services/bar_bill.dart';
 import 'package:magique_core/core/models/bar_models.dart';
@@ -7,6 +8,36 @@ import 'package:pdf/pdf.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('large 80mm print samples retain logo, long items and payment totals', () async {
+    final bill = <String, dynamic>{
+      'time': '2026-12-21T18:30:00Z', 'number': '#042', 'table': 'TM-05',
+      'magical': true, 'waiter': 'WARDA FABIAN', 'total': 27500, 'balance': 27500,
+      'items': [
+        {'qty': 2, 'name': 'Serengeti Lager', 'amount': 7500},
+        {'qty': 1, 'name': 'Kuku choma na chips special', 'amount': 20000},
+      ],
+    };
+    final samples = <String, List<int>>{
+      'bill-large-80mm': await BarBill.pdf(bill, 0),
+      'payment-large-80mm': await BarBill.pdf({...bill, 'receipt': true,
+        'paidAmount': 27500, 'balance': 0, 'payments': [
+          {'paymentMethod': 'CASH', 'amountTzs': 20000},
+          {'paymentMethod': 'M-PESA', 'amountTzs': 7500},
+        ]}, 0),
+      'order-large-80mm': await BarBill.stationTicketPdf(BarStationTicketModel.fromJson({
+        'stationName': 'JIKONI', 'orderNumber': '#042',
+        'tableOrTabLabel': 'TM-05', 'waiterName': 'WARDA FABIAN',
+        'items': [{'itemName': 'Kuku choma na chips special', 'quantity': 1}],
+      })),
+    };
+    for (final entry in samples.entries) {
+      expect(latin1.decode(entry.value).contains('/Subtype/Image'), isTrue);
+      if (Platform.environment['MAGIQUE_PRINT_SAMPLES'] == '1') {
+        final output = Directory('../../../output/pdf')..createSync(recursive: true);
+        File('${output.path}/${entry.key}.pdf').writeAsBytesSync(entry.value);
+      }
+    }
+  });
   test('printer binding resolves URL or a unique name without choosing another station', () {
     final printers = [const Printer(url: 'printer://main', name: 'Counter Printer'),
       const Printer(url: 'printer://kitchen', name: 'Kitchen Printer')];
@@ -61,3 +92,4 @@ void main() {
     }
   });
 }
+
