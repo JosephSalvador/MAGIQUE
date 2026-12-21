@@ -538,8 +538,10 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                               : () => setState(() {
                                     drafts.putIfAbsent(selected.id, () {
                                       final d = _StockDraft();
-                                      d.cost.text =
-                                          selected.costPriceTzs.toString();
+                                      if (selected.costPriceTzs > 0) {
+                                        d.cost.text =
+                                            selected.costPriceTzs.toString();
+                                      }
                                       return d;
                                     });
                                   }),
@@ -558,8 +560,8 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                               DataColumn(label: Text(t('IDADI', 'QUANTITY'))),
                               if (receiving)
                                 DataColumn(
-                                    label: Text(t('BEI YA KIPANDE (TZS)',
-                                        'UNIT COST (TZS)'))),
+                                    label: Text(t('BEI YA KIPANDE (HIARI)',
+                                        'UNIT COST (OPTIONAL)'))),
                               const DataColumn(label: Text(''))
                             ],
                             rows: [
@@ -609,6 +611,9 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                                             keyboardType: const TextInputType
                                                 .numberWithOptions(
                                                 decimal: true),
+                                            decoration: InputDecoration(
+                                              hintText: t('Hiari (0)', 'Optional (0)'),
+                                            ),
                                             onChanged: (_) =>
                                                 setState(() {})))),
                                   DataCell(IconButton(
@@ -717,17 +722,25 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
     final drafts = receiving ? receive : issue;
     if (drafts.isEmpty ||
         (!receiving && destination == null) ||
-        drafts.values.any((d) =>
-            units(d) <= 0 ||
-            units(d) != units(d).round() ||
-            (receiving && (double.tryParse(d.cost.text) ?? 0) <= 0))) {
-      setState(() => error = t('Kagua eneo, vipimo, idadi na bei.',
-          'Check destination, quantities and costs.'));
+        drafts.values.any((d) {
+          final rawCost = d.cost.text.trim();
+          final parsedCost =
+              rawCost.isEmpty ? 0.0 : (double.tryParse(rawCost) ?? -1);
+          return units(d) <= 0 ||
+              units(d) != units(d).round() ||
+              (receiving && parsedCost < 0);
+        })) {
+      setState(() => error = t('Kagua eneo, vipimo na idadi.',
+          'Check destination, units and quantities.'));
       return;
     }
     String? transferPin;
     if (!receiving && widget.transferPinRequired) {
-      transferPin = await BarClassic.promptPin(context, title: t('Thibitisha kutoa mzigo', 'Confirm stock issue'));
+      transferPin = await BarClassic.promptPin(
+        context,
+        title: t('Thibitisha kutoa mzigo', 'Confirm stock issue'),
+        isSwahili: widget.sw,
+      );
       if (transferPin == null || !mounted) return;
     }
     setState(() {
@@ -750,7 +763,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                 : supplier.text.trim(),
             'cratesReceived': 0,
             'looseUnitsReceived': units(drafts[id]!).round(),
-            'unitCostTzs': double.parse(drafts[id]!.cost.text),
+            'unitCostTzs': double.tryParse(drafts[id]!.cost.text.trim()) ?? 0,
             if (id == ids.first && attachment != null)
               'invoiceAttachmentName': attachment!.fileName,
             if (id == ids.first && attachment != null)
@@ -768,6 +781,32 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
             {'productId': e.key, 'units': units(e.value).round()}
         ]
       });
+      if (result['success'] != true &&
+          (transferPin == null || transferPin.isEmpty) &&
+          (result['error']?.toString().toLowerCase().contains('pin') ?? false) &&
+          mounted) {
+        setState(() => busy = false);
+        final promptedPin = await BarClassic.promptPin(
+          context,
+          title: t('Thibitisha kutoa mzigo', 'Confirm stock issue'),
+          isSwahili: widget.sw,
+        );
+        if (promptedPin == null || !mounted) return;
+        transferPin = promptedPin;
+        setState(() {
+          busy = true;
+          error = null;
+        });
+        result = await ApiService.issueBarStockBatch({
+          'requestId': issueRequest,
+          'stationId': destination,
+          'pin': transferPin,
+          'lines': [
+            for (final e in drafts.entries)
+              {'productId': e.key, 'units': units(e.value).round()}
+          ]
+        });
+      }
     }
     if (!mounted) return;
     setState(() => busy = false);

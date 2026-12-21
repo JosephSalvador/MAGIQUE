@@ -996,7 +996,7 @@ public class FulfillBarRestockCommandHandler : IRequestHandler<FulfillBarRestock
         }
 
         var dispatcher = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == request.ActorUserId, ct);
-        if (_pinVerifier != null && dispatcher.Role != UserRole.MainStoreManager)
+        if (_pinVerifier != null && !dispatcher.GetAllAssignedRoles().Contains(UserRole.MainStoreManager))
         {
             await _pinVerifier.VerifyAndAuditAsync(
                 actorUserId: request.ActorUserId,
