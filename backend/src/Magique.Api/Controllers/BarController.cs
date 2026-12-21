@@ -709,6 +709,10 @@ public partial class BarController : ControllerBase
         var entry = await _db.BarStationTickets.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id);
         if (entry == null) return NotFound();
         await RequireDuty(entry.BusinessUnitId, entry.BarStationId);
+        var stationType = await _db.BarStations.Where(s => s.Id == entry.BarStationId).Select(s => s.StationType).SingleAsync();
+        var dispatcher = await Staff(entry.BusinessUnitId);
+        var requiredRole = stationType is BarStationType.Kitchen or BarStationType.Chipsi ? UserRole.KitchenChef : UserRole.FrontBarBartender;
+        if (!dispatcher.GetAllAssignedRoles().Contains(requiredRole)) return Forbid();
         await ConfirmAsync(entry.BusinessUnitId, request.Pin, "BAR_TICKET_ISSUE", id,
             UserRole.FrontBarBartender, UserRole.KitchenChef);
         var db = _db as DbContext;

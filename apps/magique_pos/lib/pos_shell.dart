@@ -663,7 +663,7 @@ class _PosShellState extends State<PosShell> {
                   widget.state.currentRole == UserRole.barSupervisor ||
                   widget.state.currentPersona.isGroupOwner,
               canIssueTickets: isBartender || isKitchen,
-              initialStationFilterMode: _queueFilterMode,
+              initialStationFilterMode: isKitchen ? 'KITCHEN' : isBartender ? 'BAR' : _queueFilterMode,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             ),
