@@ -1,5 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+// Flutter keeps its platform control registered for hardware input. Suppress
+// its visual keyboard whenever an editable field requests text entry.
+class _PosInputControl with TextInputControl {
+  @override
+  void show() {
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  }
+}
 
 /// A local touch keyboard for Windows terminals. Mobile uses the system IME.
 class PosTouchKeyboard extends StatefulWidget {
@@ -13,12 +23,16 @@ class _PosTouchKeyboardState extends State<PosTouchKeyboard> {
   EditableTextState? field;
   bool shift = false;
   bool symbols = false;
+  final TextInputControl _inputControl = _PosInputControl();
   bool get enabled => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
   void initState() {
     super.initState();
-    if (enabled) FocusManager.instance.addListener(_focusChanged);
+    if (enabled) {
+      TextInput.setInputControl(_inputControl);
+      FocusManager.instance.addListener(_focusChanged);
+    }
   }
 
   void _focusChanged() {
@@ -38,7 +52,10 @@ class _PosTouchKeyboardState extends State<PosTouchKeyboard> {
 
   @override
   void dispose() {
-    if (enabled) FocusManager.instance.removeListener(_focusChanged);
+    if (enabled) {
+      FocusManager.instance.removeListener(_focusChanged);
+      TextInput.restorePlatformInputControl();
+    }
     super.dispose();
   }
 

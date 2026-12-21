@@ -16,6 +16,7 @@ void main() {
     await tester.tap(find.byType(TextField));
     await tester.pump();
     await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(find.byKey(const ValueKey('pos-key-7')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('pos-key-7')));
     await tester.pump();
@@ -23,5 +24,10 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pump();
     expect(find.byKey(const ValueKey('pos-key-7')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: TextField())));
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isTrue);
   });
 }
