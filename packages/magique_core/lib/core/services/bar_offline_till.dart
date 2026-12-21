@@ -113,7 +113,7 @@ class BarOfflineTill {
       value: jsonEncode({for (final key in fields) if (user.containsKey(key)) key: user[key]}));
   }
 
-  Future<Map<String, dynamic>?> offlineLogin(String employeeId, String pin) async {
+  Future<Map<String, dynamic>?> offlineLogin(String employeeId, String pin, {String? selectedRole}) async {
     if (kIsWeb) return null;
     final raw = await storage.read(key: _loginKey(employeeId));
     if (raw == null) return null;
@@ -124,6 +124,8 @@ class BarOfflineTill {
       if (!(await staff(unit, station)).contains(userId)) continue;
       await authenticate(unit, station, userId, pin);
       final profile = jsonDecode((await storage.read(key: 'bar_staff_${unit}_${station}_$userId'))!) as Map<String, dynamic>;
+      if (selectedRole != null && selectedRole.replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase() !=
+          profile['role'].toString().replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase()) continue;
       ApiService.setOfflineIdentity(userId);
       // Kept only in memory until connectivity returns. Never written to disk.
       _pendingUser = userId;
@@ -361,8 +363,13 @@ class BarOfflineTill {
     }).toList();
   }
 
-  Future<Map<String, dynamic>> catalog(String unit, String station) async =>
-      jsonDecode(await storage.read(key: 'bar_catalog_${unit}_$station') ?? '{}') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> catalog(String unit, String station) async {
+    final memory = _floorWorkspaces[unit];
+    if (memory != null) return memory;
+    final raw = jsonDecode(await storage.read(key: 'bar_catalog_${unit}_$station') ?? '{}') as Map<String, dynamic>;
+    if (raw['workspaceRef'] != unit) return raw;
+    return jsonDecode(await storage.read(key: 'bar_workspace_$unit') ?? '{}') as Map<String, dynamic>;
+  }
 
   final Map<String, String> _catalogHashes = {};
   Future<bool> hasStockAllocation(String unit) async => !kIsWeb &&
@@ -410,7 +417,11 @@ class BarOfflineTill {
     }
     final response = await ApiService.barOfflinePost('offline-prepare/$unit',
       {'deviceId': device, 'verifierKey': verifierKey, 'pin': pin});
-    final result = await _saveProfiles(unit, workspace, response);
+    if (response['profiles'] is! List || response['stationId'] is! String) {
+      throw StateError(response['error']?.toString() ?? 'Offline preparation failed.');
+    }
+    final assigned = await acceptFloor(unit, workspace);
+    final result = await _saveProfiles(unit, assigned, response);
     await storage.write(key: 'bar_prepared_unit_$unit', value: 'true');
     return result;
   }
@@ -458,7 +469,7 @@ class BarOfflineTill {
         final raw = await storage.read(key: key);
         if (raw != null && (jsonDecode(raw) as Map)['argon2'] == true) await storage.delete(key: key);
       }
-      await storage.write(key: 'bar_catalog_${unit}_${entry.key}', value: jsonEncode(workspace));
+      await storage.write(key: 'bar_catalog_${unit}_${entry.key}', value: jsonEncode({'workspaceRef': unit}));
     }
     // Keep a terminal-local copy even before a till has been enrolled.
     await refreshCatalogs(unit, workspace);
@@ -599,7 +610,7 @@ class BarOfflineTill {
     await storage.write(key: 'bar_workspace_$unit', value: encoded);
     final tills = await contexts();
     for (final till in tills.where((t) => t['unit'] == unit)) {
-      await storage.write(key: 'bar_catalog_${unit}_${till['station']}', value: encoded);
+      await storage.write(key: 'bar_catalog_${unit}_${till['station']}', value: jsonEncode({'workspaceRef': unit}));
     }
     _catalogHashes[unit] = digest;
   }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
@@ -87,21 +86,23 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   String _catalogSearch = '';
   String? _catalogCategory;
 
-  static final _drafts=<String,Map<String,PosCartLineItem>>{};
-  Map<String,PosCartLineItem> _cart={};
+  static final _drafts = <String, Map<String, PosCartLineItem>>{};
+  Map<String, PosCartLineItem> _cart = {};
   late final String? _owner;
-  void _switchDraft(){
-    if(_owner==null)return;
-    final key='$_owner/${widget.snapshot.businessUnitId??widget.fallbackBusinessUnitId}/${_selectedTableId??(_isTakeaway?"takeaway":"counter")}';
-    _drafts.removeWhere((_,v)=>v.isEmpty);
-    _cart=_drafts.putIfAbsent(key,()=>{});
+  void _switchDraft() {
+    if (_owner == null) return;
+    final key =
+        '$_owner/${widget.snapshot.businessUnitId ?? widget.fallbackBusinessUnitId}/${_selectedTableId ?? (_isTakeaway ? "takeaway" : "counter")}';
+    _drafts.removeWhere((_, v) => v.isEmpty);
+    _cart = _drafts.putIfAbsent(key, () => {});
   }
+
   final Map<String, String> _localReservations = {};
 
   @override
   void initState() {
     super.initState();
-    _owner=ApiService.currentUserId;
+    _owner = ApiService.currentUserId;
     _selectedTableLabel = widget.isSwahili ? 'Kaunta' : 'Bar Counter';
   }
 
@@ -116,37 +117,25 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   bool _newTableOrder = false;
   BarOrderModel? get _activeTableOrder {
     if (_newTableOrder) return null;
-    if (_selectedTableId==null) return null;
+    if (_selectedTableId == null) return null;
     final openOrders = widget.snapshot.activeOrders
         .where((o) => o.status != 'Voided' && o.paymentStatus != 'Paid')
         .toList();
-    final matching = openOrders.where((o) => o.venueTableId == _selectedTableId);
-    return _selectedOrderId == null ? matching.firstOrNull : matching.where((o) => o.id == _selectedOrderId).firstOrNull;
+    final matching =
+        openOrders.where((o) => o.venueTableId == _selectedTableId);
+    return _selectedOrderId == null
+        ? matching.firstOrNull
+        : matching.where((o) => o.id == _selectedOrderId).firstOrNull;
   }
 
   bool _claimingTable = false;
+  int _claimGeneration = 0;
 
-  Future<void> _openTableInCockpit(VenueTableModel table, VenueZoneModel? zone) async {
+  Future<void> _openTableInCockpit(
+      VenueTableModel table, VenueZoneModel? zone) async {
     if (_claimingTable) return;
     final sw = widget.isSwahili;
-
-    if (widget.canPlaceOrder && (ApiService.hasActiveSession || ApiService.usingLocalBarWorkspace)) {
-      setState(() => _claimingTable = true);
-      final claim = await ApiService.claimBarTable(table.id);
-      if (!mounted) return;
-      setState(() => _claimingTable = false);
-      if (claim['success'] != true) {
-        widget.onNotify(
-          claim['error']?.toString() ??
-              (sw
-                  ? 'Meza ${table.label} inahudumiwa na mhudumu mwingine.'
-                  : 'Table ${table.label} is currently held by another waiter.'),
-          isError: true,
-        );
-        widget.onRefresh();
-        return;
-      }
-    }
+    final generation = ++_claimGeneration;
 
     setState(() {
       BarOfflineTill.instance.floorBusy = true;
@@ -162,14 +151,45 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       _showCockpit = true;
       _showCatalogScreen = widget.canPlaceOrder;
     });
+    if (widget.canPlaceOrder &&
+        (ApiService.hasActiveSession || ApiService.usingLocalBarWorkspace)) {
+      setState(() => _claimingTable = true);
+      final claim = await ApiService.claimBarTable(table.id);
+      if (!mounted) return;
+      if (generation != _claimGeneration || !_showCockpit || _selectedTableId != table.id) {
+        if (claim['success'] == true && (!_showCockpit || _selectedTableId != table.id))
+          await ApiService.releaseBarTableClaim(table.id);
+        return;
+      }
+      setState(() => _claimingTable = false);
+      if (claim['success'] != true) {
+        setState(() {
+          _showCockpit = false;
+          _showCatalogScreen = false;
+        });
+        BarOfflineTill.instance.floorBusy = false;
+        BarOfflineTill.instance.floorEditingTableId = null;
+        widget.onNotify(
+          claim['error']?.toString() ??
+              (sw
+                  ? 'Meza ${table.label} inahudumiwa na mhudumu mwingine.'
+                  : 'Table ${table.label} is currently held by another waiter.'),
+          isError: true,
+        );
+        widget.onRefresh();
+        return;
+      }
+    }
   }
 
   Future<void> _backToFloorMap() async {
+    ++_claimGeneration;
     BarOfflineTill.instance.floorBusy = false;
     BarOfflineTill.instance.floorEditingTableId = null;
     final tableId = _selectedTableId;
     final hadNoOrder = _activeTableOrder == null && _cart.isEmpty;
     setState(() {
+      _claimingTable = false;
       _showCockpit = false;
       _showCatalogScreen = false;
     });
@@ -181,9 +201,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   void _openBarCounterInCockpit({bool takeaway = false}) {
     setState(() {
       _selectedTableId = null;
-      _selectedTableLabel = takeaway
-          ? 'Takeaway'
-          : (widget.isSwahili ? 'Kaunta' : 'Bar Counter');
+      _selectedTableLabel =
+          takeaway ? 'Takeaway' : (widget.isSwahili ? 'Kaunta' : 'Bar Counter');
       _paymentMode = takeaway ? 'PayFirst' : 'OpenTab';
       _isTakeaway = takeaway;
       _switchDraft();
@@ -207,8 +226,11 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       context: context,
       width: 440,
       builder: (ctx) => MagiqueStepFormScaffold(
-        title: sw ? 'Shika Meza · ${table.label}' : 'Reserve Table · ${table.label}',
-        subtitle: sw ? 'Weka muda ambao mgeni atafika' : 'Set expected arrival time',
+        title: sw
+            ? 'Shika Meza · ${table.label}'
+            : 'Reserve Table · ${table.label}',
+        subtitle:
+            sw ? 'Weka muda ambao mgeni atafika' : 'Set expected arrival time',
         icon: Icons.event_seat_rounded,
         iconColor: const Color(0xFFEAB308),
         steps: [sw ? 'Uhifadhi' : 'Reservation'],
@@ -217,11 +239,13 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         submitLabel: sw ? 'Shika Meza' : 'Reserve',
         onClose: () => Navigator.pop(ctx),
         onSubmit: () {
-          final time = timeCtrl.text.trim().isEmpty ? '19:30' : timeCtrl.text.trim();
+          final time =
+              timeCtrl.text.trim().isEmpty ? '19:30' : timeCtrl.text.trim();
           final guest = guestCtrl.text.trim();
           setState(() {
-            _localReservations[table.id] =
-                guest.isEmpty ? '${sw ? "Imeshikwa" : "Reserved"} $time' : '$time · $guest';
+            _localReservations[table.id] = guest.isEmpty
+                ? '${sw ? "Imeshikwa" : "Reserved"} $time'
+                : '$time · $guest';
           });
           Navigator.pop(ctx);
         },
@@ -240,7 +264,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
             TextField(
               controller: guestCtrl,
               decoration: InputDecoration(
-                labelText: sw ? 'Jina la Mgeni (Hiari)' : 'Guest Name (Optional)',
+                labelText:
+                    sw ? 'Jina la Mgeni (Hiari)' : 'Guest Name (Optional)',
                 border: const OutlineInputBorder(),
               ),
             ),
@@ -341,15 +366,17 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       });
     final order = _activeTableOrder;
     final count = _cart.values.fold<int>(0, (sum, item) => sum + item.quantity);
-    final total = _cart.values.fold<double>(0, (sum, item) => sum + item.lineTotal);
+    final total =
+        _cart.values.fold<double>(0, (sum, item) => sum + item.lineTotal);
 
     final cartTape = PosCartTape(
       tableLabel: _selectedTableLabel,
       paymentMode: _paymentMode,
-      activeTabOrderNumber: order == null ? null : shortOrder(order.orderNumber),
+      activeTabOrderNumber:
+          order == null ? null : shortOrder(order.orderNumber),
       cart: _cart,
       isSwahili: sw,
-      submitting: _submitting,
+      submitting: _submitting || _claimingTable,
       darkMode: widget.darkMode,
       onUpdateQty: (key, delta) {
         setState(() {
@@ -371,14 +398,15 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
       isTakeaway: _isTakeaway,
     );
 
-    final catalog = Column(
+    final catalogHeader = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           autofocus: false,
           onChanged: (value) => setState(() => _catalogSearch = value),
           decoration: InputDecoration(
-            hintText: sw ? 'Tafuta kinywaji au chakula' : 'Search drinks or food',
+            hintText:
+                sw ? 'Tafuta kinywaji au chakula' : 'Search drinks or food',
             prefixIcon: const Icon(Icons.search_rounded),
             isDense: true,
             filled: true,
@@ -395,34 +423,50 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 padding: const EdgeInsets.only(right: 7),
                 child: ChoiceChip(
                   showCheckmark: false,
-                  label: Text(category == null ? (sw ? 'Zote' : 'All') : _categoryLabel(category, sw)),
-                  labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  label: Text(category == null
+                      ? (sw ? 'Zote' : 'All')
+                      : _categoryLabel(category, sw)),
+                  labelStyle: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   selected: _catalogCategory == category,
-                  onSelected: (_) => setState(() => _catalogCategory = category),
+                  onSelected: (_) =>
+                      setState(() => _catalogCategory = category),
                 ),
               ),
           ]),
         ),
         const SizedBox(height: 8),
-        if (products.isEmpty)
-          Padding(
+      ],
+    );
+
+    Widget productGrid(bool bounded) => products.isEmpty
+        ? Padding(
             padding: const EdgeInsets.all(28),
             child: Center(
               child: Text(
-                sw ? 'Hakuna bidhaa zinazopatikana.' : 'No available products found.',
+                sw
+                    ? 'Hakuna bidhaa zinazopatikana.'
+                    : 'No available products found.',
                 style: TextStyle(color: palette.muted),
               ),
             ),
           )
-        else
-          LayoutBuilder(builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 900 ? 5
-                : constraints.maxWidth >= 640 ? 4
-                : constraints.maxWidth >= 450 ? 3 : 2;
+        : LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 900
+                ? 5
+                : constraints.maxWidth >= 640
+                    ? 4
+                    : constraints.maxWidth >= 450
+                        ? 3
+                        : 2;
             return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
+              key: const ValueKey('pos-product-grid'),
+              shrinkWrap: !bounded,
+              physics: bounded
+                  ? const AlwaysScrollableScrollPhysics()
+                  : const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
                 crossAxisSpacing: 9,
@@ -438,7 +482,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 return PosProductTile(
                   product: product,
                   emergencyEnabled: widget.snapshot.stockOverrideUntilUtc
-                          ?.isAfter(DateTime.now().toUtc()) ?? false,
+                          ?.isAfter(DateTime.now().toUtc()) ??
+                      false,
                   largeArtwork: false,
                   inCartQuantity: quantity,
                   isSwahili: sw,
@@ -447,9 +492,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 );
               },
             );
-          }),
-      ],
-    );
+          });
 
     final cart = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -461,15 +504,25 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
             decoration: BoxDecoration(
               color: AppColors.primaryBlueTint,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.25)),
+              border: Border.all(
+                  color: AppColors.primaryBlue.withValues(alpha: 0.25)),
             ),
             child: Row(children: [
-              const Icon(Icons.receipt_long_outlined, color: AppColors.primaryBlue),
+              const Icon(Icons.receipt_long_outlined,
+                  color: AppColors.primaryBlue),
               const SizedBox(width: 9),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(sw ? 'Bili ya sasa' : 'Current bill', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                Text('${order.items.length} ${sw ? 'bidhaa' : 'items'} · ${BarClassic.tzs(order.balanceDueTzs)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-              ])),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(sw ? 'Bili ya sasa' : 'Current bill',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700)),
+                    Text(
+                        '${order.items.length} ${sw ? 'bidhaa' : 'items'} · ${BarClassic.tzs(order.balanceDueTzs)}',
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w800)),
+                  ])),
             ]),
           ),
         if (order != null && order.items.any((line) => !line.isVoided))
@@ -481,20 +534,32 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: palette.border),
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(sw ? 'Vilivyoagizwa tayari' : 'Already ordered', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              for (final line in order.items.where((item) => !item.isVoided).take(4))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(children: [
-                    Expanded(child: Text('${line.quantity} × ${line.itemName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5))),
-                    Text(BarClassic.tzs(line.lineTotalTzs), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                  ]),
-                ),
-              if (order.items.where((item) => !item.isVoided).length > 4)
-                Text(sw ? 'Na bidhaa nyingine...' : 'And more items...', style: TextStyle(fontSize: 11, color: palette.muted)),
-            ]),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(sw ? 'Vilivyoagizwa tayari' : 'Already ordered',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  for (final line
+                      in order.items.where((item) => !item.isVoided).take(4))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(children: [
+                        Expanded(
+                            child: Text('${line.quantity} × ${line.itemName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11.5))),
+                        Text(BarClassic.tzs(line.lineTotalTzs),
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                  if (order.items.where((item) => !item.isVoided).length > 4)
+                    Text(sw ? 'Na bidhaa nyingine...' : 'And more items...',
+                        style: TextStyle(fontSize: 11, color: palette.muted)),
+                ]),
           ),
         cartTape,
       ],
@@ -502,13 +567,21 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 900;
+      final catalog =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        catalogHeader,
+        if (constraints.hasBoundedHeight)
+          Expanded(child: productGrid(true))
+        else
+          productGrid(false),
+      ]);
       final content = wide
           ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 7, child: PosVerticalScroll(child: catalog)),
+              Expanded(flex: 7, child: catalog),
               const SizedBox(width: 14),
               SizedBox(width: 350, child: PosVerticalScroll(child: cart)),
             ])
-          : PosVerticalScroll(child: catalog);
+          : catalog;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           IconButton(
@@ -516,24 +589,45 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
             onPressed: _backToFloorMap,
             icon: const Icon(Icons.arrow_back_rounded),
           ),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_selectedTableLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-            Text(order != null
-                ? (sw ? 'Ongeza bidhaa kwenye bili iliyopo' : 'Add items to the existing bill')
-                : (sw ? 'Chagua bidhaa kuongeza kwenye oda' : 'Choose products for this order'),
-                style: TextStyle(fontSize: 12, color: palette.muted)),
-          ])),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(_selectedTableLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w900)),
+                Text(
+                    order != null
+                        ? (sw
+                            ? 'Ongeza bidhaa kwenye bili iliyopo'
+                            : 'Add items to the existing bill')
+                        : (sw
+                            ? 'Chagua bidhaa kuongeza kwenye oda'
+                            : 'Choose products for this order'),
+                    style: TextStyle(fontSize: 12, color: palette.muted)),
+              ])),
           if (order != null && widget.snapshot.businessUnitId != null)
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               icon: const Icon(Icons.receipt_long, size: 22),
               label: Text(sw ? 'Chapisha bili' : 'Print bill'),
-              onPressed: () => TableBillDialog.show(context, order: order,
-                venue: widget.snapshot.businessUnitId!, sw: sw, refresh: widget.onRefresh),
+              onPressed: () => TableBillDialog.show(context,
+                  order: order,
+                  venue: widget.snapshot.businessUnitId!,
+                  sw: sw,
+                  refresh: widget.onRefresh),
             ),
           if (order != null && _selectedTableId != null)
-            IconButton(tooltip: sw ? 'Oda mpya' : 'New order', icon: const Icon(Icons.add_circle_outline),
-              onPressed: () => setState(() { _newTableOrder = true; _selectedOrderId = null; _cart.clear(); })),
+            IconButton(
+                tooltip: sw ? 'Oda mpya' : 'New order',
+                icon: const Icon(Icons.add_circle_outline),
+                onPressed: () => setState(() {
+                      _newTableOrder = true;
+                      _selectedOrderId = null;
+                      _cart.clear();
+                    })),
           if (_selectedTableId == null)
             PopupMenuButton<bool>(
               tooltip: _isTakeaway ? 'Takeaway' : (sw ? 'Mezani' : 'Dine in'),
@@ -542,10 +636,14 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 _paymentMode = takeaway ? 'PayFirst' : 'OpenTab';
               }),
               itemBuilder: (_) => [
-                PopupMenuItem(value: false, child: Text(sw ? 'Mezani' : 'Dine in')),
-                PopupMenuItem(value: true, child: Text(sw ? 'Kuchukua' : 'Takeaway')),
+                PopupMenuItem(
+                    value: false, child: Text(sw ? 'Mezani' : 'Dine in')),
+                PopupMenuItem(
+                    value: true, child: Text(sw ? 'Kuchukua' : 'Takeaway')),
               ],
-              icon: Icon(_isTakeaway ? Icons.takeout_dining_outlined : Icons.restaurant_outlined),
+              icon: Icon(_isTakeaway
+                  ? Icons.takeout_dining_outlined
+                  : Icons.restaurant_outlined),
             ),
           if (!wide && count > 0)
             FilledButton.icon(
@@ -554,15 +652,18 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 isScrollControlled: true,
                 builder: (ctx) => SafeArea(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.viewInsetsOf(ctx).bottom),
+                    padding: EdgeInsets.fromLTRB(
+                        12, 12, 12, 12 + MediaQuery.viewInsetsOf(ctx).bottom),
                     child: SingleChildScrollView(child: cart),
                   ),
                 ),
               ),
               icon: const Icon(Icons.receipt_long_outlined, size: 17),
-              label: Text('${sw ? 'Oda' : 'Order'} $count · ${BarClassic.tzs(total)}'),
+              label: Text(
+                  '${sw ? 'Oda' : 'Order'} $count · ${BarClassic.tzs(total)}'),
             ),
         ]),
+        if (_claimingTable) const LinearProgressIndicator(),
         const SizedBox(height: 12),
         if (constraints.hasBoundedHeight) Expanded(child: content) else content,
       ]);
@@ -570,7 +671,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   }
 
   Future<void> _submitDraftToTab() async {
-    if (_cart.isEmpty || _submitting) return;
+    if (_cart.isEmpty || _submitting || _claimingTable) return;
     setState(() => _submitting = true);
     final itemsPayload = _cart.values
         .map((e) => {
@@ -582,9 +683,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         .toList();
 
     final existing = _activeTableOrder;
-    final label = _isTakeaway
-        ? 'Takeaway · $_selectedTableLabel'
-        : _selectedTableLabel;
+    final label =
+        _isTakeaway ? 'Takeaway · $_selectedTableLabel' : _selectedTableLabel;
 
     final res = await ApiService.createBarOrder(
       businessUnitId:
@@ -600,18 +700,25 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     if (res['success'] == true) {
       final ordNum = shortOrder(res['data']?['orderNumber']);
       try {
-        await printSentTickets(Map<String, dynamic>.from(res['data'] as Map), widget.snapshot,
-          existingOrderId: existing?.id);
+        await printSentTickets(
+            Map<String, dynamic>.from(res['data'] as Map), widget.snapshot,
+            existingOrderId: existing?.id);
       } catch (_) {
         if (mounted) widget.onNotify('Check printer', isError: true);
       }
       if (!mounted) return;
-      setState(() { _cart.clear(); _submitting = false; });
+      setState(() {
+        _cart.clear();
+        _submitting = false;
+      });
       await widget.onRefresh();
-      if (mounted) setState(() { _newTableOrder = false; _selectedOrderId = res['data']?['id']?.toString(); });
-      widget.onNotify(widget.isSwahili
-          ? 'Oda imetumwa ($ordNum)'
-          : 'Order sent ($ordNum)');
+      if (mounted)
+        setState(() {
+          _newTableOrder = false;
+          _selectedOrderId = res['data']?['id']?.toString();
+        });
+      widget.onNotify(
+          widget.isSwahili ? 'Oda imetumwa ($ordNum)' : 'Order sent ($ordNum)');
       widget.onOrderSubmitted?.call();
     } else {
       setState(() => _submitting = false);
@@ -635,7 +742,10 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
           (ti) => ti.itemName.toLowerCase() == line.itemName.toLowerCase());
       if (hasItem || t.items.isEmpty) {
         final st = t.status.toLowerCase();
-        if (st == 'dispensed' || st == 'served' || st == 'ready' || st == 'completed') {
+        if (st == 'dispensed' ||
+            st == 'served' ||
+            st == 'ready' ||
+            st == 'completed') {
           return true;
         }
       }
@@ -657,11 +767,15 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.local_bar_outlined, size: 42, color: Colors.grey),
+              const Icon(Icons.local_bar_outlined,
+                  size: 42, color: Colors.grey),
               const SizedBox(height: 12),
               Text(
-                sw ? 'Hakuna data ya menyu inayoonekana sasa' : 'No menu data currently displayed',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                sw
+                    ? 'Hakuna data ya menyu inayoonekana sasa'
+                    : 'No menu data currently displayed',
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               Text(
@@ -685,7 +799,9 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         localReservations: _localReservations,
         onSelectTable: _openTableInCockpit,
         onSelectBarCounter: () => _openBarCounterInCockpit(takeaway: false),
-        onNewQuickOrder: widget.canPlaceOrder ? () => _openBarCounterInCockpit(takeaway: false) : null,
+        onNewQuickOrder: widget.canPlaceOrder
+            ? () => _openBarCounterInCockpit(takeaway: false)
+            : null,
         onToggleReserve: _toggleReservation,
         currentUserName: widget.currentUserName,
         showBarCounter: widget.showBarCounter,
@@ -699,8 +815,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
     return _buildThreeColumnCockpit(context, sw, buId);
   }
 
-  Widget _buildThreeColumnCockpit(
-      BuildContext context, bool sw, String? buId) {
+  Widget _buildThreeColumnCockpit(BuildContext context, bool sw, String? buId) {
     final cardBg = widget.darkMode ? const Color(0xFF1E293B) : Colors.white;
     final canvasBg =
         widget.darkMode ? const Color(0xFF0F172A) : const Color(0xFFF5F7FB);
@@ -772,9 +887,12 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                   OutlinedButton.icon(
                     onPressed: _backToFloorMap,
                     icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                    label: Text(sw ? 'Meza' : 'Tables', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    label: Text(sw ? 'Meza' : 'Tables',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700)),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
@@ -804,9 +922,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                             : AppColors.subtleSurface,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: _isTakeaway
-                              ? AppColors.warningAmber
-                              : borderCol,
+                          color:
+                              _isTakeaway ? AppColors.warningAmber : borderCol,
                         ),
                       ),
                       child: Text(
@@ -827,8 +944,11 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
               ),
               if (activeOrder != null && buId != null)
                 OutlinedButton.icon(
-                  onPressed: () => TableBillDialog.show(context, order: activeOrder,
-                    venue: buId, sw: sw, refresh: widget.onRefresh),
+                  onPressed: () => TableBillDialog.show(context,
+                      order: activeOrder,
+                      venue: buId,
+                      sw: sw,
+                      refresh: widget.onRefresh),
                   icon: const Icon(Icons.receipt_long_outlined, size: 18),
                   label: Text(sw ? 'Chapisha / Gawa' : 'Print / split'),
                 ),
@@ -839,8 +959,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                     backgroundColor: AppColors.primaryBlue,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 11),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
@@ -865,9 +985,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: activeOrder != null
-                      ? AppColors.primaryBlue
-                      : textMuted,
+                  color:
+                      activeOrder != null ? AppColors.primaryBlue : textMuted,
                 ),
               ),
               if (activeOrder != null) ...[
@@ -1078,7 +1197,9 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                   child: SizedBox(
                     height: 56,
                     child: FilledButton.icon(
-                      onPressed: _submitting ? null : _submitDraftToTab,
+                      onPressed: _submitting || _claimingTable
+                          ? null
+                          : _submitDraftToTab,
                       icon: const Icon(Icons.send_rounded),
                       label: Text(sw ? 'Tuma oda' : 'Send order'),
                     ),
@@ -1188,15 +1309,15 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                   height: 44,
                   child: OutlinedButton(
                     onPressed: () => PosCashierPaymentDialog.show(
-                          context: context,
-                          order: activeOrder,
-                          businessUnitId: buId,
-                          isSwahili: sw,
-                          onSuccess: () {
-                            widget.onRefresh();
-                          },
-                          onNotify: widget.onNotify,
-                        ),
+                      context: context,
+                      order: activeOrder,
+                      businessUnitId: buId,
+                      isSwahili: sw,
+                      onSuccess: () {
+                        widget.onRefresh();
+                      },
+                      onNotify: widget.onNotify,
+                    ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.primaryBlue,
                       side: const BorderSide(

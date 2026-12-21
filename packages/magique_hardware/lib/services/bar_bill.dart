@@ -85,42 +85,63 @@ class BarBill {
       throw StateError('Printer rejected test');
     }
   }
-  static Future<Printer?> stationPrinter(String stationId) async {
+  static Printer? findPrinter(List<Printer> devices, String? route) {
+    if (route == null || route.trim().isEmpty) return null;
+    final value = route.trim().toLowerCase();
+    final exact = devices.where((p) => p.url.trim().toLowerCase() == value).firstOrNull;
+    if (exact != null) return exact.isAvailable ? exact : null;
+    final names = devices.where((p) => p.name.trim().toLowerCase() == value).toList();
+    return names.length == 1 && names.single.isAvailable ? names.single : null;
+  }
+
+  static Future<Printer?> stationPrinter(String stationId, {String? venue}) async {
     if (!windows) return null;
-    final route = (await WorkstationHardwareStore.instance.load()).printRoutes['station:$stationId'];
-    if (route == null) return null;
-    return (await printers()).where((p) => p.url == route && p.isAvailable).firstOrNull;
+    final config = await WorkstationHardwareStore.instance.load();
+    var route = config.printRoutes['station:$stationId'];
+    // Older counter setup stored a per-venue binding. Only migrate that same
+    // station; never silently send kitchen tickets to another counter.
+    if (route == null && venue != null) {
+      final legacy = await settings(venue);
+      if (legacy['station'] == stationId) route = legacy['printer']?.toString();
+    }
+    return findPrinter(await printers(), route);
+  }
+
+  static Future<Uint8List> stationTicketPdf(BarStationTicketModel ticket,
+      {int paperWidth = 80, void Function(PdfPageFormat)? measured}) async {
+    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
+    final logo = await _loungeLogo();
+    final format = PdfPageFormat(paperWidth * PdfPageFormat.mm, double.infinity, marginAll: 4 * PdfPageFormat.mm);
+    doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Column(
+      mainAxisSize: pw.MainAxisSize.min,
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Center(child: pw.Image(logo, width: 46, height: 46)),
+        pw.Center(child: pw.Text(ticket.stationName.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
+        pw.Text('ODA  ${ticket.orderNumber}', style: const pw.TextStyle(fontSize: 10)),
+        pw.SizedBox(height: 5),
+        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Expanded(child: pw.Text(ticket.tableOrTabLabel, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+          pw.SizedBox(width: 6),
+          pw.Expanded(child: pw.Text(ticket.waiterName, style: const pw.TextStyle(fontSize: 9))),
+        ]),
+        pw.Divider(),
+        for (final item in ticket.items.where((i) => !i.isVoided))
+          pw.Padding(padding: const pw.EdgeInsets.only(bottom: 5), child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.SizedBox(width: 26, child: pw.Text('${item.quantity}x', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12))),
+            pw.Expanded(child: pw.Text(item.itemName, style: const pw.TextStyle(fontSize: 11))),
+          ])),
+      ])));
+    final bytes = await doc.save();
+    measured?.call(PdfPageFormat(format.width, doc.document.pdfPageList.pages.first.pageFormat.height));
+    return bytes;
   }
 
   static Future<void> printStationTicket(BarStationTicketModel ticket, Printer printer,
       {String? venueName}) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.times(), bold: pw.Font.timesBold(), italic: pw.Font.timesItalic()));
-    final logo = await _loungeLogo();
     final width = (await WorkstationHardwareStore.instance.load()).receiptPaperWidthMm;
-    final format = PdfPageFormat(width * PdfPageFormat.mm,
-        (65 + ticket.items.length * 12) * PdfPageFormat.mm, marginAll: 4 * PdfPageFormat.mm);
-    doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Center(child: pw.Image(logo, width: 46, height: 46)),
-        pw.Center(child: pw.Text(ticket.stationName.toUpperCase(),
-          style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold))),
-        pw.Center(child: pw.Text('ODA  ${ticket.orderNumber}', style: const pw.TextStyle(fontSize: 10))),
-        pw.SizedBox(height: 5),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Text(ticket.tableOrTabLabel, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-          pw.Text(ticket.waiterName, style: const pw.TextStyle(fontSize: 9)),
-        ]),
-        pw.Divider(),
-        for (final item in ticket.items.where((i) => !i.isVoided))
-          pw.Padding(padding: const pw.EdgeInsets.only(bottom: 5),
-            child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.SizedBox(width: 26, child: pw.Text('${item.quantity}x',
-                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12))),
-              pw.Expanded(child: pw.Text(item.itemName, style: const pw.TextStyle(fontSize: 11))),
-            ])),
-      ])));
-    final bytes = await doc.save();
+    late PdfPageFormat format;
+    final bytes = await stationTicketPdf(ticket, paperWidth: width, measured: (paper) => format = paper);
     final sent = await Printing.directPrintPdf(printer: printer, name: ticket.ticketNumber,
       format: format, dynamicLayout: false, onLayout: (_) => bytes);
     if (!sent) throw StateError('Printer rejected order ticket');

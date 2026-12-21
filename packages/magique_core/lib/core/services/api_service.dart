@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_release_models.dart';
 import 'bar_offline_till.dart';
 import 'local_first_storage_service.dart';
+
+Map<String, dynamic> _decodeWorkspace(String body) => jsonDecode(body) as Map<String, dynamic>;
 
 class ApiService {
   static final _workspaceCache = <String, Map<String, dynamic>>{};
@@ -2423,7 +2426,9 @@ class ApiService {
           .get(Uri.parse('$baseUrl/api/v1/bar/workspace$query'), headers: _headers()));
       if (response.statusCode == 200) {
         _workspaceFailures.remove(key);
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final body = response.body;
+        final data = body.length > 128 * 1024
+            ? await compute(_decodeWorkspace, body) : _decodeWorkspace(body);
         final user = _currentUserId;
         if (user != null && key == _workspaceKey(businessUnitId)) {
           _workspaceCache[key] = data;

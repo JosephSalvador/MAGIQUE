@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -303,6 +304,19 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           .replaceAll('-', '')
           .trim();
 
+      // A valid downloaded grant verifies the PIN locally; reconnect behind
+      // the login screen rather than waiting twenty seconds for a timeout.
+      if (!kIsWeb) {
+        try {
+          final cached = await BarOfflineTill.instance.offlineLogin(staff.id, _pin, selectedRole: cleanSelectedRole);
+          if (cached != null && mounted) {
+            await widget.state.recordPosStaffUsage(staff.id);
+            onCloseSheet?.call();
+            widget.state.loginWithUserData(cached);
+            return;
+          }
+        } catch (_) { /* Online login can recover a changed PIN or expired grant. */ }
+      }
       final res = await ApiService.terminalPinLogin(
         employeeCodeOrEmail: staff.code.isNotEmpty ? staff.code : (staff.email ?? ''),
         pin: _pin,

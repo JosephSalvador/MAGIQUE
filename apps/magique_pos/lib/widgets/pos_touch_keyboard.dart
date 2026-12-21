@@ -8,7 +8,14 @@ class _PosInputControl with TextInputControl {
   @override
   void show() {
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    _nativeKeyboard(true);
   }
+}
+
+void _nativeKeyboard(bool active) {
+  const MethodChannel('magique/pos_window')
+      .invokeMethod<void>('setInAppKeyboardActive', active)
+      .catchError((Object _) {});
 }
 
 /// A local touch keyboard for Windows terminals. Mobile uses the system IME.
@@ -40,6 +47,7 @@ class _PosTouchKeyboardState extends State<PosTouchKeyboard> {
     final next = context?.findAncestorStateOfType<EditableTextState>();
     final editable = next != null && !next.widget.readOnly ? next : null;
     if (!mounted || identical(field, editable)) return;
+    _nativeKeyboard(editable != null);
     setState(() { field = editable; shift = false; symbols = false; });
     if (editable != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -55,6 +63,7 @@ class _PosTouchKeyboardState extends State<PosTouchKeyboard> {
     if (enabled) {
       FocusManager.instance.removeListener(_focusChanged);
       TextInput.restorePlatformInputControl();
+      _nativeKeyboard(false);
     }
     super.dispose();
   }

@@ -2,6 +2,8 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <shobjidl.h>
+#include <wrl.h>
 
 #include "resource.h"
 
@@ -150,7 +152,20 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
+  MONITORINFO monitor = {sizeof(MONITORINFO)};
+  if (!GetMonitorInfo(MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
+  SetWindowLongPtr(window_handle_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+  const RECT& bounds = monitor.rcMonitor;
+  SetWindowPos(window_handle_, HWND_TOP, bounds.left, bounds.top,
+               bounds.right - bounds.left, bounds.bottom - bounds.top,
+               SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  Microsoft::WRL::ComPtr<ITaskbarList2> taskbar;
+  if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&taskbar)))) {
+    taskbar->HrInit();
+    taskbar->MarkFullscreenWindow(window_handle_, TRUE);
+  }
+  return true;
 }
 
 // static

@@ -13,6 +13,30 @@ BarWorkspaceSnapshot fixture(String id, DateTime? until) => BarWorkspaceSnapshot
 });
 
 void main() {
+  testWidgets('search and categories remain visible while scrolling a large menu', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final data = BarWorkspaceSnapshot.fromJson({
+      'products': List.generate(100, (i) => {'id': 'item-$i', 'name': 'Drink $i', 'category': 'Drinks', 'counterSealedUnits': 20}),
+      'zones': [{'id': 'z', 'name': 'Main Floor', 'tables': [{'id': 't', 'label': 'TEST-01'}]}],
+    });
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BarFloorAndCockpitScreen(
+      snapshot: data, isSwahili: false, canPlaceOrder: true,
+      onRefresh: () async {}, onNotify: (_, {isError = false}) {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TEST-01'));
+    await tester.pumpAndSettle();
+    final search = find.widgetWithText(TextField, 'Search drinks or food');
+    final top = tester.getTopLeft(search);
+    await tester.drag(find.byKey(const ValueKey('pos-product-grid')), const Offset(0, -1600));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(search), top);
+    expect(find.text('Drinks').hitTestable(), findsOneWidget);
+    await tester.enterText(search, 'Drink 99');
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(PosProductTile), matching: find.text('Drink 99')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   for (final floor in [true, false]) {
     for (final mode in ['active', 'expired', 'off']) {
       testWidgets('${floor ? 'Table' : 'Counter'} cart respects $mode zero-stock override', (tester) async {

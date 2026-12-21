@@ -7,6 +7,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
@@ -18,6 +19,24 @@ class Launcher {
     static readonly string LastCheck = Path.Combine(Root, "last_check.txt");
     static readonly string Seed = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "seed");
     static readonly string[] Files = { "magique_pos.exe", "flutter_windows.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "data/app.so" };
+
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+
+    static bool FocusExisting() {
+        foreach (var running in Process.GetProcessesByName("magique_pos")) {
+            using (running) {
+                try {
+                    if (running.MainWindowHandle == IntPtr.Zero ||
+                        !running.MainModule.FileName.StartsWith(Versions + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+                    ShowWindowAsync(running.MainWindowHandle, 9);
+                    SetForegroundWindow(running.MainWindowHandle);
+                    return true;
+                } catch {}
+            }
+        }
+        return false;
+    }
 
     public class Release { public string sha256 { get; set; } }
 
@@ -136,7 +155,7 @@ class Launcher {
                 output.Write(buffer, 0, read);
                 downloaded += read;
                 int now = Environment.TickCount;
-                if (now - lastTick >= 100) {
+                if (ui != null && now - lastTick >= 100) {
                     lastTick = now;
                     double mb = Math.Round(downloaded / 1048576.0, 1);
                     if (total > 0) {
@@ -188,7 +207,7 @@ class Launcher {
         File.WriteAllText(Active, h);
     }
 
-    static void CheckDailyUpdate() {
+    static void CheckDailyUpdate(bool interactive) {
         string today = DateTime.Now.ToString("yyyy-MM-dd");
         if (File.Exists(LastCheck) && File.ReadAllText(LastCheck).Trim() == today) {
             return;
@@ -198,15 +217,16 @@ class Launcher {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             string h = Hash(DownloadStringWithTimeout(BaseUrl + "manifest", 10000));
             if (!Ready(Path.Combine(Versions, h))) {
-                ui = new UpdateDialog();
-                ui.Show();
-                ui.SetProgress("New update found! Downloading... / Sasisho jipya limepatikana!", 0);
+                if (interactive) {
+                    ui = new UpdateDialog();
+                    ui.Show();
+                    ui.SetProgress("New update found! Downloading... / Sasisho jipya limepatikana!", 0);
+                }
                 string zip = Path.Combine(Root, "update.zip");
                 DownloadFileWithProgress(BaseUrl + "bundle/" + h, zip, ui);
                 Install(h, zip, ui);
                 try { if (File.Exists(zip)) File.Delete(zip); } catch {}
-                ui.SetProgress("Update complete! Opening Magique Bar POS...", 100);
-                Thread.Sleep(500);
+                if (ui != null) ui.SetProgress("Update complete! Opening Magique Bar POS...", 100);
             } else {
                 File.WriteAllText(Active, h);
             }
@@ -225,6 +245,7 @@ class Launcher {
         Application.EnableVisualStyles();
         try {
             Directory.CreateDirectory(Versions);
+            if (FocusExisting()) return;
             using (var mutex = new Mutex(false, @"Local\MagiqueBarPOSUpdater")) {
                 bool owned;
                 try { owned = mutex.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
@@ -238,19 +259,21 @@ class Launcher {
                 }
                 try {
                     string h = File.Exists(Active) ? File.ReadAllText(Active).Trim() : "";
-                    if (!Valid(h) || !Ready(Path.Combine(Versions, h))) {
+                    string seedHash = Hash(File.ReadAllText(Path.Combine(Seed, "manifest.json")));
+                    string seedStamp = Path.Combine(Root, "seed-applied.txt");
+                    bool newInstaller = !File.Exists(seedStamp) || File.ReadAllText(seedStamp).Trim() != seedHash;
+                    if (!Valid(h) || !Ready(Path.Combine(Versions, h)) || newInstaller) {
                         UpdateDialog seedUi = new UpdateDialog();
                         try {
                             seedUi.Show();
                             seedUi.SetProgress("Setting up Magique Bar POS for first launch...", -1);
                             h = Hash(File.ReadAllText(Path.Combine(Seed, "manifest.json")));
                             Install(h, Path.Combine(Seed, h + ".zip"), seedUi);
+                            File.WriteAllText(seedStamp, h);
                         } finally {
                             try { seedUi.Close(); seedUi.Dispose(); } catch {}
                         }
                     }
-
-                    CheckDailyUpdate();
 
                     h = File.Exists(Active) ? File.ReadAllText(Active).Trim() : "";
                     if (!Valid(h) || !Ready(Path.Combine(Versions, h))) {
@@ -262,6 +285,9 @@ class Launcher {
                             throw new IOException("POS startup failed. Windows code " + pos.ExitCode);
                         }
                     }
+                    // Start the verified local app first. Connectivity must not
+                    // delay the counter opening; download updates for next launch.
+                    CheckDailyUpdate(false);
                 } finally {
                     mutex.ReleaseMutex();
                 }

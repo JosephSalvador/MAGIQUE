@@ -11,13 +11,15 @@ import 'pos_login_screen.dart';
 import 'pos_shell.dart';
 import 'printer_test_agent.dart';
 import 'widgets/pos_touch_keyboard.dart';
+import 'pos_startup.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await ApiService.loadPosServerAddress();
-  await LocalFirstStorageService.initialize();
-  unawaited(OfflineSyncQueue().initializeAutoSync());
-  runApp(const MagiquePosApp());
+  runApp(PosStartup(initialize: () async {
+    await ApiService.loadPosServerAddress();
+    await LocalFirstStorageService.initialize();
+    unawaited(OfflineSyncQueue().initializeAutoSync());
+  }, child: const MagiquePosApp()));
 }
 
 class _PosScrollBehavior extends MaterialScrollBehavior {

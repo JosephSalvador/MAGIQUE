@@ -62,7 +62,7 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
     }
     try {
       final store = WorkstationHardwareStore.instance;
-      await store.save(store.config.value.copyWith(printRoutes: Map.of(routes)));
+      await store.save(store.config.value.copyWith(printRoutes: Map.of(routes), receiptPaperWidthMm: 80));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() { busy = false; error = e.toString(); });
@@ -130,6 +130,14 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
         const SizedBox(height: 16),
         route('customerBill', t('Bili ya mteja', 'Customer bill')),
         route('paymentReceipt', t('Risiti ya malipo', 'Payment receipt')),
+        TextButton.icon(
+          onPressed: busy || routes['customerBill'] == null ? null : () => setState(() {
+            for (final station in widget.snapshot.stations) {
+              routes['station:${station.id}'] = routes['customerBill']!;
+            }
+          }),
+          icon: const Icon(Icons.copy_all),
+          label: Text(t('Tumia printer ya bili kwa oda zote', 'Use bill printer for all order tickets'))),
         for (final station in widget.snapshot.stations)
           route('station:${station.id}', '${t('Oda ya', 'Order ticket')} · ${station.name}'),
         TextField(controller: pin, obscureText: true, decoration: const InputDecoration(labelText: 'Manager PIN')),

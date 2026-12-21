@@ -140,12 +140,12 @@ class _PosBdsQueueViewState extends State<PosBdsQueueView> {
 
   Future<void> _printTicket(BarStationTicketModel ticket) async {
     try {
-      final printer = await BarBill.stationPrinter(ticket.stationId);
+      final printer = await BarBill.stationPrinter(ticket.stationId, venue: widget.snapshot.businessUnitId);
       if (printer == null) throw StateError('Printer unavailable');
       await BarBill.printStationTicket(ticket, printer, venueName: widget.venueName);
       if (mounted) widget.onNotify(widget.isSwahili ? 'Oda imetumwa kwa printer.' : 'Ticket sent to printer.');
-    } catch (_) {
-      if (mounted) widget.onNotify(widget.isSwahili ? 'Kagua printer iliyowekwa kwenye POS.' : 'Check the POS printer setup.', isError: true);
+    } catch (e) {
+      if (mounted) widget.onNotify('${widget.isSwahili ? 'Kagua printer ya' : 'Check printer for'} ${ticket.stationName}: $e', isError: true);
     }
   }
 

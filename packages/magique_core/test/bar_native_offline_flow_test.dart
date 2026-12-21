@@ -31,6 +31,12 @@ void main() {
     });
     BarOfflineTill native()=>BarOfflineTill()..floorUnit=unit..floorCode='A'..currentUser=user..waiterName='QA Waiter'..localMode=true;
     final offline=native();await offline.authenticate(unit,station,user,pin);
+    await offline.refreshCatalogs(unit,ws);
+    expect(jsonDecode((await offline.storage.read(key:'bar_catalog_${unit}_$station'))!), {'workspaceRef':unit});
+    expect((await native().catalog(unit,station))['products'],ws['products']);
+    await offline.cacheLoginProfile(user,{'id':user,'role':'WaiterFloorStaff','fullName':'QA Waiter'});
+    expect(await offline.offlineLogin(user,pin,selectedRole:'BarCashier'),isNull);
+    expect((await offline.offlineLogin(user,pin,selectedRole:'WaiterFloorStaff'))?['id'],user);
     final order=await offline.localOrder(unit:unit,tableId:'table',label:'QA-1',mode:'OpenTab',
       items:[{'barProductId':'beer','quantity':2,'saleMode':'WholeUnit'}]);
     expect(order['totalAmountTzs'],7000);expect((await offline.entries()).single.acknowledged,false);

@@ -168,12 +168,9 @@ class _PosShellState extends State<PosShell> {
 
   bool get _isManagerRole => const {
         UserRole.barOperationsManager,
-        UserRole.groupBarManager,
         UserRole.mainStoreManager,
         UserRole.barSupervisor,
-        UserRole.directorOfOperations,
         UserRole.managingDirector,
-        UserRole.executiveOwner,
         UserRole.systemAdministrator,
       }.contains(widget.state.currentRole);
 
@@ -388,7 +385,10 @@ class _PosShellState extends State<PosShell> {
   Future<void> _downloadStaffConfiguration() async {
     if (_downloadingConfiguration) return;
     final sw = widget.state.isSwahili;
+    final pin = await BarClassic.promptPin(context, title: sw ? 'Andaa POS kwa offline' : 'Prepare POS for offline', isSwahili: sw);
+    if (!mounted || pin == null) return;
     final progress = ValueNotifier<double>(0);
+    widget.state.beginPosBackgroundOperation();
     setState(() => _downloadingConfiguration = true);
     final dialog = showDialog<void>(
       context: context,
@@ -418,6 +418,7 @@ class _PosShellState extends State<PosShell> {
     );
     try {
       final count = await widget.state.downloadPosStaffConfiguration(
+        managerPin: pin,
         onProgress: (value) => progress.value = value,
       );
       if (!mounted) return;
@@ -430,8 +431,8 @@ class _PosShellState extends State<PosShell> {
           : 'Staff download failed. Check connection and account permissions.');
       } else {
         AppToast.success(context, sw
-          ? 'Configuration ya staff imehifadhiwa ($count).'
-          : 'Staff configuration saved ($count).');
+          ? 'POS imehifadhi wafanyakazi, bidhaa na meza kwa offline ($count).'
+          : 'Staff, products and tables saved for offline use ($count).');
       }
     } catch (_) {
       if (mounted) {
@@ -445,6 +446,7 @@ class _PosShellState extends State<PosShell> {
         _downloadingConfiguration = false;
         _resetIdleTimer();
       });
+      widget.state.endPosBackgroundOperation();
       progress.dispose();
     }
   }
@@ -891,7 +893,7 @@ class _PosShellState extends State<PosShell> {
               if (_canManageShift)
                 PopupMenuItem(
                   value: 'download_staff_config',
-                  child: Text(sw ? 'Pakua Configuration ya Staff' : 'Download Staff Configuration'),
+                  child: Text(sw ? 'Pakua POS kwa Offline' : 'Download POS for Offline'),
                 ),
               if (_canQuickRegisterStaff)
                 PopupMenuItem(

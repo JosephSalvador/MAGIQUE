@@ -49,7 +49,7 @@ class WorkstationHardwareConfig {
     this.receiptConnectionType = 'WindowsSpooler',
     this.receiptTarget = '',
     this.receiptPort = 9100,
-    this.receiptPaperWidthMm = 58,
+    this.receiptPaperWidthMm = 80,
     this.receiptAutoCut = true,
     this.receiptOpenCashDrawer = false,
     this.labelPrinterName = '',
@@ -158,7 +158,7 @@ class WorkstationHardwareConfig {
       receiptConnectionType: (json['receiptConnectionType'] ?? 'WindowsSpooler').toString(),
       receiptTarget: (json['receiptTarget'] ?? '').toString(),
       receiptPort: (json['receiptPort'] as num?)?.toInt() ?? 9100,
-      receiptPaperWidthMm: (json['receiptPaperWidthMm'] as num?)?.toInt() ?? 58,
+      receiptPaperWidthMm: (json['receiptPaperWidthMm'] as num?)?.toInt() ?? 80,
       receiptAutoCut: json['receiptAutoCut'] != false,
       receiptOpenCashDrawer: json['receiptOpenCashDrawer'] == true,
       labelPrinterName: (json['labelPrinterName'] ?? '').toString(),
@@ -182,10 +182,14 @@ class WorkstationHardwareStore {
 
   final ValueNotifier<WorkstationHardwareConfig> config = ValueNotifier(const WorkstationHardwareConfig());
   bool _loaded = false;
+  Future<WorkstationHardwareConfig>? _loading;
 
   Future<WorkstationHardwareConfig> load() async {
     if (_loaded) return config.value;
-    _loaded = true;
+    return _loading ??= _load();
+  }
+
+  Future<WorkstationHardwareConfig> _load() async {
     try {
       final raw = await platformReadWorkstationJson();
       if (raw != null && raw.trim().isNotEmpty) {
@@ -196,6 +200,7 @@ class WorkstationHardwareStore {
       // Keep default config
     }
     _applyRuntimeSideEffects(config.value);
+    _loaded = true;
     return config.value;
   }
 
