@@ -9,7 +9,7 @@ class ReferencePos {
       muted = Color(0xff64748b),
       border = Color(0xffe2e8f0),
       background = Color(0xfff1f5f9);
-  static ThemeData theme(BuildContext context) => Theme.of(context).copyWith(
+  static ThemeData theme(BuildContext context) => ThemeData.light(useMaterial3: true).copyWith(
         brightness: Brightness.light,
         scaffoldBackgroundColor: background,
         colorScheme: ColorScheme.fromSeed(

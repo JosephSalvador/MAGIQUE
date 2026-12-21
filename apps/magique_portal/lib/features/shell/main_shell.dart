@@ -602,7 +602,8 @@ class _MainShellState extends State<MainShell> {
       case AppModule.assetManagement:
         return AssetManagementScreen(key: const ValueKey('Assets'), state: widget.state);
       case AppModule.barInventory:
-        return BarInventoryScreen(key: const ValueKey('Bar'), state: widget.state);
+        return Theme(data: AppTheme.lightTheme, child: ColoredBox(color: const Color(0xfff1f5f9),
+            child: BarInventoryScreen(key: const ValueKey('Bar'), state: widget.state)));
       case AppModule.invoiceManagement:
         return InvoiceManagementScreen(key: const ValueKey('Invoices'), appState: widget.state);
       case AppModule.financeAccounting:
