@@ -207,9 +207,6 @@ class BarOfflineTill {
     var paymentMode = mode ?? 'OpenTab';
     final order = BarLocalWorkspace.order(workspace, orderId: orderId, label: label ?? 'Counter',
       waiter: profile['name'].toString(), waiterId: currentUser, mode: paymentMode, items: items, tableId: tableId);
-    if (await storage.read(key: 'bar_stock_request_$unit') != null) {
-      throw StateError('Complete the pending stock allocation request while online.');
-    }
     final rawAllocation = await storage.read(key: 'bar_stock_allocation_$unit');
     final allocation = rawAllocation == null
         ? <String, dynamic>{'allocations': []}

@@ -27,7 +27,7 @@ public class BarTerminalStockTests
     [Theory]
     [InlineData(0)]
     [InlineData(2)]
-    public async Task OfflineRejectsInsufficientAllocation(int allocated)
+    public async Task OfflineSalesAllowMissingOrExhaustedAllocationAndDeductStock(int allocated)
     {
         await using var db = Database();
         var unit = Guid.NewGuid();
@@ -43,18 +43,26 @@ public class BarTerminalStockTests
         await db.SaveChangesAsync();
         var line = new BarOrderItem { BarProductId = product.Id, BarStationId = station,
             Quantity = 5, SaleMode = BarOrderItemSaleMode.WholeUnit };
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            BarTerminalStock.ConsumeAsync(db, unit, "A", line, "SALE", Guid.NewGuid(), default));
-        Assert.Equal(allocated, balance.SealedUnits);
-        Assert.Empty(db.BarStockMovements);
+        await BarTerminalStock.ConsumeAsync(db, unit, "A", line, "SALE", Guid.NewGuid(), default);
+        await db.SaveChangesAsync();
+        Assert.Equal(allocated - 5, balance.SealedUnits);
+        Assert.Equal(0, balance.ReservedUnits);
+        Assert.Equal(-5, (await db.BarStockMovements.SingleAsync()).DeltaFrontBarUnits);
+        await BarTerminalStock.ConsumeAsync(db, unit, "A", line, "SALE", Guid.NewGuid(), default);
+        Assert.Equal(allocated - 5, balance.SealedUnits);
+        balance.SealedUnits += 10;
+        await db.SaveChangesAsync();
+        Assert.Equal(allocated + 5, balance.SealedUnits);
     }
 
     [Theory]
-    [InlineData(0, 0, 1, false, false)]
+    [InlineData(0, 0, 1, false, true)]
     [InlineData(0, 0, 1, true, true)]
-    [InlineData(3, 2, 2, true, false)]
+    [InlineData(3, 2, 2, true, true)]
     [InlineData(3, 2, 1, false, true)]
-    public void StockPolicyProtectsReservedStock(int total, int reserved, int required, bool emergency, bool expected)
+    [InlineData(-5, 8, 10, false, true)]
+    [InlineData(0, 0, 0, false, false)]
+    public void StockPolicyAllowsPositiveSaleAtAnyBalance(int total, int reserved, int required, bool emergency, bool expected)
         => Assert.Equal(expected, BarStockPolicy.CanSell(total, reserved, required, emergency));
 
     [Fact]
@@ -97,9 +105,12 @@ public class BarTerminalStockTests
         Assert.Equal(6m, balance.ReservedUnits);
         await BarTerminalStock.ConsumeAsync(db, unit, "A", item, "ORDER-A", Guid.NewGuid(), default);
         Assert.Equal(6, balance.SealedUnits);
-        Assert.Throws<InvalidOperationException>(() => balance.DeductWholeUnits(1));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => BarTerminalStock.ConsumeAsync(db, unit, "A",
-            new BarOrderItem { BarProductId = product.Id, BarStationId = station, Quantity = 1 }, "ORDER-A2", Guid.NewGuid(), default));
+        await BarTerminalStock.ConsumeAsync(db, unit, "A",
+            new BarOrderItem { BarProductId = product.Id, BarStationId = station, Quantity = 8 }, "ORDER-A2", Guid.NewGuid(), default);
+        await db.SaveChangesAsync();
+        Assert.Equal(-2, balance.SealedUnits);
+        Assert.Equal(6, balance.ReservedUnits);
+        Assert.Equal(2, await db.BarStockMovements.CountAsync());
         Assert.Equal(6m, (await db.BarTerminalStockAllocations.SingleAsync(a => a.DeviceId == "B")).RemainingUnits);
     }
 
@@ -120,13 +131,16 @@ public class BarTerminalStockTests
     }
 
     [Fact]
-    public async Task AdjustmentsCannotReducePhysicalStockBelowReservations()
+    public async Task NegativeStockCanCoexistWithAnotherDevicesReservation()
     {
         await using var db = Database();
         var balance = new StationStockBalance { SealedUnits = 10, ReservedUnits = 8 };
         db.StationStockBalances.Add(balance);
         await db.SaveChangesAsync();
-        balance.SealedUnits = 7;
+        balance.SealedUnits = -3;
+        await db.SaveChangesAsync();
+        Assert.Equal(8, balance.ReservedUnits);
+        balance.ReservedUnits = -1;
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
     }
 
@@ -136,7 +150,9 @@ public class BarTerminalStockTests
         var balance = new StationStockBalance { SealedUnits = 3, ReservedUnits = 2 };
         balance.DeductTotFraction(25, 25);
         Assert.Equal(2, balance.SealedUnits);
-        Assert.Throws<InvalidOperationException>(() => balance.DeductTotFraction(1, 25));
+        balance.DeductTotFraction(76, 25);
+        Assert.Equal(-1.04m, balance.TotalEquivalentUnits);
+        Assert.Equal(2, balance.ReservedUnits);
     }
 
     [Fact]

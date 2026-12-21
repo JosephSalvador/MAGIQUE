@@ -38,10 +38,10 @@ void main() {
     expect(((base['products'] as List).first as Map)['counterSealedUnits'], 10);
   });
 
-  test('Rejects quantities exceeding cached stock', () {
+  test('Allows quantities exceeding cached stock', () {
     expect(() => BarLocalWorkspace.validateStock(base, [
       {'barProductId': 'p', 'saleMode': 'WholeUnit', 'quantity': 11}
-    ]), throwsStateError);
+    ]), returnsNormally);
   });
 
   test('An unrelated pending energy drink cannot block nyama choma', () {
@@ -60,6 +60,6 @@ void main() {
     ]), returnsNormally);
     expect(() => BarLocalWorkspace.validateStock(workspace, [
       {'barProductId': 'energy', 'quantity': 1, 'saleMode': 'WholeUnit'},
-    ]), throwsStateError);
+    ]), returnsNormally);
   });
 }

@@ -105,8 +105,6 @@ public class StationStockBalance
     public void DeductWholeUnits(int units)
     {
         if (units <= 0) return;
-        if (ReservedUnits > 0 && (SealedUnits < units || SealedUnits - ReservedUnits < units))
-            throw new InvalidOperationException("Stock is reserved for another terminal.");
         // A negative balance records sales awaiting stock reconciliation.
         SealedUnits -= units;
         UpdatedAt = DateTime.UtcNow;
@@ -117,8 +115,6 @@ public class StationStockBalance
         if (totUnits <= 0) return;
         int yield = totsPerBottle > 0 ? totsPerBottle : 25;
         decimal bottlesNeeded = Math.Round(totUnits / yield, 4, MidpointRounding.AwayFromZero);
-        if (ReservedUnits > 0 && AvailableUnits < bottlesNeeded)
-            throw new InvalidOperationException("Stock is reserved for another terminal.");
 
         decimal remaining = TotalEquivalentUnits - bottlesNeeded;
 

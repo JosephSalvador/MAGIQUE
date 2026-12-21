@@ -33,26 +33,21 @@ class PosProductTile extends StatelessWidget {
     final palette = BarPosPalette.of(darkMode);
     final style = BarClassic.categoryStyle(p.category);
     final isLowStock = p.counterSealedUnits <= p.minReorderPoint && !p.isPortion;
-    final isOut = false;
     final hasInCart = inCartQuantity > 0;
-    final stockTone = isOut
-        ? TrafficLightTone.red
-        : (isLowStock ? TrafficLightTone.amber : TrafficLightTone.green);
+    final stockTone = isLowStock ? TrafficLightTone.amber : TrafficLightTone.green;
 
     return Material(
-      color: isOut ? palette.subtleSurface : palette.surface,
+      color: palette.surface,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        onTap: isOut ? null : onTap,
+        onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
           constraints: const BoxConstraints(minHeight: 96),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isOut
-                  ? TrafficLightTone.red.foreground.withValues(alpha: 0.6)
-                  : (hasInCart ? AppColors.primaryBlue : palette.border),
+              color: hasInCart ? AppColors.primaryBlue : palette.border,
               width: hasInCart ? 2.0 : 1.1,
             ),
             boxShadow: darkMode
@@ -69,7 +64,7 @@ class PosProductTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(height: 4, color: isOut ? TrafficLightTone.red.foreground : style.accent),
+              Container(height: 4, color: style.accent),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
@@ -152,7 +147,7 @@ class PosProductTile extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                isOut ? '0' : '${p.counterSealedUnits}',
+                                '${p.counterSealedUnits}',
                                 style: AppTypography.tabularStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,

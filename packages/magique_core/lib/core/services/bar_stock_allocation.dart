@@ -23,7 +23,6 @@ class BarStockAllocation {
         if (portions && product['availablePortions'] == null && !ingredient) return;
         final key = (id, portions || kitchen ? null : line['barStationId'] as String?);
         final remaining = (available[key] ?? 0) - (units * 10000).round();
-        if (remaining < 0) throw StateError('Allocation haitoshi kwa ${product['name']}. Msimamizi aongeze stock ya POS hii.');
         available[key] = remaining;
       }
       if (line['drinkRecipeId'] != null) {

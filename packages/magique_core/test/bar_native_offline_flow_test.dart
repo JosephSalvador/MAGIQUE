@@ -14,8 +14,8 @@ void main() {
   test('native offline order survives restart and uncertain replay without duplicate sale',() async {
     final previous=HttpOverrides.current;HttpOverrides.global=null;
     final ws={'businessUnitId':unit,'products':[{'id':'beer','name':'QA Lager','priceTzs':3500,
-      'trackingMode':'CrateAndUnit','defaultStationId':station,'counterSealedUnits':5,
-      'stationBalances':[{'stationId':station,'sealedUnits':5,'openFraction':0}]}],
+      'trackingMode':'CrateAndUnit','defaultStationId':station,'counterSealedUnits':0,
+      'stationBalances':[{'stationId':station,'sealedUnits':0,'openFraction':0}]}],
       'stations':[{'id':station,'name':'QA Counter','defaultPaymentMode':'OpenTab'}],
       'zones':[{'id':'zone','paymentMode':'OpenTab','tables':[{'id':'table','label':'QA-1'}]}],
       'activeOrders':[],'stationTickets':[],'tablePlan':{'revision':1,
@@ -23,7 +23,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({
       'bar_till_id':'native-QA', 'bar_workspace_$unit':jsonEncode(ws),
       'bar_catalog_${unit}_$station':jsonEncode(ws),
-      'bar_stock_allocation_$unit':jsonEncode({'allocations':[{'productId':'beer','stationId':station,'units':5}]}),
+      'bar_stock_allocation_$unit':jsonEncode({'allocations':[{'productId':'beer','stationId':station,'units':0}]}),
       'bar_staff_${unit}_${station}_$user':jsonEncode({'name':'QA Waiter','role':'WaiterFloorStaff',
         'grant':'QA-authorized-grant','pepper':pepper,'failures':0,'lockedUntil':0,
         'verifier':Hmac(sha256,utf8.encode(pepper)).convert(utf8.encode('$user:$pin')).toString(),
@@ -42,8 +42,7 @@ void main() {
     expect(order['totalAmountTzs'],7000);expect((await offline.entries()).single.acknowledged,false);
     final restarted=native();
     expect((await restarted.cachedWorkspace(unit))!['activeOrders'].single['id'],order['id']);
-    await expectLater(restarted.localOrder(unit:unit,tableId:'table',label:'QA-1',mode:'OpenTab',
-      items:[{'barProductId':'beer','quantity':4,'saleMode':'WholeUnit'}]),throwsStateError);
+    expect((await restarted.cachedWorkspace(unit))!['products'].single['counterSealedUnits'],-2);
     final accepted=<String>{};var attempt=0;
     final server=await HttpServer.bind(InternetAddress.loopbackIPv4,0);
     ApiService.baseUrl='http://127.0.0.1:${server.port}';ApiService.clearAuthToken();

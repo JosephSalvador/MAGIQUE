@@ -58,7 +58,7 @@ void main() {
         await tester.ensureVisible(tile);
         await tester.tap(find.text('Zero Stock Drink').first);
         await tester.pumpAndSettle();
-        expect(tester.widget<PosProductTile>(tile).inCartQuantity, mode == 'active' ? 1 : 0);
+        expect(tester.widget<PosProductTile>(tile).inCartQuantity, 1);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });

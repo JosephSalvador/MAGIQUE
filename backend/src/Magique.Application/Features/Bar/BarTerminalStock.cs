@@ -17,18 +17,8 @@ public static class BarTerminalStock
             var allocations = await db.BarTerminalStockAllocations.Where(a => a.BusinessUnitId == unit &&
                 a.DeviceId == device && a.BarProductId == need.Product && a.RemainingUnits > 0)
                 .OrderBy(a => a.Id).ToListAsync(ct);
-            decimal eligible = 0;
-            foreach (var allocation in allocations)
-            {
-                if (allocation.StationStockBalanceId.HasValue)
-                {
-                    var balance = await db.StationStockBalances.SingleAsync(b => b.Id == allocation.StationStockBalanceId, ct);
-                    if (balance.BarStationId == item.BarStationId) eligible += allocation.RemainingUnits;
-                }
-                else if (allocation.KitchenBatchId.HasValue) eligible += allocation.RemainingUnits;
-            }
-            if (eligible < need.Units)
-                throw new InvalidOperationException("Stock ya POS hii haitoshi. Unganisha POS na ongeza mgawanyo wa stock.");
+            // Release this device's reservation where one exists. Any excess
+            // remains an auditable negative stock balance, never a rejected sale.
             decimal remaining = need.Units;
             foreach (var allocation in allocations)
             {
@@ -52,7 +42,7 @@ public static class BarTerminalStock
                 }
                 allocation.UpdatedAt = DateTime.UtcNow;
             }
-            // The station debits the full sale once, guarding remaining reservations.
+            // The station debits the full sale once; other devices keep their reservations.
         }
         await BarStationStockHelper.DeductOrderItemAsync(db, item.BarStationId!.Value, item,
             orderNumber, item.BarOrderId, actor, ct);
