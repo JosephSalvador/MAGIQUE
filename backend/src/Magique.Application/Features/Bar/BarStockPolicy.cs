@@ -8,7 +8,7 @@ namespace Magique.Application.Features.Bar;
 public static class BarStockPolicy
 {
     public static bool CanSell(decimal total, decimal reserved, decimal required, bool emergency) =>
-        required > 0 && (total - reserved >= required || (emergency && reserved == 0));
+        required > 0 && (total - reserved >= required || reserved == 0);
 
     public const string SourceCategory = "Malighafi";
     public record SourceLink(Guid SourceId, int UnitsPerSale);

@@ -205,24 +205,10 @@ class _PosCountersTabState extends State<PosCountersTab> {
         .firstOrNull;
     if (product == null || product.isPortion) return product != null;
 
-    final requested = _inCartQuantityFor(productId) + additionalQuantity;
     if (saleMode == 'SingleTot' || saleMode == 'DoubleTot') {
-      if (!product.allowTotSale || product.totsPerBottle <= 0) return false;
-      if (widget.snapshot.stockOverrideUntilUtc
-              ?.isAfter(DateTime.now().toUtc()) ?? false) return true;
-      final availableTots = product.counterSealedUnits * product.totsPerBottle +
-          (product.counterOpenFraction * product.totsPerBottle).floor();
-      final requestedTots = _cart.values
-              .where((line) => line.productId == productId &&
-                  (line.saleMode == 'SingleTot' || line.saleMode == 'DoubleTot'))
-              .fold<int>(0, (sum, line) => sum + line.quantity *
-                  (line.saleMode == 'DoubleTot' ? 2 : 1)) +
-          additionalQuantity * (saleMode == 'DoubleTot' ? 2 : 1);
-      return requestedTots <= availableTots;
+      return product.allowTotSale && product.totsPerBottle > 0;
     }
-    return (widget.snapshot.stockOverrideUntilUtc
-                ?.isAfter(DateTime.now().toUtc()) ?? false) ||
-        requested <= product.counterSealedUnits;
+    return true;
   }
 
   bool _cartExceedsStock() {
@@ -625,7 +611,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
                 itemCount: products.length,
                 itemBuilder: (ctx, i) => PosProductTile(
                   product: products[i],
-                  emergencyEnabled: widget.snapshot.stockOverrideUntilUtc?.isAfter(DateTime.now().toUtc()) ?? false,
+                  emergencyEnabled: true,
                   darkMode: widget.darkMode,
                   isSwahili: sw,
                   inCartQuantity: _inCartQuantityFor(products[i].id),

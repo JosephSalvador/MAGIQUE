@@ -33,7 +33,7 @@ class PosProductTile extends StatelessWidget {
     final palette = BarPosPalette.of(darkMode);
     final style = BarClassic.categoryStyle(p.category);
     final isLowStock = p.counterSealedUnits <= p.minReorderPoint && !p.isPortion;
-    final isOut = p.isOutOfStock && !emergencyEnabled;
+    final isOut = false;
     final hasInCart = inCartQuantity > 0;
     final stockTone = isOut
         ? TrafficLightTone.red
