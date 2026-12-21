@@ -12,6 +12,7 @@ import 'pos_login_screen.dart';
 import 'pos_shell.dart';
 import 'printer_test_agent.dart';
 import 'widgets/pos_touch_keyboard.dart';
+import 'widgets/pos_window_controls.dart';
 import 'pos_startup.dart';
 
 void main() {
@@ -89,29 +90,38 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
       debugShowCheckedModeBanner: false,
       home: Scaffold(
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: _failure == null
-                ? Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Text('Magique POS Office 2.1.0', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 24),
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: 24),
-                      Text(_stage, style: const TextStyle(fontSize: 22)),
-                      const SizedBox(height: 12),
-                      Text(ApiService.baseUrl),
-                    ]),
-                  )
-                : ListView(children: [
-                    const Text('Magique POS haijaweza kuendelea', style: TextStyle(fontSize: 24)),
-                    const SizedBox(height: 16),
-                    const Text('Angalia sababu hapa chini. Taarifa zilizohifadhiwa kwenye POS zimehifadhiwa.'),
-                    const SizedBox(height: 16),
-                    SelectableText(_failure!),
-                    const SizedBox(height: 16),
-                    ElevatedButton(onPressed: _initialize, child: const Text('Jaribu tena')),
-                  ]),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: _failure == null
+                    ? Center(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Text('Magique POS Office 2.1.1', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 24),
+                          const CircularProgressIndicator(),
+                          const SizedBox(height: 24),
+                          Text(_stage, style: const TextStyle(fontSize: 22)),
+                          const SizedBox(height: 12),
+                          Text(ApiService.baseUrl),
+                        ]),
+                      )
+                    : ListView(children: [
+                        const Text('Magique POS haijaweza kuendelea', style: TextStyle(fontSize: 24)),
+                        const SizedBox(height: 16),
+                        const Text('Angalia sababu hapa chini. Taarifa zilizohifadhiwa kwenye POS zimehifadhiwa.'),
+                        const SizedBox(height: 16),
+                        SelectableText(_failure!),
+                        const SizedBox(height: 16),
+                        ElevatedButton(onPressed: _initialize, child: const Text('Jaribu tena')),
+                      ]),
+              ),
+              const Positioned(
+                top: 8,
+                right: 12,
+                child: PosMinimizeButton(isSwahili: true),
+              ),
+            ],
           ),
         ),
       ),

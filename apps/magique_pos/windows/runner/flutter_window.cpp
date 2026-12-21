@@ -35,6 +35,11 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "magique/pos_window",
       &flutter::StandardMethodCodec::GetInstance());
   keyboard_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "minimizeWindow") {
+      ::ShowWindow(GetHandle(), SW_MINIMIZE);
+      result->Success();
+      return;
+    }
     if (call.method_name() != "setInAppKeyboardActive") { result->NotImplemented(); return; }
     const auto* active = call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
     if (active && *active) {

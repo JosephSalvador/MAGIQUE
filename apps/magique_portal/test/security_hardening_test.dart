@@ -165,7 +165,7 @@ void main() {
       expect(selected?.id, equals(targetAsset.id));
     });
 
-    testWidgets('LoginScreen features Google SSO, Terminal PIN, and closed-door whitelist protection', (tester) async {
+    testWidgets('LoginScreen uses Code and 4-digit PIN only with no email or Google SSO', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -178,12 +178,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Fast 4-Digit PIN & Google Sign-In
+      // Strictly Employee Code + 4-Digit PIN (no email, no password, no Google SSO)
+      expect(find.text('Employee Code'), findsOneWidget);
       expect(find.text('4-Digit PIN'), findsWidgets);
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Sign In to Portal'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Email'), findsNothing);
 
-      // Open Terminal PIN Workstation dialog
-      await tester.tap(find.text('4-Digit PIN').last);
+      // Open Touch PIN Workstation keypad dialog
+      await tester.tap(find.text('Open Touch PIN Keypad'));
       await tester.pumpAndSettle();
 
       expect(find.text('PIN Sign-In'), findsOneWidget);

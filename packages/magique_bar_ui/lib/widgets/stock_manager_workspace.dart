@@ -1,6 +1,7 @@
 import 'stock_count_review.dart';
 import 'prepared_food_stock.dart';
 import 'product_catalog_workspace.dart';
+import 'mypos_stock_sheet_view.dart';
 import 'dart:math';
 import 'stock_emergency_control.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
@@ -1112,9 +1113,22 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                         child: Text(error!,
                             style: const TextStyle(color: ReferencePos.red))),
                   Padding(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.all(14),
                       child: tab == 0
-                          ? overview()
+                          ? MyPosStockSheetView(
+                              snapshot: widget.snapshot,
+                              sw: widget.sw,
+                              refresh: widget.refresh,
+                              notify: widget.notify,
+                              onOpenPurchase: () => setState(() {
+                                tab = 1;
+                                error = null;
+                              }),
+                              onOpenTransfer: () => setState(() {
+                                tab = 2;
+                                error = null;
+                              }),
+                            )
                           : tab == 1
                               ? form(true)
                               : tab == 2

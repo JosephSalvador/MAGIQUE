@@ -154,7 +154,7 @@ bool Win32Window::Create(const std::wstring& title,
 bool Win32Window::Show() {
   MONITORINFO monitor = {sizeof(MONITORINFO)};
   if (!GetMonitorInfo(MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
-  SetWindowLongPtr(window_handle_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+  SetWindowLongPtr(window_handle_, GWL_STYLE, WS_POPUP | WS_MINIMIZEBOX | WS_VISIBLE);
   const RECT& bounds = monitor.rcMonitor;
   SetWindowPos(window_handle_, HWND_TOP, bounds.left, bounds.top,
                bounds.right - bounds.left, bounds.bottom - bounds.top,

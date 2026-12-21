@@ -108,13 +108,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Manager / Portal Gateway'), findsOneWidget);
-    expect(find.text('Portal Email'), findsOneWidget);
-    expect(find.text('Code + PIN'), findsOneWidget);
-
-    await tester.tap(find.text('Code + PIN'));
-    await tester.pumpAndSettle();
+    expect(find.text('Portal Email'), findsNothing);
     expect(find.text('Enter POS with PIN'), findsOneWidget);
-    expect(find.text('Staff Code or Email'), findsOneWidget);
+    expect(find.text('Employee Code'), findsOneWidget);
     expect(find.textContaining('Bar Manager Portal'), findsNothing);
     expect(find.textContaining('Supervisor Portal'), findsNothing);
     expect(find.textContaining('Director Portal'), findsNothing);

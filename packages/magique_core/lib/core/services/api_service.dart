@@ -2521,11 +2521,11 @@ class ApiService {
     }
   }
 
-  static Future<Map<String,dynamic>> stockSheet(String unit, {String action='', Map<String,dynamic>? body}) async {
+  static Future<Map<String,dynamic>> stockSheet(String unit, {String action='', Map<String,dynamic>? body, Map<String,String>? queryParams}) async {
     try {
       final url = Uri.parse('$baseUrl/api/v1/bar/stock-sheet$action');
       final response = await _authenticatedRequest(() => (body == null
-        ? http.get(url.replace(queryParameters:{'businessUnitId':unit}), headers:_headers())
+        ? http.get(url.replace(queryParameters:{'businessUnitId':unit, ...?queryParams}), headers:_headers())
         : http.post(url, headers:_headers(), body:jsonEncode({...body,'businessUnitId':unit})))
         .timeout(const Duration(seconds:30)));
       if(response.statusCode == 200) return jsonDecode(response.body);

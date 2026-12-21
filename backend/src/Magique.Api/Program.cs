@@ -17,6 +17,7 @@ builder.Host.UseWindowsService();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<Magique.Api.Security.PrivateFileStore>();
+builder.Services.AddScoped<Magique.Api.Services.MyPosCatalogSeedService>();
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -183,6 +184,45 @@ if (args is ["lounge-catalog-preview"] or ["lounge-catalog-import"])
         $"{items.Count(i => i.GetProperty("matched").GetBoolean())} existing, " +
         $"{items.Count(i => i.GetProperty("price").GetDecimal() == 0)} price checks, " +
         $"{json.GetProperty("added")} added.");
+    return;
+}
+
+// One-off idempotent MyPOS v5.8 catalog + opening stock seed CLI.
+if (args.Contains("--seed-mypos", StringComparer.OrdinalIgnoreCase))
+{
+    string? GetArg(string name)
+    {
+        var idx = Array.FindIndex(args, a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase));
+        return idx >= 0 && idx + 1 < args.Length ? args[idx + 1] : null;
+    }
+
+    var jsonPath = GetArg("--seed-mypos");
+    var buRaw = GetArg("--business-unit");
+    var dryRun = args.Contains("--dry-run", StringComparer.OrdinalIgnoreCase);
+
+    if (string.IsNullOrWhiteSpace(jsonPath) || !File.Exists(jsonPath))
+    {
+        Console.Error.WriteLine("ERROR: Provide a valid path to --seed-mypos <jsonPath>.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    if (!Guid.TryParse(buRaw, out var buId))
+    {
+        Console.Error.WriteLine("ERROR: Provide a valid GUID for --business-unit <guid>.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    var seedJson = await File.ReadAllTextAsync(jsonPath);
+    var seedItems = System.Text.Json.JsonSerializer.Deserialize<List<Magique.Api.Services.MyPosSeedItem>>(
+        seedJson,
+        new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+        ?? throw new InvalidOperationException("Seed JSON deserialized to null.");
+
+    using var seedScope = app.Services.CreateScope();
+    var seeder = seedScope.ServiceProvider.GetRequiredService<Magique.Api.Services.MyPosCatalogSeedService>();
+    var seedResult = await seeder.SeedAsync(buId, seedItems, dryRun, CancellationToken.None);
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(seedResult, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     return;
 }
 

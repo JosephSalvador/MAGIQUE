@@ -6,9 +6,10 @@ import 'package:magique_core/magique_core.dart';
 import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
+import 'widgets/pos_window_controls.dart';
 
 /// Hospitality & Bar POS Sign-In & Shared Terminal Lock Screen.
-/// - Unprovisioned terminal: Manager email/password setup (with Terminal PIN fallback).
+/// - Unprovisioned terminal: Manager Code + 4-Digit PIN setup (with touch PIN keypad).
 /// - Provisioned shared terminal: Night-Bar Split-Screen Staff Grid + Auto-Submit 4-Digit Numpad.
 class PosLoginScreen extends StatefulWidget {
   final AppState state;
@@ -20,14 +21,10 @@ class PosLoginScreen extends StatefulWidget {
 }
 
 class _PosLoginScreenState extends State<PosLoginScreen> {
-  final TextEditingController _emailCtrl = TextEditingController();
-  final TextEditingController _passwordCtrl = TextEditingController();
   final TextEditingController _gatewayCodeCtrl = TextEditingController();
   final TextEditingController _gatewayPinCtrl = TextEditingController();
-  bool _obscurePassword = true;
   bool _isLoading = false;
   bool _showManagementGateway = false;
-  int _gatewayTab = 0; // 0 = Portal Email & Password, 1 = Staff Code & PIN
 
   EmployeeAccount? _selectedStaff;
   String _pin = '';
@@ -48,8 +45,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
   @override
   void dispose() {
     _clockTimer?.cancel();
-    _emailCtrl.dispose();
-    _passwordCtrl.dispose();
     _gatewayCodeCtrl.dispose();
     _gatewayPinCtrl.dispose();
     super.dispose();
@@ -91,77 +86,24 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     }
   }
 
-  Future<void> _handlePasswordLogin() async {
-    final email = _emailCtrl.text.trim();
-    final password = _passwordCtrl.text;
-    final sw = widget.state.isSwahili;
-
-    if (email.isEmpty || password.isEmpty) {
-      AppToast.warning(
-        context,
-        sw ? 'Weka barua pepe na nywila' : 'Enter email & password',
-      );
-      return;
+  String _normalizeEmployeeCode(String raw) {
+    final trimmed = raw.trim().toUpperCase();
+    if (trimmed.isEmpty) return '';
+    if (RegExp(r'^\d+$').hasMatch(trimmed)) {
+      return trimmed.length < 3 ? 'EMP-${trimmed.padLeft(3, '0')}' : 'EMP-$trimmed';
     }
-
-    setState(() => _isLoading = true);
-    try {
-      final res = await ApiService.login(email: email, password: password);
-      if (!mounted) return;
-      if (res['success'] == true) {
-        final data = res['data'] as Map<String, dynamic>;
-        final user = data['user'] as Map<String, dynamic>?;
-        if (user != null) {
-          final alreadyProvisioned = widget.state.posTerminalProvisioned;
-          final existingBuId = widget.state.posBusinessUnitId;
-          final userBuId = user['businessUnitId']?.toString();
-          final targetBuId = (alreadyProvisioned && existingBuId != null && existingBuId.isNotEmpty)
-              ? existingBuId
-              : userBuId;
-          String? terminalCode = alreadyProvisioned ? widget.state.posTerminalCode : null;
-          if (!alreadyProvisioned && targetBuId != null && targetBuId.isNotEmpty) {
-            final reg = await ApiService.registerPosTerminal(businessUnitId: targetBuId);
-            if (reg['success'] == true && reg['data'] is Map<String, dynamic>) {
-              terminalCode = reg['data']['terminalCode']?.toString();
-            }
-          }
-          if (!mounted) return;
-          widget.state.loginWithUserData(user);
-          if (!alreadyProvisioned && targetBuId != null &&
-              targetBuId.isNotEmpty && terminalCode != null && terminalCode.isNotEmpty) {
-            await widget.state.provisionPosTerminal(
-              terminalCode: terminalCode,
-              businessUnitId: targetBuId,
-            );
-          }
-        }
-      } else {
-        AppToast.error(
-          context,
-          res['error']?.toString() ?? (sw ? 'Imeshindwa kuingia' : 'Sign-in failed'),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        AppToast.error(
-          context,
-          sw ? 'Tatizo la mtandao' : 'Network error',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    return trimmed;
   }
 
   Future<void> _handleGatewayPinLogin() async {
-    final codeOrEmail = _gatewayCodeCtrl.text.trim();
+    final code = _normalizeEmployeeCode(_gatewayCodeCtrl.text);
     final pin = _gatewayPinCtrl.text.trim();
     final sw = widget.state.isSwahili;
 
-    if (codeOrEmail.isEmpty || pin.length != 4) {
+    if (code.isEmpty || pin.length != 4) {
       AppToast.warning(
         context,
-        sw ? 'Weka namba/barua pepe na PIN ya tarakimu 4' : 'Enter staff code or email and 4-digit PIN',
+        sw ? 'Weka namba ya mfanyakazi na PIN ya tarakimu 4' : 'Enter employee code and 4-digit PIN',
       );
       return;
     }
@@ -169,7 +111,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
     setState(() => _isLoading = true);
     try {
       final res = await ApiService.terminalPinLogin(
-        employeeCodeOrEmail: codeOrEmail,
+        employeeCodeOrEmail: code,
         pin: pin,
         terminalCode: widget.state.posTerminalCode,
         terminalBusinessUnitId: widget.state.posBusinessUnitId,
@@ -180,6 +122,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         final data = res['data'] as Map<String, dynamic>;
         final user = data['user'] as Map<String, dynamic>?;
         if (user != null) {
+          final alreadyProvisioned = widget.state.posTerminalProvisioned;
           final roles = <String>{if ((user['roleName'] ?? user['roleTitle']) is String) (user['roleName'] ?? user['roleTitle']) as String,
             ...((user['secondaryRoles'] as List?) ?? const []).whereType<String>()}
             .where(_isPosRole).toList();
@@ -197,19 +140,37 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             AppToast.error(context, sw ? 'Hakuna jukumu la POS lililoidhinishwa.' : 'No assigned POS role.');
             return;
           }
-          final authenticated = await ApiService.terminalPinLogin(employeeCodeOrEmail: codeOrEmail,
+          final authenticated = await ApiService.terminalPinLogin(employeeCodeOrEmail: code,
             pin: pin, terminalCode: widget.state.posTerminalCode,
             terminalBusinessUnitId: widget.state.posBusinessUnitId, selectedRole: selected);
           if (!mounted || authenticated['success'] != true) return;
           final sessionUser = (authenticated['data'] as Map)['user'] as Map<String, dynamic>;
+          final targetBuId = (alreadyProvisioned && widget.state.posBusinessUnitId != null && widget.state.posBusinessUnitId!.isNotEmpty)
+              ? widget.state.posBusinessUnitId
+              : sessionUser['businessUnitId']?.toString();
+          String? terminalCode = alreadyProvisioned ? widget.state.posTerminalCode : null;
+          if (!alreadyProvisioned && targetBuId != null && targetBuId.isNotEmpty) {
+            final reg = await ApiService.registerPosTerminal(businessUnitId: targetBuId);
+            if (reg['success'] == true && reg['data'] is Map<String, dynamic>) {
+              terminalCode = reg['data']['terminalCode']?.toString();
+            }
+          }
+          if (!mounted) return;
           _gatewayPinCtrl.clear();
           widget.state.loginWithUserData(sessionUser);
+          if (!alreadyProvisioned && targetBuId != null &&
+              targetBuId.isNotEmpty && terminalCode != null && terminalCode.isNotEmpty) {
+            await widget.state.provisionPosTerminal(
+              terminalCode: terminalCode,
+              businessUnitId: targetBuId,
+            );
+          }
         }
       } else {
         if (res['offlineEligible'] == true) {
-          final identity = codeOrEmail.toLowerCase();
+          final identity = code.toLowerCase();
           final matches = widget.state.employees.where((e) =>
-            e.code.toLowerCase() == identity || e.email?.toLowerCase() == identity);
+            e.code.toLowerCase() == identity);
           if (matches.isNotEmpty) {
             try {
               final offline = await BarOfflineTill.instance.offlineLogin(matches.first.id, pin);
@@ -224,7 +185,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
         if (!mounted) return;
         AppToast.error(
           context,
-          res['error']?.toString() ?? (sw ? 'PIN au kitambulisho si sahihi' : 'Invalid code or PIN'),
+          res['error']?.toString() ?? (sw ? 'PIN au namba ya mfanyakazi si sahihi' : 'Invalid code or PIN'),
         );
       }
     } catch (_) {
@@ -673,12 +634,13 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 TextButton.icon(
-                  onPressed: () => setState(() { _showManagementGateway = true; _gatewayTab = 0; }),
+                  onPressed: () => setState(() => _showManagementGateway = true),
                   icon: const Icon(Icons.admin_panel_settings_rounded, size: 18),
                   label: const Text('Portal'),
                 ),
                 IconButton(tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
                   onPressed: _forceUpdateWithoutLogin, icon: const Icon(Icons.system_update_alt_rounded)),
+                PosMinimizeButton(isSwahili: sw, iconColor: accent),
                 IconButton(tooltip: isDark ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'),
                   onPressed: widget.state.togglePosDarkMode,
                   icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: accent)),
@@ -707,7 +669,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.1.0' : 'Magique POS',
+                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.1.1' : 'Magique POS',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -724,7 +686,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           OutlinedButton.icon(
             onPressed: () => setState(() {
               _showManagementGateway = true;
-              _gatewayTab = 0;
             }),
             style: OutlinedButton.styleFrom(
               foregroundColor: accent,
@@ -752,6 +713,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             ),
             onPressed: _forceUpdateWithoutLogin,
           ),
+          PosMinimizeButton(isSwahili: sw, iconColor: accent),
           IconButton(
             tooltip: isDark ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'),
             icon: Icon(
@@ -1169,7 +1131,6 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             TextButton.icon(
               onPressed: () => setState(() {
                 _showManagementGateway = true;
-                _gatewayTab = 0;
               }),
               icon: Icon(Icons.admin_panel_settings_rounded, size: 16, color: accent),
               label: Text(
@@ -1242,6 +1203,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                                     ),
                                     onPressed: _forceUpdateWithoutLogin,
                                   ),
+                                  PosMinimizeButton(isSwahili: sw, iconColor: accent),
                                   IconButton(
                                     tooltip: isDark ? (sw ? 'Mwanga' : 'Light Mode') : (sw ? 'Usiku' : 'Dark Mode'),
                                     icon: Icon(
@@ -1315,26 +1277,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                             ],
                           ),
                           const SizedBox(height: 18),
-                          if (isProvisioned) ...[
-                            SegmentedButton<int>(
-                              showSelectedIcon: false,
-                              segments: [
-                                ButtonSegment(
-                                  value: 0,
-                                  icon: const Icon(Icons.mail_outline_rounded, size: 16),
-                                  label: Text(sw ? 'Akaunti ya Portal' : 'Portal Email'),
-                                ),
-                                ButtonSegment(
-                                  value: 1,
-                                  icon: const Icon(Icons.dialpad_rounded, size: 16),
-                                  label: Text(sw ? 'Namba + PIN' : 'Code + PIN'),
-                                ),
-                              ],
-                              selected: {_gatewayTab},
-                              onSelectionChanged: (sel) => setState(() => _gatewayTab = sel.first),
-                            ),
-                            const SizedBox(height: 16),
-                          ] else ...[
+                          if (!isProvisioned) ...[
                             SizedBox(
                               height: 52,
                               child: ElevatedButton.icon(
@@ -1353,150 +1296,76 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                             ),
                             const SizedBox(height: 14),
                           ],
-                          if (isProvisioned && _gatewayTab == 1) ...[
-                            TextField(
-                              controller: _gatewayCodeCtrl,
-                              style: TextStyle(color: ink),
-                              decoration: InputDecoration(
-                                labelText: sw ? 'Namba ya Mhudumu au Barua Pepe' : 'Staff Code or Email',
-                                labelStyle: TextStyle(color: muted),
-                                hintText: sw ? 'mf. EMP-001 au manager@magique.co.tz' : 'e.g. EMP-001 or manager@magique.co.tz',
-                                hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
-                                prefixIcon: Icon(Icons.badge_outlined, size: 18, color: muted),
-                                filled: true,
-                                fillColor: canvas,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(color: border),
-                                ),
-                                isDense: true,
+                          TextField(
+                            controller: _gatewayCodeCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            style: TextStyle(color: ink),
+                            decoration: InputDecoration(
+                              labelText: sw ? 'Namba ya Mfanyakazi' : 'Employee Code',
+                              labelStyle: TextStyle(color: muted),
+                              hintText: sw ? 'mf. EMP-1001 au OWNER-001' : 'e.g. EMP-1001 or OWNER-001',
+                              hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
+                              prefixIcon: Icon(Icons.badge_outlined, size: 18, color: muted),
+                              filled: true,
+                              fillColor: canvas,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: border),
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _gatewayPinCtrl,
+                            obscureText: true,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(4),
+                            ],
+                            onSubmitted: (_) => _handleGatewayPinLogin(),
+                            style: TextStyle(color: ink, letterSpacing: 6, fontWeight: FontWeight.w800),
+                            decoration: InputDecoration(
+                              labelText: sw ? 'PIN ya Tarakimu 4' : '4-Digit Security PIN',
+                              labelStyle: TextStyle(color: muted, letterSpacing: 0),
+                              hintText: '••••',
+                              hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
+                              prefixIcon: Icon(Icons.pin_outlined, size: 18, color: muted),
+                              filled: true,
+                              fillColor: canvas,
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide(color: border),
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            height: 48,
+                            child: ElevatedButton.icon(
+                              onPressed: _isLoading ? null : _handleGatewayPinLogin,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: accent,
+                                foregroundColor: PosBrandTheme.onAccent(isDark),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: _isLoading
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.login_rounded, size: 18),
+                              label: Text(
+                                sw ? 'Ingia POS kwa PIN' : 'Enter POS with PIN',
+                                style: const TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _gatewayPinCtrl,
-                              obscureText: true,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(4),
-                              ],
-                              onSubmitted: (_) => _handleGatewayPinLogin(),
-                              style: TextStyle(color: ink, letterSpacing: 6, fontWeight: FontWeight.w800),
-                              decoration: InputDecoration(
-                                labelText: sw ? 'PIN ya Tarakimu 4' : '4-Digit Security PIN',
-                                labelStyle: TextStyle(color: muted, letterSpacing: 0),
-                                hintText: '••••',
-                                hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
-                                prefixIcon: Icon(Icons.pin_outlined, size: 18, color: muted),
-                                filled: true,
-                                fillColor: canvas,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(color: border),
-                                ),
-                                isDense: true,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            SizedBox(
-                              height: 48,
-                              child: ElevatedButton.icon(
-                                onPressed: _isLoading ? null : _handleGatewayPinLogin,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: accent,
-                                  foregroundColor: PosBrandTheme.onAccent(isDark),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                icon: _isLoading
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : const Icon(Icons.login_rounded, size: 18),
-                                label: Text(
-                                  sw ? 'Ingia POS kwa PIN' : 'Enter POS with PIN',
-                                  style: const TextStyle(fontWeight: FontWeight.w800),
-                                ),
-                              ),
-                            ),
-                          ] else ...[
-                            TextField(
-                              controller: _emailCtrl,
-                              keyboardType: TextInputType.emailAddress,
-                              style: TextStyle(color: ink),
-                              decoration: InputDecoration(
-                                labelText: s.loginEmailLabel,
-                                labelStyle: TextStyle(color: muted),
-                                hintText: s.loginEmailHint,
-                                hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
-                                prefixIcon: Icon(Icons.mail_outline_rounded, size: 18, color: muted),
-                                filled: true,
-                                fillColor: canvas,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(color: border),
-                                ),
-                                isDense: true,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _passwordCtrl,
-                              obscureText: _obscurePassword,
-                              onSubmitted: (_) => _handlePasswordLogin(),
-                              style: TextStyle(color: ink),
-                              decoration: InputDecoration(
-                                labelText: s.loginPasswordLabel,
-                                labelStyle: TextStyle(color: muted),
-                                hintText: s.loginPasswordHint,
-                                hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
-                                prefixIcon: Icon(Icons.lock_outline_rounded, size: 18, color: muted),
-                                filled: true,
-                                fillColor: canvas,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(color: border),
-                                ),
-                                isDense: true,
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                    size: 18,
-                                    color: muted,
-                                  ),
-                                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            SizedBox(
-                              height: 48,
-                              child: ElevatedButton(
-                                onPressed: _isLoading ? null : _handlePasswordLogin,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: PosBrandTheme.logoSapphire,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                                child: _isLoading
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : Text(
-                                        s.loginBtnSubmit,
-                                        style: const TextStyle(fontWeight: FontWeight.w700),
-                                      ),
-                              ),
-                            ),
-                          ],
+                          ),
                           if (isProvisioned || _showManagementGateway) ...[
                             const SizedBox(height: 10),
                             TextButton.icon(

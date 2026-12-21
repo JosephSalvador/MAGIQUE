@@ -408,16 +408,12 @@ void main() {
       expect(find.text('Director Portal'), findsNothing);
       expect(find.text('Managers'), findsNothing);
 
-      // Dedicated Manager / Portal Gateway opens cleanly with Email and Code + PIN modes
+      // Dedicated Manager / Portal Gateway opens cleanly with Code + PIN only (no Email tab)
       await tester.tap(find.text('Manager / Portal').first);
       await tester.pumpAndSettle();
 
       expect(find.text('Manager / Portal Gateway'), findsOneWidget);
-      expect(find.text('Portal Email'), findsOneWidget);
-      expect(find.text('Code + PIN'), findsOneWidget);
-
-      await tester.tap(find.text('Code + PIN'));
-      await tester.pumpAndSettle();
+      expect(find.text('Portal Email'), findsNothing);
       expect(find.text('Enter POS with PIN'), findsOneWidget);
 
       await tester.tap(find.text('Back to Staff Grid'));

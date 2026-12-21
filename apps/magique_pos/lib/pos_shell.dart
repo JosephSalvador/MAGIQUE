@@ -16,6 +16,7 @@ import 'package:magique_hardware/magique_hardware.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
 import 'widgets/pos_terminal_settings_dialog.dart';
+import 'widgets/pos_window_controls.dart';
 import 'widgets/quick_staff_register_dialog.dart';
 import 'widgets/terminal_printer_setup.dart';
 
@@ -966,6 +967,7 @@ class _PosShellState extends State<PosShell> {
             icon: Icon(Icons.lock_person_rounded, size: 19, color: PosBrandTheme.logoSky),
             onPressed: widget.state.lockToTerminalGrid,
           ),
+          PosMinimizeButton(isSwahili: sw, iconColor: Colors.white),
           PopupMenuButton<String>(
             tooltip: s.moreOptions,
             icon: const Icon(Icons.more_vert_rounded, size: 20),

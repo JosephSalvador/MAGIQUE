@@ -157,17 +157,55 @@ public partial class BarController
         return Ok(new { dispatched = products.Count });
     }
 
+    public record SheetCountLine(Guid ProductId, int Closing, string? Remarks);
+    public record SaveSheetCountsRequest(Guid BusinessUnitId, string? StationId, string? Pin, bool Finish, List<SheetCountLine> Counts);
+
     [HttpGet("stock-sheet")]
     [HasPermission(Permissions.BarGrnManage)]
-    public async Task<IActionResult> DailySheet(Guid businessUnitId, CancellationToken ct)
+    public async Task<IActionResult> DailySheet(
+        Guid businessUnitId,
+        [FromQuery] string? stationId = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
+        CancellationToken ct = default)
     {
         var unit = await ScopeAsync(businessUnitId);
-        // 10:00 EAT is 07:00 UTC. Show sealed units across all counters.
-        var start = DateTime.UtcNow.AddHours(-7).Date.AddHours(7);
-        var moves = await _db.BarStockMovements.AsNoTracking()
-            .Where(m => m.BusinessUnitId == unit && m.CreatedAt >= start && m.CreatedAt < start.AddDays(1))
-            .Select(m => new {m.BarProductId, m.MovementType, m.DeltaFrontBarUnits, m.DeltaMainStoreUnits})
+        // Default business day window: 10:00 EAT (07:00 UTC) to +24h.
+        var defaultStart = DateTime.UtcNow.AddHours(-7).Date.AddHours(7);
+        var start = fromUtc.HasValue ? DateTime.SpecifyKind(fromUtc.Value, DateTimeKind.Utc) : defaultStart;
+        var end = toUtc.HasValue ? DateTime.SpecifyKind(toUtc.Value, DateTimeKind.Utc) : start.AddDays(1);
+        if (end <= start) end = start.AddDays(1);
+
+        var normalizedKey = string.IsNullOrWhiteSpace(stationId) ? "ALL" : stationId.Trim();
+        var isMainStore = string.Equals(normalizedKey, "MAIN_STORE", StringComparison.OrdinalIgnoreCase);
+        Guid? selectedStationGuid = !isMainStore && Guid.TryParse(normalizedKey, out var sg) ? sg : null;
+
+        var stations = await _db.BarStations.AsNoTracking()
+            .Where(s => s.BusinessUnitId == unit && s.IsActive)
+            .OrderBy(s => s.Code).ThenBy(s => s.Name)
             .ToListAsync(ct);
+
+        string stationName = isMainStore
+            ? "MAIN STORE"
+            : selectedStationGuid.HasValue
+                ? (stations.FirstOrDefault(s => s.Id == selectedStationGuid.Value)?.Name ?? "COUNTER")
+                : "ALL COUNTERS";
+
+        var moves = await _db.BarStockMovements.AsNoTracking()
+            .Where(m => m.BusinessUnitId == unit && m.CreatedAt >= start && m.CreatedAt < end)
+            .OrderBy(m => m.CreatedAt)
+            .Select(m => new
+            {
+                m.BarProductId,
+                m.MovementType,
+                m.DeltaFrontBarUnits,
+                m.DeltaMainStoreUnits,
+                m.Notes,
+                m.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        // Legacy dictionary for existing DailyStockSheet consumers
         var rows = moves.GroupBy(m => m.BarProductId).ToDictionary(g => g.Key, g => new
         {
             change = g.Sum(m => m.DeltaFrontBarUnits),
@@ -178,9 +216,293 @@ public partial class BarController
             spoil = -g.Where(m => m.MovementType == BarStockMovementType.WastageOrBreakage).Sum(m => m.DeltaFrontBarUnits),
             variance = g.Where(m => m.MovementType == BarStockMovementType.BlindAuditVariance).Sum(m => m.DeltaFrontBarUnits)
         });
-        var balances = await _db.StationStockBalances.AsNoTracking().Where(b => b.BusinessUnitId == unit)
-            .GroupBy(b => b.BarProductId).Select(g => new { id = g.Key, qty = g.Sum(b => b.SealedUnits) })
-            .ToDictionaryAsync(b => b.id, b => b.qty, ct);
-        return Ok(new { start, rows, balances });
+
+        var stationBalances = await _db.StationStockBalances.AsNoTracking()
+            .Where(b => b.BusinessUnitId == unit)
+            .ToListAsync(ct);
+
+        var balances = stationBalances
+            .GroupBy(b => b.BarProductId)
+            .ToDictionary(g => g.Key, g => g.Sum(b => b.SealedUnits));
+
+        var balanceByStationProduct = selectedStationGuid.HasValue
+            ? stationBalances.Where(b => b.BarStationId == selectedStationGuid.Value)
+                .GroupBy(b => b.BarProductId)
+                .ToDictionary(g => g.Key, g => g.Sum(b => b.SealedUnits))
+            : balances;
+
+        var products = await _db.BarProducts.AsNoTracking()
+            .Where(p => p.BusinessUnitId == unit && !p.IsDeleted)
+            .OrderBy(p => p.Category).ThenBy(p => p.Name)
+            .ToListAsync(ct);
+
+        var movesByProduct = moves.GroupBy(m => m.BarProductId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var items = new List<object>(products.Count);
+        decimal openingValue = 0m, purchasesValue = 0m, transfersValue = 0m, breakageValue = 0m;
+        decimal closingValue = 0m, expectedSalesTotal = 0m, posSalesTotal = 0m, cogsTotal = 0m;
+        decimal shortageSp = 0m, excessSp = 0m;
+
+        int rowIdx = 1;
+        foreach (var p in products)
+        {
+            var hasStationBal = selectedStationGuid.HasValue && balanceByStationProduct.ContainsKey(p.Id);
+            if (selectedStationGuid.HasValue && p.DefaultStationId != selectedStationGuid.Value && !hasStationBal)
+            {
+                continue;
+            }
+
+            var pm = movesByProduct.TryGetValue(p.Id, out var list) ? list : [];
+
+            int purch = pm.Where(m => m.MovementType == BarStockMovementType.PurchaseReceive)
+                .Sum(m => m.DeltaMainStoreUnits);
+            int receive = pm.Where(m => m.MovementType is BarStockMovementType.TransferToFrontBar or BarStockMovementType.InterVenueTransferIn)
+                .Sum(m => isMainStore ? m.DeltaMainStoreUnits : m.DeltaFrontBarUnits);
+            int issue = pm.Where(m => m.MovementType is BarStockMovementType.TransferToFrontBar or BarStockMovementType.InterVenueTransferOut)
+                .Sum(m => isMainStore ? Math.Max(0, -m.DeltaMainStoreUnits) : 0);
+            int prep = pm.Where(m => m.MovementType is BarStockMovementType.StockAdjustment or BarStockMovementType.InitialStock)
+                .Sum(m => isMainStore ? m.DeltaMainStoreUnits : m.DeltaFrontBarUnits);
+            int sales = pm.Where(m => m.MovementType == BarStockMovementType.DirectSale)
+                .Sum(m => Math.Max(0, -(isMainStore ? m.DeltaMainStoreUnits : m.DeltaFrontBarUnits)));
+            int recipe = pm.Where(m => m.MovementType == BarStockMovementType.RecipeDepletion)
+                .Sum(m => Math.Max(0, -(isMainStore ? m.DeltaMainStoreUnits : m.DeltaFrontBarUnits)));
+            int breaks = pm.Where(m => m.MovementType == BarStockMovementType.WastageOrBreakage)
+                .Sum(m => Math.Max(0, -(isMainStore ? m.DeltaMainStoreUnits : m.DeltaFrontBarUnits)));
+            int auditVar = pm.Where(m => m.MovementType == BarStockMovementType.BlindAuditVariance)
+                .Sum(m => isMainStore ? m.DeltaMainStoreUnits : m.DeltaFrontBarUnits);
+
+            if (isMainStore)
+            {
+                receive = pm.Where(m => m.MovementType == BarStockMovementType.InterVenueTransferIn)
+                    .Sum(m => Math.Max(0, m.DeltaMainStoreUnits));
+            }
+            else
+            {
+                purch = 0; // Purchases enter Main Store first.
+                receive = pm.Where(m => m.MovementType == BarStockMovementType.TransferToFrontBar)
+                    .Sum(m => Math.Max(0, m.DeltaFrontBarUnits));
+            }
+
+            int systemBal = isMainStore
+                ? p.MainStoreUnits
+                : (balanceByStationProduct.TryGetValue(p.Id, out var sb) ? sb : p.FrontBarUnits);
+
+            int open = systemBal - purch - receive + issue - prep + sales + recipe + breaks - auditVar;
+            int total = open + purch + receive - issue + prep;
+            int closing = systemBal;
+            int variance = systemBal - closing;
+            string remarks = pm.LastOrDefault(m => m.MovementType == BarStockMovementType.BlindAuditVariance && !string.IsNullOrWhiteSpace(m.Notes))?.Notes ?? string.Empty;
+
+            decimal cost = p.CostPriceTzs;
+            decimal sell = p.PriceTzs;
+            decimal stkSalesTzs = Math.Max(0, total - breaks - closing) * sell;
+            decimal posSalesTzs = sales * sell;
+
+            openingValue += Math.Max(0, open) * cost;
+            purchasesValue += Math.Max(0, purch) * cost;
+            transfersValue += Math.Max(0, receive) * cost;
+            breakageValue += Math.Max(0, breaks) * cost;
+            closingValue += Math.Max(0, closing) * cost;
+            expectedSalesTotal += stkSalesTzs;
+            posSalesTotal += posSalesTzs;
+            cogsTotal += Math.Max(0, sales + recipe) * cost;
+
+            var codeDigits = Regex.Match(p.Code ?? string.Empty, @"\d+$").Value;
+            var shortId = !string.IsNullOrEmpty(codeDigits) ? codeDigits.TrimStart('0') : rowIdx.ToString();
+            if (string.IsNullOrEmpty(shortId)) shortId = rowIdx.ToString();
+
+            items.Add(new
+            {
+                id = p.Id,
+                code = p.Code,
+                shortId,
+                name = p.Name,
+                category = p.Category,
+                unit = p.UnitType,
+                costPriceTzs = cost,
+                sellingPriceTzs = sell,
+                isActive = p.IsActive,
+                minReorderPoint = p.MinReorderPoint,
+                stationId = selectedStationGuid ?? p.DefaultStationId,
+                trackingMode = p.TrackingMode.ToString(),
+                open,
+                purch,
+                receive,
+                issue,
+                prep,
+                total,
+                sales,
+                recipe,
+                breaks,
+                system = systemBal,
+                closing,
+                variance,
+                remarks,
+                stkSalesTzs,
+                posSalesTzs
+            });
+            rowIdx++;
+        }
+
+        decimal totalOpeningValue = openingValue + purchasesValue + transfersValue;
+        decimal grossMarginPct = posSalesTotal > 0 ? Math.Round(((posSalesTotal - cogsTotal) / posSalesTotal) * 100m, 3) : 0m;
+        var lastUpdatedUtc = moves.Count > 0 ? moves[^1].CreatedAt : DateTime.UtcNow;
+
+        return Ok(new
+        {
+            start,
+            rows,
+            balances,
+            stationName,
+            stationKey = isMainStore ? "MAIN_STORE" : (selectedStationGuid?.ToString() ?? "ALL"),
+            fromUtc = start,
+            toUtc = end,
+            lastUpdatedUtc,
+            items,
+            summary = new
+            {
+                openingValueTzs = openingValue,
+                purchasesValueTzs = purchasesValue,
+                transfersValueTzs = transfersValue,
+                totalOpeningValueTzs = totalOpeningValue,
+                breakageValueTzs = breakageValue,
+                closingValueTzs = closingValue,
+                cogsTzs = cogsTotal,
+                expectedSalesTzs = expectedSalesTotal,
+                posSalesTzs = posSalesTotal,
+                grossMarginPercent = grossMarginPct,
+                shortageSpTzs = shortageSp,
+                excessSpTzs = excessSp
+            }
+        });
+    }
+
+    [HttpPost("stock-sheet/save-counts")]
+    [HasPermission(Permissions.BarGrnManage)]
+    public async Task<IActionResult> SaveSheetCounts(SaveSheetCountsRequest request, CancellationToken ct)
+    {
+        var unit = await ScopeAsync(request.BusinessUnitId)
+            ?? throw new UnauthorizedAccessException("Select an authorized business unit.");
+        if (request.Counts == null || request.Counts.Count == 0)
+            return BadRequest(new { message = "No closing counts supplied." });
+        if (request.Counts.Any(c => c.Closing < 0))
+            return BadRequest(new { message = "Closing counts cannot be negative." });
+
+        var isMainStore = string.Equals(request.StationId?.Trim(), "MAIN_STORE", StringComparison.OrdinalIgnoreCase);
+        Guid? stationGuid = !isMainStore && Guid.TryParse(request.StationId, out var sg) ? sg : null;
+
+        if (!isMainStore && !stationGuid.HasValue)
+            return BadRequest(new { message = "Select a specific counter or MAIN_STORE before saving closing counts." });
+
+        if (request.Finish)
+        {
+            await ConfirmAsync(unit, request.Pin, "BAR_STOCK_SHEET_FINISH", stationGuid ?? unit,
+                UserRole.MainStoreManager, UserRole.BarOperationsManager, UserRole.GroupBarManager,
+                UserRole.ManagingDirector, UserRole.DirectorOfOperations, UserRole.ExecutiveOwner);
+        }
+
+        var actor = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId(), ct);
+        var productIds = request.Counts.Select(c => c.ProductId).Distinct().ToArray();
+
+        await using var tx = await ((DbContext)_db).Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var products = await _db.BarProducts
+            .Where(p => p.BusinessUnitId == unit && !p.IsDeleted && productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
+
+        var stationBalances = !isMainStore
+            ? await _db.StationStockBalances
+                .Where(b => b.BusinessUnitId == unit && productIds.Contains(b.BarProductId))
+                .ToListAsync(ct)
+            : [];
+
+        int adjusted = 0;
+        var now = DateTime.UtcNow;
+
+        foreach (var line in request.Counts)
+        {
+            if (!products.TryGetValue(line.ProductId, out var product)) continue;
+
+            if (isMainStore)
+            {
+                var diff = line.Closing - product.MainStoreUnits;
+                if (diff == 0 && string.IsNullOrWhiteSpace(line.Remarks)) continue;
+
+                product.MainStoreUnits = line.Closing;
+                product.UpdatedAt = now;
+                _db.BarStockMovements.Add(new BarStockMovement
+                {
+                    BusinessUnitId = unit,
+                    BarProductId = product.Id,
+                    LocationId = product.LocationId,
+                    MovementType = BarStockMovementType.BlindAuditVariance,
+                    DeltaMainStoreUnits = diff,
+                    BalanceMainStoreAfter = product.MainStoreUnits,
+                    BalanceFrontBarAfter = product.FrontBarUnits,
+                    BalanceOpenMlAfter = product.FrontBarOpenMl,
+                    UnitCostTzs = product.CostPriceTzs,
+                    PerformedByUserId = actor.Id,
+                    ReferenceCode = $"SHT-{now:yyyyMMddHHmm}",
+                    Notes = string.IsNullOrWhiteSpace(line.Remarks) ? "Stock sheet closing count (Main Store)" : line.Remarks.Trim(),
+                    CreatedAt = now
+                });
+                adjusted++;
+            }
+            else if (stationGuid.HasValue)
+            {
+                var pBals = stationBalances.Where(b => b.BarProductId == product.Id).ToList();
+                var bal = pBals.FirstOrDefault(b => b.BarStationId == stationGuid.Value);
+                var currentSealed = bal?.SealedUnits ?? 0;
+                var diff = line.Closing - currentSealed;
+                if (diff == 0 && string.IsNullOrWhiteSpace(line.Remarks)) continue;
+
+                if (bal == null)
+                {
+                    bal = new StationStockBalance
+                    {
+                        BusinessUnitId = unit,
+                        BarStationId = stationGuid.Value,
+                        BarProductId = product.Id,
+                        SealedUnits = line.Closing,
+                        MinReorderPoint = product.MinReorderPoint,
+                        UpdatedAt = now
+                    };
+                    _db.StationStockBalances.Add(bal);
+                    stationBalances.Add(bal);
+                }
+                else
+                {
+                    bal.SealedUnits = line.Closing;
+                    bal.UpdatedAt = now;
+                }
+
+                var newFrontTotal = stationBalances.Where(b => b.BarProductId == product.Id).Sum(b => b.SealedUnits);
+                var frontDelta = newFrontTotal - product.FrontBarUnits;
+                product.FrontBarUnits = newFrontTotal;
+                product.UpdatedAt = now;
+
+                _db.BarStockMovements.Add(new BarStockMovement
+                {
+                    BusinessUnitId = unit,
+                    BarProductId = product.Id,
+                    LocationId = product.LocationId,
+                    MovementType = BarStockMovementType.BlindAuditVariance,
+                    DeltaFrontBarUnits = frontDelta,
+                    BalanceMainStoreAfter = product.MainStoreUnits,
+                    BalanceFrontBarAfter = product.FrontBarUnits,
+                    BalanceOpenMlAfter = product.FrontBarOpenMl,
+                    UnitCostTzs = product.CostPriceTzs,
+                    PerformedByUserId = actor.Id,
+                    ReferenceCode = $"SHT-{now:yyyyMMddHHmm}",
+                    Notes = string.IsNullOrWhiteSpace(line.Remarks) ? "Stock sheet closing count" : line.Remarks.Trim(),
+                    CreatedAt = now
+                });
+                adjusted++;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Ok(new { adjusted, finished = request.Finish, savedAtUtc = now });
     }
 }
