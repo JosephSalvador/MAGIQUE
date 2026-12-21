@@ -7,6 +7,7 @@ import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:magique_ui/magique_ui.dart';
 import 'pos_brand_theme.dart';
 import 'widgets/pos_window_controls.dart';
+import 'widgets/pos_pre_login_settings_dialog.dart';
 
 /// Hospitality & Bar POS Sign-In & Shared Terminal Lock Screen.
 /// - Unprovisioned terminal: Manager Code + 4-Digit PIN setup (with touch PIN keypad).
@@ -638,6 +639,9 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                   icon: const Icon(Icons.admin_panel_settings_rounded, size: 18),
                   label: const Text('Portal'),
                 ),
+                IconButton(tooltip: sw ? 'Mipangilio ya Kifaa' : 'Device Settings',
+                  onPressed: () => PosPreLoginSettingsDialog.show(context, widget.state),
+                  icon: Icon(Icons.settings_outlined, color: accent)),
                 IconButton(tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
                   onPressed: _forceUpdateWithoutLogin, icon: const Icon(Icons.system_update_alt_rounded)),
                 PosMinimizeButton(isSwahili: sw, iconColor: accent),
@@ -669,7 +673,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.1.2' : 'Magique POS',
+                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.2.0' : 'Magique POS',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -704,6 +708,11 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             ),
           ),
           const SizedBox(width: 4),
+          IconButton(
+            tooltip: sw ? 'Mipangilio ya Kifaa' : 'Device Settings',
+            icon: Icon(Icons.settings_outlined, color: accent, size: 20),
+            onPressed: () => PosPreLoginSettingsDialog.show(context, widget.state),
+          ),
           IconButton(
             tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
             icon: Icon(
@@ -1195,6 +1204,11 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
+                                    tooltip: sw ? 'Mipangilio ya Kifaa' : 'Device Settings',
+                                    icon: Icon(Icons.settings_outlined, color: accent, size: 20),
+                                    onPressed: () => PosPreLoginSettingsDialog.show(context, widget.state),
+                                  ),
+                                  IconButton(
                                     tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
                                     icon: Icon(
                                       Icons.system_update_alt_rounded,
@@ -1325,6 +1339,11 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                               FilteringTextInputFormatter.digitsOnly,
                               LengthLimitingTextInputFormatter(4),
                             ],
+                            onChanged: (val) {
+                              if (val.length == 4 && _gatewayCodeCtrl.text.trim().isNotEmpty && !_isLoading) {
+                                _handleGatewayPinLogin();
+                              }
+                            },
                             onSubmitted: (_) => _handleGatewayPinLogin(),
                             style: TextStyle(color: ink, letterSpacing: 6, fontWeight: FontWeight.w800),
                             decoration: InputDecoration(

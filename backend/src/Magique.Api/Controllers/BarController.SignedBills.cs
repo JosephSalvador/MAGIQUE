@@ -26,9 +26,9 @@ public partial class BarController
         await ConfirmAsync(unit, input.Pin, "BAR_SIGN_BILL", input.OrderId, UserRole.BarCashier, UserRole.BarOperationsManager,
             UserRole.BarSupervisor, UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.GroupBarManager);
         var order = await _db.BarOrders.SingleOrDefaultAsync(o => o.Id == input.OrderId && o.BusinessUnitId == unit, ct);
-        var staff = await _db.Users.SingleOrDefaultAsync(u => u.Id == input.StaffId && u.AccountStatus == AccountStatus.Active, ct);
+        var staff = await _db.Users.SingleOrDefaultAsync(u => u.Id == input.StaffId && u.AccountStatus == AccountStatus.Active && !u.IsLocked, ct);
         if (order == null || order.Status != BarOrderStatus.Open || order.PaymentStatus == BarPaymentStatus.Paid ||
-            staff == null || !staff.GetAllBusinessUnitIds().Contains(unit)) return Conflict();
+            staff == null || (staff.Scope != UserScope.Global && !staff.GetAllBusinessUnitIds().Contains(unit))) return Conflict();
         var key = "signed-bill-" + input.OrderId;
         var row = await _db.SystemSettings.SingleOrDefaultAsync(s => s.BusinessUnitId == unit && s.Key == key, ct);
         if (row != null) return Conflict(new { error = "Bill already has a signed record." });

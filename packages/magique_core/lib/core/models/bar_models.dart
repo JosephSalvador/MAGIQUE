@@ -621,6 +621,7 @@ class BarOrderModel {
   final String? barGuestProfileId;
   final String? appliedVoucherCode;
   final double discountTzs;
+  final DateTime? createdAt;
 
   const BarOrderModel({
     this.waiterUserId,
@@ -640,6 +641,7 @@ class BarOrderModel {
     this.barGuestProfileId,
     this.appliedVoucherCode,
     this.discountTzs = 0,
+    this.createdAt,
   });
 
   factory BarOrderModel.fromJson(Map<String, dynamic> j) => BarOrderModel(
@@ -664,6 +666,7 @@ class BarOrderModel {
         barGuestProfileId: j['barGuestProfileId']?.toString(),
         appliedVoucherCode: j['appliedVoucherCode']?.toString(),
         discountTzs: (j['discountTzs'] as num?)?.toDouble() ?? 0,
+        createdAt: j['createdAt'] != null ? DateTime.tryParse(j['createdAt'].toString()) : null,
       );
 }
 
@@ -1126,6 +1129,8 @@ class BarWorkspaceSnapshot {
   final List<BarShiftSummaryModel> recentShifts;
   final BarVenueGuestConfigModel? guestConfig;
   final DateTime? stockOverrideUntilUtc;
+  bool get stockOverrideActive =>
+      stockOverrideUntilUtc != null && stockOverrideUntilUtc!.toUtc().isAfter(DateTime.now().toUtc());
   final List<BarGuestFeedbackModel> recentFeedback;
 
   const BarWorkspaceSnapshot({

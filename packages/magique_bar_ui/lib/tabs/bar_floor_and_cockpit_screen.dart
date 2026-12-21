@@ -313,6 +313,15 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   }
 
   void _addCatalogProduct(BarCatalogItem product, bool sw) {
+    final overrideOn = widget.snapshot.stockOverrideActive;
+    if (!overrideOn && !product.isPortion && product.counterSealedUnits <= 0 &&
+        !(product.allowTotSale && product.totsPerBottle > 0)) {
+      widget.onNotify(
+        sw ? '${product.name}: Hakuna stock ya kutosha' : '${product.name}: Out of stock',
+        isError: true,
+      );
+      return;
+    }
     if (product.allowTotSale) {
       PosSpiritModal.show(
         context,
@@ -346,7 +355,13 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
         .toList()
       ..sort();
     final query = _catalogSearch.trim().toLowerCase();
+    final overrideOn = widget.snapshot.stockOverrideActive;
     final products = widget.snapshot.products.where((p) {
+      if (!overrideOn && !p.isPortion && p.counterSealedUnits <= 0 &&
+          !(p.allowTotSale && p.totsPerBottle > 0)) {
+        final inCart = _cart.values.any((item) => item.productId == p.id && item.quantity > 0);
+        if (!inCart) return false;
+      }
       if (_catalogCategory != null && p.category != _catalogCategory) {
         return false;
       }
@@ -481,7 +496,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                     .fold<int>(0, (sum, item) => sum + item.quantity);
                 return PosProductTile(
                   product: product,
-                  emergencyEnabled: true,
+                  emergencyEnabled: widget.snapshot.stockOverrideActive,
                   largeArtwork: false,
                   inCartQuantity: quantity,
                   isSwahili: sw,

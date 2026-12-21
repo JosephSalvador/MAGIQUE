@@ -60,7 +60,57 @@ void main() {
       expect(latin1.decode(bytes), startsWith('%PDF'));
       expect(page.width / PdfPageFormat.mm, closeTo(width, .01));
       expect(page.height.isFinite, isTrue);
-      expect(page.height / PdfPageFormat.mm, greaterThan(500));
+      expect(page.height / PdfPageFormat.mm, greaterThan(220));
+    }
+  });
+  test('compact receipts 58mm/80mm, reprint marker, GRN A4 and transfer voucher generate valid PDFs', () async {
+    final bill = <String, dynamic>{
+      'time': '2026-12-21T18:30:00Z', 'number': '#088', 'table': 'VIP-02',
+      'magical': true, 'waiter': 'WARDA FABIAN', 'total': 45000, 'discount': 5000, 'balance': 40000,
+      'items': [
+        {'qty': 2, 'name': 'Hennessy Very Special Cognac 700ml Premium Reserve', 'amount': 30000},
+        {'qty': 3, 'name': 'Castle Lite 350ml Lager', 'amount': 7500},
+        {'qty': 1, 'name': 'Kuku Choma Special Platter With Chips & Kachumbari', 'amount': 7500},
+      ],
+    };
+    final outDir = Directory(r'C:\Users\hp\Documents\jolinx\Magique Group\artifacts\receipt-previews');
+    final b80 = await BarBill.pdf(bill, 0, paperWidth: 80);
+    final b58 = await BarBill.pdf(bill, 0, paperWidth: 58);
+    final r80 = await BarBill.pdf({...bill, 'receipt': true, 'paidAmount': 40000, 'balance': 0, 'payments': [
+      {'paymentMethod': 'Cash', 'amountTzs': 25000}, {'paymentMethod': 'M-Pesa', 'amountTzs': 15000}
+    ]}, 2, paperWidth: 80);
+    final t80 = await BarBill.stationTicketPdf(BarStationTicketModel.fromJson({
+      'stationName': 'JIKONI', 'orderNumber': '#088', 'tableOrTabLabel': 'VIP-02', 'waiterName': 'WARDA FABIAN',
+      'items': [{'itemName': 'Kuku Choma Special Platter', 'quantity': 1}, {'itemName': 'Chips Masala Extra', 'quantity': 2}],
+    }), paperWidth: 80);
+    final grn = await BarBill.grnA4Pdf(
+      venueName: 'Magical Lounge', grnNumber: 'GRN-20261221-001', supplierName: 'Tanzania Breweries Ltd',
+      invoiceRef: 'INV-88412', locationName: 'Main Store', dateStr: '2026-12-21', preparedBy: 'Store Keeper',
+      notes: 'Delivered in good condition',
+      lines: [
+        {'code': '20', 'name': 'Castle Lite 350ml', 'pack': 'Crate 24', 'qty': 10, 'totalUnits': 240, 'unitCostTzs': 1650, 'lineTotalTzs': 396000},
+        {'code': '11', 'name': 'Flying Fish 350ml', 'pack': 'Crate 24', 'qty': 5, 'totalUnits': 120, 'unitCostTzs': 1900, 'lineTotalTzs': 228000},
+      ],
+    );
+    final voucher = await BarBill.transferVoucherPdf(
+      venueName: 'Magical Lounge', refNumber: 'TRF-20261221-009', fromLocation: 'Main Store',
+      toLocation: 'Bar 1 Counter', dateStr: '2026-12-21', reportBy: 'Store Keeper', notes: 'Evening restock',
+      lines: [
+        {'code': '20', 'name': 'Castle Lite 350ml', 'available': 780, 'ordered': 48, 'issued': 48, 'unitValueTzs': 1650, 'issuedValueTzs': 79200},
+        {'code': '18', 'name': 'Balimi Extra Lager', 'available': 300, 'ordered': 24, 'issued': 24, 'unitValueTzs': 1500, 'issuedValueTzs': 36000},
+      ],
+    );
+    for (final b in [b80, b58, r80, t80, grn, voucher]) {
+      expect(latin1.decode(b), startsWith('%PDF'));
+    }
+    if (Platform.isWindows) {
+      await outDir.create(recursive: true);
+      await File('${outDir.path}/bill-80mm.pdf').writeAsBytes(b80);
+      await File('${outDir.path}/bill-58mm.pdf').writeAsBytes(b58);
+      await File('${outDir.path}/reprint-80mm.pdf').writeAsBytes(r80);
+      await File('${outDir.path}/ticket-80mm.pdf').writeAsBytes(t80);
+      await File('${outDir.path}/grn-a4.pdf').writeAsBytes(grn);
+      await File('${outDir.path}/transfer-voucher-a4.pdf').writeAsBytes(voucher);
     }
   });
   test('table bill renders without optional sequence or balance', () async {

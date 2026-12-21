@@ -662,14 +662,34 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                                 ),
                               ]),
                             ))
-                          : ReportsSettlementTab(
-                    reports: _reports,
-                    fallbackShifts: _snapshot.recentShifts,
-                    isSwahili: sw,
-                    selectedRange: _reportRange,
-                    isRefreshing: _reportsLoading,
-                    onRangeChanged: _changeReportRange,
-                  )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(
+                                  height: 640,
+                                  child: MagiqueReportsCenter(
+                                    snapshot: _snapshot,
+                                    isSwahili: sw,
+                                    onNotify: (msg, {bool isError = false}) {
+                                      if (!mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                        content: Text(msg),
+                                        backgroundColor: isError ? AppColors.dangerRed : AppColors.successGreen,
+                                      ));
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                ReportsSettlementTab(
+                                  reports: _reports,
+                                  fallbackShifts: _snapshot.recentShifts,
+                                  isSwahili: sw,
+                                  selectedRange: _reportRange,
+                                  isRefreshing: _reportsLoading,
+                                  onRangeChanged: _changeReportRange,
+                                ),
+                              ],
+                            )
                 else if (_reportSection == 2)
                   SizedBox(height: 640, child: ManagementSalesDashboard(
                     venue: resolvedBusinessUnitId, isSwahili: sw,

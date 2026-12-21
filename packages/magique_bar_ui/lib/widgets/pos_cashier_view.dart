@@ -9,6 +9,7 @@ import 'pos_cashier_dialog.dart';
 import 'staff_bills.dart';
 import 'pos_reports.dart';
 import 'table_bill_dialog.dart';
+import 'magique_cashier_desk.dart';
 
 /// Cashier & Bill Settlement Console.
 class PosCashierView extends StatefulWidget {
@@ -93,18 +94,14 @@ class _PosCashierViewState extends State<PosCashierView> {
     final sw = widget.isSwahili;
     final venue = widget.snapshot.businessUnitId;
     if (venue == null) return Text(sw ? 'Chagua eneo' : 'Choose a venue');
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (widget.canConfirmPayments) Align(alignment: Alignment.centerRight,
-        child: PosReports(snapshot: widget.snapshot, sw: sw, stock: false)),
-      StaffBills(
-      key: ValueKey(venue), venue: venue, sw: sw,
-      cashier: widget.canConfirmPayments, refresh: widget.onRefresh,
-      onOpenBill: (id) {
-        final order = widget.snapshot.activeOrders.where((o) => o.id == id).firstOrNull;
-        if (order != null) _showOrderDrawer(context, order, sw);
-      },
-      ),
-    ]);
+    return MagiqueCashierDesk(
+      key: ValueKey(venue),
+      snapshot: widget.snapshot,
+      isSwahili: sw,
+      canConfirmPayments: widget.canConfirmPayments,
+      onRefresh: widget.onRefresh,
+      onNotify: widget.onNotify,
+    );
   }
 
   void _showOrderDrawer(BuildContext context, BarOrderModel order, bool sw) {

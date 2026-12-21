@@ -2,6 +2,7 @@ import 'stock_count_review.dart';
 import 'prepared_food_stock.dart';
 import 'product_catalog_workspace.dart';
 import 'mypos_stock_sheet_view.dart';
+import 'stock_spoilages_and_swap.dart';
 import 'dart:math';
 import 'stock_emergency_control.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
@@ -677,6 +678,60 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                                     ? t('INGIZA STOO KUU', 'RECEIVE MAIN STORE')
                                     : t('TOA MZIGO NA CHAPA VOCHA',
                                         'TRANSFER STOCK AND PRINT'))),
+                            OutlinedButton.icon(
+                              onPressed: drafts.isEmpty
+                                  ? null
+                                  : () async {
+                                      final dateStr = DateTime.now().toIso8601String().substring(0, 10);
+                                      if (receiving) {
+                                        await BarBill.printOrSaveGrnA4(
+                                          venueName: 'Magical Lounge',
+                                          grnNumber: 'DRAFT-$dateStr',
+                                          supplierName: supplier.text.trim().isEmpty ? 'General Supplier' : supplier.text.trim(),
+                                          invoiceRef: '',
+                                          locationName: 'Main Store',
+                                          dateStr: dateStr,
+                                          preparedBy: 'Storekeeper',
+                                          lines: [
+                                            for (final e in drafts.entries)
+                                              {
+                                                'code': item(e.key).code,
+                                                'name': item(e.key).name,
+                                                'pack': e.value.factor > 1 ? 'x${e.value.factor}' : item(e.key).unitType,
+                                                'qty': double.tryParse(e.value.qty.text) ?? 0,
+                                                'totalUnits': units(e.value).round(),
+                                                'unitCostTzs': double.tryParse(e.value.cost.text) ?? 0,
+                                                'lineTotalTzs': units(e.value) * (double.tryParse(e.value.cost.text) ?? 0),
+                                              }
+                                          ],
+                                        );
+                                      } else {
+                                        final stName = widget.snapshot.stations.where((s) => s.id == destination).firstOrNull?.name ?? 'Counter';
+                                        await BarBill.printOrSaveTransferVoucher(
+                                          venueName: 'Magical Lounge',
+                                          refNumber: 'TRF-$dateStr',
+                                          fromLocation: 'Main Store',
+                                          toLocation: stName,
+                                          dateStr: dateStr,
+                                          reportBy: 'Storekeeper',
+                                          lines: [
+                                            for (final e in drafts.entries)
+                                              {
+                                                'code': item(e.key).code,
+                                                'name': item(e.key).name,
+                                                'available': item(e.key).mainStoreUnits,
+                                                'ordered': units(e.value).round(),
+                                                'issued': units(e.value).round(),
+                                                'unitValueTzs': item(e.key).costPriceTzs,
+                                                'issuedValueTzs': units(e.value) * item(e.key).costPriceTzs,
+                                              }
+                                          ],
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                              label: Text(receiving ? t('Chapisha A4 GRN', 'Print A4 GRN') : t('Print Transfer Note', 'Print Transfer Note')),
+                            ),
                           ])),
                 ])),
       ])),
@@ -1096,10 +1151,12 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                           horizontal: 14, vertical: 8),
                       child: ReferencePos.tabs(
                           [
-                            t('Stoo Yote', 'All Stock'),
-                            t('Ingiza Mzigo', 'Receive Stock'),
-                            t('Hamisha Stoo (Kaunta / Jikoni)', 'Transfer Stock'),
-                            t('Hesabu Zilizotumwa', 'Submitted Counts'), t('Bidhaa na Makundi', 'Products and Categories')
+                            t('Stock Sheet', 'Stock Sheet'),
+                            t('Ingiza Mzigo', 'Receive Stock (GRN)'),
+                            t('Hamisha Stoo (Kaunta / Jikoni)', 'Transfers'),
+                            t('Uharibifu (Spoilages)', 'Spoilages'),
+                            t('Badilisha Mauzo (Swap)', 'Sales Swap'),
+                            t('Bidhaa na Hesabu', 'Catalog & Counts'),
                           ],
                           tab,
                           (v) => setState(() {
@@ -1133,7 +1190,28 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                               ? form(true)
                               : tab == 2
                                   ? form(false)
-                                  : tab == 3 ? StockCountReview(snapshot:widget.snapshot,sw:widget.sw) : ProductCatalogWorkspace(snapshot:widget.snapshot,sw:widget.sw,refresh:widget.refresh)),
+                                  : tab == 3
+                                      ? StockSpoilagesPanel(
+                                          snapshot: widget.snapshot,
+                                          sw: widget.sw,
+                                          refresh: widget.refresh,
+                                          notify: widget.notify,
+                                        )
+                                      : tab == 4
+                                          ? StockSalesSwapPanel(
+                                              snapshot: widget.snapshot,
+                                              sw: widget.sw,
+                                              refresh: widget.refresh,
+                                              notify: widget.notify,
+                                            )
+                                          : Column(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                ProductCatalogWorkspace(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
+                                                const SizedBox(height: 16),
+                                                StockCountReview(snapshot: widget.snapshot, sw: widget.sw),
+                                              ],
+                                            )),
                 ])));
   }
 }

@@ -18,6 +18,8 @@ export 'widgets/pos_quick_sale_dialog.dart';
 export 'widgets/pos_spirit_modal.dart';
 export 'widgets/pos_stock_restock_view.dart';
 export 'widgets/mypos_stock_sheet_view.dart';
+export 'widgets/magique_cashier_desk.dart';
+export 'widgets/magique_reports_center.dart';
 export 'widgets/pos_table_picker.dart';
 export 'widgets/shift_opening_banner.dart';
 export 'widgets/shift_unmasked_card.dart';

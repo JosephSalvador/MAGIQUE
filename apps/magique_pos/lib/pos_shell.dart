@@ -933,8 +933,64 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
+          if (widget.state.hasMultipleRoles)
+            PopupMenuButton<String>(
+              tooltip: sw ? 'Badili Nafasi (Role)' : 'Switch Role',
+              onSelected: (selectedRole) {
+                widget.state.switchActiveRole(selectedRole);
+                setState(() => _selectedIndex = _resolveDefaultTabIndex());
+                _loadWorkspace();
+              },
+              itemBuilder: (_) => [
+                for (final r in widget.state.assignedRoles)
+                  PopupMenuItem<String>(
+                    value: r,
+                    child: Row(
+                      children: [
+                        Icon(
+                          r.toLowerCase() == widget.state.currentRole.name.toLowerCase()
+                              ? Icons.check_circle_rounded
+                              : Icons.swap_horiz_rounded,
+                          size: 16,
+                          color: r.toLowerCase() == widget.state.currentRole.name.toLowerCase()
+                              ? AppColors.successGreen
+                              : AppColors.primaryBlue,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(AppState.formatRoleLabel(r)),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.swap_horiz_rounded, size: 15, color: Colors.white),
+                    const SizedBox(width: 4),
+                    Text(
+                      sw ? 'Badili Role' : 'Switch Role',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           IconButton(tooltip: sw ? 'Toka' : 'Logout', onPressed: widget.state.logout, icon: const Icon(Icons.logout_rounded)),
           RoleSummaryReport(unit: _snapshot.businessUnitId, sw: sw),
+          if (_canManageBarOperations && role != UserRole.mainStoreManager)
+            IconButton(
+              tooltip: sw ? 'Kituo cha Ripoti' : 'Reports Center',
+              icon: const Icon(Icons.analytics_outlined),
+              onPressed: () => MagiqueReportsCenter.showModal(context, snapshot: _snapshot, isSwahili: sw),
+            ),
           if (_canManageBarOperations && role != UserRole.mainStoreManager)
             PosReports(snapshot: _snapshot, sw: sw, stock: false),
           if (_canManageBarOperations && role != UserRole.mainStoreManager)

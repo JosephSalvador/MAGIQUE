@@ -67,15 +67,30 @@ public partial class BarController
             .OrderBy(d => d.FromUtc).ToListAsync();
 
         var staff = (manage || cashier) ? (await _db.Users.AsNoTracking().Where(x => x.AccountStatus == AccountStatus.Active &&
-            !x.IsLocked && (x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
-            .Where(x => x.GetAllBusinessUnitIds().Contains(unit))
-            .OrderBy(x => x.FullName)
+            !x.IsLocked && (x.Scope == UserScope.Global || x.BusinessUnitId == unit || x.AdditionalBusinessUnitIdsCsv != null)).ToListAsync())
+            .Where(x => x.Scope == UserScope.Global || x.GetAllBusinessUnitIds().Contains(unit))
+            .OrderBy(x => x.Role switch
+            {
+                UserRole.ExecutiveOwner => 0,
+                UserRole.ManagingDirector => 1,
+                UserRole.DirectorOfOperations => 2,
+                UserRole.GroupBarManager => 3,
+                UserRole.BarOperationsManager => 4,
+                UserRole.MainStoreManager => 5,
+                UserRole.BarSupervisor => 6,
+                UserRole.AccountantBilling => 7,
+                UserRole.InventoryAuditor => 8,
+                UserRole.BarCashier => 9,
+                _ => 20
+            })
+            .ThenBy(x => x.FullName)
             .Select(x => new
             {
                 x.Id,
                 x.FullName,
                 x.EmployeeCode,
                 role = x.Role.ToString(),
+                scope = x.Scope.ToString(),
                 // Active staff are on duty by default. Shift schedules are optional
                 // planning records and must not gate their ability to work.
                 isOnDuty = !x.IsBarDutyBlocked,

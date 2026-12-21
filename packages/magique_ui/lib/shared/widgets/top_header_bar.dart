@@ -232,6 +232,54 @@ class _TopHeaderBarState extends State<TopHeaderBar> {
                 ),
               ),
 
+              if (state.hasMultipleRoles) ...[
+                PopupMenuButton<String>(
+                  tooltip: state.isSwahili ? 'Badili Nafasi (Role)' : 'Switch Role',
+                  onSelected: state.switchActiveRole,
+                  itemBuilder: (_) => [
+                    for (final r in state.assignedRoles)
+                      PopupMenuItem<String>(
+                        value: r,
+                        child: Row(
+                          children: [
+                            Icon(
+                              r.toLowerCase() == state.currentRole.name.toLowerCase()
+                                  ? Icons.check_circle_rounded
+                                  : Icons.swap_horiz_rounded,
+                              size: 16,
+                              color: r.toLowerCase() == state.currentRole.name.toLowerCase()
+                                  ? AppColors.successGreen
+                                  : AppColors.primaryBlue,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(AppState.formatRoleLabel(r)),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.swap_horiz_rounded, size: 15, color: Colors.white),
+                        const SizedBox(width: 5),
+                        Text(
+                          state.isSwahili ? 'Badili Role' : 'Switch Role',
+                          style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
               // Quick Asset Search / Command Palette Trigger (Inline capsule on wide Desktop/Web)
               if (showInlineSearch)
                 Container(

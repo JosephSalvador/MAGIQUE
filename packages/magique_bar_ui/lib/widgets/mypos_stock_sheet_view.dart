@@ -62,7 +62,8 @@ class _SheetRow {
   double get posSalesTzs => sales * sellingPriceTzs;
 }
 
-/// Familiar MyPOS v5.8-style Stock Sheet shared across Web Portal and Windows POS.
+/// Modern Magique Business OS Stock Sheet (subtle tints, 5 KPI cards, breathable table,
+/// and mandatory Explain Variance modal before Finish & Submit Count).
 class MyPosStockSheetView extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
   final bool sw;
@@ -86,19 +87,26 @@ class MyPosStockSheetView extends StatefulWidget {
 }
 
 class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
-  // Colors matching the familiar MyPOS v5.8 spreadsheet look
-  static const _supplyYellow = Color(0xFFFFF9C4);
-  static const _totalGray = Color(0xFFE2E8F0);
-  static const _breaksRed = Color(0xFFFEE2E2);
-  static const _headerBg = Color(0xFFE5ECF3);
-  static const _borderColor = Color(0xFFCBD5E1);
-  static const _stationCyan = Color(0xFF26C6DA);
-  static const _activeGreen = Color(0xFF00C853);
-  static const _titleInk = Color(0xFF0F172A);
+  // Approved modern Magique Business OS palette
+  static const _canvas = Color(0xFFF8FAFC);
+  static const _surface = Color(0xFFFFFFFF);
+  static const _border = Color(0xFFE2E8F0);
+  static const _ink = Color(0xFF0F172A);
+  static const _muted = Color(0xFF64748B);
+  static const _supplyTint = Color(0xFFFFFBEB);
+  static const _breakTint = Color(0xFFFEF2F2);
+  static const _emerald = Color(0xFF059669);
+  static const _emeraldTint = Color(0xFFECFDF5);
+  static const _blue = Color(0xFF2563EB);
+  static const _blueTint = Color(0xFFEFF6FF);
+  static const _amber = Color(0xFFD97706);
+  static const _amberTint = Color(0xFFFFFBEB);
+  static const _rose = Color(0xFFDC2626);
+  static const _roseTint = Color(0xFFFEF2F2);
 
-  String _selectedKey = 'ALL'; // 'MAIN_STORE', stationId, or 'ALL'
-  String _productFilter = 'active'; // active, stocked, low, all
-  int _sheetTab = 0; // 0 = MAIN SHEET, 1 = VARIANCES
+  String _selectedKey = 'ALL';
+  String _productFilter = 'active';
+  int _sheetTab = 0; // 0 = All Items, 1 = Variances
   String _search = '';
   DateTime _fromDate = DateTime.now().subtract(const Duration(hours: 7));
   DateTime _toDate = DateTime.now();
@@ -182,14 +190,6 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     }
     _closingCtrls.clear();
     _remarkCtrls.clear();
-  }
-
-  String _formatDate(DateTime d) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final hh = d.hour == 0 ? 12 : (d.hour > 12 ? d.hour - 12 : d.hour);
-    final mm = d.minute.toString().padLeft(2, '0');
-    final am = d.hour >= 12 ? 'PM' : 'AM';
-    return '${months[d.month - 1]} ${d.day}, ${d.year} | $hh:$mm $am';
   }
 
   String _formatShortDate(DateTime d) {
@@ -368,24 +368,25 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Text(t('Hamisha Stock Sheet', 'Export Stock Sheet')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.table_chart_outlined, color: Color(0xFF15803D)),
-              title: Text(t('Nakili kwa Excel (TSV)', 'Copy for Excel (TSV)')),
-              onTap: () => Navigator.pop(ctx, 'excel'),
+              leading: const Icon(Icons.table_chart_outlined, color: _emerald),
+              title: Text(t('Pakua Excel (.xlsx)', 'Download Excel (.xlsx)')),
+              onTap: () => Navigator.pop(ctx, 'xlsx'),
             ),
             ListTile(
-              leading: const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFDC2626)),
-              title: Text(t('Fungua / Chapisha PDF', 'Export / Print PDF')),
+              leading: const Icon(Icons.picture_as_pdf_outlined, color: _rose),
+              title: Text(t('Pakua / Chapisha PDF', 'Export / Print PDF')),
               onTap: () => Navigator.pop(ctx, 'pdf'),
             ),
             ListTile(
-              leading: const Icon(Icons.print_outlined, color: Color(0xFF1D4ED8)),
-              title: const Text('Print 80mm'),
-              onTap: () => Navigator.pop(ctx, 'print'),
+              leading: const Icon(Icons.copy_all_rounded, color: _blue),
+              title: Text(t('Nakili kwa Excel (TSV)', 'Copy for Excel (TSV)')),
+              onTap: () => Navigator.pop(ctx, 'tsv'),
             ),
           ],
         ),
@@ -395,27 +396,12 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     final data = [
       for (final r in rows)
         [
-          r.shortId,
-          r.name,
-          r.unit,
-          '${r.open}',
-          '${r.purch}',
-          '${r.receive}',
-          '${r.issue}',
-          '${r.prep}',
-          '${r.total}',
-          '${r.sales}',
-          '${r.recipe}',
-          '${r.breaks}',
-          '${r.system}',
-          '${r.closing}',
-          '${r.variance}',
-          r.remarks,
-          r.stkSalesTzs.round().toString(),
-          r.posSalesTzs.round().toString(),
+          r.shortId, r.name, r.unit, '${r.open}', '${r.purch}', '${r.receive}', '${r.issue}', '${r.prep}',
+          '${r.total}', '${r.sales}', '${r.recipe}', '${r.breaks}', '${r.system}', '${r.closing}',
+          '${r.variance}', r.remarks, r.stkSalesTzs.round().toString(), r.posSalesTzs.round().toString(),
         ]
     ];
-    if (choice == 'excel') {
+    if (choice == 'tsv') {
       final tsv = [headers, ...data].map((line) => line.join('\t')).join('\n');
       await Clipboard.setData(ClipboardData(text: tsv));
       if (mounted) widget.notify(t('Imenakiliwa! Bandika kwenye Excel.', 'Copied! Paste into Excel.'));
@@ -445,12 +431,125 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     );
   }
 
+  /// Mandatory Explain Variance modal whenever any row has variance != 0 and empty remark.
+  Future<bool> _promptExplainVariances(List<_SheetRow> unexplained) async {
+    final ctrls = {for (final r in unexplained) r.id: TextEditingController(text: r.remarks)};
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final allFilled = unexplained.every((r) => ctrls[r.id]!.text.trim().isNotEmpty);
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: _amberTint, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.warning_amber_rounded, color: _amber),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  t('Eleza Tofauti za Hesabu (Explain Variance)', 'Explain Stock Variances'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _ink),
+                ),
+              ),
+            ]),
+            content: SizedBox(
+              width: 540,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    t('Bidhaa zifuatazo zina tofauti kati ya mfumo na hesabu halisi. Weka sababu fupi kwa kila moja kabla ya kutuma.',
+                      'The following items differ from the system count. Enter a reason for each before submitting.'),
+                    style: const TextStyle(fontSize: 12.5, color: _muted),
+                  ),
+                  const SizedBox(height: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 300),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: unexplained.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final r = unexplained[i];
+                        return Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: _canvas,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: _border),
+                          ),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              Expanded(child: Text(r.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _ink))),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: r.variance > 0 ? _roseTint : _blueTint,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  r.variance > 0 ? '-${r.variance} short' : '+${-r.variance} excess',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: r.variance > 0 ? _rose : _blue),
+                                ),
+                              ),
+                            ]),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: ctrls[r.id],
+                              onChanged: (_) => setDlg(() {}),
+                              decoration: InputDecoration(
+                                hintText: t('Mfano: Chupa imevunjika / ilichelewa kuingizwa...', 'e.g. Broken bottle / unposted transfer...'),
+                                isDense: true,
+                                filled: true,
+                                fillColor: _surface,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                            ),
+                          ]),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t('Rudi', 'Cancel'))),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: _emerald),
+                onPressed: allFilled ? () => Navigator.pop(ctx, true) : null,
+                child: Text(t('Endelea na Tuma', 'Confirm & Continue')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (result == true) {
+      for (final r in unexplained) {
+        final txt = ctrls[r.id]!.text.trim();
+        r.remarks = txt;
+        _draftRemarks[r.id] = txt;
+        _remarkCtrls[r.id]?.text = txt;
+      }
+    }
+    for (final c in ctrls.values) {
+      c.dispose();
+    }
+    return result == true;
+  }
+
   Future<void> _finishSheet() async {
     final unit = widget.snapshot.businessUnitId;
     if (unit == null) return;
     if (_selectedKey == 'ALL') {
       widget.notify(
-        t('Chagua kaunta maalum au MAIN STORE kabla ya FINISH.', 'Select a specific counter or MAIN STORE before FINISH.'),
+        t('Chagua kaunta maalum au MAIN STORE kabla ya kutuma.', 'Select a specific counter or MAIN STORE before submitting.'),
         isError: true,
       );
       return;
@@ -460,10 +559,15 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
       widget.notify(t('Hakuna mabadiliko ya hesabu ya kufunga.', 'No closing count changes to submit.'));
       return;
     }
+    final unexplained = changed.where((r) => r.variance != 0 && r.remarks.trim().isEmpty).toList();
+    if (unexplained.isNotEmpty) {
+      final explained = await _promptExplainVariances(unexplained);
+      if (!explained || !mounted) return;
+    }
     final pin = await BarClassic.promptPin(
       context,
-      title: t('Funga Stock Sheet (FINISH)', 'Finish Stock Sheet'),
-      subtitle: '$_displayStationName · ${changed.length} ${t("bidhaa zilizobadilishwa", "adjusted items")}',
+      title: t('Funga & Tuma Stock Sheet', 'Finish & Submit Count'),
+      subtitle: '$_displayStationName · ${changed.length} ${t("bidhaa", "items")}',
       isSwahili: widget.sw,
     );
     if (pin == null || !mounted) return;
@@ -477,11 +581,7 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
         'finish': true,
         'counts': [
           for (final r in changed)
-            {
-              'productId': r.id,
-              'closing': r.closing,
-              'remarks': r.remarks.trim(),
-            }
+            {'productId': r.id, 'closing': r.closing, 'remarks': r.remarks.trim()}
         ],
       },
     );
@@ -493,7 +593,7 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     }
     _draftClosings.clear();
     _draftRemarks.clear();
-    widget.notify(t('Stock Sheet imefungwa na kuhifadhiwa (${res['adjusted']} bidhaa).', 'Stock sheet finished and saved (${res['adjusted']} items).'));
+    widget.notify(t('Stock Sheet imefungwa na kuhifadhiwa (${res['adjusted']} bidhaa).', 'Stock sheet submitted (${res['adjusted']} items).'));
     await widget.refresh();
     await _loadSheet();
   }
@@ -517,56 +617,26 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     await _loadSheet();
   }
 
-  Widget _toolbarBtn(IconData icon, String label, VoidCallback? onTap, {Color? iconColor, bool bold = false}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: _borderColor),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: onTap == null ? Colors.grey : (iconColor ?? _titleInk)),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: bold ? FontWeight.w900 : FontWeight.w700,
-                color: onTap == null ? Colors.grey : _titleInk,
-                letterSpacing: 0.2,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Fixed column widths so header & rows stay pixel-aligned
+  // Fixed widths for crisp alignment across header & rows
   static const double _wId = 54;
-  static const double _wProduct = 210;
+  static const double _wProduct = 220;
   static const double _wUnit = 66;
-  static const double _wNum = 68;
+  static const double _wNum = 66;
   static const double _wTotal = 72;
-  static const double _wRemarks = 150;
+  static const double _wVar = 78;
+  static const double _wRemarks = 170;
   static const double _wMoney = 96;
 
   Widget _cell(String text, double width,
-      {Color bg = Colors.white,
-      Color fg = _titleInk,
+      {Color bg = _surface,
+      Color fg = _ink,
       FontWeight weight = FontWeight.w500,
       TextAlign align = TextAlign.right,
       bool header = false}) {
     return Container(
       width: width,
-      height: header ? 30 : 28,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      height: header ? 36 : 34,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
       alignment: align == TextAlign.left
           ? Alignment.centerLeft
           : align == TextAlign.center
@@ -574,9 +644,9 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
               : Alignment.centerRight,
       decoration: BoxDecoration(
         color: bg,
-        border: Border(
-          right: const BorderSide(color: _borderColor, width: 0.8),
-          bottom: const BorderSide(color: _borderColor, width: 0.8),
+        border: const Border(
+          right: BorderSide(color: Color(0xFFF1F5F9), width: 0.8),
+          bottom: BorderSide(color: _border, width: 0.7),
         ),
       ),
       child: Text(
@@ -586,141 +656,172 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
         style: TextStyle(
           fontSize: header ? 10.5 : 11.5,
           fontWeight: header ? FontWeight.w800 : weight,
-          color: fg,
+          color: header ? _muted : fg,
+          letterSpacing: header ? 0.3 : 0,
         ),
       ),
     );
   }
 
   Widget _buildHeaderRow() {
-    return Row(
-      children: [
-        _cell('ID', _wId, bg: _headerBg, align: TextAlign.right, header: true),
-        _cell('PRODUCT', _wProduct, bg: _headerBg, align: TextAlign.left, header: true),
-        _cell('UNIT', _wUnit, bg: _headerBg, align: TextAlign.left, header: true),
-        _cell('OPEN', _wNum, bg: _headerBg, header: true),
-        _cell('PURCH', _wNum, bg: _headerBg, header: true),
-        _cell('RECEIVE', _wNum, bg: _headerBg, header: true),
-        _cell('ISSUE', _wNum, bg: _headerBg, header: true),
-        _cell('PREP', _wNum, bg: _headerBg, header: true),
-        _cell('TOTAL', _wTotal, bg: _headerBg, header: true),
-        _cell('SALES', _wNum, bg: _headerBg, header: true),
-        _cell('RECIPE', _wNum, bg: _headerBg, header: true),
-        _cell('BREAKS', _wNum, bg: _headerBg, header: true),
-        _cell('SYSTEM', _wNum, bg: _headerBg, header: true),
-        _cell('CLOSING', _wTotal, bg: _headerBg, header: true),
-        _cell('VARIANCE', _wNum, bg: _headerBg, header: true),
-        _cell('REMARKS', _wRemarks, bg: _headerBg, align: TextAlign.left, header: true),
-        _cell('STK SALES', _wMoney, bg: _headerBg, header: true),
-        _cell('POS SALES', _wMoney, bg: _headerBg, header: true),
-      ],
-    );
+    return Row(children: [
+      _cell('ID', _wId, bg: _canvas, align: TextAlign.right, header: true),
+      _cell('PRODUCT', _wProduct, bg: _canvas, align: TextAlign.left, header: true),
+      _cell('UNIT', _wUnit, bg: _canvas, align: TextAlign.left, header: true),
+      _cell('OPEN', _wNum, bg: _supplyTint, header: true),
+      _cell('PURCH', _wNum, bg: _supplyTint, header: true),
+      _cell('RECV', _wNum, bg: _supplyTint, header: true),
+      _cell('ISSUE', _wNum, bg: _supplyTint, header: true),
+      _cell('PREP', _wNum, bg: _supplyTint, header: true),
+      _cell('TOTAL', _wTotal, bg: const Color(0xFFF1F5F9), header: true),
+      _cell('SALES', _wNum, bg: _canvas, header: true),
+      _cell('RECIPE', _wNum, bg: _canvas, header: true),
+      _cell('BREAKS', _wNum, bg: _breakTint, header: true),
+      _cell('SYSTEM', _wNum, bg: _canvas, header: true),
+      _cell('CLOSING', _wTotal, bg: _blueTint, header: true),
+      _cell('VARIANCE', _wVar, bg: _canvas, align: TextAlign.center, header: true),
+      _cell('REMARKS', _wRemarks, bg: _canvas, align: TextAlign.left, header: true),
+      _cell('STK SALES', _wMoney, bg: _canvas, header: true),
+      _cell('POS SALES', _wMoney, bg: _canvas, header: true),
+    ]);
   }
 
   Widget _buildDataRow(_SheetRow r) {
-    final closingCtrl = _closingCtrls.putIfAbsent(
-      r.id,
-      () => TextEditingController(text: '${r.closing}'),
-    );
-    final remarkCtrl = _remarkCtrls.putIfAbsent(
-      r.id,
-      () => TextEditingController(text: r.remarks),
-    );
-    final varColor = r.variance == 0
-        ? const Color(0xFF16A34A)
-        : r.variance > 0
-            ? const Color(0xFFDC2626)
-            : const Color(0xFF2563EB);
+    final closingCtrl = _closingCtrls.putIfAbsent(r.id, () => TextEditingController(text: '${r.closing}'));
+    final remarkCtrl = _remarkCtrls.putIfAbsent(r.id, () => TextEditingController(text: r.remarks));
+    final vColor = r.variance == 0 ? _emerald : (r.variance > 0 ? _rose : _blue);
+    final vTint = r.variance == 0 ? _emeraldTint : (r.variance > 0 ? _roseTint : _blueTint);
 
-    return Row(
-      children: [
-        _cell(r.shortId, _wId),
-        _cell(r.name, _wProduct, align: TextAlign.left, weight: FontWeight.w600),
-        _cell(r.unit, _wUnit, align: TextAlign.left, fg: const Color(0xFF475569)),
-        _cell('${r.open}', _wNum, bg: _supplyYellow),
-        _cell('${r.purch}', _wNum, bg: _supplyYellow),
-        _cell('${r.receive}', _wNum, bg: _supplyYellow),
-        _cell('${r.issue}', _wNum, bg: _supplyYellow),
-        _cell('${r.prep}', _wNum, bg: _supplyYellow),
-        _cell('${r.total}', _wTotal, bg: _totalGray, weight: FontWeight.w800),
-        _cell('${r.sales}', _wNum),
-        _cell('${r.recipe}', _wNum),
-        _cell('${r.breaks}', _wNum, bg: _breaksRed),
-        _cell('${r.system}', _wNum, weight: FontWeight.w600),
-        Container(
-          width: _wTotal,
-          height: 28,
-          decoration: BoxDecoration(
-            color: _totalGray,
-            border: const Border(
-              right: BorderSide(color: _borderColor, width: 0.8),
-              bottom: BorderSide(color: _borderColor, width: 0.8),
-            ),
-          ),
-          alignment: Alignment.centerRight,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: TextField(
-            controller: closingCtrl,
-            textAlign: TextAlign.right,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: _titleInk),
-            decoration: const InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-            ),
-            onChanged: (v) {
-              final next = int.tryParse(v);
-              if (next != null) {
-                setState(() {
-                  r.closing = next;
-                  _draftClosings[r.id] = next;
-                });
-              }
-            },
+    return Row(children: [
+      _cell(r.shortId, _wId, fg: _muted),
+      _cell(r.name, _wProduct, align: TextAlign.left, weight: FontWeight.w700),
+      _cell(r.unit, _wUnit, align: TextAlign.left, fg: _muted),
+      _cell('${r.open}', _wNum, bg: _supplyTint),
+      _cell('${r.purch}', _wNum, bg: _supplyTint),
+      _cell('${r.receive}', _wNum, bg: _supplyTint),
+      _cell('${r.issue}', _wNum, bg: _supplyTint),
+      _cell('${r.prep}', _wNum, bg: _supplyTint),
+      _cell('${r.total}', _wTotal, bg: const Color(0xFFF8FAFC), weight: FontWeight.w800),
+      _cell('${r.sales}', _wNum),
+      _cell('${r.recipe}', _wNum),
+      _cell('${r.breaks}', _wNum, bg: _breakTint, fg: r.breaks > 0 ? _rose : _muted),
+      _cell('${r.system}', _wNum, weight: FontWeight.w700),
+      Container(
+        width: _wTotal,
+        height: 34,
+        decoration: const BoxDecoration(
+          color: _blueTint,
+          border: Border(
+            right: BorderSide(color: Color(0xFFF1F5F9), width: 0.8),
+            bottom: BorderSide(color: _border, width: 0.7),
           ),
         ),
-        _cell('${r.variance}', _wNum, fg: varColor, weight: FontWeight.w800),
-        Container(
-          width: _wRemarks,
-          height: 28,
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(
-              right: BorderSide(color: _borderColor, width: 0.8),
-              bottom: BorderSide(color: _borderColor, width: 0.8),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          alignment: Alignment.centerLeft,
-          child: TextField(
-            controller: remarkCtrl,
-            style: const TextStyle(fontSize: 11, color: _titleInk),
-            decoration: const InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-            ),
-            onChanged: (v) {
-              r.remarks = v;
-              _draftRemarks[r.id] = v;
-            },
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: TextField(
+          controller: closingCtrl,
+          textAlign: TextAlign.right,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: _blue),
+          decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 4, horizontal: 2)),
+          onChanged: (v) {
+            final next = int.tryParse(v);
+            if (next != null) {
+              setState(() {
+                r.closing = next;
+                _draftClosings[r.id] = next;
+              });
+            }
+          },
+        ),
+      ),
+      Container(
+        width: _wVar,
+        height: 34,
+        decoration: const BoxDecoration(
+          color: _surface,
+          border: Border(
+            right: BorderSide(color: Color(0xFFF1F5F9), width: 0.8),
+            bottom: BorderSide(color: _border, width: 0.7),
           ),
         ),
-        _cell(_money(r.stkSalesTzs), _wMoney),
-        _cell(_money(r.posSalesTzs), _wMoney),
-      ],
-    );
+        alignment: Alignment.center,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(color: vTint, borderRadius: BorderRadius.circular(999)),
+          child: Text(
+            r.variance == 0 ? '0' : (r.variance > 0 ? '-${r.variance}' : '+${-r.variance}'),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: vColor),
+          ),
+        ),
+      ),
+      Container(
+        width: _wRemarks,
+        height: 34,
+        decoration: const BoxDecoration(
+          color: _surface,
+          border: Border(
+            right: BorderSide(color: Color(0xFFF1F5F9), width: 0.8),
+            bottom: BorderSide(color: _border, width: 0.7),
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.centerLeft,
+        child: TextField(
+          controller: remarkCtrl,
+          style: const TextStyle(fontSize: 11.5, color: _ink),
+          decoration: InputDecoration(
+            hintText: r.variance != 0 ? t('Sababu...', 'Reason...') : '',
+            hintStyle: const TextStyle(fontSize: 11, color: _amber),
+            isDense: true,
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          ),
+          onChanged: (v) {
+            r.remarks = v;
+            _draftRemarks[r.id] = v;
+          },
+        ),
+      ),
+      _cell(_money(r.stkSalesTzs), _wMoney),
+      _cell(_money(r.posSalesTzs), _wMoney, weight: FontWeight.w700),
+    ]);
   }
+
+  Widget _kpiCard(String label, String value, String sub, Color color, Color tint, IconData icon) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _border),
+          ),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, size: 18, color: color),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: _muted), overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(value, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: _ink), overflow: TextOverflow.ellipsis),
+                Text(sub, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color), overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final visible = _filteredRows;
     double openingVal = 0, purchVal = 0, transfVal = 0, breakVal = 0;
-    double closingVal = 0, cogsVal = 0, expSales = 0, posSales = 0;
+    double closingVal = 0, cogsVal = 0, posSales = 0;
     double shortageSp = 0, excessSp = 0;
-
     for (final r in visible) {
       openingVal += math.max(0, r.open) * r.costPriceTzs;
       purchVal += math.max(0, r.purch) * r.costPriceTzs;
@@ -728,341 +829,188 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
       breakVal += math.max(0, r.breaks) * r.costPriceTzs;
       closingVal += math.max(0, r.closing) * r.costPriceTzs;
       cogsVal += math.max(0, r.sales + r.recipe) * r.costPriceTzs;
-      expSales += r.stkSalesTzs;
       posSales += r.posSalesTzs;
       if (r.variance > 0) shortageSp += r.variance * r.sellingPriceTzs;
       if (r.variance < 0) excessSp += (-r.variance) * r.sellingPriceTzs;
     }
-    final totalOpeningVal = openingVal + purchVal + transfVal;
     final grossPct = posSales > 0 ? ((posSales - cogsVal) / posSales) * 100 : 0.0;
+    final totalGridWidth = _wId + _wProduct + _wUnit + (_wNum * 5) + _wTotal + (_wNum * 4) + _wTotal + _wVar + _wRemarks + (_wMoney * 2);
 
-    final totalGridWidth = _wId +
-        _wProduct +
-        _wUnit +
-        (_wNum * 5) +
-        _wTotal +
-        (_wNum * 4) +
-        _wTotal +
-        _wNum +
-        _wRemarks +
-        (_wMoney * 2);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        border: Border.all(color: _borderColor),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Title header matching MyPOS v5.8
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // 1. Modern Toolbar Card
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _border)),
+        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: const BoxDecoration(
-              color: Color(0xFFDBEAFE),
-              border: Border(bottom: BorderSide(color: _borderColor)),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.table_rows_rounded, size: 16, color: Color(0xFF1E3A8A)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '$_displayStationName [last updated on ${_formatDate(_lastUpdated ?? DateTime.now())}]',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _titleInk),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    border: Border.all(color: const Color(0xFF16A34A)),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    _saving ? 'SAVING...' : 'STARTED',
-                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFF166534)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 2. Top Action Toolbar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            color: const Color(0xFFF8FAFC),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _toolbarBtn(Icons.save_outlined, 'SAVE', _saving ? null : _saveDraftLocal, iconColor: const Color(0xFF1D4ED8)),
-                _toolbarBtn(Icons.folder_open_outlined, 'LOAD SHEET', _loading ? null : _loadSheet, iconColor: const Color(0xFFD97706)),
-                _toolbarBtn(Icons.grid_on_outlined, 'EXPORT SHEET', visible.isEmpty ? null : _exportSheet, iconColor: const Color(0xFF15803D)),
-                _toolbarBtn(Icons.arrow_circle_down_outlined, 'PURCHASE', widget.onOpenPurchase, iconColor: const Color(0xFFEA580C)),
-                _toolbarBtn(Icons.swap_horiz_rounded, 'TRANSFER', widget.onOpenTransfer, iconColor: const Color(0xFF0284C7)),
-                _toolbarBtn(Icons.broken_image_outlined, 'BREAKAGES', _openBreakages, iconColor: const Color(0xFFDC2626)),
-                PreparedFoodStock(snapshot: widget.snapshot, sw: widget.sw, refresh: () async { await widget.refresh(); await _loadSheet(); }),
-                _toolbarBtn(Icons.check_rounded, 'FINISH', _saving ? null : _finishSheet, iconColor: const Color(0xFF16A34A), bold: true),
-                _toolbarBtn(Icons.refresh_rounded, 'REFRESH', _loading ? null : () async { await widget.refresh(); await _loadSheet(); }, iconColor: const Color(0xFF2563EB)),
-              ],
-            ),
-          ),
-
-          // 3. Filter Bar (Station selector, Product filter, Date range, Search)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: const BoxDecoration(
-              color: Color(0xFFEEF2F6),
-              border: Border(
-                top: BorderSide(color: _borderColor),
-                bottom: BorderSide(color: _borderColor),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(color: _blueTint, borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFBFDBFE))),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _selectedKey,
+                isDense: true,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: _blue),
+                items: [
+                  DropdownMenuItem(value: 'MAIN_STORE', child: Text(t('MAIN STORE (Stoo Kuu)', 'MAIN STORE'))),
+                  for (final s in widget.snapshot.stations) DropdownMenuItem(value: s.id, child: Text(s.name)),
+                  DropdownMenuItem(value: 'ALL', child: Text(t('Kaunta Zote', 'All Counters'))),
+                ],
+                onChanged: (v) {
+                  if (v == null || v == _selectedKey) return;
+                  setState(() => _selectedKey = v);
+                  _loadSheet();
+                },
               ),
             ),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                // Station/Store selector (Cyan accent)
-                Container(
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: _stationCyan,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: const Color(0xFF0097A7)),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _selectedKey,
-                      isDense: true,
-                      dropdownColor: Colors.white,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _titleInk),
-                      items: [
-                        DropdownMenuItem(value: 'MAIN_STORE', child: Text(t('MAIN STORE (Stoo Kuu)', 'MAIN STORE'))),
-                        for (final s in widget.snapshot.stations)
-                          DropdownMenuItem(value: s.id, child: Text(s.name.toUpperCase())),
-                        DropdownMenuItem(value: 'ALL', child: Text(t('KAUNTA ZOTE', 'ALL COUNTERS'))),
-                      ],
-                      onChanged: (v) {
-                        if (v == null || v == _selectedKey) return;
-                        setState(() => _selectedKey = v);
-                        _loadSheet();
-                      },
-                    ),
-                  ),
-                ),
-
-                // Product filter (Green accent)
-                Container(
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: _activeGreen,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: const Color(0xFF009624)),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _productFilter,
-                      isDense: true,
-                      dropdownColor: Colors.white,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _titleInk),
-                      items: const [
-                        DropdownMenuItem(value: 'active', child: Text('<Active Products>')),
-                        DropdownMenuItem(value: 'stocked', child: Text('<With Stock Only>')),
-                        DropdownMenuItem(value: 'low', child: Text('<Low Stock>')),
-                        DropdownMenuItem(value: 'all', child: Text('<All Products>')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setState(() => _productFilter = v);
-                      },
-                    ),
-                  ),
-                ),
-
-                // Date range pickers
-                InkWell(
-                  onTap: () => _pickDate(true),
-                  child: Container(
-                    height: 32,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: _borderColor),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text('FROM [${_formatShortDate(_fromDate)}]', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _titleInk)),
-                  ),
-                ),
-                InkWell(
-                  onTap: () => _pickDate(false),
-                  child: Container(
-                    height: 32,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: _borderColor),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text('TO [${_formatShortDate(_toDate)}]', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _titleInk)),
-                  ),
-                ),
-
-                // Instant search box ("Look ...")
-                SizedBox(
-                  width: 220,
-                  height: 32,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    style: const TextStyle(fontSize: 12, color: _titleInk),
-                    decoration: InputDecoration(
-                      hintText: 'Look ...',
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: _borderColor)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: _borderColor)),
-                      suffixIcon: _search.isEmpty
-                          ? const Icon(Icons.search, size: 16)
-                          : IconButton(
-                              padding: EdgeInsets.zero,
-                              icon: const Icon(Icons.clear, size: 15),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() => _search = '');
-                              },
-                            ),
-                    ),
-                    onChanged: (v) => setState(() => _search = v),
-                  ),
-                ),
-              ],
+          ),
+          Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(color: _canvas, borderRadius: BorderRadius.circular(10), border: Border.all(color: _border)),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _productFilter,
+                isDense: true,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _ink),
+                items: [
+                  DropdownMenuItem(value: 'active', child: Text(t('Bidhaa Zinazouzwa', 'Active Products'))),
+                  DropdownMenuItem(value: 'stocked', child: Text(t('Zenye Stock', 'With Stock'))),
+                  DropdownMenuItem(value: 'low', child: Text(t('Zinazopungua', 'Low Stock'))),
+                  DropdownMenuItem(value: 'all', child: Text(t('Bidhaa Zote', 'All Products'))),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _productFilter = v);
+                },
+              ),
             ),
           ),
+          OutlinedButton.icon(
+            onPressed: () => _pickDate(true),
+            icon: const Icon(Icons.calendar_today_outlined, size: 14),
+            label: Text(_formatShortDate(_fromDate), style: const TextStyle(fontSize: 12)),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => _pickDate(false),
+            icon: const Icon(Icons.event_outlined, size: 14),
+            label: Text(_formatShortDate(_toDate), style: const TextStyle(fontSize: 12)),
+          ),
+          SizedBox(
+            width: 210,
+            height: 36,
+            child: TextField(
+              controller: _searchCtrl,
+              style: const TextStyle(fontSize: 12.5, color: _ink),
+              decoration: InputDecoration(
+                hintText: t('Tafuta bidhaa...', 'Search product...'),
+                prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                isDense: true,
+                filled: true,
+                fillColor: _canvas,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: _border)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: _border)),
+              ),
+              onChanged: (v) => setState(() => _search = v),
+            ),
+          ),
+          const SizedBox(width: 4),
+          OutlinedButton.icon(onPressed: _openBreakages, icon: const Icon(Icons.broken_image_outlined, size: 15, color: _rose), label: Text(t('Breakages', 'Breakages'))),
+          PreparedFoodStock(snapshot: widget.snapshot, sw: widget.sw, refresh: () async { await widget.refresh(); await _loadSheet(); }),
+          OutlinedButton.icon(onPressed: visible.isEmpty ? null : _exportSheet, icon: const Icon(Icons.download_rounded, size: 15, color: _emerald), label: Text(t('Export', 'Export Excel'))),
+          OutlinedButton.icon(onPressed: _saving ? null : _saveDraftLocal, icon: const Icon(Icons.save_outlined, size: 15), label: Text(t('Hifadhi Rasimu', 'Save Draft'))),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: _emerald, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
+            onPressed: _saving ? null : _finishSheet,
+            icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+            label: Text(_saving ? '...' : t('Funga & Tuma Hesabu', 'Finish & Submit Count')),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 12),
 
+      // 2. Five Crisp KPI Cards
+      Row(children: [
+        _kpiCard(t('Opening Value', 'Opening Value'), 'TZS ${_money(openingVal)}', '$_displayStationName', _blue, _blueTint, Icons.inventory_2_outlined),
+        const SizedBox(width: 10),
+        _kpiCard(t('Purch & Transfers', 'Purchases & Transfers'), 'TZS ${_money(purchVal + transfVal)}', 'GRN ${_money(purchVal)} · TRF ${_money(transfVal)}', _amber, _amberTint, Icons.local_shipping_outlined),
+        const SizedBox(width: 10),
+        _kpiCard(t('Closing Value', 'Closing Value'), 'TZS ${_money(closingVal)}', '${t('Breakage', 'Breakage')}: ${_money(breakVal)}', _emerald, _emeraldTint, Icons.fact_check_outlined),
+        const SizedBox(width: 10),
+        _kpiCard(t('COGS & Margin', 'COGS & Margin'), '${grossPct.toStringAsFixed(1)}%', 'POS ${_money(posSales)} · COGS ${_money(cogsVal)}', _blue, _blueTint, Icons.trending_up_rounded),
+        const SizedBox(width: 10),
+        _kpiCard(t('Variance (S.P)', 'Variance Shortage / Excess'), '-${_money(shortageSp)}', '+${_money(excessSp)} excess · $_varianceCount items', shortageSp > 0 ? _rose : _emerald, shortageSp > 0 ? _roseTint : _emeraldTint, Icons.difference_outlined),
+      ]),
+      const SizedBox(height: 12),
+
+      // 3. Modern Table Card
+      Container(
+        decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: _border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(children: [
+              ChoiceChip(label: Text('${t('Bidhaa Zote', 'Main Sheet')} (${visible.length})'), selected: _sheetTab == 0, onSelected: (_) => setState(() => _sheetTab = 0)),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: Text('${t('Tofauti', 'Variances')} ($_varianceCount)'),
+                selected: _sheetTab == 1,
+                selectedColor: _roseTint,
+                onSelected: (_) => setState(() => _sheetTab = 1),
+              ),
+              const Spacer(),
+              Text(
+                _lastUpdated != null ? '${t('Imesasishwa', 'Updated')}: ${_lastUpdated!.toString().substring(0, 16)}' : '',
+                style: const TextStyle(fontSize: 11, color: _muted),
+              ),
+              IconButton(
+                tooltip: t('Onyesha Upya', 'Refresh'),
+                onPressed: _loading ? null : () async { await widget.refresh(); await _loadSheet(); },
+                icon: const Icon(Icons.refresh_rounded, size: 18, color: _muted),
+              ),
+            ]),
+          ),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
           if (_error != null)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              color: const Color(0xFFFEF2F2),
-              child: Text(
-                '${t("Onyo (data ya muda imeonyeshwa): ", "Note (showing workspace stock): ")}$_error',
-                style: const TextStyle(fontSize: 11.5, color: Color(0xFF991B1B)),
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              color: _roseTint,
+              child: Text('${t("Onyo (data ya muda imeonyeshwa): ", "Showing workspace stock: ")}$_error', style: const TextStyle(fontSize: 11.5, color: _rose)),
             ),
-
-          // 4. Tabs: MAIN SHEET (count) | VARIANCES (count)
-          Container(
-            padding: const EdgeInsets.only(left: 8, top: 6),
-            color: const Color(0xFFE2E8F0),
-            child: Row(
-              children: [
-                _tabChip(0, 'MAIN SHEET (${visible.length})'),
-                const SizedBox(width: 4),
-                _tabChip(1, 'VARIANCES ($_varianceCount)'),
-              ],
-            ),
-          ),
-
-          // 5. Dense Spreadsheet Grid (dual-scroll)
+          const Divider(height: 1, color: _border),
           SizedBox(
             height: 440,
-            child: Column(
-              children: [
-                SingleChildScrollView(
-                  controller: _hScrollHeader,
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(width: totalGridWidth, child: _buildHeaderRow()),
-                ),
-                Expanded(
-                  child: Scrollbar(
-                    controller: _vScrollBody,
-                    thumbVisibility: true,
-                    child: SingleChildScrollView(
-                      controller: _hScrollBody,
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        width: totalGridWidth,
-                        child: visible.isEmpty
-                            ? Center(
-                                child: Text(
-                                  t('Hakuna bidhaa zinazolingana.', 'No matching products.'),
-                                  style: const TextStyle(color: Color(0xFF64748B)),
-                                ),
-                              )
-                            : ListView.builder(
-                                controller: _vScrollBody,
-                                itemCount: visible.length,
-                                itemExtent: 28,
-                                itemBuilder: (_, i) => _buildDataRow(visible[i]),
-                              ),
-                      ),
+            child: Column(children: [
+              SingleChildScrollView(
+                controller: _hScrollHeader,
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(width: totalGridWidth, child: _buildHeaderRow()),
+              ),
+              Expanded(
+                child: Scrollbar(
+                  controller: _vScrollBody,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _hScrollBody,
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: totalGridWidth,
+                      child: visible.isEmpty
+                          ? Center(child: Text(t('Hakuna bidhaa zinazolingana.', 'No matching products.'), style: const TextStyle(color: _muted)))
+                          : ListView.builder(
+                              controller: _vScrollBody,
+                              itemCount: visible.length,
+                              itemExtent: 34,
+                              itemBuilder: (_, i) => _buildDataRow(visible[i]),
+                            ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ]),
           ),
-
-          // 6. Bottom Financial Summary Footer Bar
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF8FAFC),
-              border: Border(top: BorderSide(color: _borderColor, width: 1.2)),
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(6)),
-            ),
-            child: Text(
-              'OPENING : TZS ${_money(openingVal)}/= | '
-              'PURCHASES : TZS ${_money(purchVal)}/= | '
-              'TRANSFERS : TZS ${_money(transfVal)}/= | '
-              'T.OPENING : TZS ${_money(totalOpeningVal)}/= | '
-              'BREAKAGE : TZS ${_money(breakVal)}/= | '
-              'CLOSING : TZS ${_money(closingVal)}/= | '
-              'COGS : TZS ${_money(cogsVal)}/= | '
-              'EXPECTED SALES : TZS ${_money(expSales)}/= | '
-              'POS SALES : TZS ${_money(posSales)}/= | '
-              'GROSS (%) : ${grossPct.toStringAsFixed(3)}%/= | '
-              'SHORTAGE (S.P) : TZS ${_money(shortageSp)}/= | '
-              'EXCESS (S.P) : TZS ${_money(excessSp)}/=',
-              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: _titleInk, height: 1.4),
-            ),
-          ),
-        ],
+        ]),
       ),
-    );
-  }
-
-  Widget _tabChip(int idx, String label) {
-    final active = _sheetTab == idx;
-    return InkWell(
-      onTap: () => setState(() => _sheetTab = idx),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? Colors.white : const Color(0xFFCBD5E1),
-          border: Border(
-            top: BorderSide(color: _borderColor, width: active ? 1.2 : 0.8),
-            left: BorderSide(color: _borderColor, width: active ? 1.2 : 0.8),
-            right: BorderSide(color: _borderColor, width: active ? 1.2 : 0.8),
-          ),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(fontSize: 11.5, fontWeight: active ? FontWeight.w900 : FontWeight.w700, color: _titleInk),
-        ),
-      ),
-    );
+    ]);
   }
 }

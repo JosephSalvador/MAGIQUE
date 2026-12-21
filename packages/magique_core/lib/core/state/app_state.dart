@@ -751,6 +751,65 @@ class AppState extends ChangeNotifier {
   RolePersona? _customPersona;
   RolePersona get currentPersona => _customPersona ?? personas[_currentRole]!;
 
+  List<String> _assignedRoleNames = const [];
+  List<String> get assignedRoles => List.unmodifiable(_assignedRoleNames);
+  bool get hasMultipleRoles => _assignedRoleNames.length > 1;
+
+  static String formatRoleLabel(String raw) => _formatRoleTitle(raw);
+
+  void switchActiveRole(String roleName) {
+    final normalized = roleName.trim();
+    if (normalized.isEmpty) return;
+    final lower = normalized.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
+    UserRole mapped = UserRole.employeeRequester;
+    if (['executiveowner', 'directorofoperations', 'groupbarmanager', 'managingdirector'].contains(lower)) {
+      mapped = UserRole.managingDirector;
+    } else {
+      mapped = UserRole.values.firstWhere(
+        (r) => r.name.toLowerCase() == lower,
+        orElse: () => _currentRole,
+      );
+    }
+    _currentRole = mapped;
+    final prev = currentPersona;
+    final nextModules = personas[mapped]?.authorizedModules ?? prev.authorizedModules;
+    _customPersona = RolePersona(
+      role: mapped,
+      title: _formatRoleTitle(normalized),
+      name: prev.name,
+      initials: prev.initials,
+      email: prev.email,
+      department: prev.department,
+      authorizedModules: nextModules,
+      accountStatus: prev.accountStatus,
+      scope: prev.scope,
+      businessUnitId: prev.businessUnitId,
+      additionalBusinessUnitIds: prev.additionalBusinessUnitIds,
+      businessUnitName: prev.businessUnitName,
+      officeLocation: prev.officeLocation,
+    );
+    if (nextModules.contains(AppModule.barInventory) &&
+        const [
+          UserRole.mainStoreManager,
+          UserRole.barCashier,
+          UserRole.frontBarBartender,
+          UserRole.kitchenChef,
+          UserRole.waiterFloorStaff,
+        ].contains(mapped)) {
+      _activeModule = AppModule.barInventory;
+      _subScreenIndex = mapped == UserRole.mainStoreManager
+          ? 3
+          : mapped == UserRole.barCashier
+              ? 1
+              : const [UserRole.frontBarBartender, UserRole.kitchenChef].contains(mapped)
+                  ? 2
+                  : 0;
+    } else if (!nextModules.contains(_activeModule)) {
+      _activeModule = nextModules.isNotEmpty ? nextModules.first : AppModule.systemHub;
+    }
+    notifyListeners();
+  }
+
   bool hasCapability(UserCapability cap) => currentPersona.hasCapability(cap);
 
   void loginWithUserData(Map<String, dynamic> userData) {
@@ -805,6 +864,23 @@ class AppState extends ChangeNotifier {
     // Set custom persona for this authenticated session
     _currentRole = mappedRole;
     final rawRoleTitle = (userData['roleTitle'] ?? userData['role'] ?? mappedRole.name).toString();
+    final roleSet = <String>{};
+    final primaryRoleStr = (userData['roleName'] ?? userData['role'] ?? mappedRole.name).toString().trim();
+    if (primaryRoleStr.isNotEmpty && int.tryParse(primaryRoleStr) == null) {
+      roleSet.add(primaryRoleStr);
+    } else {
+      roleSet.add(mappedRole.name);
+    }
+    for (final key in const ['allRoles', 'secondaryRoles']) {
+      final list = userData[key];
+      if (list is List) {
+        for (final r in list) {
+          final s = r.toString().trim();
+          if (s.isNotEmpty) roleSet.add(s);
+        }
+      }
+    }
+    _assignedRoleNames = roleSet.toList();
     final extraBuIds = (userData['additionalBusinessUnitIds'] is List)
         ? (userData['additionalBusinessUnitIds'] as List)
             .map((e) => e.toString())

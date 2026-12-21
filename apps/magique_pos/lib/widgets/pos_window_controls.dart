@@ -35,16 +35,37 @@ class PosMinimizeButton extends StatelessWidget {
     if (!forceVisible && !PosWindowControls.isSupported) {
       return const SizedBox.shrink();
     }
-    return IconButton(
-      tooltip: isSwahili ? 'Punguza Dirisha (Minimize)' : 'Minimize Window',
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-      icon: Icon(
-        Icons.minimize_rounded,
-        size: 20,
-        color: iconColor,
+    return Tooltip(
+      message: isSwahili ? 'Punguza Dirisha (Minimize)' : 'Minimize Window',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: PosWindowControls.minimize,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            color: (iconColor ?? Colors.white).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: (iconColor ?? Colors.white).withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.remove_rounded, size: 17, color: iconColor ?? Colors.white),
+              const SizedBox(width: 4),
+              Text(
+                isSwahili ? 'Punguza' : 'Min',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: iconColor ?? Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      onPressed: PosWindowControls.minimize,
     );
   }
 }

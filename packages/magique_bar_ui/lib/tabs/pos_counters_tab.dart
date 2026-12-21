@@ -208,6 +208,13 @@ class _PosCountersTabState extends State<PosCountersTab> {
     if (saleMode == 'SingleTot' || saleMode == 'DoubleTot') {
       return product.allowTotSale && product.totsPerBottle > 0;
     }
+    if (!widget.snapshot.stockOverrideActive && product.counterSealedUnits <= 0) {
+      widget.onNotify(
+        widget.isSwahili ? '${product.name}: Hakuna stock ya kutosha' : '${product.name}: Out of stock',
+        isError: true,
+      );
+      return false;
+    }
     return true;
   }
 
@@ -400,10 +407,15 @@ class _PosCountersTabState extends State<PosCountersTab> {
       }
     }
 
+    final overrideOn = widget.snapshot.stockOverrideActive;
     final products = widget.snapshot.products.where((p) {
       if (p.isStockMaterial) return false;
-      // Keep sold-out items out of the selling catalog entirely. The stock
-      // guard below still protects the cart if stock changes after loading.
+      // Keep sold-out items out of the selling catalog unless an emergency override is active.
+      if (!overrideOn && !p.isPortion && p.counterSealedUnits <= 0 &&
+          !(p.allowTotSale && p.totsPerBottle > 0) &&
+          _inCartQuantityFor(p.id) <= 0) {
+        return false;
+      }
       if (_selectedCategory != null && _selectedCategory != 'All' && p.category != _selectedCategory) {
         return false;
       }
@@ -611,7 +623,7 @@ class _PosCountersTabState extends State<PosCountersTab> {
                 itemCount: products.length,
                 itemBuilder: (ctx, i) => PosProductTile(
                   product: products[i],
-                  emergencyEnabled: true,
+                  emergencyEnabled: widget.snapshot.stockOverrideActive,
                   darkMode: widget.darkMode,
                   isSwahili: sw,
                   inCartQuantity: _inCartQuantityFor(products[i].id),

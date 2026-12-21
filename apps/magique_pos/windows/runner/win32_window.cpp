@@ -197,6 +197,32 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_GETMINMAXINFO: {
+      MONITORINFO monitor = {sizeof(MONITORINFO)};
+      if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+        const RECT& work = monitor.rcWork;
+        info->ptMaxPosition.x = work.left;
+        info->ptMaxPosition.y = work.top;
+        info->ptMaxSize.x = work.right - work.left;
+        info->ptMaxSize.y = work.bottom - work.top;
+        info->ptMaxTrackSize.x = work.right - work.left;
+        info->ptMaxTrackSize.y = work.bottom - work.top;
+      }
+      return 0;
+    }
+
+    case WM_DISPLAYCHANGE: {
+      MONITORINFO monitor = {sizeof(MONITORINFO)};
+      if (GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        const RECT& work = monitor.rcWork;
+        SetWindowPos(hwnd, nullptr, work.left, work.top,
+                     work.right - work.left, work.bottom - work.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+      }
+      return 0;
+    }
+
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;

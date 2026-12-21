@@ -5,8 +5,6 @@ import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/state/app_state.dart';
 import 'package:magique_ui/core/theme/app_theme.dart';
 import 'package:magique_ui/shared/widgets/common_widgets.dart';
-import 'package:magique_ui/shared/widgets/workstation_terminal_dialog.dart';
-import '../../shared/widgets/mobile_downloads_dialog.dart';
 
 /// Portal sign-in screen: strictly Employee Code + 4-digit PIN (no email/password or SSO).
 class LoginScreen extends StatefulWidget {
@@ -327,6 +325,13 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  void _onPortalPinChanged(String value) {
+    if (_errorMessage != null) setState(() => _errorMessage = null);
+    if (value.length == 4 && _codeController.text.trim().isNotEmpty && !_isLoading) {
+      _handleCodePinLogin();
+    }
+  }
+
   Widget _buildCodePinForm(AppStrings s) {
     final sw = widget.state.isSwahili;
     return Column(
@@ -334,35 +339,30 @@ class _LoginScreenState extends State<LoginScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          sw ? 'INGIA KWA NAMBA NA PIN' : 'CODE & PIN SIGN-IN',
+          sw ? 'INGIA KWA NAMBA NA PIN' : 'NUMBER & PIN LOGIN',
           style: const TextStyle(color: AppColors.primaryBlue, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           s.loginTitle,
           style: const TextStyle(color: AppColors.textPrimary, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.6),
         ),
-        const SizedBox(height: 6),
-        Text(
-          sw
-              ? 'Tumia Namba yako ya Mfanyakazi na PIN ya tarakimu 4 pekee.'
-              : 'Sign in using your Employee Code and 4-digit PIN only.',
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
-        ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
 
-        // Employee Code field
+        // Employee Number / Code field (digits auto-normalize e.g. 1001 -> EMP-1001)
         Text(
-          sw ? 'Namba ya Mfanyakazi' : 'Employee Code',
+          sw ? 'Namba ya Mfanyakazi' : 'Employee Number / Code',
           style: const TextStyle(color: AppColors.textPrimary, fontSize: 12.5, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         TextField(
           controller: _codeController,
+          autofocus: true,
           textCapitalization: TextCapitalization.characters,
           enabled: !_isLoading,
+          textInputAction: TextInputAction.next,
           decoration: InputDecoration(
-            hintText: sw ? 'mf. EMP-1001 au OWNER-001' : 'e.g. EMP-1001 or OWNER-001',
+            hintText: sw ? 'mf. 1001 au OWNER-001' : 'e.g. 1001 or OWNER-001',
             prefixIcon: const Icon(Icons.badge_outlined, size: 19, color: AppColors.textMuted),
             filled: true,
             fillColor: AppColors.subtleSurface,
@@ -375,9 +375,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
         const SizedBox(height: 16),
 
-        // 4-Digit PIN field
+        // 4-Digit PIN field (auto-submits immediately on 4th digit)
         Text(
-          sw ? 'PIN ya Tarakimu 4' : '4-Digit PIN',
+          sw ? 'PIN (tarakimu 4)' : '4-Digit PIN',
           style: const TextStyle(color: AppColors.textPrimary, fontSize: 12.5, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
@@ -387,8 +387,9 @@ class _LoginScreenState extends State<LoginScreen> {
           enabled: !_isLoading,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+          onChanged: _onPortalPinChanged,
           onSubmitted: (_) => _handleCodePinLogin(),
-          style: const TextStyle(fontSize: 18, letterSpacing: 8, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 20, letterSpacing: 10, fontWeight: FontWeight.w800),
           decoration: InputDecoration(
             hintText: '••••',
             hintStyle: const TextStyle(letterSpacing: 6),
@@ -443,38 +444,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Icon(Icons.login_rounded, size: 19),
             label: Text(
-              sw ? 'Ingia Portal' : 'Sign In to Portal',
+              sw ? 'Ingia' : 'Sign In',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        OutlinedButton.icon(
-          onPressed: _isLoading ? null : () => WorkstationTerminalDialog.show(context: context, state: widget.state),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 46),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            side: const BorderSide(color: AppColors.borderLight, width: 1.2),
-            foregroundColor: AppColors.textPrimary,
-          ),
-          icon: const Icon(Icons.dialpad_rounded, size: 18),
-          label: Text(
-            sw ? 'Fungua Kibodi ya PIN' : 'Open Touch PIN Keypad',
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        Center(
-          child: TextButton.icon(
-            onPressed: () => MobileDownloadsDialog.show(context, isSwahili: sw),
-            icon: const Icon(Icons.install_mobile_rounded, size: 17, color: AppColors.primaryBlue),
-            label: Text(
-              sw ? 'Pakua App ya POS / Simu' : 'Download POS / Mobile Apps',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
             ),
           ),
         ),

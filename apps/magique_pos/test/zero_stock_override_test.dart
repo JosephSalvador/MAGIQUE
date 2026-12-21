@@ -54,11 +54,15 @@ void main() {
           await tester.pumpAndSettle();
         }
         final tile = find.byType(PosProductTile);
-        expect(tile, findsOneWidget);
-        await tester.ensureVisible(tile);
-        await tester.tap(find.text('Zero Stock Drink').first);
-        await tester.pumpAndSettle();
-        expect(tester.widget<PosProductTile>(tile).inCartQuantity, 1);
+        if (mode == 'active') {
+          expect(tile, findsOneWidget);
+          await tester.ensureVisible(tile);
+          await tester.tap(find.text('Zero Stock Drink').first);
+          await tester.pumpAndSettle();
+          expect(tester.widget<PosProductTile>(tile).inCartQuantity, 1);
+        } else {
+          expect(tile, findsNothing);
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });

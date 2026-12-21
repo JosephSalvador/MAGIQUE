@@ -4453,4 +4453,279 @@ class ApiService {
       return false;
     }
   }
+
+  // ===========================================================================
+  // Phase 3: Cashier Desk, Prepaids, Sales Swap, Close Shift & Reports Center
+  // ===========================================================================
+  static Future<Map<String, dynamic>> applyBarOrderDiscount({
+    required String orderId,
+    double? amountTzs,
+    double? percent,
+    String? itemId,
+    required String reason,
+    required String pin,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/discount'),
+            headers: _headers(),
+            body: jsonEncode({
+              if (amountTzs != null) 'amountTzs': amountTzs,
+              if (percent != null) 'percent': percent,
+              if (itemId != null) 'itemId': itemId,
+              'reason': reason.trim(),
+              'pin': pin.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not apply discount.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error applying discount.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> receiveSignedBarBill({
+    required String businessUnitId,
+    required String orderId,
+    required double amountTzs,
+    required String paymentMethod,
+    String? referenceCode,
+    required String pin,
+    String? requestId,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/controls/$businessUnitId/signed-bills/$orderId/receive'),
+            headers: _headers(),
+            body: jsonEncode({
+              'amountTzs': amountTzs,
+              'paymentMethod': paymentMethod,
+              if (referenceCode != null && referenceCode.trim().isNotEmpty) 'referenceCode': referenceCode.trim(),
+              'pin': pin.trim(),
+              if (requestId != null) 'requestId': requestId,
+            }),
+          )
+          .timeout(const Duration(seconds: 20)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not settle signed bill.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error settling signed bill.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> getBarPrepaids(String businessUnitId) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/bar/prepaids/$businessUnitId'), headers: _headers())
+          .timeout(const Duration(seconds: 15)));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+      return {'error': _extractError(res, 'Could not load prepaid accounts.')};
+    } catch (_) {
+      return {'error': 'Network error loading prepaids.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> createBarPrepaidCustomer({
+    required String businessUnitId,
+    required String fullName,
+    String? phoneNumber,
+    double initialDepositTzs = 0,
+    String paymentMethod = 'Cash',
+    String? memo,
+    String? pin,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/prepaids/$businessUnitId/customer'),
+            headers: _headers(),
+            body: jsonEncode({
+              'fullName': fullName.trim(),
+              if (phoneNumber != null && phoneNumber.trim().isNotEmpty) 'phoneNumber': phoneNumber.trim(),
+              'initialDepositTzs': initialDepositTzs,
+              'paymentMethod': paymentMethod,
+              if (memo != null && memo.trim().isNotEmpty) 'memo': memo.trim(),
+              if (pin != null && pin.trim().isNotEmpty) 'pin': pin.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not create prepaid customer.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error creating prepaid customer.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> postBarPrepaidTransaction({
+    required String businessUnitId,
+    required String accountId,
+    required String type,
+    required double amountTzs,
+    required String paymentMethod,
+    String? memo,
+    String? orderId,
+    required String pin,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/prepaids/$businessUnitId/transaction'),
+            headers: _headers(),
+            body: jsonEncode({
+              'accountId': accountId,
+              'type': type,
+              'amountTzs': amountTzs,
+              'paymentMethod': paymentMethod,
+              if (memo != null && memo.trim().isNotEmpty) 'memo': memo.trim(),
+              if (orderId != null) 'orderId': orderId,
+              'pin': pin.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 15)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Prepaid transaction failed.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error posting prepaid transaction.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> getSalesSwapCandidates({
+    required String businessUnitId,
+    String? stationId,
+    DateTime? fromUtc,
+    DateTime? toUtc,
+    String? fromProductId,
+  }) async {
+    try {
+      final q = <String, String>{
+        'businessUnitId': businessUnitId,
+        if (stationId != null && stationId.isNotEmpty) 'stationId': stationId,
+        if (fromUtc != null) 'fromUtc': fromUtc.toUtc().toIso8601String(),
+        if (toUtc != null) 'toUtc': toUtc.toUtc().toIso8601String(),
+        if (fromProductId != null && fromProductId.isNotEmpty) 'fromProductId': fromProductId,
+      };
+      final uri = Uri.parse('$baseUrl/api/v1/bar/stock-sheet/sales-swap-candidates').replace(queryParameters: q);
+      final res = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 20)));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+      return {'error': _extractError(res, 'Could not load sales for swap.')};
+    } catch (_) {
+      return {'error': 'Network error loading sales swap candidates.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> executeSalesSwap({
+    required String businessUnitId,
+    String? stationId,
+    required List<String> orderItemIds,
+    required String fromProductId,
+    required String toProductId,
+    required String reason,
+    required String pin,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/stock-sheet/sales-swap'),
+            headers: _headers(),
+            body: jsonEncode({
+              'businessUnitId': businessUnitId,
+              if (stationId != null && stationId.isNotEmpty) 'stationId': stationId,
+              'orderItemIds': orderItemIds,
+              'fromProductId': fromProductId,
+              'toProductId': toProductId,
+              'reason': reason.trim(),
+              'pin': pin.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 25)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Sales swap failed.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error executing sales swap.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> getCashierShiftReconciliation({
+    required String businessUnitId,
+    DateTime? fromUtc,
+    DateTime? toUtc,
+  }) async {
+    try {
+      final q = <String, String>{
+        if (fromUtc != null) 'fromUtc': fromUtc.toUtc().toIso8601String(),
+        if (toUtc != null) 'toUtc': toUtc.toUtc().toIso8601String(),
+      };
+      final uri = Uri.parse('$baseUrl/api/v1/bar/controls/$businessUnitId/shift-reconciliation').replace(queryParameters: q.isEmpty ? null : q);
+      final res = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 15)));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+      return {'error': _extractError(res, 'Could not load shift reconciliation.')};
+    } catch (_) {
+      return {'error': 'Network error loading shift reconciliation.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> closeCashierShift({
+    required String businessUnitId,
+    required double physicalCashTzs,
+    required double cashExpensesTzs,
+    String? notes,
+    required String pin,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/bar/controls/$businessUnitId/close-cashier-shift'),
+            headers: _headers(),
+            body: jsonEncode({
+              'physicalCashTzs': physicalCashTzs,
+              'cashExpensesTzs': cashExpensesTzs,
+              if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+              'pin': pin.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 20)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not close shift.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error closing shift.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> getBarReportsCenter({
+    required String businessUnitId,
+    DateTime? fromUtc,
+    DateTime? toUtc,
+    String? stationId,
+  }) async {
+    try {
+      final q = <String, String>{
+        if (fromUtc != null) 'fromUtc': fromUtc.toUtc().toIso8601String(),
+        if (toUtc != null) 'toUtc': toUtc.toUtc().toIso8601String(),
+        if (stationId != null && stationId.isNotEmpty) 'stationId': stationId,
+      };
+      final uri = Uri.parse('$baseUrl/api/v1/bar/reports-center/$businessUnitId').replace(queryParameters: q.isEmpty ? null : q);
+      final res = await _authenticatedRequest(() => http.get(uri, headers: _headers()).timeout(const Duration(seconds: 25)));
+      if (res.statusCode == 200) return jsonDecode(res.body) as Map<String, dynamic>;
+      return {'error': _extractError(res, 'Could not load reports center.')};
+    } catch (_) {
+      return {'error': 'Network error loading reports center.'};
+    }
+  }
 }

@@ -109,8 +109,8 @@ class EscPosReceiptService {
         ? businessUnit.vrnNumber!.trim()
         : '40012345';
 
-    addLine(companyTitle, align: cmdAlignCenter, bold: true, size: cmdTextDoubleSize);
-    addLine(companySubtitle, align: cmdAlignCenter, bold: true);
+    addLine(companyTitle, align: cmdAlignCenter, bold: true, size: cmdTextNormal);
+    addLine(companySubtitle, align: cmdAlignCenter, bold: false);
     addLine(locationLine, align: cmdAlignCenter);
     addLine('TIN: $tinValue | VRN: $vrnValue', align: cmdAlignCenter);
     addDivider(char: '=');
@@ -122,7 +122,7 @@ class EscPosReceiptService {
             ? (isSwahili ? 'INVOISI YA MAKADIRIO (PROFORMA)' : 'PROFORMA INVOICE')
             : (isSwahili ? 'RISITI YA MALIPO' : 'PAYMENT RECEIPT'));
 
-    addLine(docTitle, align: cmdAlignCenter, bold: true, size: cmdTextDoubleHeight);
+    addLine(docTitle, align: cmdAlignCenter, bold: true, size: cmdTextNormal);
     addDivider();
 
     // 4. Meta Details
@@ -244,15 +244,15 @@ class EscPosReceiptService {
     bytes.addAll(cmdInit);
 
     // Header
-    addLine('MAGIQUE ASSET LOGISTICS', align: cmdAlignCenter, bold: true, size: cmdTextDoubleSize);
-    addLine('EQUIPMENT DISPATCH & RETURN VOUCHER', align: cmdAlignCenter, bold: true);
+    addLine('MAGIQUE ASSET LOGISTICS', align: cmdAlignCenter, bold: true, size: cmdTextNormal);
+    addLine('EQUIPMENT DISPATCH & RETURN VOUCHER', align: cmdAlignCenter, bold: false);
     addDivider(char: '=');
 
     final title = actionType.toUpperCase() == 'DISPATCH'
         ? (isSwahili ? 'HATI YA KUTOA KIFAA (OUTBOUND)' : 'OUTBOUND GATE PASS')
         : (isSwahili ? 'HATI YA KURUDISHA KIFAA (INBOUND)' : 'INBOUND RETURN SLIP');
 
-    addLine(title, align: cmdAlignCenter, bold: true, size: cmdTextDoubleHeight);
+    addLine(title, align: cmdAlignCenter, bold: true, size: cmdTextNormal);
     addDivider();
 
     final now = DateTime.now().toString().split('.')[0];
@@ -318,7 +318,7 @@ class EscPosReceiptService {
     bytes.addAll(cmdInit);
     bytes.addAll(cmdAlignCenter);
     bytes.addAll(cmdBoldOn);
-    bytes.addAll(cmdTextDoubleHeight);
+    bytes.addAll(cmdTextNormal);
     bytes.addAll(utf8.encode('${companyName.trim().isEmpty ? "MAGIQUE GROUP" : companyName.trim().toUpperCase()}\n'));
     bytes.addAll(cmdTextNormal);
     bytes.addAll(utf8.encode('HARDWARE DIAGNOSTIC RECEIPT\n'));
