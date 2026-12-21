@@ -754,8 +754,13 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> OpenShift([FromBody] OpenShiftRequest request)
     {
+        var database = (DbContext)_db;
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_stations WHERE \"Id\" = {request.BarStationId} FOR UPDATE");
         var result = await _mediator.Send(new OpenBarShiftCommand(
             request.BarStationId, request.OpeningCashFloatTzs, request.Lines, request.Notes, request.Pin, GetCurrentUserId()));
+        await transaction.CommitAsync();
         return CanReviewStock() ? Ok(result) : Ok(new { success = true, submitted = true });
     }
 
@@ -764,8 +769,13 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteShiftHandover([FromBody] CompleteShiftHandoverRequest request)
     {
+        var database = (DbContext)_db;
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_stations WHERE \"Id\" = {request.BarStationId} FOR UPDATE");
         var result = await _mediator.Send(new CompleteBlindShiftHandoverCommand(
             request.BarStationId, request.Lines, request.IncomingStaffName, request.Pin, request.Notes, GetCurrentUserId()));
+        await transaction.CommitAsync();
         return CanReviewStock() ? Ok(result) : Ok(new { success = true, submitted = true });
     }
 

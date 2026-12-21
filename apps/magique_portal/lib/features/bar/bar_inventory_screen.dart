@@ -113,6 +113,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
 
   int _resolveAuthorizedScreen(int requested) {
     final role = widget.state.currentRole;
+    if (role == UserRole.mainStoreManager) return requested == 4 ? 4 : 3;
     if (_isManagerOrStore) {
       if ((requested == 5 || requested == 6) && !_canAuditOrReport) return 3;
       return requested.clamp(0, 8);

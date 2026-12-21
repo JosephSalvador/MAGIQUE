@@ -65,7 +65,7 @@ public class ApiAuditMiddleware
             await auditService.LogAsync(
                 action: action,
                 category: category,
-                resource: path,
+                resource: path.Length > 64 ? path[..64] : path,
                 resourceId: context.TraceIdentifier,
                 actorUserId: actorId,
                 actorEmployeeCode: actorCode,
@@ -74,7 +74,8 @@ public class ApiAuditMiddleware
                 businessUnitName: null,
                 isSuccess: isSuccess,
                 failureReason: isSuccess ? null : $"HTTP {statusCode}",
-                metadataJson: $"{{\"Method\":\"{method}\",\"StatusCode\":{statusCode},\"DurationMs\":{sw.ElapsedMilliseconds},\"TraceId\":\"{context.TraceIdentifier}\"}}");
+                metadataJson: System.Text.Json.JsonSerializer.Serialize(new { Method = method, Path = path,
+                    StatusCode = statusCode, DurationMs = sw.ElapsedMilliseconds, TraceId = context.TraceIdentifier }));
         }
         catch
         {

@@ -134,6 +134,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                 Expanded(child: categories)
               ]);
       }));
+  num saleStock(BarCatalogItem p) => p.isPortion ? (p.availablePortions ?? 0) : p.counterSealedUnits;
   Widget overview() {
     final visible = products
         .where((p) =>
@@ -146,10 +147,10 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
             t('Jumla ya Bidhaa', 'Total Products'), '${products.length}',
             icon: Icons.inventory_2_outlined, color: ReferencePos.blue),
         ReferencePos.metric(t('Zinazokaribia Kuisha', 'Running Low'),
-            '${products.where((p) => p.needsRestock && p.counterSealedUnits > 0).length}',
+            '${products.where((p) => p.needsRestock && saleStock(p) > 0).length}',
             icon: Icons.warning_amber, color: ReferencePos.amber),
         ReferencePos.metric(t('Zilizoisha (0)', 'Out of Stock'),
-            '${products.where((p) => p.counterSealedUnits <= 0).length}',
+            '${products.where((p) => saleStock(p) <= 0).length}',
             icon: Icons.block, color: ReferencePos.red),
         ReferencePos.metric(
             t('Thamani ya Stoo (TZS)', 'Stock Value (TZS)'),
@@ -178,7 +179,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                   p.unitType,
                   p.mainStoreFormatted,
                   p.counterStockFormatted,
-                  p.counterSealedUnits <= 0
+                  saleStock(p) <= 0
                       ? t('Imeisha', 'Sold out')
                       : t('Sawa', 'Available')
                 ],
@@ -210,12 +211,12 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                   id: 'status',
                   label: t('HALI / UDHIBITI', 'STATUS'),
                   cellBuilder: (_, p) => ReferencePos.badge(
-                      p.counterSealedUnits <= 0
+                      saleStock(p) <= 0
                           ? t('Imeisha', 'Sold out')
                           : p.needsRestock
                               ? t('Chini', 'Low')
                               : t('Sawa', 'Available'),
-                      p.counterSealedUnits <= 0
+                      saleStock(p) <= 0
                           ? ReferencePos.red
                           : p.needsRestock
                               ? ReferencePos.amber

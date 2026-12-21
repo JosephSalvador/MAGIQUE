@@ -79,7 +79,7 @@ class AppSidebar extends StatelessWidget {
         persona.role == UserRole.inventoryAuditor ||
         persona.role == UserRole.managingDirector;
     final canConductBarAudit = canSuperviseBar;
-    final canViewBarOrders = isBarManagerOrStore ||
+    final canViewBarOrders = isBarVenueManager ||
         persona.role == UserRole.barSupervisor ||
         persona.role == UserRole.waiterFloorStaff ||
         persona.role == UserRole.frontBarBartender;

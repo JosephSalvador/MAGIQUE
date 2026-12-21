@@ -2611,7 +2611,7 @@ public class CompleteBlindShiftHandoverCommandHandler : IRequestHandler<Complete
                 totalShortageRetail += Math.Abs(varianceRetail);
             }
 
-            shift.CountLines.Add(new BarShiftCountLine
+            var countLine = new BarShiftCountLine
             {
                 BarShiftId = shift.Id,
                 BarProductId = product.Id,
@@ -2627,7 +2627,9 @@ public class CompleteBlindShiftHandoverCommandHandler : IRequestHandler<Complete
                 WithinTolerance = withinTolerance,
                 VarianceCostTzs = varianceCost,
                 VarianceRetailTzs = varianceRetail
-            });
+            };
+            shift.CountLines.Add(countLine);
+            _db.BarShiftCountLines.Add(countLine);
 
             // Reconcile station stock to incoming custodian's verified physical count
             bal.SealedUnits = Math.Max(0, line.CountedSealedUnits);

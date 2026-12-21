@@ -298,6 +298,25 @@ public class MultiCounterBarHospitalityTests
     }
 
     [Fact]
+    public async Task ActiveShiftClosingPersistsReplacementPhysicalCountLines()
+    {
+        using var db = CreateDb();
+        var (_, manager, station, _, _, _, _, _, product, _, _, _) = await SeedLoungeAsync(db);
+        var opening = await new OpenBarShiftCommandHandler(db, CreateAudit(db)).Handle(
+            new OpenBarShiftCommand(station.Id, 50000m, [new(product.Id, 48)], null, null, manager.Id), CancellationToken.None);
+        db.ChangeTracker.Clear();
+        var closing = await new CompleteBlindShiftHandoverCommandHandler(db, CreateAudit(db)).Handle(
+            new CompleteBlindShiftHandoverCommand(station.Id, [new(product.Id, 47, 0, "None", null, null)],
+                "Next counter", null, null, manager.Id), CancellationToken.None);
+        Assert.Equal(opening.Id, closing.Id);
+        Assert.Equal("ClosedWithVariance", closing.Status);
+        db.ChangeTracker.Clear();
+        var saved = await db.BarShiftCountLines.SingleAsync(l => l.BarShiftId == opening.Id);
+        Assert.Equal(47, saved.CountedSealedUnits);
+        Assert.Equal(-1m, saved.VarianceUnits);
+    }
+
+    [Fact]
     public async Task BlindShiftHandover_SupportsGramScale_AppliesPourTolerance_AndFlagsRealShortage()
     {
         using var db = CreateDb();

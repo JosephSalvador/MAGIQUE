@@ -843,6 +843,14 @@ class AppState extends ChangeNotifier {
         (userData['mustChangePassword'] == true);
 
     // If active module is not in authorized list, select first available
+    if (ApiService.hasActiveSession && _customPersona!.authorizedModules.contains(AppModule.barInventory) &&
+        const [UserRole.mainStoreManager, UserRole.barCashier, UserRole.frontBarBartender,
+          UserRole.kitchenChef, UserRole.waiterFloorStaff].contains(mappedRole)) {
+      _activeModule = AppModule.barInventory;
+      _subScreenIndex = mappedRole == UserRole.mainStoreManager ? 3 :
+          mappedRole == UserRole.barCashier ? 1 :
+          const [UserRole.frontBarBartender, UserRole.kitchenChef].contains(mappedRole) ? 2 : 0;
+    }
     if (!_customPersona!.authorizedModules.contains(_activeModule)) {
       _activeModule = _customPersona!.authorizedModules.isNotEmpty
           ? _customPersona!.authorizedModules.first
