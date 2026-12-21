@@ -208,6 +208,8 @@ class _PosCountersTabState extends State<PosCountersTab> {
     final requested = _inCartQuantityFor(productId) + additionalQuantity;
     if (saleMode == 'SingleTot' || saleMode == 'DoubleTot') {
       if (!product.allowTotSale || product.totsPerBottle <= 0) return false;
+      if (widget.snapshot.stockOverrideUntilUtc
+              ?.isAfter(DateTime.now().toUtc()) ?? false) return true;
       final availableTots = product.counterSealedUnits * product.totsPerBottle +
           (product.counterOpenFraction * product.totsPerBottle).floor();
       final requestedTots = _cart.values
@@ -218,7 +220,9 @@ class _PosCountersTabState extends State<PosCountersTab> {
           additionalQuantity * (saleMode == 'DoubleTot' ? 2 : 1);
       return requestedTots <= availableTots;
     }
-    return requested <= product.counterSealedUnits;
+    return (widget.snapshot.stockOverrideUntilUtc
+                ?.isAfter(DateTime.now().toUtc()) ?? false) ||
+        requested <= product.counterSealedUnits;
   }
 
   bool _cartExceedsStock() {

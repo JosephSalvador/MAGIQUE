@@ -437,6 +437,8 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
                     .fold<int>(0, (sum, item) => sum + item.quantity);
                 return PosProductTile(
                   product: product,
+                  emergencyEnabled: widget.snapshot.stockOverrideUntilUtc
+                          ?.isAfter(DateTime.now().toUtc()) ?? false,
                   largeArtwork: false,
                   inCartQuantity: quantity,
                   isSwahili: sw,
