@@ -1274,21 +1274,24 @@ class AppState extends ChangeNotifier {
       );
     }
     onProgress?.call(0.15);
+    if (managerPin != null && managerPin.isNotEmpty) {
+      final till = BarOfflineTill.instance;
+      till.floorCode = _posTerminalCode;
+      till.floorUnit = unit;
+      onProgress?.call(0.35);
+      final prepared = await till.prepareOffline(unit, managerPin);
+      onProgress?.call(0.9);
+      final roster = (prepared['roster'] as List).cast<Map<String, dynamic>>();
+      await cachePreparedPosStaff(roster);
+      onProgress?.call(1);
+      return roster.length;
+    }
     final users = await ApiService.fetchUsers();
     if (users == null) return null;
     onProgress?.call(0.35);
     _applyLiveUsers(users);
     await LocalFirstStorageService.saveList(LocalFirstStorageService.keyEmployees, users);
     notifyListeners();
-    if (managerPin != null && managerPin.isNotEmpty) {
-      final till = BarOfflineTill.instance;
-      till.floorCode = _posTerminalCode;
-      till.floorUnit = unit;
-      onProgress?.call(0.5);
-      final prepared = await till.prepareOffline(unit, managerPin);
-      onProgress?.call(0.9);
-      await cachePreparedPosStaff((prepared['roster'] as List).cast<Map<String, dynamic>>());
-    }
     onProgress?.call(1);
     return users.length;
   }
