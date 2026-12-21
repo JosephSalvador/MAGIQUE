@@ -33,6 +33,7 @@ class BarOfflineTill {
   static final instance = BarOfflineTill();
   bool localMode = false;
   bool floorBusy = false;
+  String? floorEditingTableId;
   String? waiterName;
   final Map<String, Map<String, dynamic>> _floorWorkspaces = {};
   Map<String, dynamic>? instantWorkspace(String unit) {
@@ -478,6 +479,7 @@ class BarOfflineTill {
 
   Future<void> refreshPrepared({bool force = false}) async {
     if (kIsWeb || (!force && DateTime.now().difference(_lastRefresh) < _refreshDelay)) return;
+    if ((floorBusy && floorEditingTableId == null) || (await entries()).any((e) => !e.acknowledged)) return;
     _lastRefresh = DateTime.now();
     _refreshDelay = const Duration(seconds: 30);
     var success = true;
@@ -505,22 +507,71 @@ class BarOfflineTill {
       }
       final workspace = response['workspace'];
       if (response['profiles'] is! List || workspace is! Map) { success = false; continue; }
-      await _saveProfiles(unit, Map<String, dynamic>.from(workspace), response);
+      final safeWorkspace = _protectEditingTable(unit, Map<String, dynamic>.from(workspace));
+      await _saveProfiles(unit, safeWorkspace, response);
+      await _releasePreparedFloor(unit, safeWorkspace, verifierKey);
     }
-    if (success) _refreshDelay = const Duration(minutes: 5);
+    if (success) _refreshDelay = const Duration(seconds: 20);
   }
   DateTime _lastRefresh = DateTime.fromMillisecondsSinceEpoch(0);
   Duration _refreshDelay = Duration.zero;
+  final Set<String> _boundFloors = {};
+
+  Map<String,dynamic> _protectEditingTable(String unit, Map<String,dynamic> workspace) {
+    final id = floorBusy && floorUnit == unit ? floorEditingTableId : null;
+    final plan = workspace['tablePlan'];
+    if (id == null || plan is! Map || plan['pending'] is! Map) return workspace;
+    final previous = _floorWorkspaces[unit];
+    final oldTable = BarLocalWorkspace.rows(previous?['zones']).expand((z) => BarLocalWorkspace.rows(z['tables']))
+        .where((t) => t['id'] == id).firstOrNull;
+    return {...workspace, 'tablePlan': {...plan, 'pending': {...plan['pending'] as Map}..remove(id)},
+      if (oldTable != null) 'zones': [for(final zone in BarLocalWorkspace.rows(workspace['zones']))
+        {...zone, 'tables':[for(final t in BarLocalWorkspace.rows(zone['tables'])) t['id']==id?oldTable:t]}]};
+  }
+
+  Future<void> _bindPreparedFloor(String unit) async {
+    if (kIsWeb || floorCode == null || floorUnit != unit || !ApiService.hasActiveSession) return;
+    final binding = '$unit/$floorCode';
+    if (_boundFloors.contains(binding)) return;
+    final verifier = await storage.read(key: 'bar_pin_verifier_key');
+    if (verifier == null || await storage.read(key: 'bar_prepared_unit_$unit') == null) return;
+    final result = await ApiService.barOfflinePost('floor/$unit/bind-device', {
+      'deviceId': await deviceId(), 'verifierKey': verifier, 'terminalCode': floorCode,
+    });
+    if (result['success'] == true) _boundFloors.add(binding);
+  }
+
+  Future<void> _releasePreparedFloor(String unit, Map<String,dynamic> workspace, String verifier) async {
+    final device = await deviceId();
+    await _serial(() async {
+      if ((floorBusy && floorEditingTableId == null) || floorUnit != unit || floorCode == null ||
+          (await entries()).any((e) => !e.acknowledged && e.payload['unit'] == unit)) return;
+      final plan = workspace['tablePlan'];
+      final owned = plan is Map && plan['assignments'] is Map ? plan['assignments'][floorCode] : null;
+      final pending = plan is Map ? plan['pending'] : null;
+      final releases = owned is List && pending is Map
+          ? owned.whereType<String>().where(pending.containsKey).take(10000).toList() : <String>[];
+      if (releases.isEmpty) return;
+      // _saveProfiles persisted the pending plan, so these free tables are already hidden locally.
+      final next = await ApiService.barOfflinePost('floor/$unit/device-release', {
+        'deviceId': device, 'verifierKey': verifier,
+        'revision': plan['revision'], 'tableIds': releases,
+      });
+      if (next['assignments'] is Map) await refreshCatalogs(unit, _protectEditingTable(unit, {...workspace, 'tablePlan': next}));
+    });
+  }
 
   /// Refresh only tills already enrolled for this business unit.
   Future<Map<String,dynamic>> acceptFloor(String unit, Map<String,dynamic> workspace) async {
     await journal();
+    await _bindPreparedFloor(unit);
     return _serial(() async {
       // Preserve a table being edited and any unsynchronized sale on this device.
-      if (floorBusy || (await entries()).any((e) => !e.acknowledged)) {
+      if ((floorBusy && floorEditingTableId == null) || (await entries()).any((e) => !e.acknowledged && e.payload['unit'] == unit)) {
         final old = _floorWorkspaces[unit];
         return terminalFloor(old ?? workspace, floorCode, DateTime.now().toUtc(), waiterName);
       }
+      workspace = _protectEditingTable(unit, workspace);
       await refreshCatalogs(unit, workspace);
       final plan = workspace['tablePlan'];
       final owned = plan is Map && plan['assignments'] is Map ? plan['assignments'][floorCode] : null;
@@ -531,7 +582,7 @@ class BarOfflineTill {
         final next = await ApiService.releaseFloorTables(unit, floorCode!,
             (plan['revision'] as num).toInt(), releases);
         if (next != null) {
-          workspace = {...workspace, 'tablePlan': next};
+          workspace = _protectEditingTable(unit, {...workspace, 'tablePlan': next});
           await refreshCatalogs(unit, workspace);
         }
       }

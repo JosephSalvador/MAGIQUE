@@ -483,7 +483,10 @@ class _BarVisualFloorMapState extends State<BarVisualFloorMap> {
                           Text(
                             _searchQuery.isNotEmpty
                                 ? (sw ? 'Hakuna meza inayolingana na "$_searchQuery".' : 'No table matches "$_searchQuery".')
-                                : (sw ? 'Hakuna meza zilizowekwa kwenye eneo hili.' : 'No tables in this filter yet.'),
+                                : widget.snapshot.terminalPendingTableCount > 0
+                                    ? (sw ? 'Meza ${widget.snapshot.terminalPendingTableCount} zinahamishiwa POS hii. POS za awali zikisawazisha zitaonekana moja kwa moja.'
+                                        : '${widget.snapshot.terminalPendingTableCount} tables are being handed over. They appear automatically when the previous POS synchronizes.')
+                                    : (sw ? 'Hakuna meza zinazopatikana kwenye kichujio hiki.' : 'No tables in this filter yet.'),
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: mutedCol),
                           ),
                         ],

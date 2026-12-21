@@ -108,6 +108,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
   @override
   void dispose() {
     BarOfflineTill.instance.floorBusy = false;
+    BarOfflineTill.instance.floorEditingTableId = null;
     super.dispose();
   }
 
@@ -149,6 +150,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
     setState(() {
       BarOfflineTill.instance.floorBusy = true;
+      BarOfflineTill.instance.floorEditingTableId = table.id;
       _selectedTableId = table.id;
       _selectedOrderId = table.activeOrderId;
       _newTableOrder = false;
@@ -164,6 +166,7 @@ class _BarFloorAndCockpitScreenState extends State<BarFloorAndCockpitScreen> {
 
   Future<void> _backToFloorMap() async {
     BarOfflineTill.instance.floorBusy = false;
+    BarOfflineTill.instance.floorEditingTableId = null;
     final tableId = _selectedTableId;
     final hadNoOrder = _activeTableOrder == null && _cart.isEmpty;
     setState(() {

@@ -16,6 +16,11 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<Magique.Api.Security.PrivateFileStore>();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ["application/json"];
+});
 
 // 2. Add API Controllers (accept both string and numeric enum values for clean REST interoperability)
 builder.Services.AddControllers()
@@ -455,6 +460,9 @@ else
 }
 
 app.UseCors("AllowFlutterClients");
+// Large venue snapshots must fit slow POS connections. Do not compress login/token responses.
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/v1/bar"),
+    branch => branch.UseResponseCompression());
 
 app.UseRateLimiter();
 

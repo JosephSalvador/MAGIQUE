@@ -42,7 +42,7 @@ jobs:
       - name: Build Flutter Web (Release)
         working-directory: apps/magique_portal
         run: |
-          flutter build web --release --no-tree-shake-icons \
+          flutter build web --release --no-tree-shake-icons --no-web-resources-cdn \
             --dart-define=API_URL=https://api.magiquegroup.com
 
       - name: Wait for production API
@@ -61,4 +61,9 @@ jobs:
 
       - name: Verify live Flutter Web deployment
         run: |
-          echo "Connect app.magiquegroup.com in the new Pages project after the first deployment."
+          set -euo pipefail
+          agent='MagiqueProductionHealth/1.0 (+https://magiquegroup.com)'
+          curl -fsS --retry 5 --retry-delay 3 --max-time 30 -A "$agent" https://app.magiquegroup.com/ -o /tmp/magique-index.html
+          grep -q 'flutter_bootstrap.js' /tmp/magique-index.html
+          curl -fsS --retry 5 --retry-delay 3 --max-time 30 -A "$agent" https://app.magiquegroup.com/flutter_bootstrap.js -o /tmp/magique-bootstrap.js
+          test -s /tmp/magique-bootstrap.js

@@ -22,7 +22,9 @@ bool waiterOwnsTable(Map table, String? name) {
 }
 Map<String,dynamic> terminalFloor(Map<String,dynamic> workspace, String? code, DateTime now, [String? waiter]) {
   final ids = assignedTables(workspace, code, now);
-  return {...workspace,'zones': [
+  final plan = workspace['tablePlan'];
+  final pending = plan is Map ? plan['pending'] : null;
+  return {...workspace, 'terminalPendingTableCount': code != null && pending is Map ? pending.values.where((v) => v == code).length : 0, 'zones': [
     for(final zone in (workspace['zones'] as List? ?? const []))
       <String,dynamic>{...zone as Map<String,dynamic>, 'tables': [
         for(final table in (zone['tables'] as List? ?? const []))

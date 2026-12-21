@@ -120,11 +120,12 @@ class ApiService {
   static Future<Map<String, dynamic>> barOfflinePost(
     String path, Object body,
   ) async {
-    if (!RegExp(r'^offline-(grant|journal|prepare|refresh|stock)/[0-9a-fA-F-]{36}$').hasMatch(path)) {
+    if (!RegExp(r'^offline-(grant|journal|prepare|refresh|stock)/[0-9a-fA-F-]{36}$').hasMatch(path) &&
+        !RegExp(r'^floor/[0-9a-fA-F-]{36}/(bind-device|device-release)$').hasMatch(path)) {
       throw ArgumentError('Invalid offline endpoint');
     }
     try {
-      final journal = path.startsWith('offline-journal/') || path.startsWith('offline-refresh/');
+      final journal = path.startsWith('offline-journal/') || path.startsWith('offline-refresh/') || path.endsWith('/device-release');
       Future<http.Response> send() => http.post(
         Uri.parse('$baseUrl/api/v1/bar/$path'), headers: _headers(requiresAuth: !journal), body: jsonEncode(body),
       ).timeout(const Duration(seconds: 20));

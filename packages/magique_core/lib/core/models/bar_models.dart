@@ -1113,6 +1113,7 @@ class BarReportsModel {
 
 class BarWorkspaceSnapshot {
   final String? businessUnitId;
+  final int terminalPendingTableCount;
   final List<BarStationModel> stations;
   final List<VenueZoneModel> zones;
   final List<BarCatalogItem> products;
@@ -1129,6 +1130,7 @@ class BarWorkspaceSnapshot {
 
   const BarWorkspaceSnapshot({
     this.businessUnitId,
+    this.terminalPendingTableCount = 0,
     required this.stations,
     required this.zones,
     required this.products,
@@ -1146,6 +1148,7 @@ class BarWorkspaceSnapshot {
 
   factory BarWorkspaceSnapshot.fromJson(Map<String, dynamic> j) => BarWorkspaceSnapshot(
         businessUnitId: j['businessUnitId']?.toString(),
+        terminalPendingTableCount: (j['terminalPendingTableCount'] as num?)?.toInt() ?? 0,
         stockOverrideUntilUtc: DateTime.tryParse(j['stockOverrideUntilUtc']?.toString() ?? ''),
         stations: ((j['stations'] as List<dynamic>?) ?? [])
             .map((e) => BarStationModel.fromJson(e as Map<String, dynamic>))
