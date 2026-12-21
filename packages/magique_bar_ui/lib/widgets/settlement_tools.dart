@@ -136,9 +136,8 @@ class _QuickSettlementState extends State<QuickSettlement> {
     }
     final names = <String, String>{
       for (final p in widget.staff) p['id'].toString(): p['name'].toString(),
-      if (widget.staff.isEmpty)
-        for (final b in widget.bills)
-          if (b['staff'] != null) b['staff'].toString(): b['waiter'].toString()
+      for (final b in widget.bills)
+        if (b['staff'] != null) b['staff'].toString(): b['waiter'].toString()
     };
     num due(String id) =>
         (groups[id] ?? []).fold<num>(0, (s, b) => s + (b['due'] as num));

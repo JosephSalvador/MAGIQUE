@@ -138,8 +138,9 @@ public partial class BarController
     {
         var actor = await Staff(unit);
         await RequireDuty(unit);
-        var all = new[] { UserRole.BarCashier, UserRole.BarOperationsManager, UserRole.BarSupervisor,
-            UserRole.ManagingDirector, UserRole.ExecutiveOwner, UserRole.GroupBarManager }.Any(r => User.IsInRole(r.ToString()));
+        var all = actor.GetAllAssignedRoles().Any(r => r is UserRole.BarCashier or UserRole.BarOperationsManager or
+            UserRole.BarSupervisor or UserRole.ManagingDirector or UserRole.ExecutiveOwner or
+            UserRole.GroupBarManager or UserRole.DirectorOfOperations or UserRole.SystemAdministrator);
         var signed = await SignedBills(unit, ct);
         var credits = await BarDebtorCredits.LoadAsync(_db, unit, ct);
         var mine = signed.Where(x => x.Value.StaffId == actor.Id).Select(x => x.Key).ToArray();
@@ -163,18 +164,18 @@ public partial class BarController
             .Select(o => new { staff = o.WaiterUserId, number = o.ReceiptNumber ?? o.OrderNumber,
                 table = o.TableOrTabLabel, paid = o.PaidAmountTzs }).ToListAsync(ct) : null;
         var start = DateTime.UtcNow.AddHours(3).Date.AddHours(-3);
-        var directory = all ? await _db.Users.AsNoTracking()
-            .Where(u => u.BusinessUnitId == unit && u.AccountStatus == AccountStatus.Active)
-            .ToListAsync(ct) : null;
-        var waiters = directory?
-            .Where(u => u.GetAllAssignedRoles().Contains(UserRole.WaiterFloorStaff))
+        var directory = all ? (await _db.Users.AsNoTracking()
+            .Where(u => u.AccountStatus == AccountStatus.Active && !u.IsLocked &&
+                (u.BusinessUnitId == unit || u.AdditionalBusinessUnitIdsCsv != null))
+            .ToListAsync(ct))
+            .Where(u => u.GetAllBusinessUnitIds().Contains(unit))
             .Select(u => new { id = u.Id, name = u.FullName })
             .OrderBy(u => u.name)
-            .ToList();
+            .ToList() : null;
         var salesRows = all ? await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit &&
             o.CreatedAt >= start && o.Status != BarOrderStatus.Voided)
             .Select(o => new { o.WaiterUserId, Sales = o.TotalAmountTzs - o.DiscountTzs, Paid = o.PaidAmountTzs }).ToListAsync(ct) : null;
-        var staff = waiters?.Select(p => new {
+        var staff = directory?.Select(p => new {
             p.id, p.name, sales = salesRows!.Where(o => o.WaiterUserId == p.id).Sum(o => o.Sales),
             paid = salesRows!.Where(o => o.WaiterUserId == p.id).Sum(o => o.Paid),
             previousDebt = bills.Where(b => b.staff == p.id && b.CreatedAt < start).Sum(b => b.due)
