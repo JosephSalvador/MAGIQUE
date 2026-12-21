@@ -444,7 +444,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
     final title = receiving
         ? t('Ingiza Mzigo Mpya (Stoo Kuu)', 'Receive New Stock (Main Store)')
         : t('Toa Mzigo Kutoka Stoo Kuu kwenda Kaunta / Jikoni',
-            'Issue Stock to Counter / Kitchen');
+            'Transfer Stock to Counter / Kitchen');
     final selected = productId == null
         ? null
         : products.where((p) => p.id == productId).firstOrNull;
@@ -453,7 +453,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ReferencePos.heading(title,
             trailing: ReferencePos.badge(
-                receiving ? 'Manunuzi / Receiving' : 'Daily Stock Issue',
+                receiving ? 'Manunuzi / Receiving' : 'Stock Transfer',
                 receiving ? ReferencePos.blue : ReferencePos.amber)),
         Padding(
             padding: const EdgeInsets.all(18),
@@ -675,7 +675,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                                 label: Text(receiving
                                     ? t('INGIZA STOO KUU', 'RECEIVE MAIN STORE')
                                     : t('TOA MZIGO NA CHAPA VOCHA',
-                                        'ISSUE STOCK AND PRINT'))),
+                                        'TRANSFER STOCK AND PRINT'))),
                           ])),
                 ])),
       ])),
@@ -699,7 +699,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                     money(r.totalCostTzs)
                   ])
           : table<BarRestockModel>(
-              t('Historia ya Mzigo Uliotolewa', 'Stock Issue History'),
+              t('Historia ya Mzigo Uliotolewa', 'Stock Transfer History'),
               widget.snapshot.restockTransfers,
               [
                 'VOCHA',
@@ -1097,7 +1097,7 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
                           [
                             t('Stoo Yote', 'All Stock'),
                             t('Ingiza Mzigo', 'Receive Stock'),
-                            t('Toa Mzigo (Kaunta / Jikoni)', 'Issue Stock'),
+                            t('Hamisha Stoo (Kaunta / Jikoni)', 'Transfer Stock'),
                             t('Hesabu Zilizotumwa', 'Submitted Counts'), t('Bidhaa na Makundi', 'Products and Categories')
                           ],
                           tab,

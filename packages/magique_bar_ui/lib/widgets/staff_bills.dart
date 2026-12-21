@@ -202,9 +202,11 @@ class _StaffBillsState extends State<StaffBills> {
     }
     setState(() {
       error = res['error'];
-      rows = (res['bills'] as List? ?? []).cast<_Bill>();
-      history = (res['history'] as List? ?? []).cast<_Bill>();
-      staff = (res['staff'] as List? ?? []).cast<_Bill>();
+      if (error == null) {
+        rows = (res['bills'] as List? ?? []).cast<_Bill>();
+        history = (res['history'] as List? ?? []).cast<_Bill>();
+        staff = (res['staff'] as List? ?? []).cast<_Bill>();
+      }
     });
   }
 
@@ -452,7 +454,12 @@ class _StaffBillsState extends State<StaffBills> {
     final sorted = groups.values.toList()
       ..sort((a, b) => sum(b, 'due').compareTo(sum(a, 'due')));
     if (widget.cashier) {
-      return QuickSettlement(
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (error != null) MaterialBanner(
+          content: Text(error!),
+          actions: [TextButton(onPressed: load, child: Text(sw ? 'Jaribu tena' : 'Retry'))],
+        ),
+        QuickSettlement(
           venue: widget.venue,
           sw: sw,
           bills: rows,
@@ -461,7 +468,8 @@ class _StaffBillsState extends State<StaffBills> {
           refresh: () {
             load();
             widget.refresh();
-          });
+          }),
+      ]);
     }
     return Card(
         child: ExpansionTile(

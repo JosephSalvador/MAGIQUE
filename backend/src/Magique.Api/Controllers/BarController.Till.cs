@@ -143,11 +143,11 @@ public partial class BarController
             UserRole.GroupBarManager or UserRole.DirectorOfOperations or UserRole.SystemAdministrator);
         var signed = await SignedBills(unit, ct);
         var credits = await BarDebtorCredits.LoadAsync(_db, unit, ct);
-        var mine = signed.Where(x => x.Value.StaffId == actor.Id).Select(x => x.Key).ToArray();
+        var mine = signed.Where(x => x.Value.StaffId == actor.Id).Select(x => x.Key).ToList();
         var orders = await _db.BarOrders.AsNoTracking().AsSplitQuery().Include(o => o.Items).Include(o => o.Tickets)
             .Where(o => o.BusinessUnitId == unit && o.Status == BarOrderStatus.Open && o.PaymentStatus != BarPaymentStatus.Paid &&
                 (all || o.WaiterUserId == actor.Id || mine.Contains(o.Id))).OrderBy(o => o.CreatedAt).ToListAsync(ct);
-        var staffIds = signed.Values.Select(x => x.StaffId).Distinct().ToArray();
+        var staffIds = signed.Values.Select(x => x.StaffId).Distinct().ToList();
         var names = await _db.Users.AsNoTracking().Where(u => staffIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         var bills = orders.Select(o => new { o.Id,
             staff = signed.TryGetValue(o.Id, out var s) ? s.StaffId : o.WaiterUserId,
@@ -156,7 +156,7 @@ public partial class BarController
             number = o.ReceiptNumber ?? o.OrderNumber, table = o.TableOrTabLabel, o.CreatedAt,
             due = Math.Max(0m, Collectable(o) - credits.Values.Where(c => c.OrderId == o.Id).Sum(c => c.Remaining)), transit = o.CashInTransitTzs, mode = o.PaymentMode.ToString() })
             .Where(b => b.due > 0 || b.transit > 0).ToList();
-        var debtors = bills.Where(b => b.staff.HasValue).Select(b => b.staff!.Value).Distinct().ToArray();
+        var debtors = bills.Where(b => b.staff.HasValue).Select(b => b.staff!.Value).Distinct().ToList();
         var history = all ? await _db.BarOrders.AsNoTracking()
             .Where(o => o.BusinessUnitId == unit && o.WaiterUserId.HasValue &&
                 debtors.Contains(o.WaiterUserId.Value) && o.PaymentStatus == BarPaymentStatus.Paid)
@@ -238,11 +238,11 @@ public partial class BarController
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", ct);
         }
         var credits = await BarDebtorCredits.LoadAsync(_db, unit, ct);
-        var ids = input.Amounts.Keys.ToArray();
+        var ids = input.Amounts.Keys.ToList();
         var bills = await _db.BarOrders.Include(o => o.Items).Include(o => o.Tickets).Include(o => o.Payments)
             .Where(o => o.BusinessUnitId == unit && ids.Contains(o.Id)).OrderBy(o => o.Id).ToListAsync(ct);
         var signed = await SignedBills(unit, ct);
-        if (bills.Count != ids.Length || bills.Select(o => signed.TryGetValue(o.Id, out var s) ? (Guid?)s.StaffId : o.WaiterUserId).Distinct().Count() != 1 ||
+        if (bills.Count != ids.Count || bills.Select(o => signed.TryGetValue(o.Id, out var s) ? (Guid?)s.StaffId : o.WaiterUserId).Distinct().Count() != 1 ||
             bills.Any(o => o.Status != BarOrderStatus.Open || input.Amounts[o.Id] > Collectable(o) - credits.Values.Where(c => c.OrderId == o.Id).Sum(c => c.Remaining) ||
                 (input.Cash > 0 && o.WaiterUserId == GetCurrentUserId())))
             return Conflict(new { error = "Refresh bills and check the amount or collector." });

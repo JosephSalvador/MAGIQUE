@@ -13,6 +13,23 @@ namespace Magique.Application.Tests;
 
 public class MultiCounterBarHospitalityTests
 {
+    [Fact]
+    public async Task CashierBalanceDirectoryIncludesStaffEvenWithoutOpenBills()
+    {
+        await using var db = CreateDb();
+        var seed = await SeedLoungeAsync(db);
+        seed.manager.Role = UserRole.BarCashier;
+        await db.SaveChangesAsync();
+        var ctl = new Magique.Api.Controllers.BarController(null!, db, null!);
+        ctl.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new DefaultHttpContext {
+            User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[] {
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, seed.manager.Id.ToString()) }, "test")) } };
+        var result = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await ctl.TillBalances(seed.buId, CancellationToken.None));
+        var json = System.Text.Json.JsonSerializer.Serialize(result.Value);
+        Assert.Contains(seed.manager.FullName, json);
+        Assert.Contains("staff", json);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
