@@ -1,8 +1,10 @@
 using System.Text;
 using Magique.Application.Common.Interfaces;
+using Magique.Application.Common.Sync;
 using Magique.Infrastructure.Persistence;
 using Magique.Infrastructure.Security;
 using Magique.Infrastructure.Storage;
+using Magique.Infrastructure.Sync;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -29,13 +31,20 @@ public static class DependencyInjection
             connectionString = "Host=localhost;Port=5432;Database=magique_business_os;Username=postgres;Password=SecretPostgresPassword123!";
         }
 
+        var syncOptions = new SyncOptions();
+        configuration.GetSection(SyncOptions.SectionName).Bind(syncOptions);
+        services.AddSingleton(syncOptions);
+
         services.AddHttpContextAccessor();
         services.AddScoped<AuditSaveChangesInterceptor>();
+        services.AddSingleton<SyncOutboxSaveChangesInterceptor>();
 
         services.AddDbContext<MagiqueDbContext>((sp, options) =>
         {
             options.UseNpgsql(connectionString, b => b.MigrationsAssembly(typeof(MagiqueDbContext).Assembly.FullName));
-            options.AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>());
+            options.AddInterceptors(
+                sp.GetRequiredService<AuditSaveChangesInterceptor>(),
+                sp.GetRequiredService<SyncOutboxSaveChangesInterceptor>());
             options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
         });
 
@@ -70,6 +79,13 @@ public static class DependencyInjection
         services.AddSingleton<IExternalNotificationDispatcher, Magique.Infrastructure.Notifications.ExternalNotificationDispatcher>();
         services.AddScoped<INotificationService, Magique.Infrastructure.Notifications.NotificationService>();
         services.AddHostedService<Magique.Infrastructure.Notifications.NotificationSchedulerService>();
+
+        // Two-Way Server-to-Server Synchronization (Transactional Outbox/Inbox + Resumable Attachments)
+        services.AddScoped<SyncApplyEngine>();
+        services.AddScoped<SyncAttachmentService>();
+        services.AddSingleton<OfficeSyncBackgroundService>();
+        services.AddSingleton<ISyncCoordinator>(sp => sp.GetRequiredService<OfficeSyncBackgroundService>());
+        services.AddHostedService(sp => sp.GetRequiredService<OfficeSyncBackgroundService>());
 
         var jwtSecret = configuration["JwtSettings:Secret"];
         if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)

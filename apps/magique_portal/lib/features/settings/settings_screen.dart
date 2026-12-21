@@ -43,6 +43,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isSavingNotifications = false;
   bool _isSendingTestAlert = false;
   bool _isSyncingOffline = false;
+  Map<String, dynamic>? _serverSyncStatus;
+  Map<String, dynamic>? _serverSyncFailures;
+  bool _isTriggeringServerSync = false;
 
   // Technical Setup collapsed toggles
   bool _showOrgTechnical = false;
@@ -209,13 +212,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final results = await Future.wait<dynamic>([
       ApiService.fetchEnterpriseSettings(),
       ApiService.fetchHardwareDevices(),
+      ApiService.fetchSyncStatus(),
+      ApiService.fetchSyncFailures(),
     ]);
 
     if (!mounted) return;
     final settingsJson = results[0] as Map<String, dynamic>?;
     final hwList = results[1] as List<Map<String, dynamic>>?;
+    final syncStatusJson = results[2] as Map<String, dynamic>?;
+    final syncFailuresJson = results[3] as Map<String, dynamic>?;
 
     setState(() {
+      _serverSyncStatus = syncStatusJson;
+      _serverSyncFailures = syncFailuresJson;
       if (settingsJson != null) {
         if (settingsJson['capabilities'] is Map) {
           _capabilities = SettingsCapabilities.fromJson(Map<String, dynamic>.from(settingsJson['capabilities'] as Map));
@@ -450,6 +459,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ? (sw ? 'Zimesawazishwa $synced' : 'Synced $synced items')
           : (sw ? 'Zote zimesawazishwa' : 'All synced'),
     );
+  }
+
+  Future<void> _refreshServerSync() async {
+    final results = await Future.wait<dynamic>([
+      ApiService.fetchSyncStatus(),
+      ApiService.fetchSyncFailures(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _serverSyncStatus = results[0] as Map<String, dynamic>?;
+      _serverSyncFailures = results[1] as Map<String, dynamic>?;
+    });
+  }
+
+  Future<void> _retryServerSyncFailures() async {
+    final sw = widget.state.isSwahili;
+    setState(() => _isTriggeringServerSync = true);
+    final res = await ApiService.retrySyncFailures();
+    await _refreshServerSync();
+    if (!mounted) return;
+    setState(() => _isTriggeringServerSync = false);
+    if (res['success'] == true) {
+      _showSnack(sw ? 'Miamala iliyoshindikana imewekwa tena kwenye foleni.' : 'Failed sync events queued for retry.');
+    } else {
+      _showSnack(res['error']?.toString() ?? (sw ? 'Imeshindwa kurudia sync.' : 'Retry failed.'), isError: true);
+    }
+  }
+
+  Future<void> _triggerServerSyncNow() async {
+    final sw = widget.state.isSwahili;
+    setState(() => _isTriggeringServerSync = true);
+    final res = await ApiService.triggerSyncNow();
+    await _refreshServerSync();
+    if (!mounted) return;
+    setState(() => _isTriggeringServerSync = false);
+    if (res['success'] == true && res['succeeded'] == true) {
+      _showSnack(sw ? 'Usawazishaji wa server umekamilika.' : 'Server sync cycle completed.');
+    } else {
+      _showSnack(res['error']?.toString() ?? (sw ? 'Sync haijaweza kukamilika.' : 'Server sync unavailable.'), isError: true);
+    }
   }
 
   // ─── BILINGUAL MODALS ───────────────────────────────────────────────────────
@@ -1948,6 +1997,145 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // ─── 7. SYNC ────────────────────────────────────────────────────────────────
 
+  Widget _buildServerSyncCard(bool sw) {
+    final st = _serverSyncStatus;
+    final enabled = st?['enabled'] == true;
+    final status = st?['status']?.toString() ?? (st == null ? 'Unknown' : 'Disabled');
+    final pending = (st?['pendingOutboxCount'] as num?)?.toInt() ?? 0;
+    final applied = (st?['deliveredOrAppliedCount'] as num?)?.toInt() ?? 0;
+    final failed = (st?['failedCount'] as num?)?.toInt() ?? 0;
+    final dead = (st?['deadLetteredCount'] as num?)?.toInt() ?? 0;
+    final conflicts = (st?['conflictCount'] as num?)?.toInt() ?? 0;
+    final pendingAtt = (st?['pendingAttachmentsCount'] as num?)?.toInt() ?? 0;
+    final lastSync = st?['lastSuccessfulSyncAtUtc']?.toString() ?? (sw ? 'Bado haijasawazishwa' : 'Never synced');
+    final lastError = st?['lastError']?.toString();
+    final nodes = (st?['nodes'] as List?)?.whereType<Map>().toList() ?? const [];
+    final outboxFailures = (_serverSyncFailures?['outboxFailures'] as List?)?.whereType<Map>().toList() ?? const [];
+
+    final tone = !enabled
+        ? TrafficLightTone.amber
+        : (failed > 0 || dead > 0 || status == 'Offline' || status == 'Degraded')
+            ? TrafficLightTone.red
+            : status == 'Healthy'
+                ? TrafficLightTone.green
+                : TrafficLightTone.amber;
+
+    return _CleanCard(
+      title: sw ? 'Usawazishaji wa Server ↔ Ofisi' : 'Server ↔ Office Sync',
+      trailing: Wrap(
+        spacing: 8,
+        children: [
+          if (failed > 0 || dead > 0)
+            OutlinedButton.icon(
+              onPressed: _isTriggeringServerSync ? null : _retryServerSyncFailures,
+              icon: const Icon(Icons.replay_rounded, size: 15),
+              label: Text(sw ? 'Jaribu Tena' : 'Retry Failed'),
+            ),
+          OutlinedButton.icon(
+            onPressed: _isTriggeringServerSync ? null : _refreshServerSync,
+            icon: const Icon(Icons.refresh_rounded, size: 15),
+            label: Text(sw ? 'Onyesha Upya' : 'Refresh'),
+          ),
+          if (st?['nodeRole']?.toString() == 'OfficeNode' && enabled)
+            OutlinedButton.icon(
+              onPressed: _isTriggeringServerSync ? null : _triggerServerSyncNow,
+              icon: const Icon(Icons.sync_rounded, size: 15),
+              label: Text(sw ? 'Sync Sasa' : 'Sync Now'),
+            ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              MagiqueStatusBadge.trafficLight(status: status, tone: tone),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '${sw ? 'Mwisho' : 'Last sync'}: $lastSync',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              _buildSyncStatPill(sw ? 'Zinasubiri' : 'Pending', '$pending', pending > 0 ? AppColors.warningAmber : AppColors.textSecondary),
+              _buildSyncStatPill(sw ? 'Zimetumwa/Kutumika' : 'Delivered/Applied', '$applied', AppColors.successGreen),
+              _buildSyncStatPill(sw ? 'Imeshindikana' : 'Failures', '${failed + dead}', (failed + dead) > 0 ? AppColors.dangerRed : AppColors.textSecondary),
+              _buildSyncStatPill(sw ? 'Migongano' : 'Conflicts', '$conflicts', conflicts > 0 ? AppColors.warningAmber : AppColors.textSecondary),
+              _buildSyncStatPill(sw ? 'Mafaili' : 'Attachments', '$pendingAtt', AppColors.primaryBlue),
+            ],
+          ),
+          if (lastError != null && lastError.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(lastError, style: const TextStyle(fontSize: 12, color: AppColors.dangerRed, fontWeight: FontWeight.w600)),
+          ],
+          if (nodes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: AppColors.borderLight),
+            const SizedBox(height: 8),
+            Text(sw ? 'Server za Ofisi Zilizosajiliwa' : 'Registered Office Nodes',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+            for (final n in nodes)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${n['displayName'] ?? n['nodeId']} (${n['nodeId']})',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      'Push #${n['lastPushAckSeq'] ?? 0} · Pull #${n['lastPullAckSeq'] ?? 0}',
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (outboxFailures.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: AppColors.borderLight),
+            const SizedBox(height: 8),
+            for (final f in outboxFailures.take(5))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Text(
+                  '${f['entityName']} (${f['operation']}): ${f['lastError'] ?? f['deliveryState']}',
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.dangerRed),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSyncStatPill(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$value ', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: color)),
+          Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSystemHealthSection() {
     final sw = widget.state.isSwahili;
     final s = AppStrings.of(widget.state.currentLanguage);
@@ -1959,6 +2147,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _buildServerSyncCard(sw),
+        const SizedBox(height: 16),
         _CleanCard(
           title: sw ? 'Foleni ya Mtandao' : 'Offline Sync',
           trailing: OutlinedButton.icon(

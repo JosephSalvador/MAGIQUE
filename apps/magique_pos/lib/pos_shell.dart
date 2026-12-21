@@ -38,6 +38,7 @@ class _PosShellState extends State<PosShell> {
   bool _loading = true;
   bool _isOfflineFallback = false;
   String? _connectionIssue;
+  Map<String, dynamic>? _serverSyncStatus;
   BarWorkspaceSnapshot _snapshot = BarClassic.offlineFallback();
   ShiftAuditMode _shiftMode = ShiftAuditMode.open;
   Timer? _idleTimer;
@@ -135,6 +136,7 @@ class _PosShellState extends State<PosShell> {
     _lastActiveRole = widget.state.currentRole;
     widget.state.addListener(_onAppStateChanged);
     widget.state.onRealtimeNotificationReceived = _onRealtimeEvent;
+    widget.state.onRealtimeConnectionChanged = _onRealtimeConnectionChanged;
     _resetIdleTimer();
     _startIdleCountdown();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_handleGlobalPointer);
@@ -216,6 +218,7 @@ class _PosShellState extends State<PosShell> {
       }
       widget.state.addListener(_onAppStateChanged);
       widget.state.onRealtimeNotificationReceived = _onRealtimeEvent;
+      widget.state.onRealtimeConnectionChanged = _onRealtimeConnectionChanged;
     }
   }
 
@@ -229,6 +232,9 @@ class _PosShellState extends State<PosShell> {
     widget.state.removeListener(_onAppStateChanged);
     if (widget.state.onRealtimeNotificationReceived == _onRealtimeEvent) {
       widget.state.onRealtimeNotificationReceived = null;
+    }
+    if (widget.state.onRealtimeConnectionChanged == _onRealtimeConnectionChanged) {
+      widget.state.onRealtimeConnectionChanged = null;
     }
     super.dispose();
   }
@@ -262,8 +268,76 @@ class _PosShellState extends State<PosShell> {
     }
   }
 
+  void _onRealtimeConnectionChanged(bool connected) {
+    if (!mounted || !connected) return;
+    unawaited(_loadWorkspace(silent: true));
+    unawaited(BarOfflineTill.instance.refreshPrepared());
+    unawaited(_refreshServerSyncStatus());
+  }
+
+  Future<void> _refreshServerSyncStatus() async {
+    if (!ApiService.hasActiveSession) return;
+    final status = await ApiService.fetchSyncStatus();
+    if (mounted && status != null) {
+      setState(() => _serverSyncStatus = status);
+    }
+  }
+
+  void _showSyncStatusDialog(bool sw) {
+    final st = _serverSyncStatus;
+    final statusLabel = st?['status']?.toString() ?? (_isOfflineFallback ? 'Offline' : 'Unknown');
+    final pending = (st?['pendingOutboxCount'] ?? 0).toString();
+    final applied = (st?['deliveredOrAppliedCount'] ?? 0).toString();
+    final failed = (st?['failedCount'] ?? 0).toString();
+    final dead = (st?['deadLetteredCount'] ?? 0).toString();
+    final lastSync = st?['lastSuccessfulSyncAtUtc']?.toString() ?? (sw ? 'Bado' : 'Never');
+    final lastError = st?['lastError']?.toString();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(sw ? 'Hali ya Usawazishaji (Sync)' : 'Sync Status'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${sw ? 'Hali' : 'Status'}: $statusLabel'),
+            Text('${sw ? 'Zinasubiri' : 'Pending'}: $pending'),
+            Text('${sw ? 'Zimetumwa / Kutumika' : 'Delivered / Applied'}: $applied'),
+            Text('${sw ? 'Imeshindikana' : 'Failed'}: $failed (Dead: $dead)'),
+            Text('${sw ? 'Mwisho' : 'Last sync'}: $lastSync'),
+            if (lastError != null && lastError.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(lastError, style: const TextStyle(color: AppColors.dangerRed, fontSize: 12)),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(sw ? 'Funga' : 'Close')),
+        ],
+      ),
+    );
+  }
+
   void _onRealtimeEvent(AppNotification item) {
     if (!mounted) return;
+    if (item.type == 'SYNC_USER_REVOKED') {
+      final revokedUserId = item.entityId ?? item.message;
+      if (revokedUserId == widget.state.currentUserId) {
+        _notify(widget.state.isSwahili
+            ? 'Ruhusa zako zimebadilishwa. Ingia tena.'
+            : 'Your access was revoked. Please sign in again.', isError: true);
+        widget.state.lockToTerminalGrid();
+        return;
+      }
+      unawaited(BarOfflineTill.instance.refreshPrepared());
+      return;
+    }
+    if (item.type == 'SYNC_DATA_UPDATED') {
+      unawaited(_loadWorkspace(silent: true));
+      unawaited(BarOfflineTill.instance.refreshPrepared());
+      unawaited(_refreshServerSyncStatus());
+      return;
+    }
     _loadWorkspace();
     _notify('${item.title}${item.message.isNotEmpty ? ': ${item.message}' : ''}');
   }
@@ -367,6 +441,7 @@ class _PosShellState extends State<PosShell> {
         till.localMode = false;
         _loading = false;
       });
+      unawaited(_refreshServerSyncStatus());
 
     } finally {
       _isSyncingWorkspace = false;
@@ -810,6 +885,34 @@ class _PosShellState extends State<PosShell> {
                       style: const TextStyle(fontSize: 11, color: Colors.amber)))
                   : const SizedBox.shrink(),
               ),
+              if (_serverSyncStatus != null && _serverSyncStatus!['enabled'] == true) ...[
+                const SizedBox(width: 6),
+                Builder(builder: (context) {
+                  final st = _serverSyncStatus!['status']?.toString() ?? 'Idle';
+                  final pending = (_serverSyncStatus!['pendingOutboxCount'] as num?)?.toInt() ?? 0;
+                  final failed = ((_serverSyncStatus!['failedCount'] as num?)?.toInt() ?? 0) +
+                      ((_serverSyncStatus!['deadLetteredCount'] as num?)?.toInt() ?? 0);
+                  final color = failed > 0
+                      ? AppColors.dangerRed
+                      : (st == 'Healthy' ? AppColors.successGreen : AppColors.warningAmber);
+                  final label = failed > 0
+                      ? 'SYNC !$failed'
+                      : (pending > 0 ? 'SYNC $pending' : 'SYNC OK');
+                  return InkWell(
+                    onTap: () => _showSyncStatusDialog(sw),
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: color),
+                      ),
+                      child: Text(label, style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: color)),
+                    ),
+                  );
+                }),
+              ],
               if (_isOfflineFallback) ...[
                 const SizedBox(width: 6),
                 Container(

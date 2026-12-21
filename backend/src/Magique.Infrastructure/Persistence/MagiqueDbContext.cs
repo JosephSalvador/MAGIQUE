@@ -108,6 +108,14 @@ public class MagiqueDbContext : DbContext, IMagiqueDbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
 
+    // Two-Way Synchronization (sync)
+    public DbSet<SyncNode> SyncNodes => Set<SyncNode>();
+    public DbSet<SyncOutboxEvent> SyncOutboxEvents => Set<SyncOutboxEvent>();
+    public DbSet<SyncInboxEvent> SyncInboxEvents => Set<SyncInboxEvent>();
+    public DbSet<SyncCheckpoint> SyncCheckpoints => Set<SyncCheckpoint>();
+    public DbSet<SyncConflictRecord> SyncConflictRecords => Set<SyncConflictRecord>();
+    public DbSet<SyncAttachmentTransfer> SyncAttachmentTransfers => Set<SyncAttachmentTransfer>();
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         foreach (var entry in ChangeTracker.Entries<StationStockBalance>().Where(e => e.State is EntityState.Added or EntityState.Modified))

@@ -11,6 +11,7 @@ using Microsoft.OpenApi.Models;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseWindowsService();
 
 // 1. Register Clean Architecture Application & Infrastructure Layers (includes FluentValidation, PBAC, SecurityStamp revocation)
 builder.Services.AddApplication();
@@ -385,23 +386,26 @@ using (var scope = app.Services.CreateScope())
 
         if (app.Environment.IsProduction())
         {
-            if (!await context.BusinessUnits.AnyAsync(b => b.Code == "MN-HQ" || b.Name.ToLower() == "magical network"))
-                context.BusinessUnits.Add(new Magique.Domain.Entities.BusinessUnit {
-                    Id = Guid.Parse("b795b920-1297-4c94-8bf0-c43ecab89829"), Code = "MN-HQ",
-                    Name = "Magical Network", BusinessType = "Holding", OfficeLocation = "Tanzania" });
-            foreach (var b in await context.BusinessUnits.Where(b => b.IsActive).ToListAsync())
+            using (Magique.Application.Common.Sync.SyncSuppressionContext.Enter("bootstrap"))
             {
-                if ((b.Id.ToString(), b.Code, b.Name) is
-                    ("11111111-1111-1111-1111-111111111111","MQ-MEDIA","Magique Media & Film Studios Ltd") or
-                    ("22222222-2222-2222-2222-222222222222","MQ-LOUNGE","Magique Luxury Lounge Ltd") or
-                    ("33333333-3333-3333-3333-333333333333","MQ-EVENTS","Magique Events & Sound Ltd"))
+                if (!await context.BusinessUnits.AnyAsync(b => b.Code == "MN-HQ" || b.Name.ToLower() == "magical network"))
+                    context.BusinessUnits.Add(new Magique.Domain.Entities.BusinessUnit {
+                        Id = Guid.Parse("b795b920-1297-4c94-8bf0-c43ecab89829"), Code = "MN-HQ",
+                        Name = "Magical Network", BusinessType = "Holding", OfficeLocation = "Tanzania" });
+                foreach (var b in await context.BusinessUnits.Where(b => b.IsActive).ToListAsync())
                 {
-                    if (b.UpdatedAt > b.CreatedAt.AddSeconds(1)) continue;
-                    b.IsActive = false;
-                    b.DeletedAt = b.UpdatedAt = DateTime.UtcNow;
+                    if ((b.Id.ToString(), b.Code, b.Name) is
+                        ("11111111-1111-1111-1111-111111111111","MQ-MEDIA","Magique Media & Film Studios Ltd") or
+                        ("22222222-2222-2222-2222-222222222222","MQ-LOUNGE","Magique Luxury Lounge Ltd") or
+                        ("33333333-3333-3333-3333-333333333333","MQ-EVENTS","Magique Events & Sound Ltd"))
+                    {
+                        if (b.UpdatedAt > b.CreatedAt.AddSeconds(1)) continue;
+                        b.IsActive = false;
+                        b.DeletedAt = b.UpdatedAt = DateTime.UtcNow;
+                    }
                 }
+                await context.SaveChangesAsync();
             }
-            await context.SaveChangesAsync();
         }
         var enableSeed = app.Configuration.GetValue<bool>("Seed:EnableInitialSeed", false);
 

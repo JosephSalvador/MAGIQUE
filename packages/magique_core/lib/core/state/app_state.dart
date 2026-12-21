@@ -177,6 +177,7 @@ class AppState extends ChangeNotifier {
   bool _hasLoadedNotificationsFromApi = false;
   String? _pendingNavigationTab;
   void Function(AppNotification notification)? onRealtimeNotificationReceived;
+  void Function(bool connected)? onRealtimeConnectionChanged;
 
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
   int get unreadNotificationsCount => _notifications.where((n) => !n.isRead).length;
@@ -1504,6 +1505,7 @@ class AppState extends ChangeNotifier {
         if (_isNotificationStreamConnected != connected) {
           _isNotificationStreamConnected = connected;
           notifyListeners();
+          onRealtimeConnectionChanged?.call(connected);
         }
       },
     );

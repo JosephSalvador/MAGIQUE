@@ -49,7 +49,13 @@ public class AuditSaveChangesInterceptor : SaveChangesInterceptor
             .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Where(e => e.Entity is not EntityChangeAuditLog &&
                         e.Entity is not SecurityAuditLog &&
-                        e.Entity is not RefreshToken)
+                        e.Entity is not RefreshToken &&
+                        e.Entity is not SyncOutboxEvent &&
+                        e.Entity is not SyncInboxEvent &&
+                        e.Entity is not SyncCheckpoint &&
+                        e.Entity is not SyncConflictRecord &&
+                        e.Entity is not SyncAttachmentTransfer &&
+                        e.Entity is not SyncNode)
             .ToList();
 
         if (entries.Count == 0) return;

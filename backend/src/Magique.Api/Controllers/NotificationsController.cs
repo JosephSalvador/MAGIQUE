@@ -126,7 +126,9 @@ public class NotificationsController : ControllerBase
         var (connectionId, reader) = _broadcaster.Subscribe(userId);
         try
         {
-            await Response.WriteAsync("event: connected\ndata: {\"status\":\"live\"}\n\n", cancellationToken);
+            var lastEventId = Request.Headers["Last-Event-ID"].FirstOrDefault() ?? Request.Query["lastEventId"].FirstOrDefault();
+            var connectedPayload = JsonSerializer.Serialize(new { status = "live", resumedFrom = lastEventId, serverTimeUtc = DateTime.UtcNow });
+            await Response.WriteAsync($"event: connected\ndata: {connectedPayload}\n\n", cancellationToken);
             await Response.Body.FlushAsync(cancellationToken);
 
             while (!cancellationToken.IsCancellationRequested)

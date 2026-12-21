@@ -44,6 +44,9 @@ services:
       Storage__R2__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:-}
       Storage__R2__BucketName: ${R2_BUCKET_NAME:-mbos-media}
       Storage__R2__PublicBaseUrl: ${R2_PUBLIC_BASE_URL:-https://magique-media.joberthix.xyz}
+      Sync__Enabled: ${SYNC_ENABLED:-true}
+      Sync__NodeRole: ${SYNC_NODE_ROLE:-OnlineHub}
+      Sync__NodeId: ${SYNC_NODE_ID:-online-hub}
     volumes:
       - mbos_uploads:/app/wwwroot/uploads
 

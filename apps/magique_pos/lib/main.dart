@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:magique_core/core/services/pos_startup_connection.dart';
 import 'package:magique_core/magique_core.dart';
 import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -13,13 +14,109 @@ import 'printer_test_agent.dart';
 import 'widgets/pos_touch_keyboard.dart';
 import 'pos_startup.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  const officeServer = String.fromEnvironment('OFFICE_SERVER_URL');
+  if (officeServer.isNotEmpty) {
+    runApp(const _OfficePosStartup(officeServer: officeServer));
+    return;
+  }
   runApp(PosStartup(initialize: () async {
     await ApiService.loadPosServerAddress();
     await LocalFirstStorageService.initialize();
     unawaited(OfflineSyncQueue().initializeAutoSync());
   }, child: const MagiquePosApp()));
+}
+
+class _OfficePosStartup extends StatefulWidget {
+  final String officeServer;
+  const _OfficePosStartup({required this.officeServer});
+  @override
+  State<_OfficePosStartup> createState() => _OfficePosStartupState();
+}
+
+class _OfficePosStartupState extends State<_OfficePosStartup> {
+  String _stage = 'Inaandaa Magique POS...';
+  String? _failure;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_initialize());
+    });
+  }
+
+  Future<void> _initialize() async {
+    setState(() { _failure = null; _stage = 'Inaandaa settings za POS...'; });
+    try {
+      await ApiService.savePosServerAddress(widget.officeServer);
+      _stage = 'Inasoma taarifa zilizohifadhiwa...';
+      await LocalFirstStorageService.initialize();
+      _stage = 'Inaandaa taarifa za offline';
+      await OfflineSyncQueue().initializeAutoSync();
+      if (!mounted) return;
+      setState(() => _stage = 'Inaunganisha kwenye server...');
+      final results = await Future.wait<Object?>([
+        checkPosStartupServer(ApiService.baseUrl),
+        Future<void>.delayed(const Duration(seconds: 3)),
+      ]);
+      final failure = results.first as String?;
+      if (!mounted) return;
+      if (failure != null) {
+        setState(() => _failure = failure);
+        return;
+      }
+      setState(() => _stage = 'Imeunganishwa na server. Inafungua POS...');
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted) setState(() => _ready = true);
+    } catch (error, stack) {
+      debugPrint('POS STARTUP FAILED: $_stage: $error');
+      debugPrintStack(stackTrace: stack);
+      if (mounted) {
+        setState(() => _failure = error is FormatException
+            ? 'Settings zilizohifadhiwa kwenye POS hazisomeki. Wasiliana na msaada kurejesha settings. Taarifa za awali zimehifadhiwa.'
+            : 'App imeshindwa katika hatua: $_stage. Maelezo: $error');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) return const MagiquePosApp();
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: _failure == null
+                ? Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Text('Magique POS Office 2.1.0', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 24),
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 24),
+                      Text(_stage, style: const TextStyle(fontSize: 22)),
+                      const SizedBox(height: 12),
+                      Text(ApiService.baseUrl),
+                    ]),
+                  )
+                : ListView(children: [
+                    const Text('Magique POS haijaweza kuendelea', style: TextStyle(fontSize: 24)),
+                    const SizedBox(height: 16),
+                    const Text('Angalia sababu hapa chini. Taarifa zilizohifadhiwa kwenye POS zimehifadhiwa.'),
+                    const SizedBox(height: 16),
+                    SelectableText(_failure!),
+                    const SizedBox(height: 16),
+                    ElevatedButton(onPressed: _initialize, child: const Text('Jaribu tena')),
+                  ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _PosScrollBehavior extends MaterialScrollBehavior {

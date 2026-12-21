@@ -55,4 +55,15 @@ public class NotificationBroadcaster : INotificationBroadcaster
             }
         }
     }
+
+    public void PublishToAll(NotificationDto notification)
+    {
+        foreach (var userConnections in _subscribers.Values)
+        {
+            foreach (var channel in userConnections.Values)
+            {
+                channel.Writer.TryWrite(notification);
+            }
+        }
+    }
 }

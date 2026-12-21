@@ -39,6 +39,7 @@ public interface INotificationBroadcaster
     (Guid ConnectionId, ChannelReader<NotificationDto> Reader) Subscribe(Guid userId);
     void Unsubscribe(Guid userId, Guid connectionId);
     void Publish(Guid userId, NotificationDto notification);
+    void PublishToAll(NotificationDto notification);
 }
 
 public interface IExternalNotificationDispatcher

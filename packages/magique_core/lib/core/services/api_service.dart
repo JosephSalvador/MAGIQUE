@@ -4345,4 +4345,112 @@ class ApiService {
     }
     return AppReleasesCatalog.fallbackForBaseUrl(baseUrl);
   }
+
+  // ─── Server-to-Server Sync Status & Control ────────────────────────────────
+
+  static Future<Map<String, dynamic>?> fetchSyncStatus() async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/sync/status'), headers: _headers())
+          .timeout(const Duration(seconds: 8)));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> fetchSyncFailures() async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/sync/failures'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<Map<String, dynamic>> retrySyncFailures() async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(Uri.parse('$baseUrl/api/v1/sync/retry'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not retry failed sync events.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error retrying sync events.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> triggerSyncNow() async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(Uri.parse('$baseUrl/api/v1/sync/trigger'), headers: _headers())
+          .timeout(const Duration(seconds: 25)));
+      if (res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Sync trigger failed.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error triggering sync.'};
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchSyncNodes() async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .get(Uri.parse('$baseUrl/api/v1/sync/nodes'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is List) {
+          return decoded.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+        }
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  static Future<Map<String, dynamic>> registerSyncNode({
+    required String nodeId,
+    required String displayName,
+    List<String>? allowedBusinessUnitIds,
+  }) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(
+            Uri.parse('$baseUrl/api/v1/sync/nodes'),
+            headers: _headers(),
+            body: jsonEncode({
+              'nodeId': nodeId,
+              'displayName': displayName,
+              'allowedBusinessUnitIds': allowedBusinessUnitIds ?? const [],
+            }),
+          )
+          .timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        return {'success': true, ...jsonDecode(res.body) as Map<String, dynamic>};
+      }
+      return {'success': false, 'error': _extractError(res, 'Could not register sync node.')};
+    } catch (_) {
+      return {'success': false, 'error': 'Network error registering sync node.'};
+    }
+  }
+
+  static Future<bool> revokeSyncNode(String nodeId) async {
+    try {
+      final res = await _authenticatedRequest(() => http
+          .post(Uri.parse('$baseUrl/api/v1/sync/nodes/$nodeId/revoke'), headers: _headers())
+          .timeout(const Duration(seconds: 10)));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
 }

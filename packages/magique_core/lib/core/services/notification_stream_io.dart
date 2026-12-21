@@ -11,6 +11,7 @@ class PlatformNotificationStream {
   Timer? _reconnectTimer;
   bool _isRunning = false;
   int _reconnectAttempts = 0;
+  String? _lastEventId;
 
   void Function(AppNotification notification)? _onNotification;
   void Function(bool isConnected)? _onConnectionChanged;
@@ -59,6 +60,9 @@ class PlatformNotificationStream {
       );
       request.headers['Accept'] = 'text/event-stream';
       request.headers['Cache-Control'] = 'no-cache';
+      if (_lastEventId != null && _lastEventId!.isNotEmpty) {
+        request.headers['Last-Event-ID'] = _lastEventId!;
+      }
       if (ApiService.authToken != null) {
         request.headers['Authorization'] = 'Bearer ${ApiService.authToken}';
       }
@@ -100,7 +104,9 @@ class PlatformNotificationStream {
                 try {
                   final decoded = jsonDecode(rawData);
                   if (decoded is Map<String, dynamic>) {
-                    _onNotification?.call(AppNotification.fromJson(decoded));
+                    final parsed = AppNotification.fromJson(decoded);
+                    if (parsed.id.isNotEmpty) _lastEventId = parsed.id;
+                    _onNotification?.call(parsed);
                   }
                 } catch (_) {}
               }
@@ -110,7 +116,9 @@ class PlatformNotificationStream {
           }
 
           if (line.startsWith(':')) return;
-          if (line.startsWith('event:')) {
+          if (line.startsWith('id:')) {
+            _lastEventId = line.substring(3).trim();
+          } else if (line.startsWith('event:')) {
             currentEvent = line.substring(6).trim();
           } else if (line.startsWith('data:')) {
             dataBuffer.writeln(line.substring(5).trim());

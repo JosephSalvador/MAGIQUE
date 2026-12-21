@@ -49,7 +49,7 @@ cleanup() {
 trap cleanup EXIT
 
 write_override() {
-  printf 'services:\n  api:\n    image: %s\n    environment:\n      Storage__DisableUploads: "true"\n' "$1" > "$override"
+  printf 'services:\n  api:\n    image: %s\n    environment:\n      Storage__DisableUploads: "true"\n      Sync__Enabled: "true"\n      Sync__NodeRole: "OnlineHub"\n      Sync__NodeId: "online-hub"\n' "$1" > "$override"
 }
 
 docker pull "$image"
@@ -76,6 +76,9 @@ services:
       Cors__AllowedOrigins: \${CORS_ALLOWED_ORIGINS:-https://app.magiquegroup.com,https://clients.magiquegroup.com}
       Storage__Provider: \${STORAGE_PROVIDER:-R2}
       Storage__DisableUploads: "true"
+      Sync__Enabled: "true"
+      Sync__NodeRole: "OnlineHub"
+      Sync__NodeId: "online-hub"
     volumes:
       - mbos_uploads:/app/wwwroot/uploads
 EOF

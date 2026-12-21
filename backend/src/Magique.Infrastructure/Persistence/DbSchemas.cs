@@ -11,4 +11,5 @@ public static class DbSchemas
     public const string Hospitality = "hospitality";
     public const string Finance = "finance";
     public const string Audit = "audit";
+    public const string Sync = "sync";
 }

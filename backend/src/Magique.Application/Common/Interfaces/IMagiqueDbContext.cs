@@ -103,5 +103,13 @@ public interface IMagiqueDbContext
     DbSet<Notification> Notifications { get; }
     DbSet<UserDeviceToken> UserDeviceTokens { get; }
 
+    // Two-Way Synchronization (sync)
+    DbSet<SyncNode> SyncNodes { get; }
+    DbSet<SyncOutboxEvent> SyncOutboxEvents { get; }
+    DbSet<SyncInboxEvent> SyncInboxEvents { get; }
+    DbSet<SyncCheckpoint> SyncCheckpoints { get; }
+    DbSet<SyncConflictRecord> SyncConflictRecords { get; }
+    DbSet<SyncAttachmentTransfer> SyncAttachmentTransfers { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
