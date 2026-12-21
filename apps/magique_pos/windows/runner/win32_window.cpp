@@ -155,16 +155,11 @@ bool Win32Window::Show() {
   MONITORINFO monitor = {sizeof(MONITORINFO)};
   if (!GetMonitorInfo(MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
   SetWindowLongPtr(window_handle_, GWL_STYLE, WS_POPUP | WS_MINIMIZEBOX | WS_VISIBLE);
-  const RECT& bounds = monitor.rcMonitor;
+  // Use rcWork so the Windows taskbar remains visible and accessible at the bottom.
+  const RECT& bounds = monitor.rcWork;
   SetWindowPos(window_handle_, HWND_TOP, bounds.left, bounds.top,
                bounds.right - bounds.left, bounds.bottom - bounds.top,
                SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-  Microsoft::WRL::ComPtr<ITaskbarList2> taskbar;
-  if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(&taskbar)))) {
-    taskbar->HrInit();
-    taskbar->MarkFullscreenWindow(window_handle_, TRUE);
-  }
   return true;
 }
 

@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 #include <roapi.h>
+#include <shobjidl.h>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -17,6 +18,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::RoInitialize(RO_INIT_SINGLETHREADED);
+  // Stable AppUserModelID so Windows Taskbar pins survive every future upgrade.
+  ::SetCurrentProcessExplicitAppUserModelID(L"com.magiquegroup.magique_pos");
 
   flutter::DartProject project(L"data");
 
