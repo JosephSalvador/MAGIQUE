@@ -673,7 +673,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.2.0' : 'Magique POS',
+                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.3.0' : 'Magique POS',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,

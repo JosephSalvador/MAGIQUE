@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_hardware/services/bar_bill.dart';
-import '../bar_ui_kit.dart';
 import 'table_bill_dialog.dart';
 
 /// Approved Magique Business OS palette for modern POS desks (zero retro colors).

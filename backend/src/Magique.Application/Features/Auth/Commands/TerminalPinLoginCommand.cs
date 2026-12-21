@@ -308,7 +308,7 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             cancellationToken: cancellationToken
         );
 
-        var secondaryRoleNames = assignedRoles.Where(r => r != user.Role).Select(r => r.ToString()).ToList();
+        var secondaryRoleNames = assignedRoles.Where(r => r != activeRole).Select(r => r.ToString()).ToList();
 
         var personaDto = new UserPersonaDto(
             user.Id,
