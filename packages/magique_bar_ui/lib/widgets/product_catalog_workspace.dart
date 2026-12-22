@@ -31,18 +31,50 @@ class _ProductCatalogWorkspaceState extends State<ProductCatalogWorkspace> {
     load();
   }
 
+  List<Map<String, dynamic>> _fallbackProducts() => [
+        for (final p in widget.snapshot.products)
+          {
+            'id': p.id,
+            'code': p.code,
+            'name': p.name,
+            'category': p.category,
+            'unitType': p.unitType,
+            'priceTzs': p.priceTzs,
+            'costPriceTzs': p.costPriceTzs,
+            'defaultStationId': p.defaultStationId,
+            'unitsPerCrate': p.unitsPerCrate,
+            'trackingMode': p.trackingMode,
+            'isActive': true,
+          }
+      ];
+
   Future<void> load() async {
     final unit = widget.snapshot.businessUnitId;
-    if (unit == null) return;
+    if (unit == null) {
+      if (!mounted) return;
+      final fb = _fallbackProducts();
+      setState(() {
+        loading = false;
+        products = fb;
+        categories = fb.map((e) => (e['category'] ?? '').toString()).where((c) => c.isNotEmpty).toSet().toList()..sort();
+      });
+      return;
+    }
     final result = await ApiService.barCatalog(unit);
     if (!mounted) return;
+    final loadedProducts = result['products'] is List
+        ? (result['products'] as List).cast<Map<String, dynamic>>()
+        : <Map<String, dynamic>>[];
+    final useFallback = loadedProducts.isEmpty && widget.snapshot.products.isNotEmpty;
+    final finalProducts = useFallback ? _fallbackProducts() : loadedProducts;
+    final finalCategories = result['categories'] is List && !useFallback
+        ? (result['categories'] as List).cast<String>()
+        : (finalProducts.map((e) => (e['category'] ?? '').toString()).where((c) => c.isNotEmpty).toSet().toList()..sort());
     setState(() {
       loading = false;
       error = result['error']?.toString();
-      if (result['products'] is List)
-        products = (result['products'] as List).cast<Map<String, dynamic>>();
-      if (result['categories'] is List)
-        categories = (result['categories'] as List).cast<String>();
+      products = finalProducts;
+      categories = finalCategories;
     });
   }
 
@@ -440,10 +472,22 @@ class _ProductCatalogWorkspaceState extends State<ProductCatalogWorkspace> {
             ])),
         if (loading) const LinearProgressIndicator(),
         if (error != null)
-          Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(error!,
-                  style: const TextStyle(color: ReferencePos.red))),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFFCD34D)),
+            ),
+            child: Text(
+              error!.contains('404')
+                  ? t('Sasisha server ya ofisini kwenda v2.3.2 (Upgrade.cmd) kuhariri catalog moja kwa moja — bidhaa zote za sasa zinaonyeshwa hapa chini.',
+                      'Upgrade office server to v2.3.2 (Upgrade.cmd) for live catalog editing — showing all current venue products below.')
+                  : error!,
+              style: const TextStyle(color: Color(0xFF92400E), fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
         if (groups)
           MagiqueDataTable<String>(
               items: categories,
@@ -484,31 +528,33 @@ class _ProductCatalogWorkspaceState extends State<ProductCatalogWorkspace> {
                         onChanged: (v) =>
                             setState(() => search = v.toLowerCase()))),
                 SizedBox(
-                    width: 180,
+                    width: 200,
                     child: DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: category,
                         decoration:
                             InputDecoration(labelText: t('Kundi', 'Category')),
                         items: [
                           DropdownMenuItem(
                               value: null,
-                              child: Text(t('Makundi Yote', 'All Categories'))),
+                              child: Text(t('Makundi Yote', 'All Categories'), overflow: TextOverflow.ellipsis)),
                           for (final g in categories)
-                            DropdownMenuItem(value: g, child: Text(g))
+                            DropdownMenuItem(value: g, child: Text(g, overflow: TextOverflow.ellipsis))
                         ],
                         onChanged: (v) => setState(() => category = v))),
                 SizedBox(
-                    width: 180,
+                    width: 200,
                     child: DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: station,
                         decoration:
                             InputDecoration(labelText: t('Kituo', 'Station')),
                         items: [
                           DropdownMenuItem(
                               value: null,
-                              child: Text(t('Vituo Vyote', 'All Stations'))),
+                              child: Text(t('Vituo Vyote', 'All Stations'), overflow: TextOverflow.ellipsis)),
                           for (final s in widget.snapshot.stations)
-                            DropdownMenuItem(value: s.id, child: Text(s.name))
+                            DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis))
                         ],
                         onChanged: (v) => setState(() => station = v))),
                 FilterChip(

@@ -16,10 +16,14 @@ class StockEmergencyControl extends StatelessWidget {
       required this.refresh,
       this.compact = false});
   @override
-  Widget build(BuildContext context) => Chip(
-    avatar: const Icon(Icons.check_circle_outline, size: 18, color: Colors.green),
-    label: Text(sw ? 'Kuuza bila stoo kunaruhusiwa' : 'Sales allowed without stock'),
-    backgroundColor: compact ? const Color(0xff1e293b) : null,
-    labelStyle: compact ? const TextStyle(color: Colors.white) : null,
-  );
+  Widget build(BuildContext context) {
+    final active = until != null && until!.toUtc().isAfter(DateTime.now().toUtc());
+    if (!active) return const SizedBox.shrink();
+    return Chip(
+      avatar: const Icon(Icons.check_circle_outline, size: 18, color: Colors.green),
+      label: Text(sw ? 'Kuuza bila stoo kunaruhusiwa' : 'Sales allowed without stock'),
+      backgroundColor: compact ? const Color(0xff1e293b) : null,
+      labelStyle: compact ? const TextStyle(color: Colors.white) : null,
+    );
+  }
 }

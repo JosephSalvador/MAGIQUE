@@ -4,7 +4,6 @@ import 'product_catalog_workspace.dart';
 import 'mypos_stock_sheet_view.dart';
 import 'stock_spoilages_and_swap.dart';
 import 'dart:math';
-import 'stock_emergency_control.dart';
 import 'package:magique_ui/shared/design_system/magique_ui_components.dart';
 import 'package:flutter/material.dart';
 import 'package:magique_core/core/models/bar_models.dart';
@@ -1160,141 +1159,182 @@ class _StockManagerWorkspaceState extends State<StockManagerWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-        data: ReferencePos.theme(context),
-        child: Container(
-            color: ReferencePos.background,
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+    final pendingGrns = widget.snapshot.grnReceipts.where((g) => g.status == 'Pending').length;
+    final pendingBreakages = widget.snapshot.breakages.where((b) => b.status == 'Pending').length;
+    final pendingApprovals = pendingGrns + pendingBreakages;
+
+    final header = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      color: ReferencePos.navy,
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 8,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: widget.canApproveStock ? ReferencePos.blue : ReferencePos.green,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                widget.canApproveStock ? Icons.verified_user_outlined : Icons.inventory_2_outlined,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(
+                  widget.canApproveStock
+                      ? t('IDHINI & STOO (MENEJA)', 'MANAGER APPROVALS & STOCK')
+                      : 'STOCK MANAGER POS',
+                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900, color: Colors.white),
+                ),
+                if (widget.canApproveStock && pendingApprovals > 0) ...[
+                  const SizedBox(width: 8),
                   Container(
-                      padding: const EdgeInsets.all(18),
-                      color: ReferencePos.navy,
-                      child: Wrap(
-                          spacing: 24,
-                          runSpacing: 12,
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                              Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                      color: ReferencePos.green,
-                                      borderRadius: BorderRadius.circular(12)),
-                                  child: const Icon(Icons.inventory_2_outlined,
-                                      color: Colors.white)),
-                              const SizedBox(width: 12),
-                              Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('STOCK MANAGER POS',
-                                        style: TextStyle(
-                                            fontSize: 19,
-                                            fontWeight: FontWeight.w900,
-                                            color: Colors.white)),
-                                    const Text(
-                                        'Stoo Kuu • Kaunta (Bar) • Jikoni',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            color: Color(0xff94a3b8))),
-                                  ])
-                            ]),
-                            Wrap(spacing: 8, children: [
-                    StockEmergencyControl(unit:widget.snapshot.businessUnitId,until:widget.snapshot.stockOverrideUntilUtc,
-                      canManage:true,sw:widget.sw,offline:ApiService.usingLocalBarWorkspace,refresh:widget.refresh,compact:true),
-                              OutlinedButton.icon(
-                                  onPressed: () => BarBill.report(
-                                      'Salio la Stoo',
-                                      ['Bidhaa', 'Stoo Kuu', 'Kaunta'],
-                                      [
-                                        for (final p in products)
-                                          [
-                                            p.name,
-                                            p.mainStoreFormatted,
-                                            p.counterStockFormatted
-                                          ]
-                                      ],
-                                      'print'),
-                                  icon: const Icon(Icons.print_outlined,
-                                      color: Colors.white),
-                                  label: const Text('Print 80mm',
-                                      style: TextStyle(color: Colors.white))),
-                              MeasuredStockControl(
-                                  snapshot: widget.snapshot,
-                                  sw: widget.sw,
-                                  refresh: widget.refresh),
-                              PreparedFoodStock(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
-                            ]),
-                          ])),
-                  Container(
-                      color: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      child: ReferencePos.tabs(
-                          [
-                            t('Stock Sheet', 'Stock Sheet'),
-                            t('Ingiza Mzigo', 'Receive Stock (GRN)'),
-                            t('Hamisha Stoo (Kaunta / Jikoni)', 'Transfers'),
-                            t('Uharibifu (Spoilages)', 'Spoilages'),
-                            t('Badilisha Mauzo (Swap)', 'Sales Swap'),
-                            t('Bidhaa na Hesabu', 'Catalog & Counts'),
-                          ],
-                          tab,
-                          (v) => setState(() {
-                                tab = v;
-                                error = null;
-                              }))),
-                  if (busy) const LinearProgressIndicator(),
-                  if (error != null)
-                    Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(error!,
-                            style: const TextStyle(color: ReferencePos.red))),
-                  Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: tab == 0
-                          ? MyPosStockSheetView(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      t('$pendingApprovals Zinasubiri', '$pendingApprovals Pending'),
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
+                  ),
+                ],
+              ]),
+              Text(
+                widget.canApproveStock
+                    ? t('Idhinisha GRN, Uharibifu na Uhamisho wa Stoo', 'Approve GRNs, Breakages & Stock Transfers')
+                    : 'Stoo Kuu • Kaunta (Bar) • Jikoni',
+                style: const TextStyle(fontSize: 11, color: Color(0xff94a3b8)),
+              ),
+            ]),
+          ]),
+          Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xff475569)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              onPressed: () => BarBill.report(
+                'Salio la Stoo',
+                ['Bidhaa', 'Stoo Kuu', 'Kaunta'],
+                [
+                  for (final p in products)
+                    [p.name, p.mainStoreFormatted, p.counterStockFormatted]
+                ],
+                'print',
+              ),
+              icon: const Icon(Icons.print_outlined, color: Colors.white, size: 16),
+              label: const Text('Print 80mm', style: TextStyle(color: Colors.white, fontSize: 12)),
+            ),
+            MeasuredStockControl(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
+            PreparedFoodStock(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
+          ]),
+        ],
+      ),
+    );
+
+    final tabBar = Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: ReferencePos.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: ReferencePos.tabs(
+        [
+          t('Stock Sheet', 'Stock Sheet'),
+          t('Ingiza Mzigo', 'Receive Stock (GRN)'),
+          t('Hamisha Stoo (Kaunta / Jikoni)', 'Transfers'),
+          t('Uharibifu (Spoilages)', 'Spoilages'),
+          t('Badilisha Mauzo (Swap)', 'Sales Swap'),
+          t('Bidhaa na Hesabu', 'Catalog & Counts'),
+        ],
+        tab,
+        (v) => setState(() {
+          tab = v;
+          error = null;
+        }),
+      ),
+    );
+
+    final activeContent = Padding(
+      padding: const EdgeInsets.all(14),
+      child: tab == 0
+          ? MyPosStockSheetView(
+              snapshot: widget.snapshot,
+              sw: widget.sw,
+              refresh: widget.refresh,
+              notify: widget.notify,
+              onOpenPurchase: () => setState(() {
+                tab = 1;
+                error = null;
+              }),
+              onOpenTransfer: () => setState(() {
+                tab = 2;
+                error = null;
+              }),
+            )
+          : tab == 1
+              ? form(true)
+              : tab == 2
+                  ? form(false)
+                  : tab == 3
+                      ? StockSpoilagesPanel(
+                          snapshot: widget.snapshot,
+                          sw: widget.sw,
+                          canApproveStock: widget.canApproveStock,
+                          refresh: widget.refresh,
+                          notify: widget.notify,
+                        )
+                      : tab == 4
+                          ? StockSalesSwapPanel(
                               snapshot: widget.snapshot,
                               sw: widget.sw,
                               refresh: widget.refresh,
                               notify: widget.notify,
-                              onOpenPurchase: () => setState(() {
-                                tab = 1;
-                                error = null;
-                              }),
-                              onOpenTransfer: () => setState(() {
-                                tab = 2;
-                                error = null;
-                              }),
                             )
-                          : tab == 1
-                              ? form(true)
-                              : tab == 2
-                                  ? form(false)
-                                  : tab == 3
-                                      ? StockSpoilagesPanel(
-                                          snapshot: widget.snapshot,
-                                          sw: widget.sw,
-                                          canApproveStock: widget.canApproveStock,
-                                          refresh: widget.refresh,
-                                          notify: widget.notify,
-                                        )
-                                      : tab == 4
-                                          ? StockSalesSwapPanel(
-                                              snapshot: widget.snapshot,
-                                              sw: widget.sw,
-                                              refresh: widget.refresh,
-                                              notify: widget.notify,
-                                            )
-                                          : Column(
-                                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                                              children: [
-                                                ProductCatalogWorkspace(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
-                                                const SizedBox(height: 16),
-                                                StockCountReview(snapshot: widget.snapshot, sw: widget.sw),
-                                              ],
-                                            )),
-                ])));
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ProductCatalogWorkspace(snapshot: widget.snapshot, sw: widget.sw, refresh: widget.refresh),
+                                const SizedBox(height: 16),
+                                StockCountReview(snapshot: widget.snapshot, sw: widget.sw),
+                              ],
+                            ),
+    );
+
+    return Theme(
+      data: ReferencePos.theme(context),
+      child: Container(
+        color: ReferencePos.background,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              tabBar,
+              if (busy) const LinearProgressIndicator(),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Text(error!, style: const TextStyle(color: ReferencePos.red)),
+                ),
+              if (constraints.hasBoundedHeight)
+                Expanded(child: SingleChildScrollView(child: activeContent))
+              else
+                activeContent,
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

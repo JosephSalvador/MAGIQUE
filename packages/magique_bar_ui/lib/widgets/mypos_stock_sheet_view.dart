@@ -5,8 +5,6 @@ import 'package:magique_core/core/models/bar_models.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_hardware/services/bar_bill.dart';
 import '../bar_ui_kit.dart';
-import 'breakage_dialog.dart';
-import 'prepared_food_stock.dart';
 
 class _SheetRow {
   final String id;
@@ -408,27 +406,6 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
     } else {
       await BarBill.report('Stock Sheet - $_displayStationName', headers, data, choice);
     }
-  }
-
-  Future<void> _openBreakages() async {
-    final targetStation = _selectedKey != 'MAIN_STORE' && _selectedKey != 'ALL'
-        ? _selectedKey
-        : widget.snapshot.stations.firstOrNull?.id;
-    if (targetStation == null) {
-      widget.notify(t('Chagua kaunta kwanza.', 'Select a counter first.'), isError: true);
-      return;
-    }
-    await BreakageReportDialog.show(
-      context: context,
-      stationItems: widget.snapshot.products,
-      stationId: targetStation,
-      isSwahili: widget.sw,
-      onRefresh: () async {
-        await widget.refresh();
-        await _loadSheet();
-      },
-      onNotify: widget.notify,
-    );
   }
 
   /// Mandatory Explain Variance modal whenever any row has variance != 0 and empty remark.
@@ -915,8 +892,6 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
             ),
           ),
           const SizedBox(width: 4),
-          OutlinedButton.icon(onPressed: _openBreakages, icon: const Icon(Icons.broken_image_outlined, size: 15, color: _rose), label: Text(t('Breakages', 'Breakages'))),
-          PreparedFoodStock(snapshot: widget.snapshot, sw: widget.sw, refresh: () async { await widget.refresh(); await _loadSheet(); }),
           OutlinedButton.icon(onPressed: visible.isEmpty ? null : _exportSheet, icon: const Icon(Icons.download_rounded, size: 15, color: _emerald), label: Text(t('Export', 'Export Excel'))),
           OutlinedButton.icon(onPressed: _saving ? null : _saveDraftLocal, icon: const Icon(Icons.save_outlined, size: 15), label: Text(t('Hifadhi Rasimu', 'Save Draft'))),
           FilledButton.icon(
@@ -974,8 +949,14 @@ class _MyPosStockSheetViewState extends State<MyPosStockSheetView> {
           if (_error != null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              color: _roseTint,
-              child: Text('${t("Onyo (data ya muda imeonyeshwa): ", "Showing workspace stock: ")}$_error', style: const TextStyle(fontSize: 11.5, color: _rose)),
+              color: _amberTint,
+              child: Text(
+                _error!.contains('404')
+                    ? t('Server ya ofisini inahitaji sasisho (Upgrade.cmd v2.3.2) — data ya stoo ya sasa imeonyeshwa.',
+                        'Office server needs upgrade (Upgrade.cmd v2.3.2) — showing current workspace stock.')
+                    : '${t("Data ya sasa imeonyeshwa: ", "Showing workspace stock: ")}$_error',
+                style: const TextStyle(fontSize: 11.5, color: _amber),
+              ),
             ),
           const Divider(height: 1, color: _border),
           SizedBox(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:magique_bar_ui/magique_bar_ui.dart';
+import 'package:magique_bar_ui/widgets/product_catalog_workspace.dart';
+import 'package:magique_bar_ui/widgets/stock_emergency_control.dart';
 import 'package:magique_bar_ui/widgets/stock_manager_workspace.dart';
 import 'package:magique_core/magique_core.dart';
 // ignore: depend_on_referenced_packages
@@ -198,6 +200,61 @@ void main() {
     expect(find.text('Transfers & Stock Value'), findsOneWidget);
     expect(find.text('Spoilages & Cancellations'), findsOneWidget);
     expect(find.text('Signed Debts & Activity Log'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('StockEmergencyControl hides badge when no active override exists', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StockEmergencyControl(
+          unit: 'venue-1',
+          until: null,
+          canManage: true,
+          sw: false,
+          offline: false,
+          refresh: () async {},
+        ),
+      ),
+    ));
+    expect(find.text('Sales allowed without stock'), findsNothing);
+  });
+
+  testWidgets('ProductCatalogWorkspace falls back to snapshot products when catalog API is unavailable', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ProductCatalogWorkspace(
+            snapshot: _fixture(),
+            sw: false,
+            refresh: () async {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Castle Lite 350ml'), findsOneWidget);
+  });
+
+  testWidgets('StockManagerWorkspace shows Manager Approvals title when canApproveStock is true', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StockManagerWorkspace(
+          snapshot: _fixture(),
+          sw: false,
+          canApproveStock: true,
+          refresh: () async {},
+          notify: (_, {isError = false}) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('MANAGER APPROVALS & STOCK'), findsOneWidget);
+    expect(find.text('1 Pending'), findsOneWidget);
+    expect(find.text('Stock Sheet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

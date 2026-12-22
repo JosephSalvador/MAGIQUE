@@ -316,7 +316,17 @@ class _MagiqueReportsCenterState extends State<MagiqueReportsCenter> {
         ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_error != null)
-          Container(padding: const EdgeInsets.all(10), color: _R.roseTint, child: Text(_error!, style: const TextStyle(color: _R.rose, fontSize: 12))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: _error!.contains('404') ? _R.amberTint : _R.roseTint,
+            child: Text(
+              _error!.contains('404')
+                  ? t('Kituo cha Ripoti kinahitaji server ya ofisini isasishwe (Upgrade.cmd — v2.3.2). Baada ya upgrade, bonyeza Refresh.',
+                      'Reports Center requires upgrading the office server (Upgrade.cmd — v2.3.2). After upgrading, click Refresh.')
+                  : _error!,
+              style: TextStyle(color: _error!.contains('404') ? _R.amber : _R.rose, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),

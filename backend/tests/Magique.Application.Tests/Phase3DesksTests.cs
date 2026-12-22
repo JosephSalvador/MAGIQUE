@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 
 namespace Magique.Application.Tests;
 
@@ -347,5 +348,40 @@ public class Phase3DesksTests
 
         // Verify RolePermissionMatrix grants BarShiftOperate to MainStoreManager
         Assert.Contains(Magique.Domain.Constants.Permissions.BarShiftOperate, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+    }
+
+    [Fact]
+    public void JwtTokenGenerator_IncludesSecondaryRolePermissions_ForSwitchRole()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["JwtSettings:Secret"] = "TestOnlyMagiqueJwtSecretKey_MustBeAtLeast32CharsLong!",
+                ["JwtSettings:Issuer"] = "MagiqueBusinessOS",
+                ["JwtSettings:Audience"] = "MagiqueClients",
+                ["JwtSettings:ExpiryMinutes"] = "15"
+            })
+            .Build();
+        var user = new EmployeeUser
+        {
+            EmployeeCode = "EMP-2001",
+            FullName = "Multi Role Staff",
+            Email = "multi@magique.local",
+            Role = UserRole.WaiterFloorStaff,
+            AccountStatus = AccountStatus.Active,
+            UserType = UserType.Employee
+        };
+        user.SetSecondaryRoles([UserRole.MainStoreManager]);
+
+        var token = new JwtTokenGenerator(config).GenerateToken(
+            user,
+            RolePermissionMatrix.GetAuthorizedModules(user.Role, user.AccountStatus),
+            UserRole.MainStoreManager);
+
+        var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(token);
+        var perms = jwt.Claims.Where(c => c.Type == "permission").Select(c => c.Value).ToHashSet();
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarGrnManage, perms);
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarShiftOperate, perms);
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarOrderCreate, perms);
     }
 }

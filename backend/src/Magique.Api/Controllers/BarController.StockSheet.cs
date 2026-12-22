@@ -161,7 +161,7 @@ public partial class BarController
     public record SaveSheetCountsRequest(Guid BusinessUnitId, string? StationId, string? Pin, bool Finish, List<SheetCountLine> Counts);
 
     [HttpGet("stock-sheet")]
-    [HasPermission(Permissions.BarGrnManage)]
+    [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> DailySheet(
         Guid businessUnitId,
         [FromQuery] string? stationId = null,

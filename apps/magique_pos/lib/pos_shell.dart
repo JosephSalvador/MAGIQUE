@@ -1,9 +1,7 @@
-import 'package:magique_bar_ui/widgets/settlement_tools.dart';
 import 'package:magique_bar_ui/widgets/measured_stock_control.dart';
 import 'package:magique_bar_ui/widgets/stock_emergency_control.dart';
 import 'dart:async';
 import 'package:magique_bar_ui/widgets/staff_bills.dart';
-import 'package:magique_bar_ui/widgets/pos_reports.dart';
 import 'package:magique_bar_ui/widgets/counter_desk.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -51,9 +49,15 @@ class _PosShellState extends State<PosShell> {
   String? _lastActiveUserId;
   UserRole? _lastActiveRole;
 
-  bool get _canManageShift {
+  bool get _canManageShift =>
+      widget.state.currentRole == UserRole.frontBarBartender;
+
+  bool get _canAccessDeviceTools {
     final role = widget.state.currentRole;
-    return _canManageBarOperations || role == UserRole.mainStoreManager || role == UserRole.barCashier || role == UserRole.frontBarBartender;
+    return _canManageBarOperations ||
+        role == UserRole.mainStoreManager ||
+        role == UserRole.barCashier ||
+        role == UserRole.frontBarBartender;
   }
 
   bool get _canQuickRegisterStaff =>
@@ -97,7 +101,7 @@ class _PosShellState extends State<PosShell> {
     if (widget.state.currentRole == UserRole.barOperationsManager ||
         widget.state.currentRole == UserRole.barSupervisor ||
         widget.state.currentPersona.isGroupOwner) {
-      return 0; // Stock & Approvals (use Switch Role for waiter/cashier duties)
+      return 0; // Dashboard (Biashara)
     }
     final dept = widget.state.currentPersona.department.toLowerCase();
     if (widget.state.currentRole == UserRole.barCashier ||
@@ -620,43 +624,63 @@ class _PosShellState extends State<PosShell> {
         .where((o) => o.status != 'Voided' && o.paymentStatus != 'Paid')
         .length;
 
+    final pendingGrnCount = _snapshot.grnReceipts.where((g) => g.status == 'Pending').length;
+    final pendingBreakageCount = _snapshot.breakages.where((b) => b.status == 'Pending').length;
+    final managerApprovalCount = pendingGrnCount + pendingBreakageCount + incomingRestockCount;
+
     final tabs = <_PosNavTab>[
-      if (canAccessOrder)
+      if (isManagerOrSupervisor) ...[
         _PosNavTab(
-          id: 'order',
-          label: s.barOrderTab,
-          icon: Icons.point_of_sale_rounded,
+          id: 'analytics',
+          label: sw ? 'Biashara' : 'Dashboard',
+          icon: Icons.dashboard_outlined,
         ),
-      if (canAccessCashier)
         _PosNavTab(
-          id: 'cashier',
-          label: s.barCashierTab,
-          icon: Icons.payments_outlined,
-          badgeCount: unpaidBillsCount,
+          id: 'reports',
+          label: sw ? 'Ripoti' : 'Reports',
+          icon: Icons.analytics_outlined,
         ),
-      if (canAccessQueue)
-        _PosNavTab(
-          id: 'queue',
-          label: sw ? 'Jikoni' : 'Queue',
-          icon: isKitchen ? Icons.soup_kitchen_outlined : Icons.local_bar_outlined,
-          badgeCount: queuedCount + (isBartender ? incomingRestockCount : 0),
-        ),
-      if (canAccessStock)
         _PosNavTab(
           id: 'stock',
-          label: sw ? 'Stoo' : 'Stock',
-          icon: Icons.inventory_2_outlined,
-          badgeCount: incomingRestockCount,
-        ),
-      if (_canManageShift)
-        _PosNavTab(
-          id: 'shift',
-          label: s.barShiftTab,
+          label: sw ? 'Idhini & Stoo' : 'Approvals',
           icon: Icons.fact_check_outlined,
+          badgeCount: managerApprovalCount,
         ),
-      if (widget.state.currentRole == UserRole.barOperationsManager ||
-          widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner)
-        _PosNavTab(id: 'analytics', label: sw ? 'Biashara' : 'Business', icon: Icons.bar_chart_rounded),
+      ] else ...[
+        if (canAccessOrder)
+          _PosNavTab(
+            id: 'order',
+            label: s.barOrderTab,
+            icon: Icons.point_of_sale_rounded,
+          ),
+        if (canAccessCashier)
+          _PosNavTab(
+            id: 'cashier',
+            label: s.barCashierTab,
+            icon: Icons.payments_outlined,
+            badgeCount: unpaidBillsCount,
+          ),
+        if (canAccessQueue)
+          _PosNavTab(
+            id: 'queue',
+            label: sw ? 'Jikoni' : 'Queue',
+            icon: isKitchen ? Icons.soup_kitchen_outlined : Icons.local_bar_outlined,
+            badgeCount: queuedCount + (isBartender ? incomingRestockCount : 0),
+          ),
+        if (canAccessStock)
+          _PosNavTab(
+            id: 'stock',
+            label: sw ? 'Stoo' : 'Stock',
+            icon: Icons.inventory_2_outlined,
+            badgeCount: incomingRestockCount,
+          ),
+        if (_canManageShift)
+          _PosNavTab(
+            id: 'shift',
+            label: sw ? 'Zamu ya Kaunta' : 'Counter Shift',
+            icon: Icons.fact_check_outlined,
+          ),
+      ],
     ];
 
     final activeIdx = _selectedIndex.clamp(0, tabs.length - 1);
@@ -681,6 +705,13 @@ class _PosShellState extends State<PosShell> {
         case 'analytics':
           bodyContent = ManagementSalesDashboard(
             venue: _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId, isSwahili: sw,
+          );
+          break;
+        case 'reports':
+          bodyContent = MagiqueReportsCenter(
+            snapshot: _snapshot,
+            isSwahili: sw,
+            onNotify: _notify,
           );
           break;
         case 'order':
@@ -761,20 +792,24 @@ class _PosShellState extends State<PosShell> {
             ),
           );
           break;
-        case 'stock':
-          bodyContent = SingleChildScrollView(
-            padding: const EdgeInsets.all(14),
-            child: PosStockRestockView(
-              snapshot: _snapshot,
-              isSwahili: sw,
-              canApproveAndMove: _canManageBarOperations,
-              storeManager: role == UserRole.mainStoreManager || isManagerOrSupervisor,
-              darkMode: isDark,
-              onRefresh: _loadWorkspace,
-              onNotify: _notify,
-            ),
+        case 'stock': {
+          final stockView = PosStockRestockView(
+            snapshot: _snapshot,
+            isSwahili: sw,
+            canApproveAndMove: _canManageBarOperations,
+            storeManager: role == UserRole.mainStoreManager || isManagerOrSupervisor,
+            darkMode: isDark,
+            onRefresh: _loadWorkspace,
+            onNotify: _notify,
           );
+          bodyContent = (role == UserRole.mainStoreManager || isManagerOrSupervisor)
+              ? stockView
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(14),
+                  child: stockView,
+                );
           break;
+        }
         default:
           bodyContent = SingleChildScrollView(
             padding: const EdgeInsets.all(14),
@@ -981,25 +1016,38 @@ class _PosShellState extends State<PosShell> {
                 ),
               ),
             ),
-          IconButton(tooltip: sw ? 'Toka' : 'Logout', onPressed: widget.state.logout, icon: const Icon(Icons.logout_rounded)),
-          RoleSummaryReport(unit: _snapshot.businessUnitId, sw: sw),
-          if (_canManageBarOperations || isCashier || role == UserRole.mainStoreManager)
-            IconButton(
-              tooltip: sw ? 'Kituo cha Ripoti' : 'Reports Center',
-              icon: const Icon(Icons.analytics_outlined),
-              onPressed: () => MagiqueReportsCenter.showModal(
-                context,
-                snapshot: _snapshot,
-                isSwahili: sw,
-                allowedTabs: _canManageBarOperations
-                    ? null
-                    : (role == UserRole.mainStoreManager ? const [1, 2, 3] : const [0, 4]),
+          if (!_canManageBarOperations && (isCashier || role == UserRole.mainStoreManager))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => MagiqueReportsCenter.showModal(
+                  context,
+                  snapshot: _snapshot,
+                  isSwahili: sw,
+                  allowedTabs: role == UserRole.mainStoreManager ? const [1, 2, 3] : const [0, 4],
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.analytics_outlined, size: 15, color: Colors.white),
+                      const SizedBox(width: 4),
+                      Text(
+                        sw ? 'Ripoti' : 'Reports',
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          if (_canManageBarOperations)
-            PosReports(snapshot: _snapshot, sw: sw, stock: false),
-          if (_canManageBarOperations)
-            PosReports(snapshot: _snapshot, sw: sw, stock: true),
           if ((role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
               role == UserRole.managingDirector ||
               widget.state.currentPersona.isGroupOwner) && _snapshot.businessUnitId != null)
@@ -1056,7 +1104,7 @@ class _PosShellState extends State<PosShell> {
               }
             },
             itemBuilder: (ctx) => [
-              if (_canManageShift)
+              if (_canAccessDeviceTools)
                 PopupMenuItem(
                   value: 'download_staff_config',
                   child: Text(sw ? 'Pakua POS kwa Offline' : 'Download POS for Offline'),
@@ -1097,7 +1145,7 @@ class _PosShellState extends State<PosShell> {
                   ],
                 ),
               ),
-              if (_canManageShift)
+              if (_canAccessDeviceTools)
                 PopupMenuItem(
                   value: 'terminal_settings',
                   child: Row(children: [

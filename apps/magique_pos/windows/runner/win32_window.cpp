@@ -90,19 +90,26 @@ WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
 
 const wchar_t* WindowClassRegistrar::GetWindowClass() {
   if (!class_registered_) {
-    WNDCLASS window_class{};
+    WNDCLASSEXW window_class{};
+    window_class.cbSize = sizeof(WNDCLASSEXW);
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
     window_class.lpszClassName = kWindowClassName;
     window_class.style = CS_HREDRAW | CS_VREDRAW;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
     window_class.hInstance = GetModuleHandle(nullptr);
-    window_class.hIcon =
-        LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
+    window_class.hIcon = static_cast<HICON>(LoadImageW(
+        window_class.hInstance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+        GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+        LR_DEFAULTCOLOR));
+    window_class.hIconSm = static_cast<HICON>(LoadImageW(
+        window_class.hInstance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+        LR_DEFAULTCOLOR));
     window_class.hbrBackground = 0;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
-    RegisterClass(&window_class);
+    RegisterClassExW(&window_class);
     class_registered_ = true;
   }
   return kWindowClassName;
@@ -136,15 +143,36 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+  int x = Scale(origin.x, scale_factor);
+  int y = Scale(origin.y, scale_factor);
+  int w = Scale(size.width, scale_factor);
+  int h = Scale(size.height, scale_factor);
+  MONITORINFO monitor_info = {sizeof(MONITORINFO)};
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    x = monitor_info.rcWork.left;
+    y = monitor_info.rcWork.top;
+    w = monitor_info.rcWork.right - monitor_info.rcWork.left;
+    h = monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+  }
+
+  HINSTANCE instance = GetModuleHandle(nullptr);
+  HWND window = CreateWindowExW(
+      WS_EX_APPWINDOW, window_class, title.c_str(),
+      WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
+      x, y, w, h, nullptr, nullptr, instance, this);
 
   if (!window) {
     return false;
   }
+
+  HICON big_icon = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+  HICON small_icon = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+  if (big_icon) SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big_icon));
+  if (small_icon) SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
 
   UpdateTheme(window);
 
@@ -152,14 +180,28 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  MONITORINFO monitor = {sizeof(MONITORINFO)};
-  if (!GetMonitorInfo(MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
-  SetWindowLongPtr(window_handle_, GWL_STYLE, WS_POPUP | WS_MINIMIZEBOX | WS_VISIBLE);
-  // Use rcWork so the Windows taskbar remains visible and accessible at the bottom.
-  const RECT& bounds = monitor.rcWork;
-  SetWindowPos(window_handle_, HWND_TOP, bounds.left, bounds.top,
-               bounds.right - bounds.left, bounds.bottom - bounds.top,
-               SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  if (!window_handle_) return false;
+  LONG_PTR ex_style = GetWindowLongPtrW(window_handle_, GWL_EXSTYLE);
+  ex_style = (ex_style | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW;
+  SetWindowLongPtrW(window_handle_, GWL_EXSTYLE, ex_style);
+
+  LONG_PTR style = WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
+  if (IsIconic(window_handle_)) {
+    style |= WS_MINIMIZE;
+  }
+  SetWindowLongPtrW(window_handle_, GWL_STYLE, style);
+
+  if (!IsIconic(window_handle_)) {
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    if (GetMonitorInfo(MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST), &monitor)) {
+      const RECT& bounds = monitor.rcWork;
+      SetWindowPos(window_handle_, HWND_TOP, bounds.left, bounds.top,
+                   bounds.right - bounds.left, bounds.bottom - bounds.top,
+                   SWP_FRAMECHANGED);
+    }
+  }
+  ::ShowWindow(window_handle_, SW_SHOWNORMAL);
+  ::UpdateWindow(window_handle_);
   return true;
 }
 

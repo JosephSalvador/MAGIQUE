@@ -79,12 +79,19 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             }
             else
             {
-                foreach (var module in authorizedModules)
+                var roleSet = new HashSet<UserRole>(user.GetAllAssignedRoles()) { effectiveRole };
+
+                var modules = authorizedModules
+                    .Concat(roleSet.SelectMany(r => RolePermissionMatrix.GetAuthorizedModules(r, user.AccountStatus)))
+                    .Distinct();
+                foreach (var module in modules)
                 {
                     claims.Add(new Claim("authorized_module", module.ToString()));
                 }
 
-                var permissions = RolePermissionMatrix.GetPermissions(effectiveRole, user.AccountStatus);
+                var permissions = roleSet
+                    .SelectMany(r => RolePermissionMatrix.GetPermissions(r, user.AccountStatus))
+                    .Distinct();
                 foreach (var perm in permissions)
                 {
                     claims.Add(new Claim("permission", perm));

@@ -2541,7 +2541,7 @@ class ApiService {
       final url=Uri.parse('$baseUrl/api/v1/bar/catalog/$unit$action');
       final r=await _authenticatedRequest(()=>(body==null?http.get(url,headers:_headers()):http.post(url,headers:_headers(),body:jsonEncode(body))).timeout(const Duration(seconds:30)));
       if(r.statusCode==200)return jsonDecode(r.body);
-      return {'error':_extractError(r,'Could not save catalog.')};
+      return {'error':_extractError(r, body == null ? 'Could not load catalog.' : 'Could not save catalog.')};
     }catch(_){return {'error':'Connection interrupted. Refresh and check before retrying.'};}
   }
 

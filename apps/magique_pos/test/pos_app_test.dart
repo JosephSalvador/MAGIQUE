@@ -77,7 +77,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('BarOperationsManager sees Orders, Stock and Shift without cashier or kitchen clutter', (tester) async {
+    testWidgets('BarOperationsManager sees Dashboard, Reports and Approvals without Shift or cashier clutter', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -89,20 +89,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PosShell), findsOneWidget);
-      expect(find.byIcon(Icons.point_of_sale_rounded), findsOneWidget);
-      expect(find.text('Shift'), findsOneWidget);
+      expect(find.text('Dashboard'), findsOneWidget);
+      expect(find.text('Reports'), findsOneWidget);
+      expect(find.text('Approvals'), findsOneWidget);
+      expect(find.text('Shift'), findsNothing);
+      expect(find.text('Counter Shift'), findsNothing);
       expect(find.text('Cashier'), findsNothing);
       expect(find.text('Queue'), findsNothing);
-      expect(find.text('Stock'), findsOneWidget);
 
-      // Managers can manage stock from POS; cashier and kitchen retain their own workspaces.
       state.setLanguage(AppLanguage.swahili);
       await tester.pumpAndSettle();
-      expect(find.text('Oda'), findsOneWidget);
-      expect(find.text('Zamu'), findsOneWidget);
+      expect(find.text('Biashara'), findsOneWidget);
+      expect(find.text('Ripoti'), findsOneWidget);
+      expect(find.text('Idhini & Stoo'), findsOneWidget);
+      expect(find.text('Zamu'), findsNothing);
       expect(find.text('Keshia'), findsNothing);
       expect(find.text('Jikoni'), findsNothing);
-      expect(find.text('Stoo'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     });

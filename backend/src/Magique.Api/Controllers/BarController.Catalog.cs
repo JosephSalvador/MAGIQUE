@@ -15,7 +15,7 @@ public partial class BarController
         Guid? SourceId = null, decimal UnitsPerSale = 0, bool IsActive = true);
     public record CatalogCategory(string Name, string? PreviousName = null);
     [HttpGet("catalog/{unit:guid}")]
-    [HasPermission(Permissions.BarGrnManage)]
+    [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> Catalog(Guid unit, CancellationToken ct)
     {
         await ScopeAsync(unit);
