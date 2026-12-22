@@ -97,7 +97,7 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
                 child: _failure == null
                     ? Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('Magique POS Office 2.3.2', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                          const Text('Magique POS Office 2.3.3', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 24),
                           const CircularProgressIndicator(),
                           const SizedBox(height: 24),
