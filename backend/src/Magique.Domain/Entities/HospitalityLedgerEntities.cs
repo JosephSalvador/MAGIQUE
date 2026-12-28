@@ -62,6 +62,11 @@ public class BarOrder
     public bool IsComplimentary { get; set; }
     public Guid? ComplimentaryApprovedByUserId { get; set; }
     public string? ComplimentaryReason { get; set; }
+    public int CustomerBillPrintCount { get; set; }
+    public int PaymentReceiptPrintCount { get; set; }
+    public Guid? StaffDutySessionId { get; set; }
+    public DateOnly? BusinessDate { get; set; }
+    public string? ReportingShiftName { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
@@ -93,4 +98,12 @@ public class BarOrderItem
     public Guid? AmendmentApprovedByUserId { get; set; }
     public DateTime? AmendedAtUtc { get; set; }
     public string? AmendmentDisposition { get; set; }
+    public decimal DiscountTzs { get; set; }
+    public decimal DiscountPercent { get; set; }
+    public string? DiscountReason { get; set; }
+    public Guid? DiscountApprovedByUserId { get; set; }
+    public bool StockDeducted { get; set; }
+    public bool StockReversed { get; set; }
+    public string? StockReversalReason { get; set; }
+    public Guid? ParentBrokenFromItemId { get; set; }
 }

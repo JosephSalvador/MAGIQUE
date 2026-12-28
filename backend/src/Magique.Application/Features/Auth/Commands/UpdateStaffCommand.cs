@@ -42,10 +42,23 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Use
 
         if (user == null) throw new KeyNotFoundException($"User with ID '{request.UserId}' not found.");
 
+        var admin = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.AdminUserId, cancellationToken);
+        bool securitySensitiveChange = false;
+
         if (!string.IsNullOrWhiteSpace(request.FullName)) user.FullName = request.FullName.Trim();
         if (request.PhoneNumber != null) user.PhoneNumber = request.PhoneNumber.Trim();
         if (!string.IsNullOrWhiteSpace(request.Department)) user.Department = request.Department.Trim();
-        if (request.Role.HasValue) user.Role = request.Role.Value;
+        if (request.Role.HasValue && request.Role.Value != user.Role)
+        {
+            // Prevent privilege escalation above caller authority
+            if (admin != null && admin.Role is not (UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator))
+            {
+                if (request.Role.Value is UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator or UserRole.DirectorOfOperations)
+                    throw new UnauthorizedAccessException("Cannot assign a role exceeding your authority.");
+            }
+            user.Role = request.Role.Value;
+            securitySensitiveChange = true;
+        }
         if (request.SecondaryRoles != null)
         {
             var parsedSec = new List<UserRole>();
@@ -56,17 +69,28 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Use
                     var norm = raw.Replace(" ", string.Empty).Replace("_", string.Empty).Replace("-", string.Empty).Trim();
                     if (Enum.TryParse<UserRole>(norm, true, out var secRole) && secRole != user.Role && !parsedSec.Contains(secRole))
                     {
+                        if (admin != null && admin.Role is not (UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator))
+                        {
+                            if (secRole is UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator or UserRole.DirectorOfOperations)
+                                throw new UnauthorizedAccessException("Cannot assign a secondary role exceeding your authority.");
+                        }
                         parsedSec.Add(secRole);
                     }
                 }
             }
             user.SetSecondaryRoles(parsedSec);
+            securitySensitiveChange = true;
         }
         if (request.AdditionalBusinessUnitIds != null)
         {
             user.SetAdditionalBusinessUnits(request.AdditionalBusinessUnitIds);
+            securitySensitiveChange = true;
         }
-        if (request.Scope.HasValue) user.Scope = request.Scope.Value;
+        if (request.Scope.HasValue && request.Scope.Value != user.Scope)
+        {
+            user.Scope = request.Scope.Value;
+            securitySensitiveChange = true;
+        }
         if (!string.IsNullOrWhiteSpace(request.OfficeLocation)) user.OfficeLocation = request.OfficeLocation.Trim();
 
         if (request.BusinessUnitId.HasValue && request.BusinessUnitId.Value != Guid.Empty)
@@ -74,15 +98,21 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Use
             var bu = await _dbContext.BusinessUnits.FirstOrDefaultAsync(b => b.Id == request.BusinessUnitId.Value, cancellationToken);
             if (bu != null)
             {
+                if (user.BusinessUnitId != bu.Id) securitySensitiveChange = true;
                 user.BusinessUnitId = bu.Id;
                 user.BusinessUnitName = bu.Name;
             }
         }
 
+        if (securitySensitiveChange)
+        {
+            user.SecurityStamp = Guid.NewGuid();
+            var tokens = await _dbContext.RefreshTokens.Where(t => t.UserId == user.Id).ToListAsync(cancellationToken);
+            if (tokens.Count > 0) _dbContext.RefreshTokens.RemoveRange(tokens);
+        }
+
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var admin = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == request.AdminUserId, cancellationToken);
         await _auditService.LogAsync(
             action: "STAFF_PROFILE_UPDATED",
             category: "USER_ADMINISTRATION",
@@ -169,7 +199,11 @@ public class AdminResetStaffPinCommandHandler : IRequestHandler<AdminResetStaffP
         user.IsLocked = false;
         user.PinResetDue = false;
         user.PendingInitialPin = null;
+        user.SecurityStamp = Guid.NewGuid();
         user.UpdatedAt = DateTime.UtcNow;
+
+        var pinTokens = await _dbContext.RefreshTokens.Where(t => t.UserId == user.Id).ToListAsync(cancellationToken);
+        if (pinTokens.Count > 0) _dbContext.RefreshTokens.RemoveRange(pinTokens);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -322,7 +356,11 @@ public class AdminResetStaffCredentialsCommandHandler : IRequestHandler<AdminRes
         {
             user.AccountStatus = AccountStatus.Active;
         }
+        user.SecurityStamp = Guid.NewGuid();
         user.UpdatedAt = DateTime.UtcNow;
+
+        var credTokens = await _dbContext.RefreshTokens.Where(t => t.UserId == user.Id).ToListAsync(cancellationToken);
+        if (credTokens.Count > 0) _dbContext.RefreshTokens.RemoveRange(credTokens);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 

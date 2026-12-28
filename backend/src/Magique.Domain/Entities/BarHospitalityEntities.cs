@@ -158,6 +158,19 @@ public class BarGrnReceipt
     public string? Notes { get; set; }
     public string? InvoiceAttachmentName { get; set; }
     public string? InvoiceAttachmentDataUrl { get; set; }
+    public Guid? ReceivingLocationId { get; set; }
+    public string? ReceivingLocationName { get; set; }
+    public DateTime? DeliveryDateUtc { get; set; }
+    public DateTime? PayDateUtc { get; set; }
+    public string? ReferenceNumber { get; set; }
+    public string? Note { get; set; }
+    public decimal TaxPercent { get; set; }
+    public decimal TaxAmountTzs { get; set; }
+    public decimal PackSize { get; set; } = 1m;
+    public decimal PiecesCount { get; set; }
+    public string? PreparedByName { get; set; }
+    public string? CheckedByName { get; set; }
+    public string? ClientRequestId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ApprovedAt { get; set; }
 }
@@ -186,6 +199,14 @@ public class BarRestockTransfer
     public string? ReceivedByName { get; set; }
     public string? ReceiverPinConfirmed { get; set; } // Dual-PIN verification of receiving bartender
     public string? Notes { get; set; }
+    public string? SourceLocationName { get; set; }
+    public string? DestinationLocationName { get; set; }
+    public decimal UnitCostTzs { get; set; }
+    public decimal RequestedValueTzs { get; set; }
+    public decimal IssuedValueTzs { get; set; }
+    public string? ReferenceNumber { get; set; }
+    public string? Note { get; set; }
+    public string? ClientRequestId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DispatchedAt { get; set; }
     public DateTime? ReceivedAt { get; set; }
@@ -218,6 +239,9 @@ public class BarStationTicket
     [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
     public string? PrepPhase { get; set; }
     public int PrintedCount { get; set; } = 0;
+    public string PrintStatus { get; set; } = "Pending"; // Pending, SubmittedToSpooler, ConfirmedPrinted, Failed
+    public string? LastPrintError { get; set; }
+    public DateTime? LastPrintAttemptAtUtc { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? IssuedAt { get; set; }
 }
@@ -252,8 +276,10 @@ public class BarBreakageRecord
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid BusinessUnitId { get; set; }
     public string BreakageCode { get; set; } = string.Empty; // e.g. BRK-20261126-0001
-    public Guid BarStationId { get; set; }
+    public Guid? BarStationId { get; set; }
     public BarStation? BarStation { get; set; }
+    public string? LocationName { get; set; }
+    public string? BatchNumber { get; set; }
     public Guid BarProductId { get; set; }
     public BarProduct? BarProduct { get; set; }
     public int Quantity { get; set; } = 1;

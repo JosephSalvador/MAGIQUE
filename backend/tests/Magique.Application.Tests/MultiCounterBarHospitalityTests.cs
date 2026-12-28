@@ -234,7 +234,7 @@ public class MultiCounterBarHospitalityTests
         Assert.Equal("Paid", paidOrder.PaymentStatus);
         Assert.All(paidOrder.Tickets, t => Assert.Equal("Queued", t.Status));
 
-        var staff = new EmployeeUser { Role=UserRole.FrontBarBartender, BusinessUnitId=buId,AccountStatus=AccountStatus.Active,FullName="Test",EmployeeCode="TEST",Email="test@example.test" };
+        var staff = new EmployeeUser { Role=UserRole.KitchenChef, BusinessUnitId=buId,AccountStatus=AccountStatus.Active,FullName="Test",EmployeeCode="TEST",Email="test@example.test" };
         db.Users.Add(staff);
         var ctl=new Magique.Api.Controllers.BarController(null!,db,null!);
         ctl.ControllerContext=new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext=new DefaultHttpContext {User=new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[]{new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier,staff.Id.ToString())},"test"))}};
@@ -541,7 +541,18 @@ public class MultiCounterBarHospitalityTests
         await using var db = CreateDb();
         var seed = await SeedLoungeAsync(db);
         var ct = CancellationToken.None;
-        var collector = Guid.NewGuid();
+        var collectorUser = new EmployeeUser
+        {
+            EmployeeCode = "EMP-COL1",
+            FullName = "Collector Waiter",
+            Email = "collector@example.test",
+            Role = UserRole.WaiterFloorStaff,
+            BusinessUnitId = seed.buId,
+            AccountStatus = AccountStatus.Active
+        };
+        db.Users.Add(collectorUser);
+        await db.SaveChangesAsync();
+        var collector = collectorUser.Id;
         var batch = Guid.NewGuid();
         var create = new CreateBarOrderCommandHandler(db);
         var lines = new List<BarCashCustody>();

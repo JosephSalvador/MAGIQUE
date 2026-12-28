@@ -1,7 +1,7 @@
 name: magique_pos
 description: "Magique Bar & POS Companion App — Fast floor ordering, front bar stock, shift handover, and receipts."
 publish_to: none
-version: 2.4.2+1
+version: 2.5.0+1
 
 resolution: workspace
 
@@ -13,6 +13,7 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  printing: ^5.13.1
   magique_core: ^2.0.0
   magique_ui: ^2.0.0
   magique_bar_ui: ^2.0.0

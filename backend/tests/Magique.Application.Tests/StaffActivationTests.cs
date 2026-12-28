@@ -53,15 +53,17 @@ public class StaffActivationTests
     public void Active_Staff_Receives_Authorized_Modules_And_Granular_Permissions()
     {
         // Arrange & Act
-        var bartenderModules = RolePermissionMatrix.GetAuthorizedModules(UserRole.FrontBarBartender, AccountStatus.Active);
-        var bartenderPerms = RolePermissionMatrix.GetPermissions(UserRole.FrontBarBartender, AccountStatus.Active);
+        var waiterModules = RolePermissionMatrix.GetAuthorizedModules(UserRole.WaiterFloorStaff, AccountStatus.Active);
+        var waiterPerms = RolePermissionMatrix.GetPermissions(UserRole.WaiterFloorStaff, AccountStatus.Active);
+        var managerPerms = RolePermissionMatrix.GetPermissions(UserRole.BarOperationsManager, AccountStatus.Active);
         var accountantPerms = RolePermissionMatrix.GetPermissions(UserRole.AccountantBilling, AccountStatus.Active);
 
         // Assert
-        Assert.Contains(AppModule.BarInventory, bartenderModules);
-        Assert.Contains(Permissions.BarDispense, bartenderPerms);
+        Assert.Contains(AppModule.BarInventory, waiterModules);
+        Assert.Contains(Permissions.BarOrderCreate, waiterPerms);
+        Assert.Contains(Permissions.BarDispense, managerPerms);
         Assert.Contains(Permissions.InvoicesCreate, accountantPerms);
-        Assert.DoesNotContain(Permissions.InvoicesCreate, bartenderPerms);
+        Assert.DoesNotContain(Permissions.InvoicesCreate, waiterPerms);
     }
 
     [Fact]

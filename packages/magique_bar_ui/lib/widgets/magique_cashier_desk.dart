@@ -967,6 +967,115 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
     );
   }
 
+  Future<void> _requestSuggestedRestock() async {
+    final products = widget.snapshot.products
+        .where((product) => !product.isPortion && product.needsRestock)
+        .toList();
+    final stockStations = widget.snapshot.stations.where((station) => station.tracksStock).toList();
+    if (products.isEmpty || stockStations.isEmpty) {
+      widget.onNotify(t('Hakuna bidhaa inayohitaji mzigo kwa sasa.', 'No items currently need restocking.'), isError: true);
+      return;
+    }
+
+    BarStationModel stationFor(BarCatalogItem product) => stockStations.firstWhere(
+          (station) => station.id == product.defaultStationId,
+          orElse: () => stockStations.first,
+        );
+
+    var selectedProduct = products.first;
+    var selectedStation = stationFor(selectedProduct);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final currentUnits = selectedProduct.stationSealedUnits[selectedStation.id] ??
+              selectedProduct.counterSealedUnits;
+          final requestedUnits = max(1, selectedProduct.minReorderPoint - currentUnits).toInt();
+          return AlertDialog(
+            title: Text(t('Omba mzigo', 'Request restock')),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<BarCatalogItem>(
+                    value: selectedProduct,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: t('Bidhaa', 'Item')),
+                    items: products
+                        .map((product) => DropdownMenuItem(
+                              value: product,
+                              child: Text(product.name, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (product) {
+                      if (product == null) return;
+                      setDialogState(() {
+                        selectedProduct = product;
+                        selectedStation = stationFor(product);
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<BarStationModel>(
+                    value: selectedStation,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: t('Kituo', 'Station')),
+                    items: stockStations
+                        .map((station) => DropdownMenuItem(
+                              value: station,
+                              child: Text(station.name, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (station) {
+                      if (station != null) setDialogState(() => selectedStation = station);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text(t(
+                    'Stocki: $currentUnits · Kiwango cha chini: ${selectedProduct.minReorderPoint} · Ombi: $requestedUnits',
+                    'Current stock: $currentUnits · Reorder point: ${selectedProduct.minReorderPoint} · Request: $requestedUnits units',
+                  )),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(t('Ghairi', 'Cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(t('Tuma ombi', 'Send request')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final currentUnits = selectedProduct.stationSealedUnits[selectedStation.id] ??
+        selectedProduct.counterSealedUnits;
+    final requestedUnits = max(1, selectedProduct.minReorderPoint - currentUnits).toInt();
+    final result = await ApiService.createBarRestockRequest(
+      barStationId: selectedStation.id,
+      barProductId: selectedProduct.id,
+      requestedUnits: requestedUnits,
+      notes: 'System-calculated from current station stock and reorder point.',
+    );
+    if (!mounted) return;
+    if (result['success'] == true) {
+      widget.onRefresh();
+      widget.onNotify(t('Ombi la mzigo limetumwa.', 'Restock request sent.'));
+    } else {
+      widget.onNotify(
+        result['error']?.toString() ?? t('Ombi limeshindwa.', 'Restock request failed.'),
+        isError: true,
+      );
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // TAB 0: LIVE OVERVIEW
   // ---------------------------------------------------------------------------
@@ -996,6 +1105,18 @@ class _MagiqueCashierDeskState extends State<MagiqueCashierDesk> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (widget.snapshot.products.any((product) => !product.isPortion && product.needsRestock))
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(
+                onPressed: _requestSuggestedRestock,
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: Text(t('Omba mzigo', 'Request restock')),
+              ),
+            ),
+          ),
         Wrap(spacing: 12, runSpacing: 12, children: [
           _kpiCard(t('Bili Wazi (Pending)', 'Pending Bills'), 'TZS ${money(pendingTotal)}', '${_pendingOrders.length} ${t('bili', 'bills')}', Icons.pending_actions_rounded, _C.amber, _C.amberTint),
           _kpiCard(t('Zilizokusanywa Leo', 'Collected Today'), 'TZS ${money(collected)}', 'Cash ${money(cash)} · M-Pesa ${money(mpesa)}', Icons.payments_rounded, _C.emerald, _C.emeraldTint),

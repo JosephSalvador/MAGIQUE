@@ -37,11 +37,11 @@ public partial class BarController
         await RequireDuty(unit);
         await ConfirmAsync(unit, input.Pin, "BAR_WAITER_SETTLEMENT", input.RequestId,
             UserRole.BarCashier, UserRole.BarOperationsManager, UserRole.BarSupervisor, UserRole.ManagingDirector, UserRole.ExecutiveOwner);
+        if (input.Credit > 0) return Conflict(new { error = "Select signed bills and submit a manager approval request in the cashier workspace." });
         decimal total = input.Cash + input.Mobile + input.Credit;
         if (input.RequestId == Guid.Empty || input.StaffId == Guid.Empty || total <= 0 ||
             new[] { input.Cash, input.Mobile, input.Credit }.Any(x => x < 0 || decimal.Round(x, 2) != x) ||
-            (input.Mobile > 0 && (string.IsNullOrWhiteSpace(input.Reference) ||
-                input.MobileMethod is not ("M-Pesa" or "Mixx by Yas" or "Airtel Money"))) ||
+            (input.Mobile > 0 && (input.MobileMethod is not ("M-Pesa" or "Mixx by Yas" or "Airtel Money"))) ||
             (input.Credit > 0 && (string.IsNullOrWhiteSpace(input.DebtorName) || input.DebtorName.Trim().Length > 150)))
             return BadRequest(new { error = "Check amounts, debtor name and mobile reference." });
         var db = (DbContext)_db;
@@ -121,7 +121,7 @@ public partial class BarController
             UserRole.BarCashier, UserRole.BarOperationsManager, UserRole.BarSupervisor, UserRole.ManagingDirector, UserRole.ExecutiveOwner);
         if (input.RequestId == Guid.Empty || input.Amount <= 0 || decimal.Round(input.Amount, 2) != input.Amount ||
             input.Method is not ("Cash" or "M-Pesa" or "Mixx by Yas" or "Airtel Money" or "Card") ||
-            (input.Method != "Cash" && string.IsNullOrWhiteSpace(input.Reference))) return BadRequest();
+            input.Reference?.Length > 120) return BadRequest();
         var db = (DbContext)_db;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")

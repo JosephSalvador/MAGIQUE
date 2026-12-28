@@ -110,7 +110,7 @@ class EscPosReceiptService {
         : '40012345';
 
     addLine(companyTitle, align: cmdAlignCenter, bold: true, size: cmdTextNormal);
-    addLine(companySubtitle, align: cmdAlignCenter, bold: false);
+    addLine(companySubtitle, align: cmdAlignCenter, bold: true);
     addLine(locationLine, align: cmdAlignCenter);
     addLine('TIN: $tinValue | VRN: $vrnValue', align: cmdAlignCenter);
     addDivider(char: '=');
@@ -245,7 +245,7 @@ class EscPosReceiptService {
 
     // Header
     addLine('MAGIQUE ASSET LOGISTICS', align: cmdAlignCenter, bold: true, size: cmdTextNormal);
-    addLine('EQUIPMENT DISPATCH & RETURN VOUCHER', align: cmdAlignCenter, bold: false);
+    addLine('EQUIPMENT DISPATCH & RETURN VOUCHER', align: cmdAlignCenter, bold: true);
     addDivider(char: '=');
 
     final title = actionType.toUpperCase() == 'DISPATCH'
@@ -345,6 +345,59 @@ class EscPosReceiptService {
     if (autoCut) {
       bytes.addAll(cmdFeedAndCut);
     }
+    return bytes;
+  }
+
+  /// Compact 1x1 ESC/POS POS Customer Bill / Payment Receipt (32 cols 58mm, 48 cols 80mm).
+  static List<int> buildPosReceiptBytes(
+    Map<String, dynamic> b, {
+    ReceiptPaperWidth width = ReceiptPaperWidth.width80mm,
+    int copyNumber = 0,
+    bool autoCut = true,
+  }) {
+    final bytes = <int>[];
+    final cols = width.columns;
+    void line(String s, {List<int>? align, bool bold = false}) {
+      if (align != null) bytes.addAll(align);
+      if (bold) bytes.addAll(cmdBoldOn);
+      bytes.addAll(cmdTextNormal);
+      bytes.addAll(utf8.encode(s.replaceAll(RegExp(r'[^\x20-\x7e]'), '?')));
+      bytes.add(0x0A);
+      if (bold) bytes.addAll(cmdBoldOff);
+    }
+    void row(String l, String r, {bool bold = false}) {
+      final gap = cols - l.length - r.length;
+      line(gap > 0 ? '$l${' ' * gap}$r' : '$l $r', align: cmdAlignLeft, bold: bold);
+    }
+    bytes.addAll(cmdInit);
+    bytes.addAll(cmdTextNormal);
+    line((b['venue'] ?? 'MAGIQUE').toString().toUpperCase(), align: cmdAlignCenter, bold: true);
+    if (copyNumber > 0 || b['isReprint'] == true) {
+      line('*** REPRINT #$copyNumber ***', align: cmdAlignCenter, bold: true);
+    }
+    line(b['receipt'] == true ? 'PAYMENT RECEIPT' : "CUSTOMER'S BILL", align: cmdAlignCenter, bold: true);
+    line('-' * cols, align: cmdAlignLeft);
+    row(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true);
+    row('Waiter: ${b['waiter'] ?? '-'}', '');
+    line('-' * cols, align: cmdAlignLeft);
+    for (final i in (b['items'] as List? ?? const [])) {
+      final name = (i['name'] ?? '').toString();
+      final qty = '${i['qty'] ?? 1}x ';
+      final amt = '${i['amount'] ?? 0}';
+      row('$qty$name', amt);
+    }
+    line('-' * cols, align: cmdAlignLeft);
+    row('SUBTOTAL', '${b['total'] ?? 0}');
+    if ((b['discount'] as num? ?? 0) > 0) row('DISCOUNT', '-${b['discount']}');
+    if (b['receipt'] == true) {
+      row('PAID', 'TZS ${b['paidAmount'] ?? 0}', bold: true);
+      row('BALANCE', 'TZS ${b['balance'] ?? 0}', bold: true);
+    } else {
+      row('TOTAL DUE', 'TZS ${b['balance'] ?? 0}', bold: true);
+    }
+    line('Non-fiscal internal receipt', align: cmdAlignCenter);
+    bytes.addAll(cmdFeed3Lines);
+    if (autoCut) bytes.addAll(cmdFeedAndCut);
     return bytes;
   }
 }

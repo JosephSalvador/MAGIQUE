@@ -23,15 +23,26 @@ class AppState extends ChangeNotifier {
     defaultValue: false,
   );
 
-  AppState({bool initialLoggedIn = false}) : _isLoggedIn = initialLoggedIn {
+  bool _posModeMutable;
+  bool get posMode => _posModeMutable;
+  bool get isPosMode => _posModeMutable;
+  set isPosMode(bool v) => _posModeMutable = v;
+  DateTime? _lastPosStaffSyncAt;
+  bool _isSyncingPosStaff = false;
+
+  AppState({bool initialLoggedIn = false, bool posMode = false})
+      : _isLoggedIn = initialLoggedIn,
+        _posModeMutable = posMode {
     ApiService.onSessionExpired = () {
       if (_isLoggedIn) {
         logout();
       }
     };
-    unawaited(_loadPersistedRequisitionStatuses());
+    if (!posMode) {
+      unawaited(_loadPersistedRequisitionStatuses());
+      unawaited(restoreFromLocalDiskCache());
+    }
     unawaited(_loadPreferredLanguage());
-    unawaited(restoreFromLocalDiskCache());
   }
 
   Future<void> _loadPreferredLanguage() async {
@@ -139,10 +150,6 @@ class AppState extends ChangeNotifier {
   bool get requiresPasswordChange => _requiresPasswordChange;
 
   // --- Shared Bar POS Terminal Config (Never-Blank Idle Timeout & Provisioning) ---
-  bool isPosMode = false;
-  DateTime? _lastPosStaffSyncAt;
-  bool _isSyncingPosStaff = false;
-
   bool _posTerminalProvisioned = false;
   bool get posTerminalProvisioned => _posTerminalProvisioned;
 
@@ -509,8 +516,6 @@ class AppState extends ChangeNotifier {
         AppModule.invoiceManagement,
         AppModule.financeAccounting,
         AppModule.auditLogs,
-        AppModule.usersAccess,
-        AppModule.settings,
       ],
     ),
     // 2. Magique Media: Employee Requester
@@ -634,11 +639,7 @@ class AppState extends ChangeNotifier {
       businessUnitId: '22222222-2222-2222-2222-222222222222',
       businessUnitName: 'Magique Luxury Lounge Ltd',
       officeLocation: 'Oysterbay Promenade, Dar es Salaam',
-      authorizedModules: [
-        AppModule.systemHub,
-        AppModule.barInventory,
-        AppModule.settings,
-      ],
+      authorizedModules: [AppModule.systemHub],
     ),
     // 9. Group Finance: Accountant / Billing (Global)
     UserRole.accountantBilling: const RolePersona(
@@ -750,6 +751,68 @@ class AppState extends ChangeNotifier {
         AppModule.settings,
       ],
     ),
+    UserRole.executiveOwner: const RolePersona(
+      role: UserRole.executiveOwner,
+      title: 'Executive Owner',
+      name: 'Executive Owner',
+      initials: 'EO',
+      email: '',
+      department: 'Executive Governance',
+      scope: UserScope.global,
+      businessUnitName: 'Magique Group Holding',
+      officeLocation: 'Group HQ',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.executiveDashboard,
+        AppModule.assetManagement,
+        AppModule.barInventory,
+        AppModule.invoiceManagement,
+        AppModule.financeAccounting,
+        AppModule.auditLogs,
+      ],
+    ),
+    UserRole.directorOfOperations: const RolePersona(
+      role: UserRole.directorOfOperations,
+      title: 'Director of Operations',
+      name: 'Operations Director',
+      initials: 'OD',
+      email: '',
+      department: 'Operations Management',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.executiveDashboard,
+        AppModule.assetManagement,
+        AppModule.barInventory,
+        AppModule.financeAccounting,
+        AppModule.auditLogs,
+        AppModule.usersAccess,
+        AppModule.settings,
+      ],
+    ),
+    UserRole.groupBarManager: const RolePersona(
+      role: UserRole.groupBarManager,
+      title: 'Group Bar Manager',
+      name: 'Group Bar Manager',
+      initials: 'GM',
+      email: '',
+      department: 'Bar Operations',
+      scope: UserScope.businessUnit,
+      businessUnitId: '22222222-2222-2222-2222-222222222222',
+      businessUnitName: 'Magique Luxury Lounge Ltd',
+      officeLocation: 'Oysterbay Promenade, Dar es Salaam',
+      authorizedModules: [
+        AppModule.systemHub,
+        AppModule.executiveDashboard,
+        AppModule.barInventory,
+        AppModule.financeAccounting,
+        AppModule.auditLogs,
+        AppModule.settings,
+      ],
+    ),
   };
 
   RolePersona? _customPersona;
@@ -765,15 +828,10 @@ class AppState extends ChangeNotifier {
     final normalized = roleName.trim();
     if (normalized.isEmpty) return;
     final lower = normalized.toLowerCase().replaceAll(RegExp(r'[\s_\-/]'), '');
-    UserRole mapped = UserRole.employeeRequester;
-    if (['executiveowner', 'directorofoperations', 'groupbarmanager', 'managingdirector'].contains(lower)) {
-      mapped = UserRole.managingDirector;
-    } else {
-      mapped = UserRole.values.firstWhere(
-        (r) => r.name.toLowerCase() == lower,
-        orElse: () => _currentRole,
-      );
-    }
+    final mapped = UserRole.values.firstWhere(
+      (r) => r.name.toLowerCase() == lower,
+      orElse: () => lower == 'managingdirectorowner' ? UserRole.managingDirector : _currentRole,
+    );
     _currentRole = mapped;
     final prev = currentPersona;
     final nextModules = personas[mapped]?.authorizedModules ?? prev.authorizedModules;
@@ -832,8 +890,14 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    final backendRoleName = (userData['roleName'] ?? userData['roleTitle'] ?? userData['role']).toString().toLowerCase();
-    if (['executiveowner','directorofoperations','groupbarmanager'].contains(backendRoleName)) {
+    final backendRoleName = (userData['roleName'] ?? userData['roleTitle'] ?? userData['role'])
+        .toString()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\s_\-/]'), '');
+    final roleByName = UserRole.values.where((r) => r.name.toLowerCase() == backendRoleName).firstOrNull;
+    if (roleByName != null) {
+      mappedRole = roleByName;
+    } else if (backendRoleName == 'managingdirectorowner') {
       mappedRole = UserRole.managingDirector;
     }
 
@@ -1020,6 +1084,12 @@ class AppState extends ChangeNotifier {
         return 'Inventory Auditor';
       case 'SystemAdministrator':
         return 'System Administrator';
+      case 'ExecutiveOwner':
+        return 'Executive Owner';
+      case 'DirectorOfOperations':
+        return 'Director of Operations';
+      case 'GroupBarManager':
+        return 'Group Bar Manager';
       default:
         return raw.isEmpty ? 'Staff' : raw;
     }
@@ -1095,15 +1165,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final results = await Future.wait<List<Map<String, dynamic>>?>([
-        ApiService.fetchBusinessUnits(),
-        ApiService.fetchUsers(),
-        ApiService.fetchAuditLogs(limit: 100),
-        ApiService.fetchAssets(),
-        ApiService.fetchBarProducts(),
-        ApiService.fetchAssetRequests(),
-        ApiService.fetchInvoices(),
-      ]);
+      final results = posMode
+          ? await Future.wait<List<Map<String, dynamic>>?>([
+              ApiService.fetchBusinessUnits(),
+              ApiService.fetchUsers(),
+              Future.value(null),
+              Future.value(null),
+              ApiService.fetchBarProducts(),
+              Future.value(null),
+              Future.value(null),
+            ])
+          : await Future.wait<List<Map<String, dynamic>>?>([
+              ApiService.fetchBusinessUnits(),
+              ApiService.fetchUsers(),
+              ApiService.fetchAuditLogs(limit: 100),
+              ApiService.fetchAssets(),
+              ApiService.fetchBarProducts(),
+              ApiService.fetchAssetRequests(),
+              ApiService.fetchInvoices(),
+            ]);
 
       final liveBusinessUnits = results[0];
       final liveUsers = results[1];

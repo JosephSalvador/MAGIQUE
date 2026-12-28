@@ -78,7 +78,8 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> InviteStaff([FromBody] InviteStaffRequest request)
     {
         var canActivate = User.HasClaim("permission", Permissions.UsersActivate);
-        var isBarManager = User.IsInRole(nameof(UserRole.BarOperationsManager));
+        var isBarManager = User.IsInRole(nameof(UserRole.BarOperationsManager)) ||
+                           User.IsInRole(nameof(UserRole.GroupBarManager));
         if (!canActivate && !isBarManager)
         {
             return Forbid();

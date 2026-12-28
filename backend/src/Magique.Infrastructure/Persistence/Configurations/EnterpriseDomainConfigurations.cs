@@ -37,7 +37,7 @@ public class SystemSettingConfiguration : IEntityTypeConfiguration<SystemSetting
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Category).IsRequired().HasMaxLength(48);
         builder.Property(s => s.Key).IsRequired().HasMaxLength(120);
-        builder.Property(s => s.Value).IsRequired().HasMaxLength(2000);
+        builder.Property(s => s.Value).IsRequired().HasColumnType("text");
         builder.Property(s => s.DataType).IsRequired().HasMaxLength(24);
 
         builder.HasIndex(s => new { s.BusinessUnitId, s.Key }).IsUnique();

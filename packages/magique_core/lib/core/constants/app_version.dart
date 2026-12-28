@@ -5,7 +5,7 @@ class AppVersion {
   /// Semantic Version: MAJOR.MINOR.PATCH (optionally +BUILD injected at CI build time)
   static const String version = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '2.4.2',
+    defaultValue: '2.5.0',
   );
 
   /// Immutable Release Build Identifier
@@ -15,7 +15,7 @@ class AppVersion {
   static const String edition = 'Enterprise Edition';
 
   /// Release Tag
-  static const String releaseTag = 'v2.4.2-ENTERPRISE';
+  static const String releaseTag = 'v2.5.0-ENTERPRISE';
 
   /// Release Date (YYYY-MM-DD)
   static const String releaseDate = '2026-11-28';

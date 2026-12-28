@@ -21,9 +21,9 @@ public partial class BarController
         await RequireDuty(unit);
         var roles = actor.GetAllAssignedRoles();
         var cashier = roles.Any(r => r is UserRole.BarCashier or UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.ManagingDirector or UserRole.ExecutiveOwner);
-        var bartender = roles.Any(r => r is UserRole.FrontBarBartender or UserRole.KitchenChef);
+        var stationOperator = roles.Contains(UserRole.KitchenChef);
         if (actionName == "receipt" && !cashier) return Forbid();
-        if (actionName != "receipt" && !bartender) return Forbid();
+        if (actionName != "receipt" && !stationOperator) return Forbid();
         async Task<string> Venue() => await _db.BusinessUnits.Where(u => u.Id == unit).Select(u => u.Name).SingleAsync(ct);
         if (actionName == "receipt")
         {
@@ -105,7 +105,7 @@ public partial class BarController
             if (actionName == "copy")
             {
                 if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 150) return BadRequest();
-                await ConfirmAsync(unit, input.Pin, "BAR_PRINT_COPY", ticket.Id, UserRole.FrontBarBartender, UserRole.KitchenChef);
+                await ConfirmAsync(unit, input.Pin, "BAR_PRINT_COPY", ticket.Id, UserRole.KitchenChef);
                 ticket.PrintToken = Guid.NewGuid().ToString("N");
                 ticket.PrintHistory += System.Text.Json.JsonSerializer.Serialize(new { actor.Id, input.Reason, at = DateTime.UtcNow }) + "\n";
                 ticket.PrintedCount = Math.Max(1, ticket.PrintedCount) + 1;

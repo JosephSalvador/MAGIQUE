@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -11,6 +12,8 @@ import 'bar_offline_journal.dart';
 import 'bar_local_workspace.dart';
 import 'bar_table_allocation.dart';
 import 'bar_stock_allocation.dart';
+import 'bar_local_cashier.dart';
+import 'bar_local_storekeeper.dart';
 
 // Run the same Argon2id parameters as the server away from the UI thread.
 Uint8List deriveBarPinHash(Map<String, String> input) {
@@ -214,7 +217,7 @@ class BarOfflineTill {
     required String? mode, required List<Map<String, dynamic>> items, String? activeOrderId,
   }) async {
     final profile = await _sessionProfile(unit);
-    if (!const {'WaiterFloorStaff', 'FrontBarBartender'}.contains(profile['role'])) {
+    if (profile['role'] != 'WaiterFloorStaff') {
       throw StateError('This role cannot place orders.');
     }
     final workspace = await cachedWorkspace(unit);
@@ -288,7 +291,7 @@ class BarOfflineTill {
     if (ticket == null || ticket['status'] != 'Queued') throw StateError('Ticket is unavailable.');
     final station = ticket['barStationId'] as String;
     final profile = await _sessionProfile(unit, pin: pin, stationId: station);
-    if (!const {'FrontBarBartender', 'KitchenChef'}.contains(profile['role'])) {
+    if (profile['role'] != 'KitchenChef') {
       throw StateError('Station authorization required.');
     }
     final localOrder = (await entries()).where((e) =>
@@ -322,6 +325,8 @@ class BarOfflineTill {
     final tickets = BarLocalWorkspace.rows(workspace?['stationTickets'])
         .where((t) => t['barStationId'] == station && t['status'] == 'Queued').toList();
     if (action == 'till/queue') {
+      final profile = await _sessionProfile(unit, stationId: station);
+      if (profile['role'] != 'KitchenChef') return {'error': 'Station authorization required.'};
       return {'pending': [for (final t in tickets) {
         'id': t['id'], 'prepPhase': t['prepPhase'], 'number': t['orderNumber'],
         'table': t['tableOrTabLabel'], 'waiter': t['waiterName'],
@@ -334,7 +339,7 @@ class BarOfflineTill {
       return {'error': 'Ticket state has changed.'};
     }
     final profile = await _sessionProfile(unit, stationId: station);
-    if (!const {'FrontBarBartender', 'KitchenChef'}.contains(profile['role'])) {
+    if (profile['role'] != 'KitchenChef') {
       return {'error': 'Station authorization required.'};
     }
     final local = (await entries()).where((e) => e.payload['unit'] == unit &&
@@ -344,6 +349,315 @@ class BarOfflineTill {
         'phase': action == 'till/accept' ? 'Preparing' : 'Ready',
         if (local != null) 'ticketRef': (ticket['id'] as String).replaceAll('-', '') else 'ticketId': ticket['id']});
     return {'success': true};
+  }
+
+  final Set<String> _cashierRefreshing = {};
+  final Map<String,DateTime> _cashierRefreshTimes = {};
+  Future<void> _cashierTail = Future.value();
+  String _cashierKey(String unit,String user) => 'bar_cashier_v1_${sha256.convert(utf8.encode('${ApiService.baseUrl}|$unit|$user'))}';
+
+  Future<bool> canRunLocalCashier(String unit) async {
+    if (kIsWeb) return false;
+    final user = ApiService.currentUserId;
+    if (user == null) return false;
+    const allowed = {
+      'BarCashier',
+      'BarOperationsManager',
+      'BarSupervisor',
+      'GroupBarManager',
+      'DirectorOfOperations',
+    };
+    for (final context in (await contexts()).where((c) => c['unit'] == unit)) {
+      final raw = await storage.read(key: 'bar_staff_${unit}_${context['station']}_$user');
+      if (raw == null) continue;
+      final profile = jsonDecode(raw) as Map<String, dynamic>;
+      final expires = DateTime.tryParse(profile['expiresUtc']?.toString() ?? '')?.toUtc();
+      if (allowed.contains(profile['role']) &&
+          expires != null &&
+          DateTime.now().toUtc().isBefore(expires)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> cacheCashierWorkspace(String unit,Map<String,dynamic> snapshot) async {
+    final user=snapshot['actor']?['id']?.toString();
+    if(user==null||kIsWeb)return;
+    // Do not replace a checkpoint while a command is unacknowledged. The
+    // applied-command watermark handles a lost acknowledgement after commit.
+    if((await entries()).any((e)=>e.operation=='CashierCommand'&&e.payload['unit']==unit&&
+      e.payload['cashierServer']==ApiService.baseUrl&&!e.acknowledged))return;
+    await storage.write(key:_cashierKey(unit,user),value:jsonEncode(snapshot));
+  }
+
+  Future<Map<String,dynamic>> _cashierView(String unit,String user) async {
+    final raw=await storage.read(key:_cashierKey(unit,user));
+    if(raw==null)throw StateError('Prepare this terminal online once to download cashier balances and accounts.');
+    final base=Map<String,dynamic>.from(jsonDecode(raw)as Map);
+    if(base['actor']?['id']!=user)throw StateError('Cashier checkpoint belongs to another account.');
+    final journalEntries=await entries();
+    final view=BarLocalCashier.project(base,journalEntries,unit,user,ApiService.baseUrl);
+    final pending=journalEntries.where((e)=>e.operation=='CashierCommand'&&e.payload['unit']==unit&&
+      e.payload['cashierServer']==ApiService.baseUrl&&!e.acknowledged).toList();
+    final conflicts=<Map<String,dynamic>>[];
+    for(final e in pending){final error=await storage.read(key:'bar_cashier_conflict_${e.id}');if(error!=null)conflicts.add({'id':e.id,'error':error});}
+    view['localSync']={'localFirst':true,'pendingCount':pending.length,'conflicts':conflicts,
+      'state':conflicts.isNotEmpty?'review':pending.isNotEmpty?'pending':'checkpoint','snapshotAt':base['snapshotAt']};
+    return view;
+  }
+
+  Future<void> _refreshCashier(String unit,String user,{bool force=false}) async {
+    final cache=_cashierKey(unit,user);
+    if(_cashierRefreshing.contains(cache)||(!force&&DateTime.now().difference(_cashierRefreshTimes[cache]??DateTime(2000)).inSeconds<20))return;
+    _cashierRefreshing.add(cache);_cashierRefreshTimes[cache]=DateTime.now();
+    try {
+      await syncAutomatically();
+      if(ApiService.currentUserId!=user)return;
+      if(ApiService.hasActiveSession){
+        final fresh=await ApiService.cashierRemote(unit,'cashier/workspace',{});
+        if(fresh['actor']?['id']==user)await cacheCashierWorkspace(unit,fresh);
+      }else{await refreshPrepared(force:true);}
+    }catch(_){/* The durable checkpoint and journal remain usable. */}
+    finally{_cashierRefreshing.remove(cache);}
+  }
+
+  Future<Map<String,dynamic>> cashierControl(String unit,String action,Map<String,dynamic> body) async {
+    _native();
+    final user=ApiService.currentUserId;
+    if(user==null)throw StateError('Sign in to the terminal first.');
+    currentUser=user;
+    final profile=await _sessionProfile(unit,pin:action=='cashier/command'&&body['operation']=='Decide'?body['pin']?.toString():null);
+    const managers={'BarOperationsManager','BarSupervisor','GroupBarManager','DirectorOfOperations'};
+    if(profile['role']!='BarCashier'&&!managers.contains(profile['role']))throw StateError('Cashier or manager authorization required.');
+    if(action=='cashier/workspace'){
+      if(await storage.read(key:_cashierKey(unit,user))==null){
+        if(ApiService.hasActiveSession){final fresh=await ApiService.cashierRemote(unit,action,{});if(fresh['error']!=null)return fresh;await cacheCashierWorkspace(unit,fresh);}
+        else{await refreshPrepared(force:true);}
+      }
+      final local=await _cashierView(unit,user);
+      unawaited(_refreshCashier(unit,user));return local;
+    }
+    if(action=='cashier/bill'){
+      final view=await _cashierView(unit,user);
+      final bill=BarLocalCashier.rows(view['bills']).where((b)=>b['id']==body['resourceId']).firstOrNull;
+      if(bill==null)throw StateError('Bill is not present in this terminal checkpoint.');
+      return {...bill,'paidAmountTzs':BarLocalCashier.amount(bill['total'])-BarLocalCashier.amount(bill['remaining'])};
+    }
+    if(action!='cashier/command')throw StateError('Unsupported cashier action.');
+    final work=_cashierTail.then((_)async{
+      if(ApiService.currentUserId!=user)throw StateError('Cashier account changed.');
+      final view=await _cashierView(unit,user), command=Map<String,dynamic>.from(body)..remove('pin');
+      if((view['localSync']as Map)['conflicts']is List&&((view['localSync']as Map)['conflicts']as List).isNotEmpty)
+        throw StateError('A saved command needs manager reconciliation. Its records have been retained.');
+      final id=BarLocalCashier.key(command['requestId']);
+      if(!RegExp(r'^[a-f0-9]{32}$').hasMatch(id))throw StateError('Invalid cashier request identifier.');
+      final prior=(await entries()).where((e)=>e.id==id).firstOrNull;
+      if(prior!=null){
+        if(prior.operation!='CashierCommand'||prior.payload['localUser']!=user||prior.payload['unit']!=unit)
+          throw StateError('Request identifier belongs to another operation.');
+        return {'success':true,'savedLocally':true,'alreadyRecorded':true};
+      }
+      final waiter=BarLocalCashier.rows(view['waiters']).where((w)=>w['id']==command['waiterId']).firstOrNull;
+      if(command['operation']=='AddPayment')command['expectedWaiterBalance']=BarLocalCashier.amount(waiter?['remaining']);
+      if(command['operation']=='PayDebt'){
+        final account=BarLocalCashier.rows(view['accounts']).where((a)=>a['id']==command['accountId']).firstOrNull;
+        command['expectedAccountBalance']=BarLocalCashier.amount(account?['total']);
+      }
+      if(command['operation']=='Decide'){
+        if(!managers.contains(profile['role'])||'${body['pin']??''}'.isEmpty)throw StateError('Verify the manager PIN before deciding.');
+      }
+      final result=BarLocalCashier.apply(view,command,user,'${profile['name']}',DateTime.now().toUtc());
+      if(result['requiresReason']==true)return result;
+      await (await journal()).append(verifiedGrant:profile['grant']as String,operation:'CashierCommand',clientId:id,
+        payload:{'unit':unit,'station':profile['station'],'localUser':user,'actorName':profile['name'],
+          'actorRole':profile['role'],'cashierServer':ApiService.baseUrl,'command':command});
+      unawaited(_refreshCashier(unit,user,force:true));
+      return result;
+    });
+    _cashierTail=work.then((_) {},onError:(Object _){});return work;
+  }
+
+  final Set<String> _storeRefreshing = {};
+  final Map<String, DateTime> _storeRefreshTimes = {};
+  Future<void> _storeTail = Future.value();
+  String _storeKey(String unit, String user) =>
+      'bar_storekeeper_v1_${sha256.convert(utf8.encode('${ApiService.baseUrl}|$unit|$user'))}';
+
+  Future<bool> canRunLocalStorekeeper(String unit) async {
+    if (kIsWeb) return false;
+    final user = ApiService.currentUserId;
+    if (user == null) return false;
+    const allowed = {
+      'MainStoreManager',
+      'BarOperationsManager',
+      'BarSupervisor',
+      'GroupBarManager',
+      'DirectorOfOperations',
+    };
+    for (final context in (await contexts()).where((c) => c['unit'] == unit)) {
+      final raw = await storage.read(key: 'bar_staff_${unit}_${context['station']}_$user');
+      if (raw == null) continue;
+      final profile = jsonDecode(raw) as Map<String, dynamic>;
+      if (!allowed.contains(profile['role'])) continue;
+      if (DateTime.now().toUtc().isBefore(DateTime.parse(profile['expiresUtc'] as String).toUtc())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> cacheStorekeeperWorkspace(String unit, Map<String, dynamic> snapshot) async {
+    final user = snapshot['actor']?['id']?.toString();
+    if (user == null || kIsWeb) return;
+    if ((await entries()).any((e) =>
+        e.operation == 'StorekeeperCommand' &&
+        e.payload['unit'] == unit &&
+        e.payload['storekeeperServer'] == ApiService.baseUrl &&
+        !e.acknowledged)) return;
+    await storage.write(key: _storeKey(unit, user), value: jsonEncode(snapshot));
+  }
+
+  Future<Map<String, dynamic>> _storekeeperView(String unit, String user) async {
+    final raw = await storage.read(key: _storeKey(unit, user));
+    if (raw == null) {
+      throw StateError('Prepare this terminal online once to download storekeeper stock and records.');
+    }
+    final base = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    if (base['actor']?['id'] != user) {
+      throw StateError('Storekeeper checkpoint belongs to another account.');
+    }
+    final journalEntries = await entries();
+    final view = BarLocalStorekeeper.project(base, journalEntries, unit, user, ApiService.baseUrl);
+    final pending = journalEntries
+        .where((e) =>
+            e.operation == 'StorekeeperCommand' &&
+            e.payload['unit'] == unit &&
+            e.payload['storekeeperServer'] == ApiService.baseUrl &&
+            !e.acknowledged)
+        .toList();
+    final conflicts = <Map<String, dynamic>>[];
+    for (final e in pending) {
+      final error = await storage.read(key: 'bar_storekeeper_conflict_${e.id}');
+      if (error != null) conflicts.add({'id': e.id, 'error': error});
+    }
+    view['localSync'] = {
+      'localFirst': true,
+      'pendingCount': pending.length,
+      'conflicts': conflicts,
+      'state': conflicts.isNotEmpty ? 'review' : pending.isNotEmpty ? 'pending' : 'checkpoint',
+      'snapshotAt': base['snapshotAt'],
+    };
+    return view;
+  }
+
+  Future<void> _refreshStorekeeper(String unit, String user, {bool force = false}) async {
+    final cache = _storeKey(unit, user);
+    if (_storeRefreshing.contains(cache) ||
+        (!force && DateTime.now().difference(_storeRefreshTimes[cache] ?? DateTime(2000)).inSeconds < 20)) return;
+    _storeRefreshing.add(cache);
+    _storeRefreshTimes[cache] = DateTime.now();
+    try {
+      await syncAutomatically();
+      if (ApiService.currentUserId != user) return;
+      if (ApiService.hasActiveSession) {
+        final fresh = await ApiService.cashierRemote(unit, 'storekeeper/workspace', {});
+        if (fresh['actor']?['id'] == user) await cacheStorekeeperWorkspace(unit, fresh);
+      } else {
+        await refreshPrepared(force: true);
+      }
+    } catch (_) {
+      // Keep local checkpoint and journal usable offline.
+    } finally {
+      _storeRefreshing.remove(cache);
+    }
+  }
+
+  Future<Map<String, dynamic>> storekeeperControl(
+    String unit,
+    String action,
+    Map<String, dynamic> body,
+  ) async {
+    _native();
+    final user = ApiService.currentUserId;
+    if (user == null) throw StateError('Sign in to the terminal first.');
+    currentUser = user;
+    final profile = await _sessionProfile(
+      unit,
+      pin: action == 'storekeeper/command' && body['operation'] == 'Decide'
+          ? body['pin']?.toString()
+          : null,
+    );
+    const managers = {'BarOperationsManager', 'BarSupervisor', 'GroupBarManager', 'DirectorOfOperations'};
+    if (profile['role'] != 'MainStoreManager' && !managers.contains(profile['role'])) {
+      throw StateError('Storekeeper or manager authorization required.');
+    }
+    if (action == 'storekeeper/workspace') {
+      if (await storage.read(key: _storeKey(unit, user)) == null) {
+        if (ApiService.hasActiveSession) {
+          final fresh = await ApiService.cashierRemote(unit, action, {});
+          if (fresh['error'] != null) return fresh;
+          await cacheStorekeeperWorkspace(unit, fresh);
+        } else {
+          await refreshPrepared(force: true);
+        }
+      }
+      final local = await _storekeeperView(unit, user);
+      unawaited(_refreshStorekeeper(unit, user));
+      return local;
+    }
+    if (action != 'storekeeper/command') throw StateError('Unsupported storekeeper action.');
+    final work = _storeTail.then((_) async {
+      if (ApiService.currentUserId != user) throw StateError('Storekeeper account changed.');
+      final view = await _storekeeperView(unit, user);
+      final command = Map<String, dynamic>.from(body)..remove('pin');
+      if ((view['localSync'] as Map)['conflicts'] is List &&
+          ((view['localSync'] as Map)['conflicts'] as List).isNotEmpty) {
+        throw StateError('A saved storekeeper command needs reconciliation. Your records are preserved.');
+      }
+      final id = BarLocalStorekeeper.key(command['requestId']);
+      if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) throw StateError('Invalid storekeeper request identifier.');
+      final prior = (await entries()).where((e) => e.id == id).firstOrNull;
+      if (prior != null) {
+        if (prior.operation != 'StorekeeperCommand' ||
+            prior.payload['localUser'] != user ||
+            prior.payload['unit'] != unit) {
+          throw StateError('Request identifier belongs to another operation.');
+        }
+        return {'success': true, 'savedLocally': true, 'alreadyRecorded': true};
+      }
+      if (command['operation'] == 'Decide') {
+        if (!managers.contains(profile['role']) || '${body['pin'] ?? ''}'.isEmpty) {
+          throw StateError('Verify the manager PIN before deciding.');
+        }
+      }
+      final result = BarLocalStorekeeper.apply(
+        view,
+        command,
+        user,
+        '${profile['name']}',
+        DateTime.now().toUtc(),
+        managerAuthorized: managers.contains(profile['role']),
+      );
+      await (await journal()).append(
+        verifiedGrant: profile['grant'] as String,
+        operation: 'StorekeeperCommand',
+        clientId: id,
+        payload: {
+          'unit': unit,
+          'station': profile['station'],
+          'localUser': user,
+          'actorName': profile['name'],
+          'actorRole': profile['role'],
+          'storekeeperServer': ApiService.baseUrl,
+          'command': command,
+        },
+      );
+      unawaited(_refreshStorekeeper(unit, user, force: true));
+      return result;
+    });
+    _storeTail = work.then((_) {}, onError: (Object _) {});
+    return work;
   }
 
   Future<String> deviceId() => _serial(() async {
@@ -524,6 +838,18 @@ class BarOfflineTill {
     final list = roster.values.toList();
     preparedRosters[unit] = list;
     rosterRevision++;
+    final cashierWorkspaces=response['cashierWorkspaces'];
+    if(cashierWorkspaces is Map){
+      for(final snapshot in cashierWorkspaces.values.whereType<Map>()){
+        await cacheCashierWorkspace(unit,Map<String,dynamic>.from(snapshot));
+      }
+    }
+    final storekeeperWorkspaces = response['storekeeperWorkspaces'];
+    if (storekeeperWorkspaces is Map) {
+      for (final snapshot in storekeeperWorkspaces.values.whereType<Map>()) {
+        await cacheStorekeeperWorkspace(unit, Map<String, dynamic>.from(snapshot));
+      }
+    }
     return {'enrolled': users.length, 'tills': byStation.length, 'roster': list};
   }
 
@@ -716,8 +1042,8 @@ class BarOfflineTill {
     final grant = await authenticate(unit, station, user, pin);
     final profile = jsonDecode((await storage.read(key: 'bar_staff_${unit}_${station}_$user'))!) as Map<String, dynamic>;
     final allowed = switch (profile['role']) {
-      'WaiterFloorStaff' => const {'CashOrder', 'TabOrder', 'CashCollect', 'CashSubmit'},
-      'FrontBarBartender' => const {'CashOrder', 'TabOrder', 'CashCollect', 'CashSubmit', 'TicketIssue'},
+      'WaiterFloorStaff' => const {'CashOrder', 'TabOrder'},
+      'FrontBarBartender' => const <String>{},
       'KitchenChef' => const {'TicketIssue'},
       'BarCashier' => const {'CashConfirm'},
       _ => const <String>{},
@@ -788,6 +1114,27 @@ class BarOfflineTill {
       payload.remove('newLocalOrder');
       payload.remove('localOrderId');
       payload.remove('localTicketId');
+      if(entry.operation=='CashierCommand'){
+        if(payload.remove('cashierServer')!=ApiService.baseUrl)throw StateError('Cashier journal belongs to another office server.');
+        payload.remove('actorName');payload.remove('actorRole');
+        final command=Map<String,dynamic>.from(payload['command']as Map);
+        final references=<String,String>{};
+        final ids=[...(command['orderIds']as List? ?? []),if(command['resourceId']!=null)command['resourceId']];
+        for(final id in ids){
+          final origin=(await journal.entries()).where((e)=>e.payload['unit']==unit&&e.payload['newLocalOrder']==true&&
+            (e.payload['localOrder']as Map?)?['id']==id).firstOrNull;
+          if(origin!=null)references['$id']=origin.id;
+        }
+        payload['localOrderRefs']=references;
+      }
+      if (entry.operation == 'StorekeeperCommand') {
+        if (payload.remove('storekeeperServer') != ApiService.baseUrl) {
+          throw StateError('Storekeeper journal belongs to another office server.');
+        }
+        payload.remove('actorName');
+        payload.remove('actorRole');
+        payload['storekeeperCommand'] = payload.remove('command');
+      }
       final result = await ApiService.barOfflinePost('offline-journal/$unit', [{
         ...payload, 'id': entry.id, 'grant': entry.grant, 'operation': entry.operation,
         'occurredUtc': entry.occurredUtc.toIso8601String(),
@@ -797,12 +1144,16 @@ class BarOfflineTill {
           !const {'Applied', 'AlreadySynced'}.contains(rows.first['status'])) {
         final status = result['statusCode'] as int?;
         if (status == 403 || status == 409 || status == 400) {
+          if(entry.operation=='CashierCommand')await storage.write(key:'bar_cashier_conflict_${entry.id}',value:result['error']?.toString()??'Manager reconciliation required.');
+          if(entry.operation=='StorekeeperCommand')await storage.write(key:'bar_storekeeper_conflict_${entry.id}',value:result['error']?.toString()??'Manager reconciliation required.');
           throw StateError('Journal requires manager review.');
         }
         if (status == 401) throw StateError('Session authorization expired.');
         throw StateError(result['error']?.toString() ?? 'Sync temporarily unavailable.');
       }
       await journal.acknowledge(entry.id);
+      if(entry.operation=='CashierCommand')await storage.delete(key:'bar_cashier_conflict_${entry.id}');
+      if(entry.operation=='StorekeeperCommand')await storage.delete(key:'bar_storekeeper_conflict_${entry.id}');
       synced++;
     }
     return synced;

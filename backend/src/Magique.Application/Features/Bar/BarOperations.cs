@@ -82,7 +82,7 @@ public class GetBarProductsQueryHandler : IRequestHandler<GetBarProductsQuery, L
 
     public async Task<List<BarProductDto>> Handle(GetBarProductsQuery request, CancellationToken cancellationToken)
     {
-        var query = _dbContext.BarProducts.AsNoTracking().Where(p => p.IsActive);
+        var query = _dbContext.BarProducts.AsNoTracking().Where(p => p.IsActive && !p.IsDeleted);
         if (request.BusinessUnitId.HasValue)
         {
             query = query.Where(p => p.BusinessUnitId == request.BusinessUnitId.Value);

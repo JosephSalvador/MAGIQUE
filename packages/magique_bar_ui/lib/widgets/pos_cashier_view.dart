@@ -9,7 +9,7 @@ import 'pos_cashier_dialog.dart';
 import 'staff_bills.dart';
 import 'pos_reports.dart';
 import 'table_bill_dialog.dart';
-import 'magique_cashier_desk.dart';
+import 'cashier_workspace.dart';
 
 /// Cashier & Bill Settlement Console.
 class PosCashierView extends StatefulWidget {
@@ -18,6 +18,7 @@ class PosCashierView extends StatefulWidget {
   final bool canConfirmPayments;
   final VoidCallback onRefresh;
   final void Function(String message, {bool isError}) onNotify;
+  final VoidCallback? onPrinterSettings, onLock, onSignOut, onLanguage;
 
   const PosCashierView({
     super.key,
@@ -26,6 +27,7 @@ class PosCashierView extends StatefulWidget {
     this.canConfirmPayments = true,
     required this.onRefresh,
     required this.onNotify,
+    this.onPrinterSettings, this.onLock, this.onSignOut, this.onLanguage,
   });
 
   @override
@@ -94,13 +96,17 @@ class _PosCashierViewState extends State<PosCashierView> {
     final sw = widget.isSwahili;
     final venue = widget.snapshot.businessUnitId;
     if (venue == null) return Text(sw ? 'Chagua eneo' : 'Choose a venue');
-    return MagiqueCashierDesk(
-      key: ValueKey(venue),
+    return CashierWorkspace(
+      key: ValueKey('$venue:${ApiService.currentUserId}'),
       snapshot: widget.snapshot,
       isSwahili: sw,
       canConfirmPayments: widget.canConfirmPayments,
       onRefresh: widget.onRefresh,
       onNotify: widget.onNotify,
+      onPrinterSettings: widget.onPrinterSettings,
+      onLock: widget.onLock,
+      onSignOut: widget.onSignOut,
+      onLanguage: widget.onLanguage,
     );
   }
 

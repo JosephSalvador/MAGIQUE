@@ -58,7 +58,7 @@ public partial class BarController
         var manage = roles.Any(r => r is UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.ManagingDirector
             or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations or UserRole.GroupBarManager);
         var cashier = roles.Contains(UserRole.BarCashier);
-        var collect = roles.Contains(UserRole.WaiterFloorStaff) || roles.Contains(UserRole.FrontBarBartender);
+        var collect = false;
         var now = DateTime.UtcNow;
         var todayUtc = now.Date;
 
@@ -424,69 +424,8 @@ public partial class BarController
                 await BarCounterRules.ReceiveAsync(_db, unit, id, actor.Id, input.Amount, input.Allocations, ct);
                 return Ok(new { success = true });
             }
-            if (actionName is not ("collect" or "submit")) return NotFound();
-            await ConfirmAsync(unit, input.Pin, "BAR_CASH_" + actionName.ToUpperInvariant(), id,
-                UserRole.WaiterFloorStaff, UserRole.FrontBarBartender);
-            if (actionName == "collect")
-            {
-                var method = string.IsNullOrWhiteSpace(input.PaymentMethod) ? "Cash" : input.PaymentMethod.Trim();
-                var isCash = string.Equals(method, "Cash", StringComparison.OrdinalIgnoreCase);
-
-                if (isCash)
-                {
-                    var cfg = await BarCounterRules.GetOrDefaultProtectionConfigAsync(_db, unit, ct);
-                    var currentlyHeld = await _db.BarCashCustodies.AsNoTracking()
-                        .Where(c => c.BusinessUnitId == unit && c.CollectorId == actor.Id &&
-                                    c.ReceivedAt == null && c.Status != BarCashCustodyStatus.Reversed)
-                        .SumAsync(c => c.Amount - c.Received, ct);
-                    if (currentlyHeld + input.Amount > cfg.MaxCashHoldTzs)
-                    {
-                        return Conflict(new
-                        {
-                            error = $"Umeshikilia TZS {currentlyHeld:N0}. Kabidhi pesa kwa keshia kwanza kabla ya kupokea nyingine / Cash holding limit (TZS {cfg.MaxCashHoldTzs:N0}) reached. Hand over cash to cashier first."
-                        });
-                    }
-                }
-
-                if (!string.IsNullOrWhiteSpace(input.ClientRequestId) &&
-                    await _db.BarCashCustodies.AnyAsync(c => c.ClientRequestId == input.ClientRequestId, ct))
-                {
-                    return Ok(new { success = true, duplicateIgnored = true });
-                }
-
-                var bill = await _db.BarOrders.SingleOrDefaultAsync(o => o.Id == id && o.BusinessUnitId == unit &&
-                    o.WaiterUserId == actor.Id && o.Status == BarOrderStatus.Open, ct);
-                if (bill == null || input.Amount <= 0 || input.Amount != decimal.Round(input.Amount, 2) ||
-                    input.Amount > bill.TotalAmountTzs - bill.DiscountTzs - bill.PaidAmountTzs - bill.CashInTransitTzs)
-                    return Conflict(new { error = "Refresh and check the bill balance." });
-                bill.CashInTransitTzs += input.Amount;
-                _db.BarCashCustodies.Add(new BarCashCustody
-                {
-                    BusinessUnitId = unit,
-                    OrderId = id,
-                    CollectorId = actor.Id,
-                    Amount = input.Amount,
-                    PaymentMethod = method,
-                    ReferenceCode = input.ReferenceCode?.Trim(),
-                    Status = BarCashCustodyStatus.Collected,
-                    ClientRequestId = input.ClientRequestId?.Trim()
-                });
-            }
-            else
-            {
-                if (input.Lines == null || input.Lines.Count == 0) return BadRequest();
-                var lines = await _db.BarCashCustodies.Where(x => x.CollectorId == actor.Id &&
-                    x.BusinessUnitId == unit && x.BatchId == null && x.Status == BarCashCustodyStatus.Collected &&
-                    input.Lines.Contains(x.Id)).ToListAsync(ct);
-                if (lines.Count != input.Lines.Count) return Conflict(new { error = "Refresh the handover." });
-                var batch = Guid.NewGuid();
-                foreach (var line in lines)
-                {
-                    line.BatchId = batch;
-                    line.SubmittedAt = now;
-                    line.Status = BarCashCustodyStatus.Submitted;
-                }
-            }
+            if (actionName is "collect" or "submit") return Forbid();
+            return NotFound();
         }
         await _db.SaveChangesAsync(ct);
         return Ok(new { success = true });

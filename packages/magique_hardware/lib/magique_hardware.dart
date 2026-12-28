@@ -1,6 +1,9 @@
+export 'services/bar_bill.dart';
+export 'services/compact_receipt_typography.dart';
 export 'services/esc_pos_receipt_service.dart';
 export 'services/hardware_scanner_service.dart';
 export 'services/industrial_label_service.dart';
 export 'services/network_printer_service.dart';
 export 'services/smart_printer_service.dart';
+export 'services/store_documents_pdf.dart';
 export 'services/workstation_hardware_store.dart';

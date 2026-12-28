@@ -5,6 +5,7 @@ using Magique.Domain.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Magique.Application.Features.Bar;
 using Magique.Domain.Constants;
 using Magique.Infrastructure.Security.Authorization;
@@ -14,7 +15,7 @@ namespace Magique.Api.Controllers;
 [ApiController]
 [Route("api/v1/bar")]
 [Authorize]
-public partial class BarController : ControllerBase
+public partial class BarController : ControllerBase, IAsyncActionFilter
 {
     private readonly IMediator _mediator;
 
@@ -28,6 +29,33 @@ public partial class BarController : ControllerBase
         _pins = pins;
     }
 
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var isOwnerWatcher = User.IsInRole(nameof(UserRole.ManagingDirector)) ||
+            User.IsInRole(nameof(UserRole.ExecutiveOwner));
+        var method = context.HttpContext.Request.Method;
+        if (isOwnerWatcher && !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method))
+        {
+            context.Result = Forbid();
+            return;
+        }
+
+        await next();
+    }
+
+    private string? GetAuditedActingRole()
+    {
+        var raw = HttpContext?.Request?.Headers["X-Acting-Role"].FirstOrDefault()?.Trim();
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var clean = new string(raw.Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' || c == ' ').Take(40).ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(clean) ? null : clean;
+    }
+
+    private static bool IsCashierOrManagerRole(Domain.Entities.EmployeeUser user) =>
+        user.GetAllAssignedRoles().Any(r =>
+            r is UserRole.BarCashier or UserRole.BarSupervisor or UserRole.BarOperationsManager
+                or UserRole.GroupBarManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner);
+
     private async Task ConfirmAsync(Guid unit, string? pin, string action, Guid resource, params UserRole[] roles)
     {
         var actor = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId());
@@ -37,14 +65,11 @@ public partial class BarController : ControllerBase
             throw new UnauthorizedAccessException("You cannot perform this action at this venue.");
         if (string.IsNullOrWhiteSpace(pin))
             throw new InvalidOperationException("Enter your personal PIN.");
-        await _pins.VerifyAndAuditAsync(actor.Id, pin, action, "BAR", "Bar", resource.ToString(),
+        var actingRole = GetAuditedActingRole();
+        var auditedAction = actingRole == null ? action : $"{action}|ActingRole:{actingRole}";
+        await _pins.VerifyAndAuditAsync(actor.Id, pin, auditedAction, "BAR", "Bar", resource.ToString(),
             cancellationToken: HttpContext.RequestAborted);
     }
-
-    private bool CanReviewStock() => new[] { UserRole.MainStoreManager, UserRole.BarOperationsManager,
-        UserRole.BarSupervisor, UserRole.InventoryAuditor, UserRole.ExecutiveOwner, UserRole.ManagingDirector,
-        UserRole.DirectorOfOperations, UserRole.GroupBarManager, UserRole.SystemAdministrator }
-        .Any(r => User.IsInRole(r.ToString()));
 
     private Guid GetCurrentUserId()
     {
@@ -365,9 +390,9 @@ public partial class BarController : ControllerBase
         if (product == null) return NotFound();
         await RequireDuty(product.BusinessUnitId);
         await ConfirmAsync(product.BusinessUnitId, request.Pin, "BAR_STOCK_RECEIVE", id,
-            UserRole.MainStoreManager, UserRole.BarOperationsManager,
+            UserRole.BarOperationsManager, UserRole.BarSupervisor,
             UserRole.GroupBarManager, UserRole.DirectorOfOperations,
-            UserRole.ManagingDirector, UserRole.ExecutiveOwner);
+            UserRole.SystemAdministrator);
         var updated = await _mediator.Send(new ReceiveBarStockCommand(id, request.Units, request.GrnReference, GetCurrentUserId(), request.Pin));
         return Ok(updated);
     }
@@ -381,9 +406,9 @@ public partial class BarController : ControllerBase
         if (product == null) return NotFound();
         await RequireDuty(product.BusinessUnitId);
         await ConfirmAsync(product.BusinessUnitId, request.Pin, "BAR_STOCK_TRANSFER", id,
-            UserRole.MainStoreManager, UserRole.BarOperationsManager,
+            UserRole.MainStoreManager, UserRole.BarOperationsManager, UserRole.BarSupervisor,
             UserRole.GroupBarManager, UserRole.DirectorOfOperations,
-            UserRole.ManagingDirector, UserRole.ExecutiveOwner);
+            UserRole.SystemAdministrator);
         var updated = await _mediator.Send(new TransferToFrontBarCommand(id, request.Units, GetCurrentUserId(), request.Pin));
         return Ok(updated);
     }
@@ -422,7 +447,7 @@ public partial class BarController : ControllerBase
     public async Task<IActionResult> GetWorkspace([FromQuery] Guid? businessUnitId)
     {
         var snapshot = await _mediator.Send(new GetBarWorkspaceQuery(await ScopeAsync(businessUnitId)));
-        return Ok(CanReviewStock() ? snapshot : snapshot with { RecentShifts = new() });
+        return Ok(snapshot);
     }
 
     [HttpPost("grn")]
@@ -440,8 +465,6 @@ public partial class BarController : ControllerBase
             request.CratesReceived, request.LooseUnitsReceived, request.UnitCostTzs,
             request.Notes, GetCurrentUserId(),
             request.InvoiceAttachmentName, request.InvoiceAttachmentDataUrl));
-        if (User.IsInRole(nameof(UserRole.MainStoreManager)))
-            grn = await _mediator.Send(new ApproveBarGrnCommand(grn.Id, true, request.Pin, GetCurrentUserId(), request.UnitCostTzs > 0 ? request.UnitCostTzs : null));
         return StatusCode(StatusCodes.Status201Created, grn);
     }
 
@@ -471,8 +494,8 @@ public partial class BarController : ControllerBase
         await ScopeAsync(receipt.BusinessUnitId);
         var actor = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId());
         var roles = actor.GetAllAssignedRoles();
-        if (!roles.Any(r => r is UserRole.BarOperationsManager or UserRole.GroupBarManager
-            or UserRole.ManagingDirector or UserRole.DirectorOfOperations or UserRole.ExecutiveOwner) ||
+        if (!roles.Any(r => r is UserRole.BarOperationsManager or UserRole.BarSupervisor or
+            UserRole.GroupBarManager or UserRole.DirectorOfOperations or UserRole.SystemAdministrator) ||
             receipt.SubmittedByUserId == actor.Id)
             throw new UnauthorizedAccessException("A separate authorized manager must review this delivery.");
         var grn = await _mediator.Send(new ApproveBarGrnCommand(id, request.Approve, request.Pin,
@@ -481,7 +504,7 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("restock-requests")]
-    [HasPermission(Permissions.BarDispense)]
+    [HasPermission(Permissions.BarRestockRequest)]
     [ProducesResponseType(typeof(BarRestockDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateRestockRequest([FromBody] CreateBarRestockRequest request)
     {
@@ -502,7 +525,7 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("restock-requests/{id:guid}/receive")]
-    [HasPermission(Permissions.BarDispense)]
+    [HasPermission(Permissions.BarGrnManage)]
     [ProducesResponseType(typeof(BarRestockDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmRestockReceipt(Guid id, [FromBody] ConfirmBarRestockReceiptRequest request)
     {
@@ -519,7 +542,7 @@ public partial class BarController : ControllerBase
         var zone = await _db.VenueZones.AsNoTracking().SingleOrDefaultAsync(z => z.Id == id && z.IsActive, ct);
         if (zone == null || zone.ZoneMode == VenueZoneMode.TableFree) return NotFound();
         var actor = await Staff(zone.BusinessUnitId);
-        if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender))
+        if (!actor.GetAllAssignedRoles().Contains(UserRole.WaiterFloorStaff))
             return Forbid();
         await RequireDuty(zone.BusinessUnitId);
 
@@ -557,8 +580,8 @@ public partial class BarController : ControllerBase
     {
         if (request.BusinessUnitId is not Guid unit) return BadRequest(new { error = "Select a venue." });
         var actor = await Staff(unit);
-        if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender))
-            return StatusCode(403, new { message = "Oda zinahitaji mhudumu au mhudumu wa baa. / Sign in as waiter or bartender." });
+        if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.WaiterFloorStaff or UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.GroupBarManager))
+            return StatusCode(403, new { message = "Oda zinahitaji mhudumu au meneja. / Sign in as a waiter or manager." });
         await RequireDuty(unit);
         // Serialize competing first orders for one table across API instances.
         var db = _db as DbContext;
@@ -569,12 +592,27 @@ public partial class BarController : ControllerBase
             var key = BitConverter.ToInt64(request.VenueTableId!.Value.ToByteArray(), 0);
             await db!.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})");
         }
-        var order = await _mediator.Send(new CreateBarOrderCommand(
-            request.BusinessUnitId, request.VenueTableId, request.TableOrTabLabel,
-            request.PaymentModeOverride, request.Items, GetCurrentUserId(),
-            request.ActiveOrderId, request.BarGuestProfileId));
-        if (tx != null) await tx.CommitAsync();
-        return StatusCode(StatusCodes.Status201Created, order);
+        try
+        {
+            var order = await _mediator.Send(new CreateBarOrderCommand(
+                request.BusinessUnitId, request.VenueTableId, request.TableOrTabLabel,
+                request.PaymentModeOverride, request.Items, GetCurrentUserId(),
+                request.ActiveOrderId, request.BarGuestProfileId));
+            if (tx != null) await tx.CommitAsync();
+            return StatusCode(StatusCodes.Status201Created, order);
+        }
+        catch (DutyEnforcementException ex)
+        {
+            return StatusCode(StatusCodes.Status409Conflict, new
+            {
+                errorCode = ex.ErrorCode,
+                error = ex.Message,
+                message = ex.Message,
+                exposure = ex.Exposure,
+                effectiveCutoffAtUtc = ex.EffectiveCutoffAtUtc,
+                sessionId = ex.SessionId
+            });
+        }
     }
 
     [HttpPost("orders/{id:guid}/append")]
@@ -612,10 +650,6 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> RecordOrderPayment(Guid id, [FromBody] RecordBarOrderPaymentRequest request)
     {
-        var database = (DbContext)_db;
-        await using var paymentTransaction = await database.Database.BeginTransactionAsync();
-        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
-            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_orders WHERE \"Id\" = {id} FOR UPDATE");
         var bill = await _db.BarOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id);
         if (bill == null) return NotFound();
         await RequireDuty(bill.BusinessUnitId);
@@ -635,12 +669,11 @@ public partial class BarController : ControllerBase
         var order = await _mediator.Send(new RecordBarOrderPaymentCommand(
             id, request.AmountTzs, request.PaymentMethod, request.ReferenceCode, GetCurrentUserId(),
             request.ClientRequestId));
-        await paymentTransaction.CommitAsync();
         return Ok(order);
     }
 
     [HttpPost("orders/{orderId:guid}/items/{itemId:guid}/void")]
-    [HasPermission(Permissions.BarOrderCreate)]
+    [HasPermission(Permissions.BarAudit)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> VoidOrderItem(Guid orderId, Guid itemId, [FromBody] VoidBarOrderItemRequest request)
     {
@@ -648,15 +681,15 @@ public partial class BarController : ControllerBase
         if (bill == null) return NotFound();
         var approver = await Staff(bill.BusinessUnitId);
         if (bill.WaiterUserId == approver.Id || !approver.GetAllAssignedRoles().Any(r =>
-            r is UserRole.BarCashier or UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner)) return Forbid();
+            r is UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.GroupBarManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner)) return Forbid();
         await RequireDuty(bill.BusinessUnitId);
         var order = await _mediator.Send(new VoidBarOrderItemCommand(
-            orderId, itemId, request.Reason, request.ManagerPin, GetCurrentUserId()));
+            orderId, itemId, request.Reason, request.ManagerPin, GetCurrentUserId(), ReturnToStock: false));
         return Ok(order);
     }
 
     [HttpPost("orders/{orderId:guid}/items/{itemId:guid}/replace")]
-    [HasPermission(Permissions.BarOrderCreate)]
+    [HasPermission(Permissions.BarAudit)]
     [ProducesResponseType(typeof(BarOrderDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> ReplaceOrderItem(
         Guid orderId, Guid itemId, [FromBody] ReplaceBarOrderItemRequest request, CancellationToken ct)
@@ -670,7 +703,7 @@ public partial class BarController : ControllerBase
             return Conflict(new { error = "A settled or voided order needs a manager adjustment. This order was not changed." });
 
         var approver = await Staff(bill.BusinessUnitId);
-        if (bill.WaiterUserId == approver.Id || !approver.GetAllAssignedRoles().Any(r => r is UserRole.BarCashier or UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
+        if (!approver.GetAllAssignedRoles().Any(r => r is UserRole.BarSupervisor or UserRole.BarOperationsManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
             return Forbid();
         await RequireDuty(bill.BusinessUnitId);
 
@@ -709,12 +742,8 @@ public partial class BarController : ControllerBase
         var entry = await _db.BarStationTickets.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id);
         if (entry == null) return NotFound();
         await RequireDuty(entry.BusinessUnitId, entry.BarStationId);
-        var stationType = await _db.BarStations.Where(s => s.Id == entry.BarStationId).Select(s => s.StationType).SingleAsync();
-        var dispatcher = await Staff(entry.BusinessUnitId);
-        var requiredRole = stationType is BarStationType.Kitchen or BarStationType.Chipsi ? UserRole.KitchenChef : UserRole.FrontBarBartender;
-        if (!dispatcher.GetAllAssignedRoles().Contains(requiredRole)) return Forbid();
         await ConfirmAsync(entry.BusinessUnitId, request.Pin, "BAR_TICKET_ISSUE", id,
-            UserRole.FrontBarBartender, UserRole.KitchenChef);
+            UserRole.KitchenChef);
         var db = _db as DbContext;
         await using var tx = db?.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
             ? await db.Database.BeginTransactionAsync() : null;
@@ -726,17 +755,10 @@ public partial class BarController : ControllerBase
     }
 
     [HttpPost("breakages")]
-    [HasPermission(Permissions.BarRead)]
+    [HasPermission(Permissions.BarDispense)]
     [ProducesResponseType(typeof(BarBreakageDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> ReportBreakage([FromBody] ReportBarBreakageRequest request)
     {
-        var station = await _db.BarStations.AsNoTracking().SingleOrDefaultAsync(s => s.Id == request.BarStationId);
-        if (station == null) return NotFound();
-        var actor = await Staff(station.BusinessUnitId);
-        if (!actor.GetAllAssignedRoles().Any(r => r is UserRole.FrontBarBartender or UserRole.KitchenChef
-            or UserRole.MainStoreManager or UserRole.BarOperationsManager or UserRole.BarSupervisor
-            or UserRole.GroupBarManager or UserRole.ManagingDirector or UserRole.ExecutiveOwner))
-            return Forbid();
         var rec = await _mediator.Send(new ReportBarBreakageCommand(
             request.BarStationId, request.BarProductId, request.Quantity, request.Reason, request.PhotoUrl, GetCurrentUserId()));
         return StatusCode(StatusCodes.Status201Created, rec);
@@ -765,14 +787,9 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> OpenShift([FromBody] OpenShiftRequest request)
     {
-        var database = (DbContext)_db;
-        await using var transaction = await database.Database.BeginTransactionAsync();
-        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
-            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_stations WHERE \"Id\" = {request.BarStationId} FOR UPDATE");
         var result = await _mediator.Send(new OpenBarShiftCommand(
             request.BarStationId, request.OpeningCashFloatTzs, request.Lines, request.Notes, request.Pin, GetCurrentUserId()));
-        await transaction.CommitAsync();
-        return CanReviewStock() ? Ok(result) : Ok(new { success = true, submitted = true });
+        return Ok(result);
     }
 
     [HttpPost("shifts/handover")]
@@ -780,14 +797,9 @@ public partial class BarController : ControllerBase
     [ProducesResponseType(typeof(BarShiftSummaryDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> CompleteShiftHandover([FromBody] CompleteShiftHandoverRequest request)
     {
-        var database = (DbContext)_db;
-        await using var transaction = await database.Database.BeginTransactionAsync();
-        if (database.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
-            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hospitality.bar_stations WHERE \"Id\" = {request.BarStationId} FOR UPDATE");
         var result = await _mediator.Send(new CompleteBlindShiftHandoverCommand(
             request.BarStationId, request.Lines, request.IncomingStaffName, request.Pin, request.Notes, GetCurrentUserId()));
-        await transaction.CommitAsync();
-        return CanReviewStock() ? Ok(result) : Ok(new { success = true, submitted = true });
+        return Ok(result);
     }
 
     [HttpGet("reports")]
@@ -961,8 +973,7 @@ public record SubmitBarGrnRequest(
     decimal UnitCostTzs = 0m,
     string? Notes = null,
     string? InvoiceAttachmentName = null,
-    string? InvoiceAttachmentDataUrl = null,
-    string? Pin = null
+    string? InvoiceAttachmentDataUrl = null
 );
 public record ReviewBarGrnRequest(bool Approve, string? Pin = null, decimal? UnitCostTzs = null);
 public record CreateBarRestockRequest(Guid BarStationId, Guid BarProductId, int RequestedUnits, string? Notes = null);

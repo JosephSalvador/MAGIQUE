@@ -1,7 +1,8 @@
 import 'dart:async';
+import 'widgets/pos_window_frame.dart';
 import 'dart:ui' show PointerDeviceKind;
-import 'package:flutter/material.dart';
 import 'package:magique_core/core/services/pos_startup_connection.dart';
+import 'package:flutter/material.dart';
 import 'package:magique_core/magique_core.dart';
 import 'package:magique_core/core/services/bar_offline_till.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -11,35 +12,35 @@ import 'pos_brand_theme.dart';
 import 'pos_login_screen.dart';
 import 'pos_shell.dart';
 import 'printer_test_agent.dart';
+import 'widgets/pos_pre_login_settings_dialog.dart';
 import 'widgets/pos_touch_keyboard.dart';
-import 'widgets/pos_window_controls.dart';
-import 'pos_startup.dart';
+
+/// Recorded startup connection timing in milliseconds for before/after verification.
+int? lastPosStartupDurationMs;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  const officeServer = String.fromEnvironment('OFFICE_SERVER_URL');
-  if (officeServer.isNotEmpty) {
-    runApp(const _OfficePosStartup(officeServer: officeServer));
-    return;
-  }
-  runApp(PosStartup(initialize: () async {
-    await ApiService.loadPosServerAddress();
-    await LocalFirstStorageService.initialize();
-    unawaited(OfflineSyncQueue().initializeAutoSync());
-  }, child: const MagiquePosApp()));
+  runApp(const _PosStartup());
 }
 
-class _OfficePosStartup extends StatefulWidget {
-  final String officeServer;
-  const _OfficePosStartup({required this.officeServer});
+class _PosStartup extends StatefulWidget {
+  const _PosStartup();
   @override
-  State<_OfficePosStartup> createState() => _OfficePosStartupState();
+  State<_PosStartup> createState() => _PosStartupState();
 }
 
-class _OfficePosStartupState extends State<_OfficePosStartup> {
-  String _stage = 'Inaandaa Magique POS...';
+class _PosStartupState extends State<_PosStartup> {
+  String _stage = 'Inaandaa Magique POS... / Preparing Magique POS...';
   String? _failure;
   bool _ready = false;
+  final Stopwatch _watch = Stopwatch();
+  AppState? _startupSettings;
+
+  @override
+  void dispose() {
+    _startupSettings?.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -50,38 +51,51 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
   }
 
   Future<void> _initialize() async {
-    setState(() { _failure = null; _stage = 'Inaandaa settings za POS...'; });
+    _watch
+      ..reset()
+      ..start();
+    setState(() {
+      _failure = null;
+      _stage = 'Inaandaa settings na muunganisho... / Loading settings & connecting...';
+    });
     try {
-      await ApiService.savePosServerAddress(widget.officeServer);
-      _stage = 'Inasoma taarifa zilizohifadhiwa...';
-      await LocalFirstStorageService.initialize();
+      const officeServer = String.fromEnvironment('OFFICE_SERVER_URL');
+      await Future.wait([
+        if (officeServer.isNotEmpty)
+          ApiService.savePosServerAddress(officeServer)
+        else
+          ApiService.loadPosServerAddress(),
+        LocalFirstStorageService.initialize(),
+        WorkstationHardwareStore.instance.load(),
+      ]);
       BarOfflineTill.instance.localMode = false;
       try {
         await BarOfflineTill.instance.clearStaleStockAllocations();
       } catch (_) {}
-      _stage = 'Inaandaa taarifa za offline';
-      await OfflineSyncQueue().initializeAutoSync();
+      unawaited(OfflineSyncQueue().initializeAutoSync());
       if (!mounted) return;
-      setState(() => _stage = 'Inaunganisha kwenye server...');
-      final results = await Future.wait<Object?>([
-        checkPosStartupServer(ApiService.baseUrl),
-        Future<void>.delayed(const Duration(milliseconds: 500)),
-      ]);
-      final failure = results.first as String?;
+      setState(() => _stage = 'Inaunganisha kwenye server... / Connecting to server...');
+
+      // Proceed IMMEDIATELY once server check succeeds — NO artificial 3s / 2s delays!
+      final failure = await checkPosStartupServer(ApiService.baseUrl);
       if (!mounted) return;
       if (failure != null) {
+        _watch.stop();
+        lastPosStartupDurationMs = _watch.elapsedMilliseconds;
         setState(() => _failure = failure);
         return;
       }
-      setState(() => _stage = 'Imeunganishwa na server. Inafungua POS...');
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      _watch.stop();
+      lastPosStartupDurationMs = _watch.elapsedMilliseconds;
       if (mounted) setState(() => _ready = true);
     } catch (error, stack) {
+      _watch.stop();
+      lastPosStartupDurationMs = _watch.elapsedMilliseconds;
       debugPrint('POS STARTUP FAILED: $_stage: $error');
       debugPrintStack(stackTrace: stack);
       if (mounted) {
         setState(() => _failure = error is FormatException
-            ? 'Settings zilizohifadhiwa kwenye POS hazisomeki. Wasiliana na msaada kurejesha settings. Taarifa za awali zimehifadhiwa.'
+            ? 'Settings zilizohifadhiwa kwenye POS hazisomeki. / Saved POS settings could not be read.'
             : 'App imeshindwa katika hatua: $_stage. Maelezo: $error');
       }
     }
@@ -92,40 +106,67 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
     if (_ready) return const MagiquePosApp();
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: SafeArea(
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: _failure == null
-                    ? Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('Magique POS Office 2.4.2', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 24),
-                          const CircularProgressIndicator(),
-                          const SizedBox(height: 24),
-                          Text(_stage, style: const TextStyle(fontSize: 22)),
-                          const SizedBox(height: 12),
-                          Text(ApiService.baseUrl),
-                        ]),
-                      )
-                    : ListView(children: [
-                        const Text('Magique POS haijaweza kuendelea', style: TextStyle(fontSize: 24)),
-                        const SizedBox(height: 16),
-                        const Text('Angalia sababu hapa chini. Taarifa zilizohifadhiwa kwenye POS zimehifadhiwa.'),
-                        const SizedBox(height: 16),
-                        SelectableText(_failure!),
-                        const SizedBox(height: 16),
-                        ElevatedButton(onPressed: _initialize, child: const Text('Jaribu tena')),
-                      ]),
+      builder: (context, child) => PosWindowFrame(child: child ?? const SizedBox.shrink()),
+      home: Builder(
+        builder: (innerCtx) => Scaffold(
+          appBar: AppBar(
+            title: const Text('Magique POS Office 2.5.0', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            actions: [
+              TextButton.icon(
+                onPressed: () => PosPreLoginSettingsDialog.show(innerCtx, state: _startupSettings ??= AppState(posMode: true)),
+                icon: const Icon(Icons.settings_rounded),
+                label: const Text('Settings / Mipangilio'),
               ),
-              const Positioned(
-                top: 8,
-                right: 12,
-                child: PosMinimizeButton(isSwahili: true),
-              ),
+              const SizedBox(width: 8),
             ],
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _failure == null
+                  ? Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Magique POS Office 2.5.0',
+                            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 20),
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 20),
+                        Text(_stage, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+                        const SizedBox(height: 10),
+                        Text(ApiService.baseUrl, style: const TextStyle(color: Colors.black54)),
+                      ]),
+                    )
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.wifi_off_rounded, size: 48, color: Colors.orange),
+                          const SizedBox(height: 12),
+                          const Text('Magique POS haijaweza kuunganisha / Connection Failed',
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 10),
+                          SelectableText(_failure!, textAlign: TextAlign.center),
+                          const SizedBox(height: 18),
+                          Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
+                            ElevatedButton.icon(
+                              onPressed: _initialize,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Jaribu tena / Retry'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => PosPreLoginSettingsDialog.show(innerCtx, state: _startupSettings ??= AppState(posMode: true)),
+                              icon: const Icon(Icons.settings_rounded),
+                              label: const Text('Settings / Mipangilio'),
+                            ),
+                            TextButton(
+                              onPressed: () => setState(() => _ready = true),
+                              child: const Text('Endelea Offline / Continue Offline'),
+                            ),
+                          ]),
+                        ]),
+                      ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -185,16 +226,15 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
       _syncingTill = false;
     }
   }
-  late final AppState _appState = widget.initialState ?? AppState();
+
+  late final AppState _appState = widget.initialState ?? AppState(posMode: true);
   late final AuthSessionSlice _session = AuthSessionSlice(_appState);
   late final BarPosSlice _barSlice = BarPosSlice(_appState);
 
   @override
   void initState() {
     super.initState();
-    _appState.isPosMode = true;
     HardwareScannerService.instance.initialize();
-    WorkstationHardwareStore.instance.load();
     _printerTestTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (_session.isLoggedIn) unawaited(_printerTestAgent.poll());
       unawaited(_syncTill());
@@ -220,13 +260,13 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
       listenable: _appState,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Magique POS',
+          title: 'Magique POS Office 2.2.2',
           debugShowCheckedModeBanner: false,
           locale: _appState.currentLocale,
           supportedLocales: MagiqueL10n.supportedLocales,
           localizationsDelegates: MagiqueL10n.localizationsDelegates,
           scrollBehavior: const _PosScrollBehavior(),
-          builder: (context, child) => PosTouchKeyboard(child: child ?? const SizedBox.shrink()),
+          builder: (context, child) => PosWindowFrame(child: PosTouchKeyboard(child: child ?? const SizedBox.shrink())),
           theme: PosBrandTheme.buildTheme(isDark: false),
           darkTheme: PosBrandTheme.buildTheme(isDark: true),
           themeMode: _appState.isPosDarkMode ? ThemeMode.dark : ThemeMode.light,

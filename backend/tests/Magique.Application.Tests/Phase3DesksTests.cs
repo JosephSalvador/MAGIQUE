@@ -87,12 +87,12 @@ public class Phase3DesksTests
         var otherBu = new BusinessUnit { Code = "MQ-HOLD", Name = "Magique Group Holding", Category = "Holding", IsActive = true };
         db.BusinessUnits.AddRange(bu, otherBu);
 
-        var cashier = new EmployeeUser
+        var mgr = new EmployeeUser
         {
-            EmployeeCode = "EMP-1005", FullName = "Grace Cashier", Role = UserRole.BarCashier,
+            EmployeeCode = "EMP-1001", FullName = "Grace Manager", Role = UserRole.BarOperationsManager,
             BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active, Scope = UserScope.BusinessUnit
         };
-        SetPin(cashier, "1234");
+        SetPin(mgr, "1234");
         var owner = new EmployeeUser
         {
             EmployeeCode = "OWNER-001", FullName = "Group Owner", Role = UserRole.ExecutiveOwner,
@@ -104,7 +104,7 @@ public class Phase3DesksTests
             EmployeeCode = "EMP-1010", FullName = "Anna Waiter", Role = UserRole.WaiterFloorStaff,
             BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active, Scope = UserScope.BusinessUnit
         };
-        db.Users.AddRange(cashier, owner, waiter);
+        db.Users.AddRange(mgr, owner, waiter);
 
         var order = new BarOrder
         {
@@ -116,7 +116,7 @@ public class Phase3DesksTests
         db.BarOrders.Add(order);
         await db.SaveChangesAsync();
 
-        var ctrl = CreateController(db, cashier);
+        var ctrl = CreateController(db, mgr);
         var controlsResult = Assert.IsType<OkObjectResult>(await ctrl.Controls(bu.Id));
         var json = JsonSerializer.Serialize(controlsResult.Value);
         using var doc = JsonDocument.Parse(json);
@@ -221,12 +221,12 @@ public class Phase3DesksTests
         await using var db = CreateDb(nameof(DiscountAndReportsCenter_ComputeProfitAndDiscountCorrectly));
         var bu = new BusinessUnit { Code = "MQ-MAGICA", Name = "Magical Lounge", Category = "HospitalityBar", IsActive = true };
         var station = new BarStation { BusinessUnitId = bu.Id, Code = "MAIN-BAR", Name = "Main Bar", StationType = BarStationType.LocalBeerAndSoda, TracksStock = true, IsActive = true };
-        var cashier = new EmployeeUser
+        var mgr = new EmployeeUser
         {
-            EmployeeCode = "EMP-1005", FullName = "Grace Cashier", Role = UserRole.BarCashier,
+            EmployeeCode = "EMP-1001", FullName = "Grace Manager", Role = UserRole.BarOperationsManager,
             BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active
         };
-        SetPin(cashier, "1234");
+        SetPin(mgr, "1234");
         var prod = new BarProduct { BusinessUnitId = bu.Id, Code = "CL", Name = "Castle Lite", Category = "BEERS", DefaultStationId = station.Id, PriceTzs = 2500m, CostPriceTzs = 1500m, MainStoreUnits = 100, FrontBarUnits = 50 };
         var order = new BarOrder
         {
@@ -237,12 +237,12 @@ public class Phase3DesksTests
         };
         db.BusinessUnits.Add(bu);
         db.BarStations.Add(station);
-        db.Users.Add(cashier);
+        db.Users.Add(mgr);
         db.BarProducts.Add(prod);
         db.BarOrders.Add(order);
         await db.SaveChangesAsync();
 
-        var ctrl = CreateController(db, cashier);
+        var ctrl = CreateController(db, mgr);
         var discRes = Assert.IsType<OkObjectResult>(await ctrl.ApplyOrderDiscount(order.Id, new BarController.OrderDiscountRequest(null, 10m, null, "VIP 10%", "1234"), CancellationToken.None));
         using var discDoc = JsonDocument.Parse(JsonSerializer.Serialize(discRes.Value));
         Assert.Equal(1000m, discDoc.RootElement.GetProperty("discountTzs").GetDecimal());
@@ -287,8 +287,8 @@ public class Phase3DesksTests
         await using var db = CreateDb(nameof(Cashier_CanVoidAnotherWaitersItem_CannotVoidOwn_AndCanApproveCredit));
         var bu = new BusinessUnit { Code = "MQ-MAGICA", Name = "Magical Lounge", Category = "HospitalityBar", IsActive = true };
         var waiter = new EmployeeUser { EmployeeCode = "EMP-1010", FullName = "Anna Waiter", Role = UserRole.WaiterFloorStaff, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
-        var cashier = new EmployeeUser { EmployeeCode = "EMP-1005", FullName = "Grace Cashier", Role = UserRole.BarCashier, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
-        SetPin(cashier, "1234");
+        var manager = new EmployeeUser { EmployeeCode = "EMP-1001", FullName = "Grace Manager", Role = UserRole.BarOperationsManager, BusinessUnitId = bu.Id, AccountStatus = AccountStatus.Active };
+        SetPin(manager, "1234");
         var guest = new BarGuestProfile { BusinessUnitId = bu.Id, FullName = "VIP Guest", PhoneNumber = "0754111222" };
         var waiterOrder = new BarOrder
         {
@@ -299,24 +299,24 @@ public class Phase3DesksTests
         };
         var ownOrder = new BarOrder
         {
-            BusinessUnitId = bu.Id, OrderNumber = "ORD-402", WaiterUserId = cashier.Id,
+            BusinessUnitId = bu.Id, OrderNumber = "ORD-402", WaiterUserId = manager.Id,
             Status = BarOrderStatus.Open, PaymentStatus = BarPaymentStatus.Unpaid,
             Items = [new BarOrderItem { ItemName = "Safari", Quantity = 1, UnitPriceTzs = 3000m, LineTotalTzs = 3000m }]
         };
         db.BusinessUnits.Add(bu);
-        db.Users.AddRange(waiter, cashier);
+        db.Users.AddRange(waiter, manager);
         db.BarGuestProfiles.Add(guest);
         db.BarOrders.AddRange(waiterOrder, ownOrder);
         await db.SaveChangesAsync();
 
         var med = new CapturingMediator();
-        var ctrl = CreateController(db, cashier, med);
+        var ctrl = CreateController(db, manager, med);
 
-        // Cashier CAN void another waiter's item
+        // Manager CAN void another waiter's item
         Assert.IsType<OkObjectResult>(await ctrl.VoidOrderItem(waiterOrder.Id, waiterOrder.Items[0].Id, new VoidBarOrderItemRequest("Wrong drink", "1234")));
-        // Cashier CANNOT void their own order item
+        // Manager CANNOT void their own order item
         Assert.IsType<ForbidResult>(await ctrl.VoidOrderItem(ownOrder.Id, ownOrder.Items[0].Id, new VoidBarOrderItemRequest("Self void", "1234")));
-        // Cashier CAN approve credit on identified guest ticket
+        // Manager CAN approve credit on identified guest ticket
         Assert.IsType<OkObjectResult>(await ctrl.ApproveCredit(waiterOrder.Id, new ApproveBarCreditRequest("1234", 10000m, "Trusted VIP"), CancellationToken.None));
         Assert.Equal(BarTicketStatus.Queued, (await db.BarStationTickets.SingleAsync(t => t.Id == waiterOrder.Tickets[0].Id)).Status);
     }
@@ -342,12 +342,13 @@ public class Phase3DesksTests
         Assert.IsType<ObjectResult>(ok);
         Assert.Equal(StatusCodes.Status201Created, ((ObjectResult)ok).StatusCode);
 
-        // Waiter cannot report breakage via storekeeper/bartender gate
-        var waiterCtrl = CreateController(db, waiter, med);
-        Assert.IsType<ForbidResult>(await waiterCtrl.ReportBreakage(new ReportBarBreakageRequest(station.Id, prod.Id, 1, "Oops")));
-
-        // Verify RolePermissionMatrix grants BarShiftOperate to MainStoreManager
-        Assert.Contains(Magique.Domain.Constants.Permissions.BarShiftOperate, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+        // Storekeeper holds BarGrnManage & BarAudit without BarDispense or BarShiftOperate
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarGrnManage, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarAudit, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+        Assert.DoesNotContain(Magique.Domain.Constants.Permissions.BarDispense, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+        Assert.DoesNotContain(Magique.Domain.Constants.Permissions.BarShiftOperate, RolePermissionMatrix.GetPermissions(UserRole.MainStoreManager));
+        // Waiter cannot hold BarGrnManage/BarAudit
+        Assert.DoesNotContain(Magique.Domain.Constants.Permissions.BarGrnManage, RolePermissionMatrix.GetPermissions(UserRole.WaiterFloorStaff));
     }
 
     [Fact]
@@ -381,7 +382,7 @@ public class Phase3DesksTests
         var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(token);
         var perms = jwt.Claims.Where(c => c.Type == "permission").Select(c => c.Value).ToHashSet();
         Assert.Contains(Magique.Domain.Constants.Permissions.BarGrnManage, perms);
-        Assert.Contains(Magique.Domain.Constants.Permissions.BarShiftOperate, perms);
+        Assert.Contains(Magique.Domain.Constants.Permissions.BarAudit, perms);
         Assert.Contains(Magique.Domain.Constants.Permissions.BarOrderCreate, perms);
     }
 

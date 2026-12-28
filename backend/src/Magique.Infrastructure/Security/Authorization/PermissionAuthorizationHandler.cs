@@ -39,21 +39,49 @@ public class PermissionAuthorizationHandler : AuthorizationHandler<PermissionReq
             return Task.CompletedTask;
         }
 
-        // Managing Directors and System Administrators hold full administrative governance when Active
-        var roleClaim = context.User.FindFirstValue(ClaimTypes.Role);
-        if (roleClaim == UserRole.ManagingDirector.ToString() ||
-            roleClaim == UserRole.SystemAdministrator.ToString())
+        if (context.User.IsInRole(UserRole.SystemAdministrator.ToString()))
         {
             context.Succeed(requirement);
             return Task.CompletedTask;
         }
 
-        // Granular PBAC claim check
         var hasPermission = context.User.HasClaim(c => c.Type == "permission" && c.Value == requirement.Permission);
-        if (hasPermission)
+        if (context.User.IsInRole(UserRole.FrontBarBartender.ToString()))
         {
-            context.Succeed(requirement);
+            if (hasPermission && requirement.Permission is (Permissions.UsersRead or Permissions.BusinessUnitsRead))
+                context.Succeed(requirement);
+            return Task.CompletedTask;
         }
+        var isOwnerWatcher = context.User.IsInRole(UserRole.ManagingDirector.ToString()) ||
+            context.User.IsInRole(UserRole.ExecutiveOwner.ToString());
+        if (isOwnerWatcher)
+        {
+            var readOnlyPermissions = new HashSet<string>(StringComparer.Ordinal)
+            {
+                Permissions.UsersRead,
+                Permissions.BusinessUnitsRead,
+                Permissions.AssetsRead,
+                Permissions.AssetsReadAll,
+                Permissions.BarRead,
+                Permissions.BarAudit,
+                Permissions.InvoicesRead,
+                Permissions.FinanceJournalRead,
+                Permissions.FinanceArAgingRead,
+                Permissions.FinanceReportsRead,
+                Permissions.FinanceApRead,
+                Permissions.FinanceTaxRead,
+                Permissions.FinancePayrollRead,
+                Permissions.AuditRead,
+                Permissions.SettingsRead
+            };
+            if (hasPermission && readOnlyPermissions.Contains(requirement.Permission))
+                context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
+
+        // Granular PBAC claim check
+        if (hasPermission)
+            context.Succeed(requirement);
 
         return Task.CompletedTask;
     }

@@ -120,9 +120,9 @@ public class FinancePhase2To5Tests
         db.Users.AddRange(staff, acc, md);
         await db.SaveChangesAsync();
 
-        // 1. RBAC matrix checks for patched permissions
-        Assert.Contains(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.ManagingDirector));
-        Assert.Contains(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.ExecutiveOwner));
+        // 1. RBAC matrix checks (Owner/MD roles are read-only watchers in v2.5.0)
+        Assert.DoesNotContain(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.ManagingDirector));
+        Assert.DoesNotContain(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.ExecutiveOwner));
         Assert.DoesNotContain(Magique.Domain.Constants.Permissions.FinanceApApprove, RolePermissionMatrix.GetPermissions(UserRole.AccountantBilling));
         Assert.Contains(Magique.Domain.Constants.Permissions.FinancePayrollRead, RolePermissionMatrix.GetPermissions(UserRole.ManagingDirector));
         Assert.Contains(Magique.Domain.Constants.Permissions.FinancePayrollRead, RolePermissionMatrix.GetPermissions(UserRole.ExecutiveOwner));

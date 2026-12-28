@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Magique.Domain.Constants;
+using Magique.Domain.Entities;
 using Magique.Domain.Enums;
 using Magique.Infrastructure.Security.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -26,7 +27,7 @@ public class PermissionAuthorizationTests
         {
             new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
             new Claim("account_status", AccountStatus.Active.ToString()),
-            new Claim(ClaimTypes.Role, UserRole.FrontBarBartender.ToString()),
+            new Claim(ClaimTypes.Role, UserRole.BarOperationsManager.ToString()),
             new Claim("permission", Permissions.BarDispense)
         };
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
@@ -82,21 +83,97 @@ public class PermissionAuthorizationTests
         Assert.False(hasAccess, "Locked staff must fail permission checks");
     }
 
+    [Theory]
+    [InlineData(UserRole.ManagingDirector)]
+    [InlineData(UserRole.ExecutiveOwner)]
+    public void OwnerRoles_AreReadOnlyInTheRolePermissionMatrix(UserRole role)
+    {
+        Assert.True(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.BarRead));
+        Assert.True(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.BarAudit));
+        Assert.True(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.AuditRead));
+        Assert.False(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.BarOrderCreate));
+        Assert.False(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.BarGrnManage));
+        Assert.False(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.BarShiftOperate));
+        Assert.False(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.UsersActivate));
+        Assert.False(RolePermissionMatrix.HasPermission(role, AccountStatus.Active, Permissions.InvoicesCreate));
+    }
+
     [Fact]
-    public async Task Active_Managing_Director_Holds_Administrative_Governance()
+    public async Task FrontBarBartender_CannotUseStaleOperationalPermissionClaims()
     {
         var claims = new[]
         {
             new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
             new Claim("account_status", AccountStatus.Active.ToString()),
-            new Claim(ClaimTypes.Role, UserRole.ManagingDirector.ToString())
+            new Claim(ClaimTypes.Role, UserRole.FrontBarBartender.ToString()),
+            new Claim("permission", Permissions.BarDispense),
+            new Claim("permission", Permissions.BarShiftOperate),
+            new Claim("permission", Permissions.BarRead),
+            new Claim("permission", Permissions.UsersRead),
         };
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
 
-        bool canActivate = await EvaluatePolicyAsync(principal, Permissions.UsersActivate);
-        bool canAudit = await EvaluatePolicyAsync(principal, Permissions.AuditRead);
+        Assert.False(await EvaluatePolicyAsync(principal, Permissions.BarDispense));
+        Assert.False(await EvaluatePolicyAsync(principal, Permissions.BarShiftOperate));
+        Assert.False(await EvaluatePolicyAsync(principal, Permissions.BarRead));
+        Assert.True(await EvaluatePolicyAsync(principal, Permissions.UsersRead));
+    }
 
-        Assert.True(canActivate);
-        Assert.True(canAudit);
+    [Fact]
+    public async Task ExecutiveOwner_CannotUseStaleWriteClaims()
+    {
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
+            new Claim("account_status", AccountStatus.Active.ToString()),
+            new Claim(ClaimTypes.Role, UserRole.ExecutiveOwner.ToString()),
+            new Claim("permission", Permissions.BarOrderCreate),
+            new Claim("permission", Permissions.BarRead),
+        };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
+
+        Assert.False(await EvaluatePolicyAsync(principal, Permissions.BarOrderCreate));
+        Assert.True(await EvaluatePolicyAsync(principal, Permissions.BarRead));
+    }
+
+    [Fact]
+    public void OperationalRolesKeepTheirRequiredBarPermissions()
+    {
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarOperationsManager, AccountStatus.Active, Permissions.BarGrnManage));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarSupervisor, AccountStatus.Active, Permissions.BarGrnManage));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarSupervisor, AccountStatus.Active, Permissions.UsersActivate));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarSupervisor, AccountStatus.Active, Permissions.UsersUnlock));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarSupervisor, AccountStatus.Active, Permissions.UsersDeactivate));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.MainStoreManager, AccountStatus.Active, Permissions.BarGrnManage));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.WaiterFloorStaff, AccountStatus.Active, Permissions.BarOrderCreate));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarCashier, AccountStatus.Active, Permissions.BarRestockRequest));
+        Assert.False(RolePermissionMatrix.HasPermission(UserRole.BarCashier, AccountStatus.Active, Permissions.BarOrderCreate));
+        Assert.False(RolePermissionMatrix.HasPermission(UserRole.FrontBarBartender, AccountStatus.Active, Permissions.BarOrderCreate));
+        Assert.False(RolePermissionMatrix.HasPermission(UserRole.FrontBarBartender, AccountStatus.Active, Permissions.BarDispense));
+        Assert.False(RolePermissionMatrix.HasPermission(UserRole.FrontBarBartender, AccountStatus.Active, Permissions.BarRead));
+        Assert.False(RolePermissionMatrix.HasPermission(UserRole.FrontBarBartender, AccountStatus.Active, Permissions.BarShiftOperate));
+        Assert.False(RolePermissionMatrix.HasPermission(UserRole.FrontBarBartender, AccountStatus.Active, Permissions.BarRestockRequest));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarOperationsManager, AccountStatus.Active, Permissions.BarRestockRequest));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.DirectorOfOperations, AccountStatus.Active, Permissions.UsersDeactivate));
+        Assert.True(RolePermissionMatrix.HasPermission(UserRole.BarSupervisor, AccountStatus.Active, Permissions.UsersDeactivate));
+    }
+
+    [Fact]
+    public async Task Active_Managing_Director_Is_ReadOnlyOutsideSystemAdministration()
+    {
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
+            new Claim("account_status", AccountStatus.Active.ToString()),
+            new Claim(ClaimTypes.Role, UserRole.ManagingDirector.ToString()),
+            new Claim("permission", Permissions.UsersRead),
+            new Claim("permission", Permissions.BarRead),
+            new Claim("permission", Permissions.AuditRead)
+        };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
+
+        Assert.False(await EvaluatePolicyAsync(principal, Permissions.UsersActivate));
+        Assert.True(await EvaluatePolicyAsync(principal, Permissions.AuditRead));
+        Assert.True(await EvaluatePolicyAsync(principal, Permissions.BarRead));
     }
 }

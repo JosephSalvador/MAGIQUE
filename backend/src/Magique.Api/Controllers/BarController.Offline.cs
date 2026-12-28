@@ -85,21 +85,21 @@ public partial class BarController
         var expires = now.AddDays(7);
         var signer = new BarOfflineGrantSigner(HttpContext.RequestServices.GetRequiredService<IConfiguration>());
         var profiles = new List<object>();
+        var cashierWorkspaces = new Dictionary<string, object>();
+        var storekeeperWorkspaces = new Dictionary<string, object>();
         foreach (var user in users.Where(u => u.Scope == UserScope.Global || u.GetAllBusinessUnitIds().Contains(unit)))
         {
             var role = user.GetAllAssignedRoles().FirstOrDefault(r => r is UserRole.WaiterFloorStaff or
-                UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.KitchenChef);
+                UserRole.BarCashier or UserRole.MainStoreManager or UserRole.KitchenChef or UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.DirectorOfOperations);
             if (!user.GetAllAssignedRoles().Contains(role) || role is not (UserRole.WaiterFloorStaff or
-                UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.KitchenChef)) continue;
+                UserRole.BarCashier or UserRole.MainStoreManager or UserRole.KitchenChef or UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.DirectorOfOperations)) continue;
             byte[] hash, salt;
             try { hash = Convert.FromBase64String(user.PinHash); salt = Convert.FromBase64String(user.PinSalt); }
             catch (FormatException) { continue; }
             if (hash.Length != 32 || salt.Length != 16) continue;
             var destinations = role == UserRole.KitchenChef
                 ? stations.Where(s => s.StationType is BarStationType.Kitchen or BarStationType.Chipsi)
-                : role == UserRole.FrontBarBartender
-                    ? stations.Where(s => s.StationType is not (BarStationType.Kitchen or BarStationType.Chipsi))
-                    : stations.Take(1);
+                : stations.Take(1);
             foreach (var destination in destinations)
             {
                 var grant = signer.Sign(new BarOfflineGrant(user.Id, unit, destination.Id, Guid.Empty,
@@ -110,11 +110,13 @@ public partial class BarController
                     verifier = Convert.ToBase64String(HMACSHA256.HashData(key, hash)), grant, expiresUtc = expires });
             }
             CryptographicOperations.ZeroMemory(hash);
+            if (CashierOperator(user)) cashierWorkspaces[user.Id.ToString()] = await BuildCashierWorkspace(unit, user, ct);
+            if (StorekeeperOperator(user)) storekeeperWorkspaces[user.Id.ToString()] = await BuildStorekeeperWorkspace(unit, user, ct);
         }
         CryptographicOperations.ZeroMemory(key);
         var workspace = includeWorkspace ? await _mediator.Send(new GetBarWorkspaceQuery(unit), ct) : null;
         if (workspace != null) workspace = workspace with { RecentShifts = new() };
-        return Ok(new { stationId = stations[0].Id, profiles, workspace,
+        return Ok(new { stationId = stations[0].Id, profiles, workspace, cashierWorkspaces, storekeeperWorkspaces,
             stockAllocation = await TerminalStockSnapshot(unit, deviceId, ct) });
     }
 
@@ -136,7 +138,7 @@ public partial class BarController
             .OrderByDescending(d => d.FromUtc).FirstOrDefaultAsync(ct);
         if (duty == null) return Forbid();
         var role = duty.AssignedRole ?? actor.Role;
-        if (role is not (UserRole.WaiterFloorStaff or UserRole.FrontBarBartender or UserRole.BarCashier or UserRole.KitchenChef))
+        if (role is not (UserRole.WaiterFloorStaff or UserRole.BarCashier or UserRole.KitchenChef))
             return Forbid();
         await ConfirmAsync(unit, request.Pin, "BAR_OFFLINE_GRANT", duty.Id, role);
         var expires = (duty.ExtendedUntilUtc ?? duty.UntilUtc);
@@ -182,7 +184,9 @@ public partial class BarController
 
             // The receipt marker and all business changes commit together,
             // including changes made by handlers that call SaveChanges.
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await using var transaction = entry.Operation is "CashierCommand" or "StorekeeperCommand"
+                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct)
+                : await db.Database.BeginTransactionAsync(ct);
             var prior = await _db.BarOfflineSyncRecords.AsNoTracking()
                 .SingleOrDefaultAsync(x => x.ClientTransactionId == entry.Id, ct);
             if (prior != null)
@@ -205,7 +209,51 @@ public partial class BarController
                 return Forbid();
 
             Guid resultId;
-            if (entry.Operation is "CashOrder" or "TabOrder" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
+            if (entry.Operation == "CashierCommand" && CashierOperator(actor))
+            {
+                if (entry.Command == null || entry.Command.Pin != null || entry.Command.RequestId != Guid.ParseExact(entry.Id, "N"))
+                    return BadRequest(new { error = "Invalid cashier journal command." });
+                if (entry.Command.Operation == "Decide" && role is not (UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.DirectorOfOperations)) return Forbid();
+                if (entry.Command.Operation != "Decide" && role is not (UserRole.BarCashier or UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.DirectorOfOperations)) return Forbid();
+                var command = entry.Command;
+                if (entry.LocalOrderRefs != null)
+                {
+                    var mapped = new Dictionary<Guid, Guid>();
+                    foreach (var reference in entry.LocalOrderRefs)
+                    {
+                        var id = await _db.BarOfflineSyncRecords.Where(r => r.BusinessUnitId == unit && r.DeviceId == grant.DeviceId &&
+                            r.ClientTransactionId == reference.Value && (r.OperationType == "TabOrder" || r.OperationType == "CashOrder"))
+                            .Select(r => r.ResultEntityId).SingleOrDefaultAsync(ct);
+                        if (id == null) return Conflict(new { error = "Sync the locally created bill first." });
+                        mapped[reference.Key] = id.Value;
+                    }
+                    command = command with { OrderIds = command.OrderIds?.Select(id => mapped.GetValueOrDefault(id, id)).ToList(),
+                        ResourceId = command.ResourceId.HasValue ? mapped.GetValueOrDefault(command.ResourceId.Value, command.ResourceId.Value) : null };
+                }
+                var applied = await CashierExecuteCore(unit, command, actor, ct, verifiedOfflineGrant: true, occurredUtc: entry.OccurredUtc);
+                if (applied is not OkObjectResult ok) return applied;
+                var response = System.Text.Json.JsonSerializer.SerializeToElement(ok.Value);
+                if (response.TryGetProperty("requiresReason", out var requiresReason) && requiresReason.ValueKind == System.Text.Json.JsonValueKind.True)
+                    return Conflict(new { error = "The recorded submission now requires difference review." });
+                resultId = command.RequestId;
+            }
+            else if (entry.Operation == "StorekeeperCommand" && StorekeeperOperator(actor))
+            {
+                if (entry.StorekeeperCommand == null || entry.StorekeeperCommand.Pin != null ||
+                    entry.StorekeeperCommand.RequestId != Guid.ParseExact(entry.Id, "N"))
+                    return BadRequest(new { error = "Invalid storekeeper journal command." });
+                if (entry.StorekeeperCommand.Operation == "Decide" &&
+                    role is not (UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.DirectorOfOperations))
+                    return Forbid();
+                if (entry.StorekeeperCommand.Operation != "Decide" &&
+                    role is not (UserRole.MainStoreManager or UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.DirectorOfOperations))
+                    return Forbid();
+                var applied = await StorekeeperExecuteCore(unit, entry.StorekeeperCommand, actor, ct,
+                    verifiedOfflineGrant: true, occurredUtc: entry.OccurredUtc);
+                if (applied is not OkObjectResult) return applied;
+                resultId = entry.StorekeeperCommand.RequestId;
+            }
+            else if ((entry.Operation is "CashOrder" or "TabOrder") && role == UserRole.WaiterFloorStaff)
             {
                 if (entry.Items == null || entry.Items.Count == 0) return BadRequest();
                 Guid? existingId = null;
@@ -220,15 +268,6 @@ public partial class BarController
                     entry.Items, actor.Id, existingId, OfflineDeviceId: grant.DeviceId), ct);
                 if (entry.Operation == "TabOrder" && created.PaymentMode != "OpenTab")
                     return Conflict(new { error = "This table requires payment first." });
-                if (role == UserRole.FrontBarBartender)
-                {
-                    var ticketStations = created.Tickets.Select(t => t.BarStationId).Distinct().ToList();
-                    var allowed = grant.DutyId == Guid.Empty
-                        ? await _db.BarStations.CountAsync(s => ticketStations.Contains(s.Id) && s.BusinessUnitId == unit &&
-                            s.IsActive && s.StationType != BarStationType.Kitchen && s.StationType != BarStationType.Chipsi, ct) == ticketStations.Count
-                        : ticketStations.All(id => id == grant.StationId);
-                    if (!allowed) return Conflict(new { error = "Order contains another counter's products." });
-                }
                 foreach (var local in entry.LocalTickets ?? new List<BarJournalLocalTicket>())
                 {
                     if (local.Id.Length != 32 || !local.Id.All(Uri.IsHexDigit)) return BadRequest();
@@ -249,41 +288,6 @@ public partial class BarController
                 await mediator.Send(new RecordBarOrderPaymentCommand(orderId, entry.Amount.Value,
                     "Cash", null, actor.Id, entry.Id), ct);
                 resultId = orderId;
-            }
-            else if (entry.Operation == "CashCollect" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
-            {
-                var orderId = await ResolveJournalOrder(unit, grant, entry, ct);
-                var bill = await _db.BarOrders.SingleAsync(o => o.Id == orderId && o.BusinessUnitId == unit, ct);
-                var amount = entry.Amount ?? 0;
-                if (bill.WaiterUserId != actor.Id || bill.Status != BarOrderStatus.Open ||
-                    amount <= 0 || amount != decimal.Round(amount, 2) ||
-                    amount > bill.TotalAmountTzs - bill.DiscountTzs - bill.PaidAmountTzs - bill.CashInTransitTzs)
-                    return Conflict(new { error = "Cash collection requires review." });
-                bill.CashInTransitTzs += amount;
-                var custody = new BarCashCustody { BusinessUnitId = unit, OrderId = bill.Id,
-                    CollectorId = actor.Id, Amount = amount, CollectedAt = entry.OccurredUtc,
-                    ClientRequestId = entry.Id };
-                _db.BarCashCustodies.Add(custody);
-                resultId = custody.Id;
-            }
-            else if (entry.Operation == "CashSubmit" && role is UserRole.WaiterFloorStaff or UserRole.FrontBarBartender)
-            {
-                var ids = entry.LineIds ?? new List<Guid>();
-                foreach (var reference in entry.LineRefs ?? new List<string>())
-                {
-                    var lineId = await _db.BarOfflineSyncRecords.Where(r => r.ClientTransactionId == reference &&
-                        r.BusinessUnitId == unit && r.DeviceId == grant.DeviceId && r.StationId == grant.StationId &&
-                        r.OperationType == "CashCollect").Select(r => r.ResultEntityId).SingleOrDefaultAsync(ct);
-                    if (!lineId.HasValue) return Conflict(new { error = "Sync collections first." });
-                    ids.Add(lineId.Value);
-                }
-                var lines = await _db.BarCashCustodies.Where(x => ids.Contains(x.Id) &&
-                    x.BusinessUnitId == unit && x.CollectorId == actor.Id).ToListAsync(ct);
-                if (lines.Count == 0 || lines.Count != ids.Count ||
-                    lines.Any(x => x.BatchId != null || x.ReceivedAt != null)) return Conflict();
-                resultId = Guid.NewGuid();
-                foreach (var line in lines) { line.BatchId = resultId; line.SubmittedAt = entry.OccurredUtc;
-                    line.Status = BarCashCustodyStatus.Submitted; }
             }
             else if (entry.Operation == "CashConfirm" && role == UserRole.BarCashier)
             {
@@ -307,7 +311,7 @@ public partial class BarController
                     entry.Amount ?? 0, entry.Allocations, ct);
                 resultId = batchId.Value;
             }
-            else if (entry.Operation == "TicketPhase" && role is UserRole.FrontBarBartender or UserRole.KitchenChef)
+            else if (entry.Operation == "TicketPhase" && role == UserRole.KitchenChef)
             {
                 var ticketId = await ResolveLocalTicket(unit, grant, entry, ct);
                 if (!ticketId.HasValue)
@@ -325,7 +329,7 @@ public partial class BarController
                 ticket.PrepPhase = entry.Phase;
                 resultId = ticket.Id;
             }
-            else if (entry.Operation == "TicketIssue" && role is UserRole.FrontBarBartender or UserRole.KitchenChef)
+            else if (entry.Operation == "TicketIssue" && role == UserRole.KitchenChef)
             {
                 var ticketId = await ResolveLocalTicket(unit, grant, entry, ct);
                 if (!ticketId.HasValue)
@@ -383,4 +387,6 @@ public record BarJournalReplayRequest(string Id, string Grant, string Operation,
     Guid? OrderId = null, string? OrderRef = null, decimal? Amount = null, Guid? TicketId = null,
     List<Guid>? LineIds = null, Guid? BatchId = null, Dictionary<Guid, decimal>? Allocations = null,
     List<string>? LineRefs = null, string? BatchRef = null, string? PaymentMethod = null, string? Phase = null,
-    List<BarJournalLocalTicket>? LocalTickets = null, string? TicketRef = null);
+    List<BarJournalLocalTicket>? LocalTickets = null, string? TicketRef = null,
+    BarController.CashierCommand? Command = null, Dictionary<Guid, string>? LocalOrderRefs = null,
+    BarController.StorekeeperCommand? StorekeeperCommand = null);

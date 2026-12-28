@@ -7,91 +7,179 @@ import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:magique_core/core/services/api_service.dart';
 import 'package:magique_core/core/models/bar_models.dart';
+import 'compact_receipt_typography.dart';
 import 'workstation_hardware_store.dart';
 import 'pos_report_download.dart';
 import 'report_workbook.dart';
 
 class BarBill {
-  static Future<void> report(String title, List<String> headers,
-      List<List<String>> rows, String format) async {
+  static Future<Uint8List> grnA4Pdf({required String venueName,required String grnNumber,required String supplierName,
+    required String invoiceRef,required String locationName,required String dateStr,required String preparedBy,
+    String? notes,required List<Map<String,dynamic>> lines}) => reportPdf('$venueName GRN $grnNumber',
+      ['Code / Details','Product','Pack','Quantity','Units','Unit cost','Total TSh'],[
+        ['Supplier: $supplierName','Invoice: $invoiceRef','Location: $locationName','Date: $dateStr','Prepared: $preparedBy',notes??'',''],
+        for(final line in lines)['${line['code']??''}','${line['name']??''}','${line['pack']??''}','${line['qty']??''}',
+          '${line['totalUnits']??''}','${line['unitCostTzs']??''}','${line['lineTotalTzs']??''}'],
+      ]);
+  static Future<Uint8List> transferVoucherPdf({required String venueName,required String refNumber,required String fromLocation,
+    required String toLocation,required String dateStr,required String reportBy,String? notes,required List<Map<String,dynamic>> lines}) =>
+      reportPdf('$venueName Transfer $refNumber',['Code / Details','Product','Available','Ordered','Issued','Unit value','Total TSh'],[
+        ['From: $fromLocation','To: $toLocation','Date: $dateStr','By: $reportBy',notes??'','',''],
+        for(final line in lines)['${line['code']??''}','${line['name']??''}','${line['available']??''}','${line['ordered']??''}',
+          '${line['issued']??''}','${line['unitValueTzs']??''}','${line['issuedValueTzs']??''}'],
+      ]);
+  static Future<Uint8List> reportPdf(String title, List<String> headers, List<List<String>> rows,
+      {bool thermal = false, int paperWidthMm = 80}) async {
+    final date = DateTime.now().toUtc().add(const Duration(hours: 3)).toIso8601String().substring(0, 10);
+    final style = CompactReceiptStyle.forWidth(paperWidthMm);
+    final paper = thermal ? PdfPageFormat(paperWidthMm * PdfPageFormat.mm, 230 * PdfPageFormat.mm,
+        marginAll: style.marginMm * PdfPageFormat.mm) : PdfPageFormat.a4;
+    final logo = await _loungeLogo();
+    final doc = pw.Document();
+    doc.addPage(pw.MultiPage(
+      maxPages: 250,
+      pageFormat: paper,
+      header: (_) => pw.Column(children: [
+        pw.Center(child: pw.Image(logo, width: thermal ? style.logoSize : 36, height: thermal ? style.logoSize : 36)),
+        pw.SizedBox(height: 2),
+        pw.Text(
+          CompactReceiptStyle.ascii(title),
+          style: pw.TextStyle(fontSize: thermal ? style.headingSize : 11, fontWeight: pw.FontWeight.bold),
+          textAlign: pw.TextAlign.center,
+        ),
+        pw.Text(
+          '$date EAT',
+          style: pw.TextStyle(fontSize: thermal ? style.metaSize : 8),
+        ),
+        style.divider(),
+      ]),
+      footer: (context) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          '${context.pageNumber} / ${context.pagesCount}',
+          style: pw.TextStyle(fontSize: thermal ? style.metaSize : 7.5),
+        ),
+      ),
+      build: (_) => thermal
+          ? [
+              for (final row in rows)
+                pw.Padding(
+                  padding: pw.EdgeInsets.symmetric(vertical: style.rowPaddingV),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      for (var i = 0; i < row.length && i < headers.length; i++)
+                        if (row[i].isNotEmpty)
+                          style.text(
+                            '${headers[i]}: ${row[i]}',
+                            size: i == row.length - 1 ? style.bodySize : style.metaSize,
+                            bold: i == row.length - 1,
+                          ),
+                      style.divider(thickness: 0.3),
+                    ],
+                  ),
+                ),
+            ]
+          : [
+              pw.TableHelper.fromTextArray(
+                headers: headers,
+                data: rows,
+                headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                cellStyle: const pw.TextStyle(fontSize: 8.2),
+                headerStyle: pw.TextStyle(fontSize: 8.2, fontWeight: pw.FontWeight.bold),
+                cellPadding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 4),
+              ),
+            ],
+    ));
+    return doc.save();
+  }
+
+  static Future<void> printOrSaveGrnA4({required String venueName,required String grnNumber,required String supplierName,
+    required String invoiceRef,required String locationName,required String dateStr,required String preparedBy,
+    required List<Map<String,dynamic>> lines}) => report('$venueName GRN $grnNumber',
+      ['Code / Details','Product','Pack','Quantity','Units','Unit cost','Total TSh'],[
+        ['Supplier: $supplierName','Invoice: $invoiceRef','Location: $locationName','Date: $dateStr','Prepared: $preparedBy','',''],
+        for(final line in lines)['${line['code']??''}','${line['name']??''}','${line['pack']??''}','${line['qty']??''}',
+          '${line['totalUnits']??''}','${line['unitCostTzs']??''}','${line['lineTotalTzs']??''}'],
+      ],'pdf');
+  static Future<void> printOrSaveTransferVoucher({required String venueName,required String refNumber,required String fromLocation,
+    required String toLocation,required String dateStr,required String reportBy,required List<Map<String,dynamic>> lines}) =>
+      report('$venueName Transfer $refNumber',['Code / Details','Product','Available','Ordered','Issued','Unit value','Total TSh'],[
+        ['From: $fromLocation','To: $toLocation','Date: $dateStr','By: $reportBy','','',''],
+        for(final line in lines)['${line['code']??''}','${line['name']??''}','${line['available']??''}','${line['ordered']??''}',
+          '${line['issued']??''}','${line['unitValueTzs']??''}','${line['issuedValueTzs']??''}'],
+      ],'pdf');
+  /// A document is sent only to its configured workstation printer.
+  static Future<void> printDocument(String routeKey, Uint8List bytes, String name, {PdfPageFormat? format}) async {
+    final config = await WorkstationHardwareStore.instance.load();
+    final route = config.printRoutes[routeKey];
+    if (route == null || route.isEmpty) {
+      throw StateError('Chagua printer ya $routeKey kwenye Printer Setup / Configure this document printer first.');
+    }
+    final devices = await printers();
+    final selected = devices.where((p) => p.url == route).firstOrNull;
+    if (selected == null || !selected.isAvailable) {
+      throw StateError('Printer ya $routeKey haipatikani / Configured printer unavailable.');
+    }
+    final ok = await Printing.directPrintPdf(printer: selected, name: name,
+      format: format ?? PdfPageFormat.a4, dynamicLayout: false, onLayout: (_) => bytes);
+    if (!ok) throw StateError('Print haijakubaliwa / Print was not accepted.');
+  }
+
+  static Future<void> report(
+    String title,
+    List<String> headers,
+    List<List<String>> rows,
+    String format, {
+    int? paperWidthMm,
+  }) async {
     final generated = DateTime.now().toUtc().add(const Duration(hours: 3));
     final date = generated.toIso8601String().substring(0, 10);
     final name = 'Magique-$title-$date';
     if (format == 'xlsx') {
       final asset = await rootBundle.load('packages/magique_hardware/assets/lounge.png');
-      await downloadReport(Uint8List.fromList(reportWorkbook([
-        ['Magical Lounge', title, date], headers, ...rows,
-      ], asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes))),
-        '$name.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      await downloadReport(
+        Uint8List.fromList(reportWorkbook([
+          ['Magical Lounge', title, date],
+          headers,
+          ...rows,
+        ], asset.buffer.asUint8List(asset.offsetInBytes, asset.lengthInBytes))),
+        '$name.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
       return;
     }
     final thermal = format == 'print';
+    final printA4 = format == 'printA4';
     final config = thermal ? await WorkstationHardwareStore.instance.load() : null;
-    final paperWidthMm = config?.receiptPaperWidthMm ?? 80;
-    final compact58 = thermal && paperWidthMm <= 60;
-    var paper = thermal
+    final style = CompactReceiptStyle.forWidth(paperWidthMm ?? config?.receiptPaperWidthMm ?? 80);
+    final paper = thermal
         ? PdfPageFormat(
-            paperWidthMm * PdfPageFormat.mm,
-            rows.length <= 24 ? double.infinity : 230 * PdfPageFormat.mm,
-            marginAll: (compact58 ? 2.5 : 3.5) * PdfPageFormat.mm)
+            style.paperWidthMm * PdfPageFormat.mm,
+            230 * PdfPageFormat.mm,
+            marginAll: style.marginMm * PdfPageFormat.mm,
+          )
         : PdfPageFormat.a4;
-    final logo = await _loungeLogo();
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
-    pw.Widget rule() => pw.Column(children:[pw.Divider(height:1.5,thickness:.5),pw.Divider(height:1.5,thickness:.3)]);
-    pw.Widget heading() => pw.Column(children: [
-      pw.Center(child:pw.Image(logo,width:(thermal?(compact58?13:16):20)*PdfPageFormat.mm,height:(thermal?(compact58?13:16):20)*PdfPageFormat.mm)), pw.SizedBox(height:2.5),rule(),
-      pw.Text(title,style:pw.TextStyle(fontSize:thermal?(compact58?9.5:10.5):14,fontWeight:pw.FontWeight.bold)),
-      pw.Text('$date EAT',style:pw.TextStyle(fontSize:thermal?(compact58?7:7.5):9)),rule(),pw.SizedBox(height:2.5)]);
-    pw.Widget contents() => pw.TableHelper.fromTextArray(headers:headers,data:rows,
-      border:null,headerDecoration:const pw.BoxDecoration(),cellPadding:pw.EdgeInsets.symmetric(vertical:thermal?1.8:4,horizontal:thermal?1.5:3),
-      cellStyle:pw.TextStyle(fontSize:thermal?(compact58?7.5:8.2):9),headerStyle:pw.TextStyle(fontSize:thermal?(compact58?7.8:8.5):9.5,fontWeight:pw.FontWeight.bold));
-    if(thermal && rows.length<=24){
-      doc.addPage(pw.Page(pageFormat:paper,build:(_)=>pw.Column(mainAxisSize:pw.MainAxisSize.min,children:[
-        heading(),contents(),rule(),pw.SizedBox(height:3),pw.Text('THE LOUNGE EXPERIENCE',style:pw.TextStyle(fontSize:compact58?6.5:7))])));
-    }else{
-      doc.addPage(pw.MultiPage(maxPages:250,pageFormat:paper,header:(_)=>heading(),
-        footer:(c)=>pw.Align(alignment:pw.Alignment.centerRight,child:pw.Text('${c.pageNumber} / ${c.pagesCount}',style:const pw.TextStyle(fontSize:7.5))),build:(_)=>[contents()]));
-    }
-    final bytes = await doc.save();
-    if(thermal && rows.length<=24) paper=PdfPageFormat(paperWidthMm*PdfPageFormat.mm,doc.document.pdfPageList.pages.first.pageFormat.height.clamp((paperWidthMm+1)*PdfPageFormat.mm,double.infinity).toDouble());
+    final bytes = await reportPdf(title, headers, rows, thermal: thermal, paperWidthMm: style.paperWidthMm);
     if (thermal) {
-      final hw = config ?? await WorkstationHardwareStore.instance.load();
-      final route = hw.printRoutes['customerBill'];
-      if (windows && (route != null || hw.receiptPrinterName.isNotEmpty)) {
-        final devices = await printers();
-        final printer = route != null
-            ? devices.where((p) => p.url == route).firstOrNull
-            : devices.where((p) => p.name == hw.receiptPrinterName || p.url == hw.receiptTarget).firstOrNull;
-        if (printer == null || !printer.isAvailable) throw StateError('Receipt printer unavailable.');
-        if (!await Printing.directPrintPdf(printer: printer, name: name, format: paper,
-            dynamicLayout: false, onLayout: (_) => bytes)) throw StateError('Printer rejected report.');
-      } else {
-        await Printing.layoutPdf(name: name, format: paper, onLayout: (_) => bytes);
-      }
+      await printDocument('reports', bytes, name, format: paper);
+    } else if (printA4) {
+      await printDocument('reports', bytes, name, format: PdfPageFormat.a4);
     } else if (BarBill.windows || kIsWeb) {
       await downloadReport(bytes, '$name.pdf', 'application/pdf');
     } else {
       await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
     }
   }
+
   static bool _isMagicalLounge(Object? venue) =>
-      venue.toString().trim().toLowerCase() == 'magical lounge';
+      venue.toString().trim().toLowerCase().contains('magical');
 
   static Future<pw.MemoryImage> _loungeLogo() async {
     final asset = await rootBundle.load('packages/magique_hardware/assets/lounge.png');
     return pw.MemoryImage(asset.buffer.asUint8List());
   }
-  static Future<void> testPrinter(Printer printer) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
-    final format = PdfPageFormat(80 * PdfPageFormat.mm, 70 * PdfPageFormat.mm);
-    doc.addPage(pw.Page(pageFormat: format, build: (_) => pw.Center(
-      child: pw.Text('MAGIQUE · PRINTER TEST', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)))));
-    final bytes = await doc.save();
-    if (!await Printing.directPrintPdf(printer: printer, name: 'Magique printer test',
-        format: format, dynamicLayout: false, onLayout: (_) => bytes)) {
-      throw StateError('Printer rejected test');
-    }
-  }
+
   static Printer? findPrinter(List<Printer> devices, String? route) {
     if (route == null || route.trim().isEmpty) return null;
     final value = route.trim().toLowerCase();
@@ -99,19 +187,6 @@ class BarBill {
     if (exact != null) return exact.isAvailable ? exact : null;
     final names = devices.where((p) => p.name.trim().toLowerCase() == value).toList();
     return names.length == 1 && names.single.isAvailable ? names.single : null;
-  }
-
-  static Future<Printer?> stationPrinter(String stationId, {String? venue}) async {
-    if (!windows) return null;
-    final config = await WorkstationHardwareStore.instance.load();
-    var route = config.printRoutes['station:$stationId'];
-    // Older counter setup stored a per-venue binding. Only migrate that same
-    // station; never silently send kitchen tickets to another counter.
-    if (route == null && venue != null) {
-      final legacy = await settings(venue);
-      if (legacy['station'] == stationId) route = legacy['printer']?.toString();
-    }
-    return findPrinter(await printers(), route);
   }
 
   static Future<Uint8List> stationTicketPdf(BarStationTicketModel ticket,
@@ -158,19 +233,162 @@ class BarBill {
     return bytes;
   }
 
-  static Future<void> printStationTicket(BarStationTicketModel ticket, Printer printer,
-      {String? venueName}) async {
-    final width = (await WorkstationHardwareStore.instance.load()).receiptPaperWidthMm;
-    late PdfPageFormat format;
-    final bytes = await stationTicketPdf(ticket, paperWidth: width, measured: (paper) => format = paper);
-    final sent = await Printing.directPrintPdf(printer: printer, name: ticket.ticketNumber,
-      format: format, dynamicLayout: false, onLayout: (_) => bytes);
+  static Future<void> testPrinter(Printer printer, {int? paperWidthMm}) async {
+    final width = paperWidthMm ?? (await WorkstationHardwareStore.instance.load()).receiptPaperWidthMm;
+    final style = CompactReceiptStyle.forWidth(width);
+    final doc = pw.Document();
+    final page = style.infiniteRollPage();
+    doc.addPage(pw.Page(
+      pageFormat: page,
+      build: (_) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          style.text('MAGIQUE POS - PRINTER TEST', bold: true, size: style.headingSize, align: pw.TextAlign.center),
+          style.metaText('Width: ${style.paperWidthMm}mm  |  Compact Scale'),
+          style.divider(),
+          style.itemHeader(),
+          style.itemRow(qty: 1, name: 'Test Alignment Item (Long Name Wrap Check)', amount: 15000),
+          style.divider(),
+          style.pair('TOTAL TEST', 'TZS 15,000/=', bold: true, size: style.totalSize),
+          style.metaText('Submitted to Windows spooler OK'),
+        ],
+      ),
+    ));
+    final bytes = await doc.save();
+    final measuredHeight = doc.document.pdfPageList.pages.single.pageFormat.height;
+    final format = style.clampMeasuredHeight(measuredHeight);
+    if (!await Printing.directPrintPdf(
+      printer: printer,
+      name: 'Magique printer test',
+      format: format,
+      dynamicLayout: false,
+      onLayout: (_) => bytes,
+    )) {
+      throw StateError('Printer rejected test');
+    }
+  }
+
+  static Future<Printer?> stationPrinter(String stationId, {String? venue}) async {
+    if (!windows) return null;
+    final route = (await WorkstationHardwareStore.instance.load()).printRoutes['station:$stationId'];
+    if (route == null) return null;
+    return (await printers()).where((p) => p.url == route && p.isAvailable).firstOrNull;
+  }
+
+  static Future<Uint8List> buildStationTicketPdf(
+    BarStationTicketModel ticket, {
+    int paperWidthMm = 80,
+    String? venueName,
+    bool isReprint = false,
+    int copyNumber = 0,
+  }) async {
+    final style = CompactReceiptStyle.forWidth(paperWidthMm);
+    final doc = pw.Document();
+    final logo = _isMagicalLounge(venueName) ? await _loungeLogo() : null;
+    final page = style.infiniteRollPage();
+    final activeItems = ticket.items.where((i) => !i.isVoided).toList();
+    doc.addPage(pw.Page(
+      pageFormat: page,
+      build: (_) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          if (logo != null) pw.Center(child: pw.Image(logo, width: style.logoSize * 0.9, height: style.logoSize * 0.9)),
+          pw.Center(child: style.text(ticket.stationName.toUpperCase(), bold: true, size: style.headingSize)),
+          pw.Center(child: style.metaText('ORDER TICKET / ODA  ${ticket.orderNumber}', bold: true)),
+          if (isReprint || copyNumber > 0) style.reprintBanner(copyNumber),
+          style.divider(),
+          style.pair(ticket.tableOrTabLabel, ticket.waiterName, bold: true, size: style.bodySize),
+          style.metaText(
+            DateTime.now().toUtc().add(const Duration(hours: 3)).toIso8601String().substring(0, 16).replaceFirst('T', ' '),
+          ),
+          style.divider(),
+          for (final item in activeItems)
+            pw.Padding(
+              padding: pw.EdgeInsets.symmetric(vertical: style.rowPaddingV),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.SizedBox(width: style.qtyColWidth + 4, child: style.text('${item.quantity}x', bold: true)),
+                  pw.Expanded(child: style.text(item.itemName)),
+                ],
+              ),
+            ),
+          style.divider(),
+          style.metaText('Ticket: ${ticket.ticketNumber}', align: pw.TextAlign.center),
+        ],
+      ),
+    ));
+    return doc.save();
+  }
+
+  static Future<void> printStationTicket(
+    BarStationTicketModel ticket,
+    Printer printer, {
+    String? venueName,
+    bool isReprint = false,
+    int copyNumber = 0,
+  }) async {
+    final config = await WorkstationHardwareStore.instance.load();
+    final style = CompactReceiptStyle.forWidth(config.receiptPaperWidthMm);
+    final doc = pw.Document();
+    final logo = _isMagicalLounge(venueName) ? await _loungeLogo() : null;
+    final page = style.infiniteRollPage();
+    final activeItems = ticket.items.where((i) => !i.isVoided).toList();
+    doc.addPage(pw.Page(
+      pageFormat: page,
+      build: (_) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          if (logo != null) pw.Center(child: pw.Image(logo, width: style.logoSize * 0.9, height: style.logoSize * 0.9)),
+          pw.Center(child: style.text(ticket.stationName.toUpperCase(), bold: true, size: style.headingSize)),
+          pw.Center(child: style.metaText('ORDER TICKET / ODA  ${ticket.orderNumber}', bold: true)),
+          if (isReprint || copyNumber > 0) style.reprintBanner(copyNumber),
+          style.divider(),
+          style.pair(ticket.tableOrTabLabel, ticket.waiterName, bold: true, size: style.bodySize),
+          style.metaText(
+            DateTime.now().toUtc().add(const Duration(hours: 3)).toIso8601String().substring(0, 16).replaceFirst('T', ' '),
+          ),
+          style.divider(),
+          for (final item in activeItems)
+            pw.Padding(
+              padding: pw.EdgeInsets.symmetric(vertical: style.rowPaddingV),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.SizedBox(width: style.qtyColWidth + 4, child: style.text('${item.quantity}x', bold: true)),
+                  pw.Expanded(child: style.text(item.itemName)),
+                ],
+              ),
+            ),
+          style.divider(),
+          style.metaText('Ticket: ${ticket.ticketNumber}', align: pw.TextAlign.center),
+        ],
+      ),
+    ));
+    final bytes = await doc.save();
+    final measuredHeight = doc.document.pdfPageList.pages.single.pageFormat.height;
+    final format = style.clampMeasuredHeight(measuredHeight);
+    final sent = await Printing.directPrintPdf(
+      printer: printer,
+      name: ticket.ticketNumber,
+      format: format,
+      dynamicLayout: false,
+      onLayout: (_) => bytes,
+    );
     if (!sent) throw StateError('Printer rejected order ticket');
   }
-  static Future<bool> printCustomerBill(Map<String, dynamic> snapshot) async {
+
+  static Future<bool> printCustomerBill(Map<String, dynamic> snapshot, {int copy = 0}) async {
     final config = await WorkstationHardwareStore.instance.load();
     late PdfPageFormat paper;
-    final bytes = await pdf(snapshot, 0, paperWidth: config.receiptPaperWidthMm, measured: (format) => paper = format);
+    final bytes = await pdf(
+      snapshot,
+      copy,
+      paperWidth: config.receiptPaperWidthMm,
+      measured: (format) => paper = format,
+    );
     final route = config.printRoutes['customerBill'];
     if (windows && (route != null || config.receiptPrinterName.isNotEmpty)) {
       final devices = await printers();
@@ -178,496 +396,288 @@ class BarBill {
           ? devices.where((p) => p.url == route).firstOrNull
           : devices.where((p) => p.name == config.receiptPrinterName || p.url == config.receiptTarget).firstOrNull;
       if (printer == null || !printer.isAvailable) throw StateError('Configured receipt printer is unavailable.');
-      final sent = await Printing.directPrintPdf(printer: printer, name: 'Bill ${snapshot['number']}',
-        format: paper, dynamicLayout: false, onLayout: (_) => bytes);
+      final sent = await Printing.directPrintPdf(
+        printer: printer,
+        name: 'Bill ${snapshot['number']}',
+        format: paper,
+        dynamicLayout: false,
+        onLayout: (_) => bytes,
+      );
       if (!sent) throw StateError('Printer rejected the bill.');
       return true;
     } else {
       return await Printing.layoutPdf(name: 'Bill ${snapshot['number']}', format: paper, onLayout: (_) => bytes);
     }
   }
-  static bool get windows =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  static bool get windows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
   static Future<List<Printer>> printers() => Printing.listPrinters();
+
   static Future<Map<String, dynamic>> settings(String venue) async {
     final prefs = await SharedPreferences.getInstance();
     return jsonDecode(prefs.getString('barPrinter.$venue') ?? '{}');
   }
 
-  static Future<void> configure(
-      String venue, String station, Printer? printer) async {
+  static Future<void> configure(String venue, String station, Printer? printer) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        'barPrinter.$venue',
-        jsonEncode({
-          'station': station,
-          'printer': printer?.url,
-          'name': printer?.name
-        }));
+      'barPrinter.$venue',
+      jsonEncode({'station': station, 'printer': printer?.url, 'name': printer?.name}),
+    );
   }
 
-  static String money(num n) => n
-      .toStringAsFixed(n % 1 == 0 ? 0 : 2)
-      .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
+  static String money(num n) => CompactReceiptStyle.money(n);
 
-  static Future<Uint8List> pdf(Map<String, dynamic> b, int copy,
-      {int paperWidth = 80,
-      void Function(PdfPageFormat)? measured}) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), italic: pw.Font.helveticaOblique()));
-    final items = b['items'] as List;
+  static Future<Uint8List> pdf(
+    Map<String, dynamic> b,
+    int copy, {
+    int paperWidth = 80,
+    void Function(PdfPageFormat)? measured,
+  }) async {
+    final style = CompactReceiptStyle.forWidth(paperWidth);
+    final doc = pw.Document();
+    final items = (b['items'] as List? ?? const []);
     final magical = b['magical'] == true || _isMagicalLounge(b['venue']);
-    final logo = await _loungeLogo();
-    final is58 = paperWidth <= 60;
-    final titleSz = is58 ? 9.2 : 10.5;
-    final totalSz = is58 ? 8.8 : 10.0;
-    final bodySz = is58 ? 7.8 : 8.5;
-    final metaSz = is58 ? 7.0 : 7.5;
-    final when = DateTime.parse(b['time'])
-        .toUtc()
-        .add(const Duration(hours: 3))
-        .toIso8601String()
-        .substring(0, 16)
-        .replaceFirst('T', ' ');
-    pw.Widget label(Object? text, {bool bold = false, double? size}) =>
-        pw.Text(
-            (text ?? '').toString().replaceAll(RegExp(r'[^\x20-\x7e]'), '?'),
-            style: pw.TextStyle(
-                fontSize: size ?? bodySz,
-                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal));
-    pw.Widget row(String left, String right, {bool bold = false, double? size}) =>
-        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Expanded(child: label(left, bold: bold, size: size)),
-          pw.SizedBox(width: 4),
-          label(right, bold: bold, size: size)
-        ]);
-    pw.Widget writingLine(String title) => pw.Row(children: [
-      label(title, size: metaSz), pw.SizedBox(width: 6),
-      pw.Expanded(child: pw.Container(height: 11, decoration: const pw.BoxDecoration(
-        border: pw.Border(bottom: pw.BorderSide(width: .5))))),
-    ]);
-    pw.Widget line() => pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 2),
-      child: pw.Column(children: [pw.Divider(height: 1, thickness: .5), pw.SizedBox(height: 0.8), pw.Divider(height: 1, thickness: .3)]));
-    final page = PdfPageFormat(paperWidth * PdfPageFormat.mm, double.infinity,
-        marginAll: (is58 ? 2.5 : 3.5) * PdfPageFormat.mm);
-    final discount = (b['discount'] as num? ?? 0).toDouble();
+    final logo = magical ? await _loungeLogo() : null;
+    final rawTime = b['time']?.toString();
+    final when = rawTime == null || rawTime.isEmpty
+        ? DateTime.now().toUtc().add(const Duration(hours: 3)).toIso8601String().substring(0, 16).replaceFirst('T', ' ')
+        : DateTime.parse(rawTime).toUtc().add(const Duration(hours: 3)).toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+    final isReceipt = b['receipt'] == true;
+    final isReprint = copy > 0 || b['isReprint'] == true;
+    final discount = (b['discount'] as num?) ?? 0;
+
+    final page = style.infiniteRollPage();
     doc.addPage(pw.Page(
-        pageFormat: page,
-        build: (_) => pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
-              pw.Image(logo, width: (is58 ? 13 : 16) * PdfPageFormat.mm, height: (is58 ? 13 : 16) * PdfPageFormat.mm),
-              pw.SizedBox(height: 2),
-              if (copy > 0)
-                pw.Container(
-                  margin: const pw.EdgeInsets.only(bottom: 2),
-                  padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                  decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.6)),
-                  child: label('*** REPRINT / COPY #$copy ***', bold: true, size: metaSz),
-                ),
-              label(b['receipt'] == true ? 'PAYMENT RECEIPT' : "CUSTOMER'S BILL",
-                  bold: true, size: titleSz),
-              label(b['receipt'] == true ? 'RISITI YA MALIPO' : 'BILI YA MTEJA',
-                  size: metaSz),
-              if (b['amended'] == true)
-                label('ADJUSTED ORDER / IMEREKEBISHWA', bold: true, size: metaSz),
-              if ((b['sequence'] as num? ?? 0) > 1)
-                label('NYONGEZA / ADDITION #${b['sequence']}', bold: true, size: metaSz),
-              pw.SizedBox(height: 2),
-              row(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true, size: bodySz),
-              row((b['waiter'] ?? '').toString(), when, size: metaSz),
-              line(),
-              pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 1.2),
-                child: row('QTY  ITEM', 'TZS', bold: true, size: metaSz)),
-              line(),
-              for (final i in items)
-                pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 1.6), child: pw.Row(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                    pw.SizedBox(width: is58 ? 18 : 22, child: label(i['qty'], bold: true, size: bodySz)),
-                    pw.Expanded(child: label(i['name'], bold: false, size: bodySz)),
-                    pw.SizedBox(width: 4), label(money(i['amount'] as num? ?? 0), bold: true, size: bodySz),
-                  ])),
-              if (b['amended'] == true) ...[
-                line(),
-                for (final a in (b['amendments'] as List? ?? const []))
-                  label('${a['from']} -> ${a['to'] ?? 'Removed'}: ${a['reason'] ?? ''}', size: metaSz),
-              ],
-              line(),
-              row('SUBTOTAL', money(b['total'] as num? ?? 0), size: bodySz),
-              if (discount > 0)
-                row('DISCOUNT', '-${money(discount)}', size: bodySz),
-              if (b['receipt'] == true) ...[
-                pw.SizedBox(height: 1),
-                row('PAID / MALIPO', money(b['paidAmount'] as num? ?? 0), bold: true, size: totalSz),
-                row('BALANCE / SALIO', '${money(b['balance'] as num? ?? 0)}/=', bold: true, size: bodySz),
-                pw.SizedBox(height: 1.5),
-                for (final p in (b['payments'] as List? ?? const []))
-                  row('  ${p['paymentMethod']}', money(p['amountTzs'] as num? ?? 0),
-                      bold: false, size: metaSz),
-              ] else if (b['paid'] != true)
-                pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-                  child: row('TOTAL DUE', '${money(b['balance'] as num? ?? 0)}/=', bold: true, size: totalSz)),
-              if (b['signedBy'] != null && b['signedBy'].toString().isNotEmpty) ...[
-                line(),
-                row('SIGNED BY', b['signedBy'].toString(), bold: true, size: metaSz),
-              ],
-              line(),
-              writingLine('Customer'),
-              pw.SizedBox(height: 3.5),
-              writingLine('Note'),
-              line(),
-              if (magical) ...[
-                if (b['paid'] != true)
-                  label('M-PESA LIPA NAMBA: 36201460', bold: true, size: metaSz),
-                label('THE LOUNGE EXPERIENCE', bold: true, size: metaSz),
-              ],
-            ])));
+      pageFormat: page,
+      build: (_) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          if (logo != null) pw.Image(logo, width: style.logoSize, height: style.logoSize),
+          style.text(b['venue'] ?? 'MAGIQUE', bold: true, size: style.headingSize, align: pw.TextAlign.center),
+          if (isReprint) style.reprintBanner(copy),
+          style.text(
+            isReceipt ? 'PAYMENT RECEIPT / RISITI YA MALIPO' : "CUSTOMER'S BILL / BILI YA MTEJA",
+            bold: true,
+            size: style.docTitleSize,
+            align: pw.TextAlign.center,
+          ),
+          if (b['splitLabel'] != null && b['splitLabel'].toString().isNotEmpty)
+            style.metaText('SPLIT: ${b['splitLabel']}', bold: true),
+          if (b['amended'] == true) style.metaText('ADJUSTED ORDER / ODA IMEREKEBISHWA', bold: true),
+          if ((b['sequence'] as num? ?? 0) > 1) style.metaText('NYONGEZA / ADDITION #${b['sequence']}', bold: true),
+          style.divider(),
+          style.pair(b['number']?.toString() ?? '', b['table']?.toString() ?? '', bold: true),
+          style.pair('Waiter: ${b['waiter'] ?? '-'}', when, size: style.metaSize),
+          style.divider(),
+          style.itemHeader(),
+          for (final i in items)
+            style.itemRow(
+              qty: (i['qty'] as num?) ?? 1,
+              name: (i['name'] ?? '').toString(),
+              amount: (i['amount'] as num?) ?? 0,
+              unitPrice: i['price'] as num?,
+              discount: (i['discount'] as num?) ?? 0,
+            ),
+          if (b['amended'] == true) ...[
+            style.divider(),
+            for (final a in (b['amendments'] as List? ?? const []))
+              style.metaText('${a['from']} -> ${a['to'] ?? 'Removed'}: ${a['reason'] ?? ''}'),
+          ],
+          style.divider(),
+          style.pair('SUBTOTAL', money(b['total'] as num? ?? 0), size: style.bodySize),
+          if (discount > 0) style.pair('DISCOUNT', '-${money(discount)}', size: style.bodySize),
+          if (isReceipt) ...[
+            style.pair('PAID / MALIPO', 'TZS ${money(b['paidAmount'] ?? 0)}', bold: true, size: style.totalSize),
+            style.pair('BALANCE', 'TZS ${money(b['balance'] as num? ?? 0)}/=', bold: true, size: style.bodySize),
+            for (final p in (b['payments'] as List? ?? const []))
+              style.pair(
+                '  ${p['paymentMethod']}${p['referenceCode'] != null && p['referenceCode'].toString().isNotEmpty ? ' (${p['referenceCode']})' : ''}',
+                money(p['amountTzs'] as num? ?? 0),
+                size: style.metaSize,
+              ),
+          ] else if (b['paid'] != true) ...[
+            pw.Container(
+              color: PdfColors.grey200,
+              padding: const pw.EdgeInsets.symmetric(vertical: 2.5, horizontal: 3),
+              child: style.pair(
+                'TOTAL DUE',
+                'TZS ${money(b['balance'] as num? ?? 0)}/=',
+                bold: true,
+                size: style.totalSize,
+              ),
+            ),
+            style.metaText('NOT A PAYMENT RECEIPT / HII SI RISITI YA MALIPO', bold: true, align: pw.TextAlign.center),
+          ],
+          style.divider(),
+          if (magical && b['paid'] != true) style.metaText('M-PESA LIPA NAMBA: 36201460', bold: true),
+          style.metaText('Non-fiscal internal receipt (not EFD)', align: pw.TextAlign.center),
+          if (magical) style.metaText('THE LOUNGE EXPERIENCE', bold: true, align: pw.TextAlign.center),
+        ],
+      ),
+    ));
     final result = await doc.save();
     final pageHeight = doc.document.pdfPageList.pages.single.pageFormat.height;
-    if (!pageHeight.isFinite) throw StateError('Invalid paper height');
-    // Windows drivers rotate pages wider than they are tall.
-    measured?.call(PdfPageFormat(paperWidth * PdfPageFormat.mm,
-        pageHeight.clamp((paperWidth + 1) * PdfPageFormat.mm, double.infinity).toDouble()));
+    measured?.call(style.clampMeasuredHeight(pageHeight));
     return result;
   }
 
-  /// Generates a clean A4 Goods Received Note (GRN) PDF with Prepared/Checked signature lines.
-  static Future<Uint8List> grnA4Pdf({
-    required String venueName,
-    required String grnNumber,
-    required String supplierName,
-    required String invoiceRef,
-    required String locationName,
-    required String dateStr,
-    required String preparedBy,
-    String? notes,
-    required List<Map<String, dynamic>> lines,
+  /// Compact Cash Handover Slip (58mm/80mm).
+  static Future<Uint8List> buildHandoverSlipPdf(
+    Map<String, dynamic> data, {
+    int paperWidthMm = 80,
+    void Function(PdfPageFormat)? measured,
   }) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold()));
-    final logo = await _loungeLogo();
-    final totalUnits = lines.fold<num>(0, (s, l) => s + ((l['totalUnits'] as num?) ?? 0));
-    final grandTotal = lines.fold<num>(0, (s, l) => s + ((l['lineTotalTzs'] as num?) ?? 0));
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(28),
-      build: (_) => [
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Row(children: [
-            pw.Image(logo, width: 42, height: 42),
-            pw.SizedBox(width: 12),
-            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text(venueName.toUpperCase(), style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900)),
-              pw.Text('MAGIQUE BUSINESS OS · GOODS RECEIVED NOTE', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
-            ]),
-          ]),
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-            pw.Text('GRN #: $grnNumber', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
-            pw.Text('Date: $dateStr', style: const pw.TextStyle(fontSize: 9.5)),
-            pw.Text('Invoice/LPO: ${invoiceRef.isEmpty ? "-" : invoiceRef}', style: const pw.TextStyle(fontSize: 9.5)),
-          ]),
-        ]),
-        pw.SizedBox(height: 12),
-        pw.Divider(thickness: 1, color: PdfColors.grey400),
-        pw.SizedBox(height: 8),
-        pw.Container(
-          padding: const pw.EdgeInsets.all(10),
-          decoration: pw.BoxDecoration(color: PdfColors.grey100, borderRadius: pw.BorderRadius.circular(6)),
-          child: pw.Row(children: [
-            pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text('SUPPLIER / VENDOR', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-              pw.SizedBox(height: 2),
-              pw.Text(supplierName, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
-            ])),
-            pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text('RECEIVING LOCATION', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-              pw.SizedBox(height: 2),
-              pw.Text(locationName, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
-            ])),
-            pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-              pw.Text('PREPARED BY', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700)),
-              pw.SizedBox(height: 2),
-              pw.Text(preparedBy, style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
-            ])),
-          ]),
-        ),
-        pw.SizedBox(height: 14),
-        pw.TableHelper.fromTextArray(
-          headers: ['#', 'Code', 'Product', 'Pack', 'Qty', 'Units', 'Unit Cost', 'Line Total (TZS)'],
-          data: [
-            for (var i = 0; i < lines.length; i++) [
-              '${i + 1}',
-              '${lines[i]['code'] ?? ''}',
-              '${lines[i]['name'] ?? ''}',
-              '${lines[i]['pack'] ?? 'Unit'}',
-              '${lines[i]['qty'] ?? 0}',
-              '${lines[i]['totalUnits'] ?? 0}',
-              money(lines[i]['unitCostTzs'] as num? ?? 0),
-              money(lines[i]['lineTotalTzs'] as num? ?? 0),
-            ]
-          ],
-          headerDecoration: const pw.BoxDecoration(color: PdfColors.blueGrey900),
-          headerStyle: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold),
-          cellStyle: const pw.TextStyle(fontSize: 9),
-          cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-          cellAlignments: {
-            4: pw.Alignment.centerRight,
-            5: pw.Alignment.centerRight,
-            6: pw.Alignment.centerRight,
-            7: pw.Alignment.centerRight,
-          },
-        ),
-        pw.SizedBox(height: 12),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.end, children: [
-          pw.Container(
-            width: 240,
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(6)),
-            child: pw.Column(children: [
-              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                pw.Text('Total Units Received:', style: const pw.TextStyle(fontSize: 9.5)),
-                pw.Text(money(totalUnits), style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
-              ]),
-              pw.SizedBox(height: 4),
-              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                pw.Text('GRAND TOTAL:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                pw.Text('TZS ${money(grandTotal)}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-              ]),
-            ]),
-          ),
-        ]),
-        if (notes != null && notes.trim().isNotEmpty) ...[
-          pw.SizedBox(height: 12),
-          pw.Text('Notes: ${notes.trim()}', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800)),
+    final style = CompactReceiptStyle.forWidth(paperWidthMm);
+    final doc = pw.Document();
+    doc.addPage(pw.Page(
+      pageFormat: style.infiniteRollPage(),
+      build: (_) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          style.text('CASH HANDOVER SLIP', bold: true, size: style.headingSize, align: pw.TextAlign.center),
+          style.metaText(data['referenceNumber']?.toString() ?? ''),
+          style.divider(),
+          style.pair('Staff', data['staffName']?.toString() ?? '-'),
+          style.pair('Cashier', data['cashierName']?.toString() ?? '-'),
+          style.pair('Type', data['handoverType']?.toString() ?? 'Threshold'),
+          style.divider(),
+          style.pair('Expected', 'TZS ${money(data['expectedCashTzs'] as num? ?? 0)}'),
+          style.pair('Received', 'TZS ${money(data['actualReceivedTzs'] as num? ?? 0)}', bold: true, size: style.totalSize),
+          style.pair('Difference', 'TZS ${money(data['differenceTzs'] as num? ?? 0)}', bold: true),
+          if ((data['differenceReason'] ?? '').toString().isNotEmpty)
+            style.metaText('Reason: ${data['differenceReason']}'),
+          style.divider(),
+          style.pair('Staff Sign', '______________'),
+          style.pair('Cashier Sign', '______________'),
         ],
-        pw.SizedBox(height: 40),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Container(height: 1, color: PdfColors.grey700),
-            pw.SizedBox(height: 4),
-            pw.Text('Prepared By (Storekeeper): $preparedBy', style: const pw.TextStyle(fontSize: 8.5)),
-          ])),
-          pw.SizedBox(width: 40),
-          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Container(height: 1, color: PdfColors.grey700),
-            pw.SizedBox(height: 4),
-            pw.Text('Checked & Approved By (Manager): ________________', style: const pw.TextStyle(fontSize: 8.5)),
-          ])),
-        ]),
-      ],
+      ),
     ));
-    return doc.save();
+    final bytes = await doc.save();
+    measured?.call(style.clampMeasuredHeight(doc.document.pdfPageList.pages.single.pageFormat.height));
+    return bytes;
   }
 
-  static Future<void> printOrSaveGrnA4({
-    required String venueName,
-    required String grnNumber,
-    required String supplierName,
-    required String invoiceRef,
-    required String locationName,
-    required String dateStr,
-    required String preparedBy,
-    String? notes,
-    required List<Map<String, dynamic>> lines,
+  /// Compact Cashier Shift Closeout Slip (58mm/80mm).
+  static Future<Uint8List> buildShiftCloseoutSlipPdf(
+    Map<String, dynamic> c, {
+    int paperWidthMm = 80,
+    void Function(PdfPageFormat)? measured,
+    bool isReprint = false,
   }) async {
-    final bytes = await grnA4Pdf(
-      venueName: venueName, grnNumber: grnNumber, supplierName: supplierName,
-      invoiceRef: invoiceRef, locationName: locationName, dateStr: dateStr,
-      preparedBy: preparedBy, notes: notes, lines: lines,
-    );
-    await downloadReport(bytes, 'Magique-GRN-$grnNumber.pdf', 'application/pdf');
-  }
-
-  /// Generates a clean A4 Stock-Transfer Voucher PDF (Main Store -> Counter).
-  static Future<Uint8List> transferVoucherPdf({
-    required String venueName,
-    required String refNumber,
-    required String fromLocation,
-    required String toLocation,
-    required String dateStr,
-    required String reportBy,
-    String? notes,
-    required List<Map<String, dynamic>> lines,
-  }) async {
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: pw.Font.helvetica(), bold: pw.Font.helveticaBold()));
-    final logo = await _loungeLogo();
-    final totalIssued = lines.fold<num>(0, (s, l) => s + ((l['issued'] as num?) ?? 0));
-    final totalValue = lines.fold<num>(0, (s, l) => s + ((l['issuedValueTzs'] as num?) ?? 0));
-
-    doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(28),
-      build: (_) => [
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Row(children: [
-            pw.Image(logo, width: 42, height: 42),
-            pw.SizedBox(width: 12),
-            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text(venueName.toUpperCase(), style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey900)),
-              pw.Text('STOCK TRANSFER VOUCHER', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.teal800)),
-            ]),
-          ]),
-          pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-            pw.Text('REF #: $refNumber', style: pw.TextStyle(fontSize: 11.5, fontWeight: pw.FontWeight.bold)),
-            pw.Text('Date: $dateStr', style: const pw.TextStyle(fontSize: 9.5)),
-            pw.Text('Report By: $reportBy', style: const pw.TextStyle(fontSize: 9.5)),
-          ]),
-        ]),
-        pw.SizedBox(height: 10),
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: pw.BoxDecoration(color: PdfColors.blue50, border: pw.Border.all(color: PdfColors.blue200), borderRadius: pw.BorderRadius.circular(6)),
-          child: pw.Text('FROM: ${fromLocation.toUpperCase()}   --->   TO: ${toLocation.toUpperCase()}',
-              style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900)),
-        ),
-        pw.SizedBox(height: 12),
-        pw.TableHelper.fromTextArray(
-          headers: ['#', 'Code', 'Product', 'Available', 'Ordered', 'Issued', 'Unit Val', 'Issued Val (TZS)'],
-          data: [
-            for (var i = 0; i < lines.length; i++) [
-              '${i + 1}',
-              '${lines[i]['code'] ?? ''}',
-              '${lines[i]['name'] ?? ''}',
-              '${lines[i]['available'] ?? 0}',
-              '${lines[i]['ordered'] ?? 0}',
-              '${lines[i]['issued'] ?? 0}',
-              money(lines[i]['unitValueTzs'] as num? ?? 0),
-              money(lines[i]['issuedValueTzs'] as num? ?? 0),
-            ]
-          ],
-          headerDecoration: const pw.BoxDecoration(color: PdfColors.blueGrey900),
-          headerStyle: pw.TextStyle(color: PdfColors.white, fontSize: 9, fontWeight: pw.FontWeight.bold),
-          cellStyle: const pw.TextStyle(fontSize: 9),
-          cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-          cellAlignments: {
-            3: pw.Alignment.centerRight,
-            4: pw.Alignment.centerRight,
-            5: pw.Alignment.centerRight,
-            6: pw.Alignment.centerRight,
-            7: pw.Alignment.centerRight,
-          },
-        ),
-        pw.SizedBox(height: 12),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.end, children: [
-          pw.Container(
-            width: 240,
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400), borderRadius: pw.BorderRadius.circular(6)),
-            child: pw.Column(children: [
-              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                pw.Text('Total Units Issued:', style: const pw.TextStyle(fontSize: 9.5)),
-                pw.Text(money(totalIssued), style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
-              ]),
-              pw.SizedBox(height: 4),
-              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                pw.Text('TOTAL VALUE:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-                pw.Text('TZS ${money(totalValue)}', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-              ]),
-            ]),
-          ),
-        ]),
-        if (notes != null && notes.trim().isNotEmpty) ...[
-          pw.SizedBox(height: 10),
-          pw.Text('Note: ${notes.trim()}', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800)),
+    final style = CompactReceiptStyle.forWidth(paperWidthMm);
+    final doc = pw.Document();
+    doc.addPage(pw.Page(
+      pageFormat: style.infiniteRollPage(),
+      build: (_) => pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          style.text('SHIFT CLOSEOUT REPORT', bold: true, size: style.headingSize, align: pw.TextAlign.center),
+          style.metaText('${c['closeoutNumber'] ?? ''}  |  ${c['businessDate'] ?? ''}'),
+          if (isReprint) style.reprintBanner(c['printCount'] as int? ?? 1),
+          style.divider(),
+          style.pair('Cashier', c['cashierName']?.toString() ?? '-'),
+          style.pair('Shift', c['reportingShiftName']?.toString() ?? 'Unscheduled'),
+          style.divider(),
+          style.pair('Total Sales', money(c['salesTotalTzs'] as num? ?? 0), bold: true),
+          style.pair('  Cash', money(c['cashPaymentsTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('  Mobile', money(c['mobilePaymentsTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('  Card', money(c['cardPaymentsTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('  Prepaid Used', money(c['prepaidAppliedTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('Discounts', money(c['discountsTotalTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('Cancellations', money(c['cancellationsTotalTzs'] as num? ?? 0), size: style.metaSize),
+          style.divider(),
+          style.pair('Prepaid Deposits', money(c['prepaidDepositsTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('Prepaid Refunds', money(c['prepaidRefundsTzs'] as num? ?? 0), size: style.metaSize),
+          style.pair('Expenses', money(c['expensesTotalTzs'] as num? ?? 0), size: style.metaSize),
+          style.divider(),
+          style.pair('Expected Drawer', 'TZS ${money(c['expectedCashInDrawerTzs'] as num? ?? 0)}', bold: true),
+          style.pair('Counted Cash', 'TZS ${money(c['countedCashTzs'] as num? ?? 0)}', bold: true, size: style.totalSize),
+          style.pair('Variance', 'TZS ${money(c['cashVarianceTzs'] as num? ?? 0)}', bold: true),
+          style.divider(),
+          style.pair('Pending Bills (${c['outstandingPendingBillsCount'] ?? 0})', money(c['outstandingPendingBillsTotalTzs'] as num? ?? 0), size: style.metaSize),
+          style.metaText('Disposition: ${c['pendingBillsDisposition'] ?? 'CarryForward'}'),
         ],
-        pw.SizedBox(height: 40),
-        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Container(height: 1, color: PdfColors.grey700),
-            pw.SizedBox(height: 4),
-            pw.Text('Issued By (Main Store): $reportBy', style: const pw.TextStyle(fontSize: 8.5)),
-          ])),
-          pw.SizedBox(width: 40),
-          pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Container(height: 1, color: PdfColors.grey700),
-            pw.SizedBox(height: 4),
-            pw.Text('Received By ($toLocation): ________________', style: const pw.TextStyle(fontSize: 8.5)),
-          ])),
-        ]),
-      ],
+      ),
     ));
-    return doc.save();
+    final bytes = await doc.save();
+    measured?.call(style.clampMeasuredHeight(doc.document.pdfPageList.pages.single.pageFormat.height));
+    return bytes;
   }
 
-  static Future<void> printOrSaveTransferVoucher({
-    required String venueName,
-    required String refNumber,
-    required String fromLocation,
-    required String toLocation,
-    required String dateStr,
-    required String reportBy,
-    String? notes,
-    required List<Map<String, dynamic>> lines,
-  }) async {
-    final bytes = await transferVoucherPdf(
-      venueName: venueName, refNumber: refNumber, fromLocation: fromLocation,
-      toLocation: toLocation, dateStr: dateStr, reportBy: reportBy, notes: notes, lines: lines,
-    );
-    await downloadReport(bytes, 'Magique-Transfer-$refNumber.pdf', 'application/pdf');
+  static Future<void> printHandoverSlip(Map<String, dynamic> data) async {
+    final cfg = await WorkstationHardwareStore.instance.load();
+    PdfPageFormat? paper;
+    final bytes = await buildHandoverSlipPdf(data, paperWidthMm: cfg.receiptPaperWidthMm, measured: (f) => paper = f);
+    await printDocument('cashHandover', bytes, data['referenceNumber']?.toString() ?? 'Handover', format: paper);
+  }
+  static Future<void> printCloseoutSlip(Map<String, dynamic> data) async {
+    final cfg = await WorkstationHardwareStore.instance.load();
+    PdfPageFormat? paper;
+    final bytes = await buildShiftCloseoutSlipPdf(data, paperWidthMm: cfg.receiptPaperWidthMm, measured: (f) => paper = f);
+    await printDocument('closeout', bytes, data['closeoutNumber']?.toString() ?? 'Closeout', format: paper);
   }
 
-  static Future<void> printPaymentReceipt(
-      String venue, String billSnapshot) async {
+  static Future<void> printPaymentReceipt(String venue, String billSnapshot, {int copy = 0}) async {
     if (!windows) return;
+    final config = await WorkstationHardwareStore.instance.load();
     final cfg = await settings(venue);
-    final route = (await WorkstationHardwareStore.instance.load()).printRoutes['paymentReceipt'] ?? cfg['printer'];
-    if (route == null)
-      throw StateError('Choose a counter printer');
-    final printer =
-        (await printers()).where((p) => p.url == route).firstOrNull;
-    if (printer == null || !printer.isAvailable)
-      throw StateError('Printer offline');
+    final route = config.printRoutes['paymentReceipt'] ?? cfg['printer'];
+    if (route == null) throw StateError('Choose a counter printer');
+    final printer = (await printers()).where((p) => p.url == route).firstOrNull;
+    if (printer == null || !printer.isAvailable) throw StateError('Printer offline');
     final b = jsonDecode(billSnapshot) as Map<String, dynamic>;
     b['venue'] = venue;
-    b['magical'] = venue.toLowerCase() == 'magical lounge';
+    b['magical'] = _isMagicalLounge(venue);
     late PdfPageFormat paper;
-    final bytes = await pdf(b, 0, measured: (f) => paper = f);
+    final bytes = await pdf(b, copy, paperWidth: config.receiptPaperWidthMm, measured: (f) => paper = f);
     final sent = await Printing.directPrintPdf(
-        printer: printer,
-        name: 'PAID ${b['number']}',
-        format: paper,
-        dynamicLayout: false,
-        onLayout: (_) => bytes);
+      printer: printer,
+      name: 'PAID ${b['number']}',
+      format: paper,
+      dynamicLayout: false,
+      onLayout: (_) => bytes,
+    );
     if (!sent) throw StateError('Check printer');
   }
 
   static final Set<String> _busy = {};
-  static Future<void> dispatch(String venue, String station,
-      {required Map<String, dynamic> copy}) async {
+  static Future<void> dispatch(
+    String venue,
+    String station, {
+    required Map<String, dynamic> copy,
+  }) async {
     if (!windows || !_busy.add(station)) {
       throw StateError('Printer busy');
     }
     try {
+      final config = await WorkstationHardwareStore.instance.load();
       final cfg = await settings(venue);
-      final route = (await WorkstationHardwareStore.instance.load()).printRoutes['customerBill'] ?? cfg['printer'];
+      final route = config.printRoutes['customerBill'] ?? cfg['printer'];
       if (cfg['station'] != station || route == null) return;
-      final printer =
-          (await printers()).where((p) => p.url == route).firstOrNull;
-      if (printer == null || !printer.isAvailable)
-        throw StateError('Printer offline');
-      Future<Map<String, dynamic>> call(
-          String action, Map<String, dynamic> args) async {
-        final res = await ApiService.barControls(venue,
-            action: 'till/$action', body: {'stationId': station, ...args});
+      final printer = (await printers()).where((p) => p.url == route).firstOrNull;
+      if (printer == null || !printer.isAvailable) throw StateError('Printer offline');
+      Future<Map<String, dynamic>> call(String action, Map<String, dynamic> args) async {
+        final res = await ApiService.barControls(venue, action: 'till/$action', body: {'stationId': station, ...args});
         if (res['error'] != null) throw StateError(res['error']);
         return res;
       }
 
-      {
-        final job = await call('copy', copy);
-        final b = jsonDecode(job['billSnapshot']);
-        b['venue'] = job['venue'];
-        b['magical'] =
-            job['venue'].toString().trim().toLowerCase() == 'magical lounge';
-        late PdfPageFormat paper;
-        final bytes = await pdf(b, job['copy'], measured: (f) => paper = f);
-        final sent = await Printing.directPrintPdf(
-            printer: printer,
-            name: b['number'],
-            format: paper,
-            dynamicLayout: false,
-            onLayout: (_) => bytes);
-        if (!sent) throw StateError('Check printer / Kagua printa');
-        await call('ack', {'ticketId': job['id'], 'token': job['printToken']});
-      }
+      final job = await call('copy', copy);
+      final b = jsonDecode(job['billSnapshot']);
+      b['venue'] = job['venue'];
+      b['magical'] = _isMagicalLounge(job['venue']);
+      late PdfPageFormat paper;
+      final bytes = await pdf(b, job['copy'], paperWidth: config.receiptPaperWidthMm, measured: (f) => paper = f);
+      final sent = await Printing.directPrintPdf(
+        printer: printer,
+        name: b['number'],
+        format: paper,
+        dynamicLayout: false,
+        onLayout: (_) => bytes,
+      );
+      if (!sent) throw StateError('Check printer / Kagua printa');
+      await call('ack', {'ticketId': job['id'], 'token': job['printToken']});
     } finally {
       _busy.remove(station);
     }

@@ -29,6 +29,7 @@ public static class Permissions
     public const string BarRead = "bar:read";
     public const string BarOrderCreate = "bar:order-create";
     public const string BarDispense = "bar:dispense";
+    public const string BarRestockRequest = "bar:restock-request";
     public const string BarGrnManage = "bar:grn-manage";
     public const string BarAudit = "bar:audit";
     public const string BarShiftOperate = "bar:shift-operate";

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:magique_core/magique_core.dart';
 import 'package:magique_hardware/magique_hardware.dart';
-import 'package:magique_hardware/services/bar_bill.dart';
 
 class TerminalPrinterSetup extends StatefulWidget {
   final String venue;
@@ -15,7 +14,6 @@ class TerminalPrinterSetup extends StatefulWidget {
 }
 
 class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
-  final pin = TextEditingController();
   List<dynamic> printers = [];
   Map<String, String> routes = {};
   String? error;
@@ -45,24 +43,12 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
       if (mounted) setState(() { busy = false; error = e.toString(); });
     }
   }
-  @override
-  void dispose() { pin.dispose(); super.dispose(); }
 
   Future<void> _save() async {
-    if (pin.text.trim().isEmpty) {
-      setState(() => error = t('Weka PIN ya meneja.', 'Enter manager PIN.'));
-      return;
-    }
     setState(() { busy = true; error = null; });
-    final result = await ApiService.verifyTerminalPrinter(widget.venue, pin.text.trim(), null);
-    if (!mounted) return;
-    if (result['error'] != null) {
-      setState(() { busy = false; error = (result['error'] ?? result['message'] ?? 'PIN verification failed').toString(); });
-      return;
-    }
     try {
       final store = WorkstationHardwareStore.instance;
-      await store.save(store.config.value.copyWith(printRoutes: Map.of(routes), receiptPaperWidthMm: 80));
+      await store.save(store.config.value.copyWith(printRoutes: Map.of(routes)));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() { busy = false; error = e.toString(); });
@@ -130,17 +116,14 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
         const SizedBox(height: 16),
         route('customerBill', t('Bili ya mteja', 'Customer bill')),
         route('paymentReceipt', t('Risiti ya malipo', 'Payment receipt')),
-        TextButton.icon(
-          onPressed: busy || routes['customerBill'] == null ? null : () => setState(() {
-            for (final station in widget.snapshot.stations) {
-              routes['station:${station.id}'] = routes['customerBill']!;
-            }
-          }),
-          icon: const Icon(Icons.copy_all),
-          label: Text(t('Tumia printer ya bili kwa oda zote', 'Use bill printer for all order tickets'))),
+        route('grn', 'Goods Received Note (GRN)'),
+        route('stockTransfer', 'Stock transfer note'),
+        route('cashHandover', t('Makabidhiano ya pesa', 'Cash handover')),
+        route('closeout', t('Ripoti ya kufunga', 'Closeout report')),
+        route('reports', t('Ripoti nyingine', 'Other reports')),
+
         for (final station in widget.snapshot.stations)
           route('station:${station.id}', '${t('Oda ya', 'Order ticket')} · ${station.name}'),
-        TextField(controller: pin, obscureText: true, decoration: const InputDecoration(labelText: 'Manager PIN')),
         if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       ]))),
     actions: [
@@ -148,3 +131,4 @@ class _TerminalPrinterSetupState extends State<TerminalPrinterSetup> {
       FilledButton(onPressed: busy ? null : _save, child: Text(t('Hifadhi', 'Save'))),
     ]);
 }
+

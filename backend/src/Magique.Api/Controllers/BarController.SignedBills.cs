@@ -18,7 +18,7 @@ public partial class BarController
     [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> SignBill(Guid unit, SignedBillRequest input, CancellationToken ct)
     {
-        await Staff(unit);
+        if (!CashierManager(await Staff(unit))) return Forbid();
         if (!User.IsInRole(nameof(UserRole.BarCashier)) && !User.IsInRole(nameof(UserRole.BarOperationsManager)) && !User.IsInRole(nameof(UserRole.BarSupervisor)) &&
             !User.IsInRole(nameof(UserRole.ManagingDirector)) && !User.IsInRole(nameof(UserRole.ExecutiveOwner)) &&
             !User.IsInRole(nameof(UserRole.GroupBarManager))) return Forbid();

@@ -13,6 +13,9 @@ enum UserRole {
   barCashier,
   kitchenChef,
   barSupervisor,
+  executiveOwner,
+  directorOfOperations,
+  groupBarManager,
 }
 
 enum AppModule {
@@ -326,7 +329,9 @@ class RolePersona {
     this.officeLocation,
   });
 
-  bool get isGroupOwner => role == UserRole.managingDirector || role == UserRole.systemAdministrator;
+  bool get isGroupOwner => role == UserRole.managingDirector ||
+      role == UserRole.executiveOwner ||
+      role == UserRole.systemAdministrator;
 
   bool get canViewAllBusinessUnits => scope == UserScope.global || isGroupOwner;
 
@@ -904,12 +909,7 @@ class EmployeeAccount {
     return defaultCapabilitiesForRole(roleTitle);
   }
 
-  bool hasCapability(UserCapability cap) {
-    if (scope == UserScope.global || roleTitle.contains('Managing Director') || roleTitle.contains('Administrator')) {
-      return true;
-    }
-    return effectiveCapabilities.contains(cap);
-  }
+  bool hasCapability(UserCapability cap) => effectiveCapabilities.contains(cap);
 
   void toggleCapability(UserCapability cap) {
     if (customCapabilities.contains(cap)) {
@@ -920,8 +920,33 @@ class EmployeeAccount {
   }
 
   static Set<UserCapability> defaultCapabilitiesForRole(String roleTitle, {UserRole? role}) {
-    if (role == UserRole.managingDirector || role == UserRole.systemAdministrator) {
+    if (role == UserRole.systemAdministrator) {
       return Set.from(UserCapability.values);
+    }
+    if (role == UserRole.managingDirector || role == UserRole.executiveOwner) {
+      return {
+        UserCapability.viewExecutiveDashboard,
+        UserCapability.switchCompanyView,
+        UserCapability.viewStaffList,
+        UserCapability.viewSecurityAuditLogs,
+        UserCapability.accessBarInventory,
+        UserCapability.accessInvoicing,
+      };
+    }
+    if (role == UserRole.barOperationsManager ||
+        role == UserRole.barSupervisor ||
+        role == UserRole.directorOfOperations ||
+        role == UserRole.groupBarManager) {
+      return {
+        UserCapability.viewExecutiveDashboard,
+        UserCapability.viewStaffList,
+        UserCapability.activateStaff,
+        UserCapability.lockUnlockStaff,
+        UserCapability.viewSecurityAuditLogs,
+        UserCapability.accessBarInventory,
+        UserCapability.accessInvoicing,
+        UserCapability.modifyCompanySettings,
+      };
     }
     if (role == UserRole.assetStoreKeeper || role == UserRole.mainStoreManager) {
       return {
@@ -957,9 +982,8 @@ class EmployeeAccount {
         UserCapability.settleRepairPayment,
       };
     }
-    if (role == UserRole.barOperationsManager ||
-        role == UserRole.frontBarBartender ||
-        role == UserRole.waiterFloorStaff ||
+    if (role == UserRole.frontBarBartender) return {};
+    if (role == UserRole.waiterFloorStaff ||
         role == UserRole.barCashier ||
         role == UserRole.kitchenChef ||
         role == UserRole.barSupervisor) {
@@ -970,8 +994,18 @@ class EmployeeAccount {
 
     // Resilient string matching (case-insensitive and whitespace-stripped)
     final norm = roleTitle.replaceAll(' ', '').replaceAll('/', '').replaceAll('&', '').toLowerCase();
-    if (norm.contains('managingdirector') || norm.contains('administrator') || norm.contains('owner')) {
+    if (norm.contains('administrator')) {
       return Set.from(UserCapability.values);
+    }
+    if (norm.contains('managingdirector') || norm.contains('executiveowner') || norm.contains('owner')) {
+      return {
+        UserCapability.viewExecutiveDashboard,
+        UserCapability.switchCompanyView,
+        UserCapability.viewStaffList,
+        UserCapability.viewSecurityAuditLogs,
+        UserCapability.accessBarInventory,
+        UserCapability.accessInvoicing,
+      };
     }
     if (norm.contains('storekeeper') || norm.contains('storemanager') || norm.contains('assetstore')) {
       return {
@@ -1007,7 +1041,8 @@ class EmployeeAccount {
         UserCapability.settleRepairPayment,
       };
     }
-    if (norm.contains('bar') || norm.contains('bartender') || norm.contains('waiter')) {
+    if (norm.contains('bartender')) return {};
+    if (norm.contains('bar') || norm.contains('waiter')) {
       return {
         UserCapability.accessBarInventory,
       };

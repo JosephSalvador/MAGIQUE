@@ -104,16 +104,14 @@ public class SettingsAndHardwareTests
         Assert.True(accSettings.Capabilities.CanBindLocalHardware);
         Assert.False(accSettings.Capabilities.CanManageSecurityPolicies);
 
-        // Managing Director: ALL sections + ALL capabilities
+        // Managing Director (Owner Watcher): read-only governance view
         var mdSettings = await handler.Handle(new GetEnterpriseSettingsQuery(md.Id), CancellationToken.None);
-        Assert.NotNull(mdSettings.Policies);
-        Assert.NotNull(mdSettings.Finance);
-        Assert.NotNull(mdSettings.Notifications);
-        Assert.True(mdSettings.Capabilities.CanManageOrganization);
-        Assert.True(mdSettings.Capabilities.CanManageSecurityPolicies);
-        Assert.True(mdSettings.Capabilities.CanManageFinance);
-        Assert.True(mdSettings.Capabilities.CanManageNotifications);
-        Assert.True(mdSettings.Capabilities.CanManageHardwareRegistry);
+        Assert.NotNull(mdSettings.Organization);
+        Assert.False(mdSettings.Capabilities.CanManageOrganization);
+        Assert.False(mdSettings.Capabilities.CanManageSecurityPolicies);
+        Assert.False(mdSettings.Capabilities.CanManageFinance);
+        Assert.False(mdSettings.Capabilities.CanManageNotifications);
+        Assert.False(mdSettings.Capabilities.CanManageHardwareRegistry);
     }
 
     [Fact]
@@ -122,22 +120,23 @@ public class SettingsAndHardwareTests
         using var db = CreateDbContext();
         var audit = CreateAuditService(db);
         var pinHasher = new Argon2PinHasher();
-        var md = CreateUserWithPinAndPassword("EMP-001", "md@mg.tz", UserRole.ManagingDirector, UserScope.Global, null, "Pass123!", "7788");
-        db.Users.Add(md);
+        var admin = CreateUserWithPinAndPassword("EMP-001", "admin@mg.tz", UserRole.SystemAdministrator, UserScope.Global, null, "Pass123!", "7788");
+        var acc = CreateUserWithPinAndPassword("EMP-002", "acc@mg.tz", UserRole.AccountantBilling, UserScope.Global, null, "Pass123!", "6655");
+        db.Users.AddRange(admin, acc);
         await db.SaveChangesAsync();
 
         var policyHandler = new UpdatePolicySettingsCommandHandler(db, pinHasher, audit);
 
         // 1. Bad PIN rejected + audit violation logged
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => policyHandler.Handle(
-            new UpdatePolicySettingsCommand(md.Id, "0000", true, true, 4, 2, true, true, false),
+            new UpdatePolicySettingsCommand(admin.Id, "0000", true, true, 4, 2, true, true, false),
             CancellationToken.None));
 
         Assert.True(await db.SecurityAuditLogs.AnyAsync(a => a.Action == "SETTINGS_POLICIES_UPDATE_PIN_FAILED"));
 
         // 2. Valid PIN succeeds & persists settings
         var updatedPolicies = await policyHandler.Handle(
-            new UpdatePolicySettingsCommand(md.Id, "7788", false, true, 4, 2, false, true, false),
+            new UpdatePolicySettingsCommand(admin.Id, "7788", false, true, 4, 2, false, true, false),
             CancellationToken.None);
 
         Assert.False(updatedPolicies.RequireDualPinCheckout);
@@ -149,11 +148,11 @@ public class SettingsAndHardwareTests
         // 3. Finance update requires valid PIN and persists VAT / payment terms
         var financeHandler = new UpdateFinanceSettingsCommandHandler(db, pinHasher, audit);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => financeHandler.Handle(
-            new UpdateFinanceSettingsCommand(md.Id, "9999", 16m, 30, "USD", true, "Footer"),
+            new UpdateFinanceSettingsCommand(acc.Id, "9999", 16m, 30, "USD", true, "Footer"),
             CancellationToken.None));
 
         var updatedFinance = await financeHandler.Handle(
-            new UpdateFinanceSettingsCommand(md.Id, "7788", 16m, 30, "USD", true, "Net 30 Terms"),
+            new UpdateFinanceSettingsCommand(acc.Id, "6655", 16m, 30, "USD", true, "Net 30 Terms"),
             CancellationToken.None);
 
         Assert.Equal(16m, updatedFinance.DefaultVatPercent);

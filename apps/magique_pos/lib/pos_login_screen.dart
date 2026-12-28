@@ -799,7 +799,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                   label: const Text('Portal'),
                 ),
                 IconButton(tooltip: sw ? 'Mipangilio ya Kifaa' : 'Device Settings',
-                  onPressed: () => PosPreLoginSettingsDialog.show(context, widget.state),
+                  onPressed: () => PosPreLoginSettingsDialog.show(context, state: widget.state),
                   icon: Icon(Icons.settings_outlined, color: accent)),
                 IconButton(tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
                   onPressed: _forceUpdateWithoutLogin, icon: const Icon(Icons.system_update_alt_rounded)),
@@ -832,7 +832,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.4.2' : 'Magique POS',
+                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.5.0' : 'Magique POS',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -870,7 +870,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           IconButton(
             tooltip: sw ? 'Mipangilio ya Kifaa' : 'Device Settings',
             icon: Icon(Icons.settings_outlined, color: accent, size: 20),
-            onPressed: () => PosPreLoginSettingsDialog.show(context, widget.state),
+            onPressed: () => PosPreLoginSettingsDialog.show(context, state: widget.state),
           ),
           IconButton(
             tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',
@@ -1366,7 +1366,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                                   IconButton(
                                     tooltip: sw ? 'Mipangilio ya Kifaa' : 'Device Settings',
                                     icon: Icon(Icons.settings_outlined, color: accent, size: 20),
-                                    onPressed: () => PosPreLoginSettingsDialog.show(context, widget.state),
+                                    onPressed: () => PosPreLoginSettingsDialog.show(context, state: widget.state),
                                   ),
                                   IconButton(
                                     tooltip: sw ? 'Sasisha POS Sasa' : 'Force Update POS',

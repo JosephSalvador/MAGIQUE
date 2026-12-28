@@ -49,58 +49,52 @@ class _PosShellState extends State<PosShell> {
   String? _lastActiveUserId;
   UserRole? _lastActiveRole;
 
-  bool get _canManageShift =>
-      widget.state.currentRole == UserRole.frontBarBartender;
+  bool get _isOwnerWatcher =>
+      widget.state.currentRole == UserRole.managingDirector ||
+      widget.state.currentRole == UserRole.executiveOwner;
+
+  bool get _canManageShift => false;
 
   bool get _canAccessDeviceTools {
     final role = widget.state.currentRole;
     return _canManageBarOperations ||
         role == UserRole.mainStoreManager ||
-        role == UserRole.barCashier ||
-        role == UserRole.frontBarBartender;
+        role == UserRole.barCashier;
   }
 
   bool get _canQuickRegisterStaff =>
       widget.state.currentRole == UserRole.barOperationsManager ||
-      widget.state.currentRole == UserRole.managingDirector ||
-      widget.state.currentRole == UserRole.systemAdministrator ||
-      widget.state.currentPersona.isGroupOwner;
+      widget.state.currentRole == UserRole.barSupervisor ||
+      widget.state.currentRole == UserRole.groupBarManager ||
+      widget.state.currentRole == UserRole.directorOfOperations ||
+      widget.state.currentRole == UserRole.systemAdministrator;
 
   bool get _canManageBarOperations {
     final role = widget.state.currentRole;
     return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
-        role == UserRole.systemAdministrator ||
-        widget.state.currentPersona.isGroupOwner;
+        role == UserRole.groupBarManager ||
+        role == UserRole.directorOfOperations ||
+        role == UserRole.systemAdministrator;
   }
 
   bool get _canVoidItems {
     final role = widget.state.currentRole;
-    return role == UserRole.barCashier ||
-        role == UserRole.barOperationsManager ||
+    return role == UserRole.barOperationsManager ||
         role == UserRole.barSupervisor ||
-        widget.state.currentPersona.isGroupOwner;
-  }
-
-  String get _queueFilterMode {
-    final dept = widget.state.currentPersona.department.toLowerCase();
-    if (widget.state.currentRole == UserRole.kitchenChef ||
-        dept.contains('kitchen') ||
-        dept.contains('jikoni') ||
-        dept.contains('cook')) {
-      return 'KITCHEN';
-    }
-    if (widget.state.currentRole == UserRole.frontBarBartender) {
-      return 'BAR';
-    }
-    return 'ALL';
+        role == UserRole.groupBarManager ||
+        role == UserRole.directorOfOperations ||
+        role == UserRole.systemAdministrator;
   }
 
   int _resolveDefaultTabIndex() {
+    if (_isOwnerWatcher) return 0;
     if (widget.state.currentRole == UserRole.mainStoreManager) return 0;
     if (widget.state.currentRole == UserRole.barOperationsManager ||
         widget.state.currentRole == UserRole.barSupervisor ||
-        widget.state.currentPersona.isGroupOwner) {
+        widget.state.currentRole == UserRole.groupBarManager ||
+        widget.state.currentRole == UserRole.directorOfOperations ||
+        widget.state.currentRole == UserRole.systemAdministrator) {
       return 0; // Dashboard (Biashara)
     }
     final dept = widget.state.currentPersona.department.toLowerCase();
@@ -110,7 +104,7 @@ class _PosShellState extends State<PosShell> {
       return 0; // Cashier is the first tab
     }
     if (widget.state.currentRole == UserRole.frontBarBartender) {
-      return 1; // Bartender tabs: [order, queue, stock] -> Queue is index 1
+      return 0;
     }
     if (widget.state.currentRole == UserRole.kitchenChef ||
         dept.contains('kitchen') ||
@@ -147,7 +141,8 @@ class _PosShellState extends State<PosShell> {
     HardwareKeyboard.instance.addHandler(_handleGlobalKey);
     _loadWorkspace();
     _workspaceSyncTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted && widget.state.isLoggedIn) {
+      if (mounted && widget.state.isLoggedIn &&
+          widget.state.currentRole != UserRole.frontBarBartender) {
         unawaited(BarOfflineTill.instance.syncAutomatically());
         _loadWorkspace(silent: true);
       }
@@ -273,7 +268,7 @@ class _PosShellState extends State<PosShell> {
   }
 
   void _onRealtimeConnectionChanged(bool connected) {
-    if (!mounted || !connected) return;
+    if (!mounted || !connected || widget.state.currentRole == UserRole.frontBarBartender) return;
     unawaited(_loadWorkspace(silent: true));
     if (!ApiService.isOfficeLanMode) {
       unawaited(BarOfflineTill.instance.refreshPrepared());
@@ -353,6 +348,10 @@ class _PosShellState extends State<PosShell> {
   }
 
   Future<void> _loadWorkspace({bool silent = false}) async {
+    if (widget.state.currentRole == UserRole.frontBarBartender) {
+      if (mounted && _loading) setState(() => _loading = false);
+      return;
+    }
     if (_isSyncingWorkspace) return;
     final till = BarOfflineTill.instance;
     final unit = widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId ??
@@ -554,8 +553,7 @@ class _PosShellState extends State<PosShell> {
   void _showPrinterStatus() {
     final venue = _snapshot.businessUnitId ?? widget.state.posBusinessUnitId ??
         widget.state.selectedBusinessUnitId ?? widget.state.currentPersona.businessUnitId;
-    if (widget.state.currentRole == UserRole.barOperationsManager ||
-        widget.state.currentRole == UserRole.barSupervisor || widget.state.currentPersona.isGroupOwner) {
+    if (_canAccessDeviceTools || widget.state.currentRole == UserRole.frontBarBartender) {
       TerminalPrinterSetup.show(context, venue ?? '', _snapshot, widget.state.isSwahili);
       return;
     }
@@ -635,6 +633,7 @@ class _PosShellState extends State<PosShell> {
 
     final role = widget.state.currentRole;
     final dept = persona.department.toLowerCase();
+    final isOwnerWatcher = _isOwnerWatcher;
     final isBartender = role == UserRole.frontBarBartender;
     final isCashier = role == UserRole.barCashier ||
         (role == UserRole.waiterFloorStaff && (dept.contains('cashier') || dept.contains('keshia')));
@@ -644,12 +643,13 @@ class _PosShellState extends State<PosShell> {
         dept.contains('cook');
     final isManagerOrSupervisor = _canManageBarOperations;
 
-    final canAccessOrder = role != UserRole.mainStoreManager &&
+    final canAccessOrder = !isOwnerWatcher &&
         !isManagerOrSupervisor &&
-        (isBartender || (role == UserRole.waiterFloorStaff && !isCashier && !isKitchen));
-    final canAccessCashier = !isManagerOrSupervisor && isCashier;
-    final canAccessQueue = !isManagerOrSupervisor && (isBartender || isKitchen);
-    final canAccessStock = role == UserRole.mainStoreManager || isManagerOrSupervisor || isBartender;
+        role == UserRole.waiterFloorStaff && !isCashier && !isKitchen;
+    final canAccessCashier = !isOwnerWatcher && !isManagerOrSupervisor && isCashier;
+    final canAccessQueue = !isOwnerWatcher && !isManagerOrSupervisor && isKitchen;
+    final canAccessStock = !isOwnerWatcher &&
+        (role == UserRole.mainStoreManager || isManagerOrSupervisor);
 
     final queuedCount = _snapshot.stationTickets.where((t) => t.status == 'Queued').length;
     final incomingRestockCount = _snapshot.restockTransfers.where((r) => r.status == 'Dispatched').length;
@@ -662,7 +662,35 @@ class _PosShellState extends State<PosShell> {
     final managerApprovalCount = pendingGrnCount + pendingBreakageCount + incomingRestockCount;
 
     final tabs = <_PosNavTab>[
-      if (isManagerOrSupervisor) ...[
+      if (isOwnerWatcher) ...[
+        _PosNavTab(
+          id: 'owner',
+          label: sw ? 'Mmiliki' : 'Owner',
+          icon: Icons.business_center_outlined,
+        ),
+        _PosNavTab(
+          id: 'analytics',
+          label: sw ? 'Muhtasari' : 'Executive Overview',
+          icon: Icons.dashboard_outlined,
+        ),
+        _PosNavTab(
+          id: 'reports',
+          label: sw ? 'Ukaguzi' : 'Reports & Audit',
+          icon: Icons.analytics_outlined,
+        ),
+      ] else if (isBartender) ...[
+        _PosNavTab(
+          id: 'printer-only',
+          label: sw ? 'Huduma ya Printa' : 'Printer Only',
+          icon: Icons.print_outlined,
+        ),
+      ] else if (isManagerOrSupervisor) ...[
+        _PosNavTab(
+          id: 'manager',
+          label: sw ? 'Eneo la Meneja' : 'Manager',
+          icon: Icons.admin_panel_settings_outlined,
+          badgeCount: managerApprovalCount,
+        ),
         _PosNavTab(
           id: 'analytics',
           label: sw ? 'Biashara' : 'Dashboard',
@@ -672,6 +700,17 @@ class _PosShellState extends State<PosShell> {
           id: 'reports',
           label: sw ? 'Ripoti' : 'Reports',
           icon: Icons.analytics_outlined,
+        ),
+        _PosNavTab(
+          id: 'cashier-approvals',
+          label: sw ? 'Maombi ya cashier' : 'Cashier approvals',
+          icon: Icons.payments_outlined,
+        ),
+        _PosNavTab(
+          id: 'storekeeper-approvals',
+          label: sw ? 'Maombi ya stoo' : 'Store approvals',
+          icon: Icons.inventory_outlined,
+          badgeCount: pendingGrnCount + pendingBreakageCount,
         ),
         _PosNavTab(
           id: 'stock',
@@ -735,6 +774,79 @@ class _PosShellState extends State<PosShell> {
       );
     } else {
       switch (activeTabId) {
+        case 'owner':
+          bodyContent = SingleChildScrollView(
+            child: OwnerWorkspace(
+              key: ValueKey('owner:${widget.state.currentUserId}:${_snapshot.businessUnitId}'),
+              snapshot: _snapshot,
+              isSwahili: sw,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+              onPrinterSettings: () => TerminalPrinterSetup.show(
+                context,
+                _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId ?? '',
+                _snapshot,
+                sw,
+              ),
+              onLock: widget.state.lockToTerminalGrid,
+              onSignOut: widget.state.logout,
+              onLanguage: widget.state.toggleLanguage,
+            ),
+          );
+          break;
+        case 'manager':
+          bodyContent = SingleChildScrollView(
+            child: ManagerWorkspace(
+              key: ValueKey('manager:${widget.state.currentUserId}:${_snapshot.businessUnitId}:$isOwnerWatcher'),
+              snapshot: _snapshot,
+              isSwahili: sw,
+              readOnly: isOwnerWatcher,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+              onPrinterSettings: () => TerminalPrinterSetup.show(
+                context,
+                _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId ?? '',
+                _snapshot,
+                sw,
+              ),
+              onLock: widget.state.lockToTerminalGrid,
+              onSignOut: widget.state.logout,
+              onLanguage: widget.state.toggleLanguage,
+              onQuickRegisterStaff: _canQuickRegisterStaff &&
+                      (_snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId) != null
+                  ? () => QuickStaffRegisterDialog.show(
+                        context,
+                        widget.state,
+                        businessUnitId: (_snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId)!,
+                        onStaffAdded: _loadWorkspace,
+                      )
+                  : null,
+            ),
+          );
+          break;
+        case 'cashier-approvals':
+          bodyContent = SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: CashierWorkspace(
+              key: ValueKey('cashier-approvals:${widget.state.currentUserId}:${_snapshot.businessUnitId}'),
+              snapshot: _snapshot, isSwahili: sw, managerApprovalsOnly: true,
+              onRefresh: _loadWorkspace, onNotify: _notify,
+            ),
+          );
+          break;
+        case 'storekeeper-approvals':
+          bodyContent = SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: StorekeeperWorkspace(
+              key: ValueKey('storekeeper-approvals:${widget.state.currentUserId}:${_snapshot.businessUnitId}'),
+              snapshot: _snapshot,
+              isSwahili: sw,
+              managerApprovalsOnly: true,
+              onRefresh: _loadWorkspace,
+              onNotify: _notify,
+            ),
+          );
+          break;
         case 'analytics':
           bodyContent = ManagementSalesDashboard(
             venue: _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId, isSwahili: sw,
@@ -747,6 +859,28 @@ class _PosShellState extends State<PosShell> {
             onNotify: _notify,
           );
           break;
+        case 'printer-only':
+          bodyContent = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.print_rounded, size: 52, color: PosBrandTheme.logoSky),
+                    const SizedBox(height: 16),
+                    Text(
+                      sw ? 'Akaunti za bartender ni kwa huduma za printa pekee.' : 'Bartender accounts are for printer functions only.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          break;
         case 'order':
           bodyContent = _snapshot.zones.isNotEmpty
               ? Padding(
@@ -755,8 +889,7 @@ class _PosShellState extends State<PosShell> {
                     snapshot: _snapshot,
                     isSwahili: sw,
                     canManageCatalog: _canManageBarOperations,
-                    canPlaceOrder: widget.state.currentRole == UserRole.waiterFloorStaff ||
-                        widget.state.currentRole == UserRole.frontBarBartender,
+                    canPlaceOrder: widget.state.currentRole == UserRole.waiterFloorStaff,
                     canCloseOrder: _canManageBarOperations ||
                         widget.state.currentRole == UserRole.barCashier,
                     currentUserName: widget.state.currentPersona.name,
@@ -799,10 +932,13 @@ class _PosShellState extends State<PosShell> {
               snapshot: _snapshot,
               isSwahili: sw,
               canConfirmPayments: widget.state.currentRole == UserRole.barCashier ||
-                  widget.state.currentRole == UserRole.managingDirector ||
-                  widget.state.currentPersona.isGroupOwner,
+                  _canManageBarOperations,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
+              onPrinterSettings: () => TerminalPrinterSetup.show(context, _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId ?? '', _snapshot, sw),
+              onLock: widget.state.lockToTerminalGrid,
+              onSignOut: widget.state.logout,
+              onLanguage: widget.state.toggleLanguage,
             ),
           );
           break;
@@ -813,19 +949,37 @@ class _PosShellState extends State<PosShell> {
               snapshot: _snapshot,
               venueName: _printVenueName,
               isSwahili: sw,
-              canAcceptRestockDelivery: isBartender,
-              canRequestRestock: isBartender ||
-                  widget.state.currentRole == UserRole.barOperationsManager ||
-                  widget.state.currentRole == UserRole.barSupervisor ||
-                  widget.state.currentPersona.isGroupOwner,
-              canIssueTickets: isBartender || isKitchen,
-              initialStationFilterMode: isKitchen ? 'KITCHEN' : isBartender ? 'BAR' : _queueFilterMode,
+              canAcceptRestockDelivery: false,
+              canRequestRestock: false,
+              canIssueTickets: isKitchen,
+              initialStationFilterMode: 'KITCHEN',
               onRefresh: _loadWorkspace,
               onNotify: _notify,
             ),
           );
           break;
         case 'stock': {
+          if (role == UserRole.mainStoreManager) {
+            bodyContent = SingleChildScrollView(
+              child: StorekeeperWorkspace(
+                key: ValueKey('storekeeper:${widget.state.currentUserId}:${_snapshot.businessUnitId}'),
+                snapshot: _snapshot,
+                isSwahili: sw,
+                onRefresh: _loadWorkspace,
+                onNotify: _notify,
+                onPrinterSettings: () => TerminalPrinterSetup.show(
+                  context,
+                  _snapshot.businessUnitId ?? widget.state.selectedBusinessUnitId ?? '',
+                  _snapshot,
+                  sw,
+                ),
+                onLock: widget.state.lockToTerminalGrid,
+                onSignOut: widget.state.logout,
+                onLanguage: widget.state.toggleLanguage,
+              ),
+            );
+            break;
+          }
           final stockView = PosStockRestockView(
             snapshot: _snapshot,
             isSwahili: sw,
@@ -999,7 +1153,7 @@ class _PosShellState extends State<PosShell> {
           );
           }),
         actions: [
-          if (widget.state.hasMultipleRoles)
+          if (widget.state.hasMultipleRoles && !_isOwnerWatcher)
             PopupMenuButton<String>(
               tooltip: sw ? 'Badili Nafasi (Role)' : 'Switch Role',
               onSelected: (selectedRole) {
@@ -1081,20 +1235,11 @@ class _PosShellState extends State<PosShell> {
                 ),
               ),
             ),
-          if ((role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
-              role == UserRole.managingDirector ||
-              widget.state.currentPersona.isGroupOwner) && _snapshot.businessUnitId != null)
+          if (_canManageBarOperations && _snapshot.businessUnitId != null)
             IconButton(tooltip: sw ? 'Saini Bili' : 'Sign Bill', icon: const Icon(Icons.draw_outlined),
               onPressed: () => StaffBills.manageSigned(context, _snapshot.businessUnitId!, sw, _loadWorkspace)),
-          if((role==UserRole.waiterFloorStaff||isBartender)&&_snapshot.businessUnitId!=null)
-            StaffBills.button(context,_snapshot.businessUnitId!,sw,_loadWorkspace, snapshot: _snapshot),
-          BarDutyButton(
-              snapshot: _snapshot,
-              venue: _snapshot.businessUnitId ?? (widget.state.posBusinessUnitId ?? widget.state.selectedBusinessUnitId),
-              sw: sw,
-              refresh: _loadWorkspace,
-              compact: true,
-            ),
+          if (role == UserRole.waiterFloorStaff && _snapshot.businessUnitId != null)
+            StaffBills.button(context, _snapshot.businessUnitId!, sw, _loadWorkspace, snapshot: _snapshot),
           IconButton(
             tooltip: s.refreshLabel,
             padding: EdgeInsets.zero,
@@ -1166,7 +1311,8 @@ class _PosShellState extends State<PosShell> {
                     ],
                   ),
                 ),
-              PopupMenuItem(
+              if (!_isOwnerWatcher && !isBartender)
+                PopupMenuItem(
                 value: 'force_update',
                 child: Row(
                   children: [
@@ -1187,7 +1333,8 @@ class _PosShellState extends State<PosShell> {
                     Text(sw ? 'Mipangilio ya POS' : 'POS Settings'),
                   ]),
                 ),
-              PopupMenuItem(
+              if (!_isOwnerWatcher && !isBartender)
+                PopupMenuItem(
                 value: 'table_qr',
                 child: Row(
                   children: [
@@ -1199,7 +1346,8 @@ class _PosShellState extends State<PosShell> {
                   ],
                 ),
               ),
-              PopupMenuItem(
+              if (!_isOwnerWatcher)
+                PopupMenuItem(
                 value: 'printer',
                 child: Row(
                   children: [
@@ -1246,16 +1394,14 @@ class _PosShellState extends State<PosShell> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if ((isBartender || isKitchen) && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
+          if (isKitchen && _snapshot.businessUnitId!=null && _snapshot.stations.isNotEmpty)
             CounterDesk(key:_desk,snapshot:_snapshot,sw:sw,refresh:()=>_loadWorkspace(silent:true)),
           if (_canManageBarOperations && role != UserRole.mainStoreManager)
             MeasuredStockControl(snapshot: _snapshot, sw: sw, refresh: () => _loadWorkspace()),
           if (!_canManageBarOperations && (role == UserRole.kitchenChef || role == UserRole.barCashier))
             MeasuredStockControl(snapshot: _snapshot, sw: sw, serviceOnly: true, refresh: () => _loadWorkspace()),
           StockEmergencyControl(unit: _snapshot.businessUnitId, until: _snapshot.stockOverrideUntilUtc,
-            canManage: role == UserRole.barOperationsManager || role == UserRole.barSupervisor ||
-              role == UserRole.managingDirector || role == UserRole.systemAdministrator ||
-              widget.state.currentPersona.isGroupOwner,
+            canManage: _canManageBarOperations,
             sw: sw, offline: _isOfflineFallback || BarOfflineTill.instance.localMode,
             refresh: () => _loadWorkspace()),
           AppUpdateBanner(

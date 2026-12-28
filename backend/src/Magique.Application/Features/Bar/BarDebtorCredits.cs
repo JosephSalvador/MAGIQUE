@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Magique.Application.Features.Bar;
 
-public record BarDebtorCredit(Guid OrderId, string Name, decimal Original, decimal Remaining, DateTime CreatedAt);
+public record BarDebtorCredit(Guid OrderId, string Name, decimal Original, decimal Remaining, DateTime CreatedAt,
+    Guid? AccountId = null, decimal WrittenOff = 0);
 public static class BarDebtorCredits
 {
     public static async Task<Dictionary<Guid, BarDebtorCredit>> LoadAsync(IMagiqueDbContext db, Guid unit, CancellationToken ct)

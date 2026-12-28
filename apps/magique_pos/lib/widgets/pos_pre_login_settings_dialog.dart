@@ -10,7 +10,7 @@ class PosPreLoginSettingsDialog extends StatefulWidget {
   final AppState state;
   const PosPreLoginSettingsDialog({super.key, required this.state});
 
-  static Future<void> show(BuildContext context, AppState state) => showDialog<void>(
+  static Future<void> show(BuildContext context, {required AppState state}) => showDialog<void>(
         context: context,
         builder: (_) => PosPreLoginSettingsDialog(state: state),
       );

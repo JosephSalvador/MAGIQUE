@@ -23,9 +23,17 @@ public static class BarNotificationEmitter
     {
         if (svc == null) return Task.CompletedTask;
         var roles = new List<UserRole>();
-        if (hasBarItems) roles.Add(UserRole.FrontBarBartender);
+        if (hasBarItems)
+        {
+            roles.Add(UserRole.BarOperationsManager);
+            roles.Add(UserRole.BarSupervisor);
+        }
         if (hasKitchenItems) roles.Add(UserRole.KitchenChef);
-        if (roles.Count == 0) roles.Add(UserRole.FrontBarBartender);
+        if (roles.Count == 0)
+        {
+            roles.Add(UserRole.BarOperationsManager);
+            roles.Add(UserRole.BarSupervisor);
+        }
 
         return svc.NotifyRolesAsync(
             roles: roles,
@@ -179,7 +187,7 @@ public static class BarNotificationEmitter
     {
         if (svc == null) return Task.CompletedTask;
         return svc.NotifyRolesAsync(
-            roles: new[] { UserRole.FrontBarBartender, UserRole.BarSupervisor },
+            roles: new[] { UserRole.MainStoreManager, UserRole.BarOperationsManager, UserRole.BarSupervisor, UserRole.GroupBarManager },
             businessUnitId: businessUnitId,
             type: "BAR_RESTOCK_FULFILLED",
             severity: NotificationSeverity.Info,

@@ -90,8 +90,6 @@ public partial class BarController
         if (input.AmountTzs <= 0 || decimal.Round(input.AmountTzs, 2) != input.AmountTzs)
             return BadRequest(new { error = "Enter a valid positive amount." });
         var method = string.IsNullOrWhiteSpace(input.PaymentMethod) ? "Cash" : input.PaymentMethod.Trim();
-        if (method != "Cash" && string.IsNullOrWhiteSpace(input.ReferenceCode))
-            return BadRequest(new { error = "Reference code is required for non-cash settlement." });
 
         await ConfirmAsync(unit, input.Pin, "BAR_RECEIVE_SIGNED_BILL", orderId, CashierAndManagerRoles);
 
@@ -141,7 +139,8 @@ public partial class BarController
         if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 300)
             return BadRequest(new { error = "Discount reason is required." });
 
-        await ConfirmAsync(unit, input.Pin, "BAR_ORDER_DISCOUNT", orderId, CashierAndManagerRoles);
+        if (!CashierManager(await Staff(unit))) return Forbid();
+        await ConfirmAsync(unit, input.Pin, "BAR_ORDER_DISCOUNT", orderId, UserRole.BarOperationsManager, UserRole.BarSupervisor, UserRole.GroupBarManager, UserRole.DirectorOfOperations);
 
         decimal baseAmount = order.TotalAmountTzs;
         if (input.ItemId.HasValue)
@@ -313,7 +312,7 @@ public partial class BarController
                 return BadRequest(new { error = "OrderId is required when applying prepaid funds to a bill." });
             await _mediator.Send(new RecordBarOrderPaymentCommand(
                 input.OrderId.Value, input.AmountTzs, "Prepaid", acctKey[..Math.Min(acctKey.Length, 20)],
-                actor.Id, "prepaid-ord-" + Guid.NewGuid().ToString("N")), ct);
+                actor.Id, "prepaid-ord-" + Guid.NewGuid().ToString("N"), PrepaidAccountId: input.AccountId), ct);
         }
 
         var now = DateTime.UtcNow;

@@ -40,7 +40,11 @@ public enum BarStockMovementType
     BlindAuditVariance = 7,
     StockAdjustment = 8,
     InterVenueTransferOut = 9,
-    InterVenueTransferIn = 10
+    InterVenueTransferIn = 10,
+    VoidReversal = 11,
+    SalesSwapReversal = 12,
+    SalesSwapReplacement = 13,
+    MainStoreSpoilage = 14
 }
 
 public enum BarOrderStatus
@@ -95,7 +99,9 @@ public enum BarGrnStatus
 {
     Pending = 1,
     Approved = 2,
-    Rejected = 3
+    Rejected = 3,
+    Draft = 4,
+    Posted = 5
 }
 
 public enum BarRestockStatus

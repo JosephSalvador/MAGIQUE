@@ -121,7 +121,11 @@ public class CreateBarProductCommandValidator : AbstractValidator<CreateBarProdu
     {
         RuleFor(x => x.BusinessUnitId).NotEmpty();
         RuleFor(x => x.Code).NotEmpty().MaximumLength(64);
-        RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.Name)
+            .NotEmpty()
+            .MaximumLength(200)
+            .Must(Magique.Application.Features.Bar.BarProductNameValidator.IsValidDisplayName)
+            .WithMessage("Product name must contain a real name (not empty or digits/ID only). Examples like '7UP' or 'Safari 500ml' are allowed.");
         RuleFor(x => x.Category).NotEmpty().MaximumLength(80);
         RuleFor(x => x.VolumeMl).GreaterThanOrEqualTo(0);
         RuleFor(x => x.PriceTzs).GreaterThanOrEqualTo(0);

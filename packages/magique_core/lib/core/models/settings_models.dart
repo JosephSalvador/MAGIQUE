@@ -42,23 +42,16 @@ class SettingsCapabilities {
   factory SettingsCapabilities.fromRoleFallback(UserRole role) {
     switch (role) {
       case UserRole.managingDirector:
+      case UserRole.executiveOwner:
         return const SettingsCapabilities(
-          canManageOrganization: true,
-          canManageSecurityPolicies: true,
-          canManageFinance: true,
-          canManageNotifications: true,
-          canBindLocalHardware: true,
-          canManageHardwareRegistry: true,
+          canManageOrganization: false,
+          canManageSecurityPolicies: false,
+          canManageFinance: false,
+          canManageNotifications: false,
+          canBindLocalHardware: false,
+          canManageHardwareRegistry: false,
           isGlobalScope: true,
-          permissions: [
-            'settings:read',
-            'settings:org-manage',
-            'settings:security-manage',
-            'settings:finance-manage',
-            'settings:notifications-manage',
-            'hardware:bind-local',
-            'hardware:registry-manage',
-          ],
+          permissions: ['settings:read'],
         );
       case UserRole.systemAdministrator:
         return const SettingsCapabilities(
@@ -96,6 +89,7 @@ class SettingsCapabilities {
       case UserRole.assetStoreKeeper:
       case UserRole.mainStoreManager:
       case UserRole.barOperationsManager:
+      case UserRole.directorOfOperations:
         return const SettingsCapabilities(
           canManageOrganization: false,
           canManageSecurityPolicies: false,
@@ -128,6 +122,7 @@ class SettingsCapabilities {
         );
       case UserRole.waiterFloorStaff:
       case UserRole.kitchenChef:
+      case UserRole.groupBarManager:
       case UserRole.employeeRequester:
       case UserRole.departmentHead:
       case UserRole.inventoryAuditor:

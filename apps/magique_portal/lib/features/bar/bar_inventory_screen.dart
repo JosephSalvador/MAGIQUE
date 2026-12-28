@@ -376,6 +376,65 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
           ModulePageHeader(
             title: _activeTitle(s),
             actions: [
+              if ([UserRole.executiveOwner, UserRole.managingDirector, UserRole.systemAdministrator].contains(widget.state.currentRole))
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.business_center_outlined, size: 18),
+                  label: Text(sw ? 'Eneo la Mmiliki' : 'Owner workspace'),
+                  onPressed: () => showDialog<void>(context: context, builder: (ctx) => Dialog(
+                    child: SizedBox(width: 1240, height: 820, child: Column(children: [
+                      Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close))),
+                      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: OwnerWorkspace(
+                        snapshot: _snapshot,
+                        isSwahili: sw,
+                        onRefresh: _loadWorkspace,
+                        onNotify: _notify,
+                      ))),
+                    ])),
+                  )),
+                ),
+              if ([UserRole.barOperationsManager, UserRole.barSupervisor, UserRole.groupBarManager, UserRole.directorOfOperations].contains(widget.state.currentRole)) ...[
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                  label: Text(sw ? 'Eneo la Meneja' : 'Manager workspace'),
+                  onPressed: () => showDialog<void>(context: context, builder: (ctx) => Dialog(
+                    child: SizedBox(width: 1200, height: 800, child: Column(children: [
+                      Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close))),
+                      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: ManagerWorkspace(
+                        snapshot: _snapshot,
+                        isSwahili: sw,
+                        onRefresh: _loadWorkspace,
+                        onNotify: _notify,
+                      ))),
+                    ])),
+                  )),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(sw ? 'Maombi ya cashier' : 'Cashier approvals'),
+                  onPressed: () => showDialog<void>(context: context, builder: (ctx) => Dialog(
+                    child: SizedBox(width: 1100, height: 760, child: Column(children: [
+                      Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close))),
+                      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: CashierWorkspace(
+                        snapshot: _snapshot, isSwahili: sw, managerApprovalsOnly: true,
+                        onRefresh: _loadWorkspace, onNotify: _notify,
+                      ))),
+                    ])),
+                  )),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.inventory_outlined),
+                  label: Text(sw ? 'Maombi ya stoo' : 'Store approvals'),
+                  onPressed: () => showDialog<void>(context: context, builder: (ctx) => Dialog(
+                    child: SizedBox(width: 1100, height: 760, child: Column(children: [
+                      Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close))),
+                      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: StorekeeperWorkspace(
+                        snapshot: _snapshot, isSwahili: sw, managerApprovalsOnly: true,
+                        onRefresh: _loadWorkspace, onNotify: _notify,
+                      ))),
+                    ])),
+                  )),
+                ),
+              ],
               RoleSummaryReport(unit: resolvedBusinessUnitId, sw: sw),
               if (resolvedBusinessUnitId != null &&
                   (widget.state.currentRole == UserRole.barOperationsManager ||
@@ -556,10 +615,13 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               isSwahili: sw,
               canConfirmPayments: widget.state.currentRole ==
                       UserRole.barCashier ||
-                  widget.state.currentRole == UserRole.managingDirector ||
-                  widget.state.currentPersona.isGroupOwner,
+                  widget.state.currentRole == UserRole.barOperationsManager ||
+                  widget.state.currentRole == UserRole.barSupervisor,
               onRefresh: _loadWorkspace,
               onNotify: _notify,
+              onLock: widget.state.lockToTerminalGrid,
+              onSignOut: widget.state.logout,
+              onLanguage: widget.state.toggleLanguage,
             )
           else if (_activeScreen == 2)
             PosBdsQueueView(

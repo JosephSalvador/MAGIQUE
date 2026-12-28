@@ -12,6 +12,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  printing: ^5.13.1
   magique_core: ^2.0.0
   magique_hardware: ^2.0.0
   magique_ui: ^2.0.0

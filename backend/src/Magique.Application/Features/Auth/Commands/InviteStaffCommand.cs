@@ -86,25 +86,29 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
             }
         }
 
-        // BarOperationsManager can only provision bar floor/counter/cashier/kitchen staff within their own Business Unit.
-        if (admin.Role == UserRole.BarOperationsManager)
+        // BarOperationsManager / GroupBarManager can only provision bar floor/counter/cashier/kitchen staff within their accessible Business Units.
+        var callerRoles = admin.GetAllAssignedRoles();
+        bool isExecutive = callerRoles.Any(r => r is UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator or UserRole.DirectorOfOperations);
+        if (!isExecutive && (callerRoles.Contains(UserRole.BarOperationsManager) || callerRoles.Contains(UserRole.GroupBarManager)))
         {
             bool IsAllowedForBarManager(UserRole r) =>
                 r == UserRole.WaiterFloorStaff ||
                 r == UserRole.FrontBarBartender ||
                 r == UserRole.BarCashier ||
-                r == UserRole.KitchenChef;
+                r == UserRole.KitchenChef ||
+                (callerRoles.Contains(UserRole.GroupBarManager) && (r == UserRole.BarSupervisor || r == UserRole.MainStoreManager));
 
             if (!IsAllowedForBarManager(targetRole) || parsedSecondaryRoles.Any(r => !IsAllowedForBarManager(r)))
             {
                 throw new UnauthorizedAccessException(
-                    "Bar Manager can only register Muhudumu, Bartender, Cashier, or Kitchen staff.");
+                    "Manager cannot assign a role exceeding their authority.");
             }
-            if (!admin.BusinessUnitId.HasValue || admin.BusinessUnitId.Value != business.Id ||
-                (request.AdditionalBusinessUnitIds?.Any(id => id != business.Id) ?? false))
+            var allowedUnits = admin.GetAllBusinessUnitIds().ToHashSet();
+            if (!allowedUnits.Contains(business.Id) ||
+                (request.AdditionalBusinessUnitIds?.Any(id => !allowedUnits.Contains(id)) ?? false))
             {
                 throw new UnauthorizedAccessException(
-                    "Bar Manager can only register staff for their assigned bar.");
+                    "Manager can only register staff for their assigned outlet(s).");
             }
         }
 
@@ -112,9 +116,18 @@ public class InviteStaffCommandHandler : IRequestHandler<InviteStaffCommand, Use
 
         if (existingUser != null)
         {
-            // If already active, return the existing user persona
+            // If already active, assign this outlet as additional access (do NOT duplicate the user account!)
             if (existingUser.AccountStatus == AccountStatus.Active)
             {
+                var currentUnits = existingUser.GetAllBusinessUnitIds().ToList();
+                if (!currentUnits.Contains(business.Id))
+                {
+                    var extras = currentUnits.Where(id => id != existingUser.BusinessUnitId).ToList();
+                    extras.Add(business.Id);
+                    existingUser.SetAdditionalBusinessUnits(extras);
+                    existingUser.UpdatedAt = DateTime.UtcNow;
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                }
                 return CreatePersonaDto(existingUser);
             }
 
