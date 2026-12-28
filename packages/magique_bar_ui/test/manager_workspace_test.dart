@@ -263,6 +263,7 @@ void main() {
     expect(find.text('Cashier & accounts'), findsOneWidget);
     expect(find.text('Expenses oversight'), findsOneWidget);
     await tapText(tester, 'Details');
+    expect(find.text('Reprint bill'), findsOneWidget);
     expect(find.text('Void item'), findsOneWidget);
 
     await tapText(tester, 'Stock oversight');

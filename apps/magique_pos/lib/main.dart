@@ -110,7 +110,7 @@ class _PosStartupState extends State<_PosStartup> {
       home: Builder(
         builder: (innerCtx) => Scaffold(
           appBar: AppBar(
-            title: const Text('Magique POS Office 2.5.0', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            title: const Text('Magique POS Office 2.5.1', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             actions: [
               TextButton.icon(
                 onPressed: () => PosPreLoginSettingsDialog.show(innerCtx, state: _startupSettings ??= AppState(posMode: true)),
@@ -126,7 +126,7 @@ class _PosStartupState extends State<_PosStartup> {
               child: _failure == null
                   ? Center(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Text('Magique POS Office 2.5.0',
+                        const Text('Magique POS Office 2.5.1',
                             style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 20),
                         const CircularProgressIndicator(),

@@ -1,6 +1,8 @@
 using System.Data;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Magique.Application.Features.Bar;
+using Magique.Domain.Common;
 using Magique.Domain.Constants;
 using Magique.Domain.Entities;
 using Magique.Domain.Enums;
@@ -16,6 +18,37 @@ public partial class BarController
 
     private static bool IsGroupExecutive(EmployeeUser actor) => actor.GetAllAssignedRoles().Any(r =>
         r is UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator);
+
+    private async Task<EmployeeUser> OwnerStaff(Guid unit, CancellationToken ct)
+    {
+        var actor = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == GetCurrentUserId(), ct);
+        var isGlobal = actor.Scope == UserScope.Global;
+        if (actor.IsLocked || actor.AccountStatus != AccountStatus.Active)
+            throw new UnauthorizedAccessException("Inactive account.");
+        if (!isGlobal && (unit == Guid.Empty || !actor.GetAllBusinessUnitIds().Contains(unit)))
+            throw new UnauthorizedAccessException("Venue access denied.");
+        return actor;
+    }
+
+    private static string GenerateOwnerInitialPassword()
+    {
+        const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        char c1 = letters[RandomNumberGenerator.GetInt32(letters.Length)];
+        char c2 = letters[RandomNumberGenerator.GetInt32(letters.Length)];
+        int digits = RandomNumberGenerator.GetInt32(1000, 10000);
+        return $"Mgq@{c1}{c2}{digits}";
+    }
+
+    private static string GenerateOwnerInitialPin()
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            string candidate = RandomNumberGenerator.GetInt32(1000, 10000).ToString();
+            var (valid, _) = PasswordValidator.ValidatePin(candidate);
+            if (valid) return candidate;
+        }
+        return "2589";
+    }
 
     private async Task<(SystemSetting Row, OwnerGovernanceState State)> OwnerState(CancellationToken ct)
     {
@@ -60,13 +93,15 @@ public partial class BarController
         string? AccountStatus = null,
         string? Reason = null,
         OwnerBusinessPolicies? Policies = null,
-        OwnerDelegationSettings? Delegation = null);
+        OwnerDelegationSettings? Delegation = null,
+        string? InitialPassword = null,
+        string? InitialPin = null);
 
     [HttpPost("controls/{unit:guid}/owner/workspace")]
     [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> OwnerWorkspace(Guid unit, [FromBody] OwnerWorkspaceQuery? query, CancellationToken ct)
     {
-        var actor = await Staff(unit);
+        var actor = await OwnerStaff(unit, ct);
         if (!IsGroupExecutive(actor)) return Forbid();
         return Ok(await BuildOwnerWorkspace(query ?? new(), actor, ct));
     }
@@ -616,7 +651,7 @@ public partial class BarController
     [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> OwnerExecute(Guid unit, [FromBody] OwnerCommand input, CancellationToken ct)
     {
-        var actor = await Staff(unit);
+        var actor = await OwnerStaff(unit, ct);
         if (!IsGroupExecutive(actor)) return Forbid();
         if (input.RequestId == Guid.Empty) return BadRequest(new { error = "A request identifier is required." });
 
@@ -698,24 +733,81 @@ public partial class BarController
                     return BadRequest(new { error = "Select a valid role." });
                 if (await _db.Users.AnyAsync(u => u.Email == email || u.EmployeeCode == empCode, ct))
                     return Conflict(new { error = "A user with this email or employee code already exists." });
+
+                string rawPin;
+                if (!string.IsNullOrWhiteSpace(input.InitialPin))
+                {
+                    var trimmedPin = input.InitialPin.Trim();
+                    if (trimmedPin.Length != 4 || !trimmedPin.All(char.IsDigit))
+                        return BadRequest(new { error = "Initial PIN must be 4 digits." });
+                    rawPin = trimmedPin;
+                }
+                else
+                {
+                    rawPin = GenerateOwnerInitialPin();
+                }
+
+                string rawPassword;
+                if (!string.IsNullOrWhiteSpace(input.InitialPassword))
+                {
+                    var trimmedPwd = input.InitialPassword.Trim();
+                    if (trimmedPwd.Length < 6)
+                        return BadRequest(new { error = "Initial password must be at least 6 characters." });
+                    rawPassword = trimmedPwd;
+                }
+                else
+                {
+                    rawPassword = GenerateOwnerInitialPassword();
+                }
+
+                var (passwordHash, passwordSalt) = _passwordHasher.HashPassword(rawPassword);
+                var (pinHash, pinSalt) = _pinHasher.HashPin(rawPin);
+
+                var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var initials = parts.Length > 1
+                    ? $"{parts[0][0]}{parts[1][0]}".ToUpperInvariant()
+                    : fullName.Substring(0, Math.Min(2, fullName.Length)).ToUpperInvariant();
+
+                BusinessUnit? branch = input.BranchId.HasValue
+                    ? await _db.BusinessUnits.AsNoTracking().SingleOrDefaultAsync(b => b.Id == input.BranchId.Value, ct)
+                    : null;
+
                 var user = new EmployeeUser
                 {
                     Id = input.RequestId,
                     EmployeeCode = empCode,
                     FullName = fullName,
+                    Initials = initials,
                     Email = email,
                     Role = role,
                     BusinessUnitId = input.BranchId,
+                    BusinessUnitName = branch?.Name,
+                    OfficeLocation = branch?.OfficeLocation ?? "Group",
                     Scope = role is UserRole.ExecutiveOwner or UserRole.ManagingDirector or UserRole.SystemAdministrator
                         ? UserScope.Global : UserScope.BusinessUnit,
                     AccountStatus = AccountStatus.Active,
-                    PinResetDue = true
+                    PasswordHash = passwordHash,
+                    PasswordSalt = passwordSalt,
+                    PinHash = pinHash,
+                    PinSalt = pinSalt,
+                    MustChangePassword = true,
+                    PinResetDue = true,
+                    PendingInitialPassword = rawPassword,
+                    PendingInitialPin = rawPin,
+                    IsLocked = false,
+                    CreatedAt = now
                 };
                 _db.Users.Add(user);
                 await _db.SaveChangesAsync(ct);
                 targetType = "User"; targetName = user.FullName;
                 after = $"{user.EmployeeCode} · {user.Role} · Active";
-                result = new { success = true, user = new { user.Id, user.EmployeeCode, user.FullName, role = user.Role.ToString() } };
+                result = new
+                {
+                    success = true,
+                    user = new { user.Id, user.EmployeeCode, user.FullName, role = user.Role.ToString() },
+                    initialPassword = rawPassword,
+                    initialPin = rawPin
+                };
                 break;
             }
 

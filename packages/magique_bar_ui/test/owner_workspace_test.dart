@@ -108,19 +108,39 @@ class FakeOwnerServer {
   Future<Map<String, dynamic>> request(String action, Map<String, dynamic> body) async {
     if (action == 'owner/workspace') return workspace();
     commands.add(Map.of(body));
+    if (body['operation'] == 'CreateUser') {
+      return {
+        'success': true,
+        'user': {
+          'id': 'u-new',
+          'employeeCode': body['employeeCode'],
+          'fullName': body['fullName'],
+          'role': body['role'],
+        },
+        'initialPassword': body['initialPassword'] ?? 'Mgq@AB1234',
+        'initialPin': body['initialPin'] ?? '4829',
+      };
+    }
     return {'success': true};
   }
 }
 
 void main() {
-  Future<void> mount(WidgetTester tester, FakeOwnerServer server, {double width = 1400}) async {
+  Future<void> mount(
+    WidgetTester tester,
+    FakeOwnerServer server, {
+    double width = 1400,
+    String? businessUnitId = 'b1',
+  }) async {
     await tester.binding.setSurfaceSize(Size(width, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
           child: OwnerWorkspace(
-            snapshot: BarWorkspaceSnapshot.fromJson({'businessUnitId': 'b1'}),
+            snapshot: BarWorkspaceSnapshot.fromJson(
+              businessUnitId == null ? {} : {'businessUnitId': businessUnitId},
+            ),
             isSwahili: false,
             onRefresh: () {},
             onNotify: (_, {isError = false}) {},
@@ -213,6 +233,27 @@ void main() {
     await tapText(tester, 'Delegation');
     await tapText(tester, 'Save delegation');
     expect(server.commands.any((c) => c['operation'] == 'SaveDelegation'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('OwnerWorkspace loads cleanly with null businessUnitId and displays CreateUser initial credentials', (tester) async {
+    final server = FakeOwnerServer();
+    await mount(tester, server, businessUnitId: null);
+    expect(find.text('Overview - charts and KPIs'), findsOneWidget);
+
+    await tapText(tester, 'Business settings & access');
+    await tapText(tester, 'Users');
+    await tapText(tester, '+ New user');
+    await tester.enterText(find.widgetWithText(TextField, 'EMP-099'), 'EMP-200');
+    await tester.enterText(find.widgetWithText(TextField, 'Full name'), 'Juma Ali');
+    await tester.enterText(find.widgetWithText(TextField, 'name@magique.co.tz'), 'juma@magique.co.tz');
+    await tapText(tester, 'Save');
+
+    expect(server.commands.any((c) => c['operation'] == 'CreateUser'), isTrue);
+    expect(find.text('Initial sign-in credentials'), findsOneWidget);
+    expect(find.textContaining('Mgq@AB1234'), findsOneWidget);
+    expect(find.textContaining('4829'), findsOneWidget);
+    await tapText(tester, 'Done');
     expect(tester.takeException(), isNull);
   });
 }

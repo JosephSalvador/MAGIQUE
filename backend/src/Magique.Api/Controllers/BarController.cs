@@ -21,20 +21,35 @@ public partial class BarController : ControllerBase, IAsyncActionFilter
 
     private readonly IMagiqueDbContext _db;
     private readonly IStepUpPinVerifier _pins;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly IPinHasher _pinHasher;
 
-    public BarController(IMediator mediator, IMagiqueDbContext db, IStepUpPinVerifier pins)
+    public BarController(
+        IMediator mediator,
+        IMagiqueDbContext db,
+        IStepUpPinVerifier pins,
+        IPasswordHasher? passwordHasher = null,
+        IPinHasher? pinHasher = null)
     {
         _mediator = mediator;
         _db = db;
         _pins = pins;
+        _passwordHasher = passwordHasher ?? new Magique.Infrastructure.Security.Pbkdf2PasswordHasher();
+        _pinHasher = pinHasher ?? new Magique.Infrastructure.Security.Argon2PinHasher();
     }
 
+    [NonAction]
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var isOwnerWatcher = User.IsInRole(nameof(UserRole.ManagingDirector)) ||
             User.IsInRole(nameof(UserRole.ExecutiveOwner));
         var method = context.HttpContext.Request.Method;
-        if (isOwnerWatcher && !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method))
+        var path = context.HttpContext.Request.Path.Value ?? string.Empty;
+        var isOwnerAllowedPost = HttpMethods.IsPost(method) &&
+            (path.Contains("/owner/", StringComparison.OrdinalIgnoreCase) ||
+             path.EndsWith("/workspace", StringComparison.OrdinalIgnoreCase));
+        if (isOwnerWatcher && !isOwnerAllowedPost &&
+            !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method))
         {
             context.Result = Forbid();
             return;

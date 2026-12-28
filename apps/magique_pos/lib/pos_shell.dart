@@ -779,6 +779,7 @@ class _PosShellState extends State<PosShell> {
             child: OwnerWorkspace(
               key: ValueKey('owner:${widget.state.currentUserId}:${_snapshot.businessUnitId}'),
               snapshot: _snapshot,
+              fallbackBusinessUnitId: widget.state.selectedBusinessUnitId,
               isSwahili: sw,
               onRefresh: _loadWorkspace,
               onNotify: _notify,

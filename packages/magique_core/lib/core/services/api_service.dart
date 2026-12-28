@@ -4619,4 +4619,23 @@ class ApiService {
       return false;
     }
   }
+
+  static Future<void> cacheOwnerWorkspaceSnapshot(String branchKey, Map<String, dynamic> data) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('owner_workspace_cache_v1_$branchKey', jsonEncode(data));
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>?> readCachedOwnerWorkspaceSnapshot(String branchKey) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('owner_workspace_cache_v1_$branchKey');
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
 }

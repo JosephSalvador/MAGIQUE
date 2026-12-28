@@ -385,6 +385,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                       Align(alignment: Alignment.centerRight, child: IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close))),
                       Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: OwnerWorkspace(
                         snapshot: _snapshot,
+                        fallbackBusinessUnitId: resolvedBusinessUnitId,
                         isSwahili: sw,
                         onRefresh: _loadWorkspace,
                         onNotify: _notify,
@@ -484,7 +485,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                 ),
               ),
               if (_activeScreen == 3 &&
-                  _isManagerOrStore &&
+                  _isBarManager &&
                   resolvedBusinessUnitId != null)
                 PopupMenuButton<String>(
                   tooltip: sw ? 'Bidhaa' : 'Products',
@@ -538,7 +539,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                     ]),
                   ),
                 ),
-              if (_activeScreen == 3 && _isManagerOrStore)
+              if (_activeScreen == 3 && _isBarManager)
                 ElevatedButton.icon(
                   onPressed: () => BarReceiveStockTab.openReceivePanel(
                     context: context,
@@ -553,7 +554,7 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
                       style: const TextStyle(
                           fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
-              if (_activeScreen == 4 && _isManagerOrStore)
+              if (_activeScreen == 4 && _isBarManager)
                 ElevatedButton.icon(
                   onPressed: () => BarReceiveStockTab.openReceivePanel(
                     context: context,
@@ -643,14 +644,25 @@ class _BarInventoryScreenState extends State<BarInventoryScreen> {
               onNotify: _notify,
             )
           else if (_activeScreen == 3 || _activeScreen == 4)
-            StockManagerWorkspace(
-              snapshot: _snapshot,
-              sw: sw,
-              refresh: _loadWorkspace,
-              notify: _notify,
-              transferPinRequired: _isBarManager,
-              canApproveStock: _isBarManager,
-            )
+            _isStorekeeper
+                ? StorekeeperWorkspace(
+                    key: ValueKey('portal-storekeeper:${widget.state.currentUserId}:${_snapshot.businessUnitId}'),
+                    snapshot: _snapshot,
+                    isSwahili: sw,
+                    onRefresh: _loadWorkspace,
+                    onNotify: _notify,
+                    onLock: widget.state.lockToTerminalGrid,
+                    onSignOut: widget.state.logout,
+                    onLanguage: widget.state.toggleLanguage,
+                  )
+                : StockManagerWorkspace(
+                    snapshot: _snapshot,
+                    sw: sw,
+                    refresh: _loadWorkspace,
+                    notify: _notify,
+                    transferPinRequired: _isBarManager,
+                    canApproveStock: _isBarManager,
+                  )
           else if (_activeScreen == 5)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

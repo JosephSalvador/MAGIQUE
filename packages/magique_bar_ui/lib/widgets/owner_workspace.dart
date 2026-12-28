@@ -13,6 +13,7 @@ import 'owner_reports.dart';
 /// Roles & permissions, Business policies & Alert thresholds, and Admin Delegation.
 class OwnerWorkspace extends StatefulWidget {
   final BarWorkspaceSnapshot snapshot;
+  final String? fallbackBusinessUnitId;
   final bool isSwahili;
   final VoidCallback onRefresh;
   final void Function(String message, {bool isError}) onNotify;
@@ -26,6 +27,7 @@ class OwnerWorkspace extends StatefulWidget {
   const OwnerWorkspace({
     super.key,
     required this.snapshot,
+    this.fallbackBusinessUnitId,
     required this.isSwahili,
     required this.onRefresh,
     required this.onNotify,
@@ -81,6 +83,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
   // Data state
   bool _loading = true;
   bool _busy = false;
+  bool _isOfflineCache = false;
   String? _error;
   Map<String, dynamic> _data = {};
   Timer? _poll;
@@ -113,7 +116,13 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
   bool _admAudit = true;
 
   String t(String sw, String en) => widget.isSwahili ? sw : en;
-  String get _unit => widget.snapshot.businessUnitId ?? '';
+  String get _unit {
+    final direct = widget.snapshot.businessUnitId?.trim() ?? '';
+    if (direct.isNotEmpty) return direct;
+    final fb = widget.fallbackBusinessUnitId?.trim() ?? '';
+    if (fb.isNotEmpty) return fb;
+    return '00000000-0000-0000-0000-000000000000';
+  }
   String money(Object? v) =>
       BarBill.money(v is num ? v : num.tryParse('$v') ?? 0);
   double numVal(Object? v) =>
@@ -214,15 +223,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
 
   Future<void> _load({bool silent = false}) async {
     final gen = ++_loadGen;
-    if (_unit.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = t('Chagua eneo la biashara.', 'Select a business venue.');
-        });
-      }
-      return;
-    }
+    final branchKey = _selectedBranchId ?? 'ALL';
     if (!silent && mounted) setState(() => _loading = true);
     try {
       final res = await _call('owner/workspace', {
@@ -232,20 +233,52 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
       });
       if (!mounted || gen != _loadGen) return;
       if (res['error'] != null) {
+        final cached = widget.request == null
+            ? await ApiService.readCachedOwnerWorkspaceSnapshot(branchKey)
+            : null;
+        if (!mounted || gen != _loadGen) return;
+        if (cached != null) {
+          setState(() {
+            _data = cached;
+            _isOfflineCache = true;
+            _loading = false;
+            _error = null;
+            _syncPolicyControllers();
+          });
+          return;
+        }
         setState(() {
           _loading = false;
           _error = '${res['error']}';
         });
         return;
       }
+      if (widget.request == null) {
+        unawaited(ApiService.cacheOwnerWorkspaceSnapshot(branchKey, res));
+      }
       setState(() {
         _data = res;
+        _isOfflineCache = false;
         _loading = false;
         _error = null;
         _syncPolicyControllers();
       });
     } catch (e) {
       if (!mounted || gen != _loadGen) return;
+      final cached = widget.request == null
+          ? await ApiService.readCachedOwnerWorkspaceSnapshot(branchKey)
+          : null;
+      if (!mounted || gen != _loadGen) return;
+      if (cached != null) {
+        setState(() {
+          _data = cached;
+          _isOfflineCache = true;
+          _loading = false;
+          _error = null;
+          _syncPolicyControllers();
+        });
+        return;
+      }
       setState(() {
         _loading = false;
         _error = '$e';
@@ -319,6 +352,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
           const SizedBox(height: 12),
           _buildTopNav(),
           const SizedBox(height: 12),
+          if (_isOfflineCache) _buildOfflineCacheBanner(),
           if (_error != null) _buildErrorBanner(_error!),
           if (_loading)
             const Padding(
@@ -1211,7 +1245,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
           alignment: Alignment.centerLeft,
           child: ElevatedButton.icon(
             style: _primaryBtn(),
-            onPressed: () => _openBranchForm(),
+            onPressed: (_busy || _isOfflineCache) ? null : () => _openBranchForm(),
             icon: const Icon(Icons.add_business_outlined, size: 18),
             label: Text(t('+ Tawi jipya', '+ New branch')),
           ),
@@ -1235,7 +1269,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
                 ),
                 OutlinedButton(
                   style: _smallBtn(),
-                  onPressed: () => _openBranchForm(existing: b),
+                  onPressed: (_busy || _isOfflineCache) ? null : () => _openBranchForm(existing: b),
                   child: Text(t('Angalia / Hariri', 'View / Edit')),
                 ),
               ],
@@ -1307,7 +1341,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
           alignment: Alignment.centerLeft,
           child: ElevatedButton.icon(
             style: _primaryBtn(),
-            onPressed: () => _openUserForm(),
+            onPressed: (_busy || _isOfflineCache) ? null : () => _openUserForm(),
             icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
             label: Text(t('+ Mtumiaji mpya', '+ New user')),
           ),
@@ -1332,11 +1366,11 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
                 Wrap(
                   spacing: 6,
                   children: [
-                    OutlinedButton(style: _smallBtn(), onPressed: () => _openUserForm(existing: u), child: Text(t('Hariri', 'Edit'))),
+                    OutlinedButton(style: _smallBtn(), onPressed: (_busy || _isOfflineCache) ? null : () => _openUserForm(existing: u), child: Text(t('Hariri', 'Edit'))),
                     if (u['accountStatus'] == 'Active')
                       OutlinedButton(
                         style: _smallBtn(),
-                        onPressed: () => _openDisableUserDialog(u),
+                        onPressed: (_busy || _isOfflineCache) ? null : () => _openDisableUserDialog(u),
                         child: Text(t('Zima', 'Disable')),
                       ),
                   ],
@@ -1353,6 +1387,8 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
     final nameCtrl = TextEditingController(text: '${existing?['fullName'] ?? ''}');
     final codeCtrl = TextEditingController(text: '${existing?['employeeCode'] ?? ''}');
     final emailCtrl = TextEditingController(text: '${existing?['email'] ?? ''}');
+    final pwdCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
     String role = '${existing?['role'] ?? 'WaiterFloorStaff'}';
     String? branchId = existing?['businessUnitId']?.toString() ?? (_allBranches.isNotEmpty ? '${_allBranches.first['id']}' : null);
 
@@ -1370,6 +1406,10 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
                 TextField(controller: nameCtrl, decoration: _inputDeco(hint: t('Jina kamili', 'Full name'))),
                 const SizedBox(height: 8),
                 TextField(controller: emailCtrl, decoration: _inputDeco(hint: 'name@magique.co.tz')),
+                const SizedBox(height: 8),
+                TextField(controller: pwdCtrl, obscureText: true, decoration: _inputDeco(hint: t('Nenosiri la awali (hiari)', 'Initial password (optional)'))),
+                const SizedBox(height: 8),
+                TextField(controller: pinCtrl, obscureText: true, keyboardType: TextInputType.number, maxLength: 4, decoration: _inputDeco(hint: t('PIN ya tarakimu 4 (hiari)', 'Initial 4-digit PIN (optional)'))),
                 const SizedBox(height: 8),
               ],
               DropdownButtonFormField<String>(
@@ -1403,21 +1443,62 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
       ),
     );
     if (ok == true) {
-      await _exec(
+      final empCode = codeCtrl.text.trim();
+      final initPwd = pwdCtrl.text.trim();
+      final initPin = pinCtrl.text.trim();
+      final res = await _exec(
         {
           'operation': isEdit ? 'UpdateUserAccess' : 'CreateUser',
-          if (isEdit) 'userId': existing['id'] else 'employeeCode': codeCtrl.text.trim(),
+          if (isEdit) 'userId': existing['id'] else 'employeeCode': empCode,
           if (!isEdit) 'fullName': nameCtrl.text.trim(),
           if (!isEdit) 'email': emailCtrl.text.trim(),
+          if (!isEdit && initPwd.isNotEmpty) 'initialPassword': initPwd,
+          if (!isEdit && initPin.isNotEmpty) 'initialPin': initPin,
           'role': role,
           if (branchId != null) 'branchId': branchId,
         },
         okMessage: t('Ufikiaji wa mtumiaji umehifadhiwa.', 'User access saved.'),
       );
+      if (!isEdit && mounted && res != null && (res['initialPassword'] != null || res['initialPin'] != null)) {
+        final createdUser = mapOf(res['user']);
+        final shownCode = '${createdUser['employeeCode'] ?? empCode}';
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(t('Taarifa za kuingia za awali', 'Initial sign-in credentials')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${t('Msimbo wa mfanyakazi', 'Employee code')}: $shownCode', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                if (res['initialPassword'] != null)
+                  SelectableText('${t('Nenosiri la awali', 'Initial password')}: ${res['initialPassword']}'),
+                const SizedBox(height: 4),
+                if (res['initialPin'] != null)
+                  SelectableText('${t('PIN ya awali', 'Initial 4-digit PIN')}: ${res['initialPin']}'),
+                const SizedBox(height: 10),
+                Text(
+                  t(
+                    'Mtumiaji atalazimika kubadilisha nenosiri na PIN atakapoingia mara ya kwanza.',
+                    'The user must change both password and PIN on their first sign-in.',
+                  ),
+                  style: const TextStyle(fontSize: 12, color: _muted),
+                ),
+              ],
+            ),
+            actions: [
+              ElevatedButton(style: _primaryBtn(), onPressed: () => Navigator.pop(ctx), child: Text(t('Sawa', 'Done'))),
+            ],
+          ),
+        );
+      }
     }
     nameCtrl.dispose();
     codeCtrl.dispose();
     emailCtrl.dispose();
+    pwdCtrl.dispose();
+    pinCtrl.dispose();
   }
 
   Future<void> _openDisableUserDialog(Map<String, dynamic> u) async {
@@ -1498,7 +1579,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
           alignment: Alignment.centerLeft,
           child: ElevatedButton(
             style: _primaryBtn(),
-            onPressed: _busy
+            onPressed: (_busy || _isOfflineCache)
                 ? null
                 : () => _exec({
                       'operation': 'SavePolicies',
@@ -1538,7 +1619,7 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
           alignment: Alignment.centerLeft,
           child: ElevatedButton(
             style: _primaryBtn(),
-            onPressed: _busy
+            onPressed: (_busy || _isOfflineCache)
                 ? null
                 : () => _exec({
                       'operation': 'SaveDelegation',
@@ -1768,6 +1849,23 @@ class _OwnerWorkspaceState extends State<OwnerWorkspace> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: _plumSoft, borderRadius: BorderRadius.circular(10), border: Border.all(color: _plum.withOpacity(0.25))),
         child: Text(text, style: const TextStyle(fontSize: 12.5, color: _ink, fontWeight: FontWeight.w600)),
+      );
+
+  Widget _buildOfflineCacheBanner() => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: _amberSoft, borderRadius: BorderRadius.circular(10), border: Border.all(color: _amber.withOpacity(0.35))),
+        child: Row(children: [
+          const Icon(Icons.cloud_off_rounded, color: _amber, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              t('Data iliyohifadhiwa (Nje ya mtandao) · Kusoma pekee', 'Offline cached snapshot · Read-only until reconnected'),
+              style: const TextStyle(color: _amber, fontWeight: FontWeight.w700, fontSize: 12.5),
+            ),
+          ),
+          TextButton(onPressed: _load, child: Text(t('Jaribu tena', 'Retry'))),
+        ]),
       );
 
   Widget _buildErrorBanner(String msg) => Container(

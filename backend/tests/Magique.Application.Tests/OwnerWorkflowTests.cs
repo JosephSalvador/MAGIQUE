@@ -9,6 +9,11 @@ using Magique.Infrastructure.Persistence;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
@@ -183,5 +188,97 @@ public sealed class OwnerWorkflowTests
         Assert.Equal(5000m, govState.Policies.ShortageAlertTzs);
         Assert.True(govState.Delegation.AdminCanManageBranches);
         Assert.Equal("Interim admin", govState.Delegation.Notes);
+    }
+
+    [Fact]
+    public async Task OwnerWorkspace_GlobalOwnerAcceptsGuidEmptyAnchor()
+    {
+        await using var f = new Fixture();
+        await f.Initialize();
+
+        var ws = Json(await f.Controller(f.Owner).OwnerWorkspace(Guid.Empty, new BarController.OwnerWorkspaceQuery(), default));
+        Assert.Equal(2, ws.GetProperty("branches").GetArrayLength());
+        Assert.Equal(55000m, ws.GetProperty("overview").GetProperty("totalSales").GetDecimal());
+    }
+
+    [Fact]
+    public async Task OwnerGovernance_CreateUser_HashesPasswordAndPin_AndKeepsRawSecretsOutOfAudit()
+    {
+        await using var f = new Fixture();
+        await f.Initialize();
+
+        var uId = Guid.NewGuid();
+        var created = Json(await f.Controller(f.Owner).OwnerExecute(Guid.Empty, new BarController.OwnerCommand(
+            uId, "CreateUser", EmployeeCode: "EMP-101", FullName: "Khadija Said", Email: "khadija@owner.test",
+            Role: "BarCashier", BranchId: f.Branch1.Id), default));
+
+        var initialPassword = created.GetProperty("initialPassword").GetString();
+        var initialPin = created.GetProperty("initialPin").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(initialPassword));
+        Assert.True(initialPin is { Length: 4 } && initialPin.All(char.IsDigit));
+
+        var dbUser = (await f.Db.Users.FindAsync(uId))!;
+        Assert.False(string.IsNullOrWhiteSpace(dbUser.PasswordHash));
+        Assert.False(string.IsNullOrWhiteSpace(dbUser.PasswordSalt));
+        Assert.False(string.IsNullOrWhiteSpace(dbUser.PinHash));
+        Assert.False(string.IsNullOrWhiteSpace(dbUser.PinSalt));
+        Assert.True(dbUser.MustChangePassword);
+        Assert.True(dbUser.PinResetDue);
+
+        var govState = JsonSerializer.Deserialize<OwnerGovernanceState>(
+            f.Db.SystemSettings.Single(s => s.Key == "owner.governance.v1").Value)!;
+        var entry = Assert.Single(govState.Audit);
+        Assert.DoesNotContain(initialPassword!, entry.AfterSummary);
+        Assert.DoesNotContain(initialPin!, entry.AfterSummary);
+        Assert.DoesNotContain(initialPassword!, entry.Reason);
+        Assert.DoesNotContain(initialPin!, entry.Reason);
+    }
+
+    [Fact]
+    public async Task BarController_ActionFilter_AllowsOwnerOnOwnerRoutes_ForbidsCashierCommand()
+    {
+        await using var f = new Fixture();
+        await f.Initialize();
+
+        async Task<ActionExecutingContext> RunFilter(string path)
+        {
+            var ctrl = f.Controller(f.Owner);
+            ctrl.ControllerContext.HttpContext.Request.Method = HttpMethods.Post;
+            ctrl.ControllerContext.HttpContext.Request.Path = path;
+            var actionCtx = new ActionContext(
+                ctrl.ControllerContext.HttpContext,
+                new RouteData(),
+                new ActionDescriptor());
+            var executing = new ActionExecutingContext(actionCtx, [], new Dictionary<string, object?>(), ctrl);
+            await ctrl.OnActionExecutionAsync(executing, () => Task.FromResult(
+                new ActionExecutedContext(actionCtx, [], ctrl)));
+            return executing;
+        }
+
+        var wsCtx = await RunFilter($"/api/v1/bar/controls/{f.Branch1.Id}/owner/workspace");
+        Assert.Null(wsCtx.Result);
+
+        var cmdCtx = await RunFilter($"/api/v1/bar/controls/{f.Branch1.Id}/owner/command");
+        Assert.Null(cmdCtx.Result);
+
+        var cashierCtx = await RunFilter($"/api/v1/bar/controls/{f.Branch1.Id}/cashier/command");
+        Assert.IsType<ForbidResult>(cashierCtx.Result);
+    }
+
+    [Fact]
+    public void AllApiControllers_BuildMvcActionDescriptors_WithoutBindingErrors()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddControllers().AddApplicationPart(typeof(BarController).Assembly);
+        using var provider = services.BuildServiceProvider();
+
+        var descriptorProvider = provider.GetRequiredService<IActionDescriptorCollectionProvider>();
+        var items = descriptorProvider.ActionDescriptors.Items;
+
+        Assert.NotEmpty(items);
+        Assert.DoesNotContain(items, d =>
+            d.DisplayName != null &&
+            d.DisplayName.Contains("OnActionExecutionAsync", StringComparison.Ordinal));
     }
 }

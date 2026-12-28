@@ -1364,6 +1364,18 @@ class _ManagerWorkspaceState extends State<ManagerWorkspace> {
                 ),
               ),
             ),
+          if (b['status'] != 'Voided') ...[
+            const Divider(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                style: _smallBtn(),
+                icon: const Icon(Icons.print_outlined, size: 16),
+                onPressed: () => _reprintBill(b),
+                label: Text(t('Chapisha tena bili', 'Reprint bill')),
+              ),
+            ),
+          ],
           if (!_isReadOnly && b['status'] != 'Voided') ...[
             const Divider(height: 18),
             Text(t('Hatua za Meneja (zinahitaji PIN)', 'Manager actions (PIN required)'),
@@ -1399,6 +1411,39 @@ class _ManagerWorkspaceState extends State<ManagerWorkspace> {
         ],
       ),
     );
+  }
+
+  Future<void> _reprintBill(Map<String, dynamic> b) async {
+    final activeItems = rows(b['items']).where((i) => i['isVoided'] != true).toList();
+    final payload = <String, dynamic>{
+      'number': '${b['number'] ?? ''}',
+      'table': '${b['table'] ?? ''}',
+      'waiter': '${b['waiterName'] ?? ''}',
+      'venue': '${_data['venueName'] ?? 'MAGIQUE'}',
+      'time': '${b['createdAt'] ?? ''}',
+      'total': numVal(b['total'] ?? b['netTotal']),
+      'discount': numVal(b['discount']),
+      'paid': b['paymentStatus'] == 'Paid',
+      'paidAmount': numVal(b['paid']),
+      'balance': numVal(b['remaining']),
+      'receipt': b['paymentStatus'] == 'Paid',
+      'isReprint': true,
+      'items': [
+        for (final i in activeItems)
+          {
+            'qty': intVal(i['quantity']),
+            'name': '${i['itemName'] ?? ''}',
+            'amount': numVal(i['lineTotalTzs']),
+            'price': numVal(i['unitPriceTzs']),
+          },
+      ],
+    };
+    try {
+      await BarBill.printCustomerBill(payload, copy: 1);
+      if (mounted) widget.onNotify(t('Bili imetumwa kwenye printa.', 'Bill sent to printer.'));
+    } catch (e) {
+      if (mounted) widget.onNotify('$e', isError: true);
+    }
   }
 
   Future<void> _openBillActionDialog(Map<String, dynamic> b, String actionType) async {
