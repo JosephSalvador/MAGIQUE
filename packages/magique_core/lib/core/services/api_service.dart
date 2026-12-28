@@ -143,6 +143,10 @@ class ApiService {
   // Configurable Backend API Base URL
   // Override at build time: flutter build web --dart-define=API_URL=https://magique-api.joberthix.xyz
   // Local dev default: http://localhost:5206 (Android Emulator: http://10.0.2.2:5206)
+  static const bool isOfficeLanBuild = String.fromEnvironment('OFFICE_SERVER_URL') != '';
+  static bool? debugOfficeLanModeOverride;
+  static bool get isOfficeLanMode => debugOfficeLanModeOverride ?? isOfficeLanBuild;
+
   static const String defaultBaseUrl = String.fromEnvironment(
     'API_URL',
     defaultValue: 'http://localhost:5206',
@@ -2730,18 +2734,25 @@ class ApiService {
     String? barGuestProfileId,
   }) async {
     final allocationUnit = businessUnitId ?? BarOfflineTill.instance.localUnit ?? '';
-    final cached = await BarOfflineTill.instance.cachedWorkspace(allocationUnit);
-    final emergencyUntil = DateTime.tryParse(cached?['stockOverrideUntilUtc']?.toString() ?? '');
-    final onlineEmergency = !BarOfflineTill.instance.localMode &&
-        (emergencyUntil?.isAfter(DateTime.now().toUtc()) ?? false);
-    if (BarOfflineTill.instance.localMode || (!onlineEmergency && await BarOfflineTill.instance.hasStockAllocation(allocationUnit))) {
+    final till = BarOfflineTill.instance;
+    final hasOfflineGrant = await till.hasValidOfflineSession(allocationUnit);
+    final useLocalOrder = till.localMode
+        ? !(hasActiveSession && (isOfficeLanMode || !hasOfflineGrant))
+        : (!isOfficeLanMode &&
+            await () async {
+              final cached = await till.cachedWorkspace(allocationUnit);
+              final emergencyUntil = DateTime.tryParse(cached?['stockOverrideUntilUtc']?.toString() ?? '');
+              final onlineEmergency = emergencyUntil?.isAfter(DateTime.now().toUtc()) ?? false;
+              return !onlineEmergency && hasOfflineGrant && await till.hasStockAllocation(allocationUnit);
+            }());
+    if (useLocalOrder) {
       try {
-        final data = await BarOfflineTill.instance.localOrder(
-          unit: businessUnitId ?? BarOfflineTill.instance.localUnit ?? '',
+        final data = await till.localOrder(
+          unit: allocationUnit,
           tableId: venueTableId, label: tableOrTabLabel, mode: paymentModeOverride,
           items: items, activeOrderId: activeOrderId);
-        BarOfflineTill.instance.localMode = true;
-        unawaited(BarOfflineTill.instance.sync().catchError((Object _) => 0));
+        till.localMode = true;
+        unawaited(till.sync().catchError((Object _) => 0));
         return {'success': true, 'data': data};
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }
@@ -2760,11 +2771,17 @@ class ApiService {
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 201 || response.statusCode == 200) {
+        till.localMode = false;
         return {'success': true, 'data': jsonDecode(response.body)};
       }
       return {'success': false, 'error': _extractError(response, 'Failed to submit order')};
     } catch (_) {
-      return {'success': false, 'error': 'Network error submitting order.'};
+      return {
+        'success': false,
+        'error': isOfficeLanMode
+            ? 'Server ya ofisi haifikiki kwa sasa. Hakikisha mtandao wa LAN na server vinafanya kazi kisha jaribu tena.'
+            : 'Network error submitting order.',
+      };
     }
   }
 
@@ -2809,10 +2826,13 @@ class ApiService {
     required String paymentMethod,
     String? referenceCode,
   }) async {
-    if (BarOfflineTill.instance.localMode) {
+    final till = BarOfflineTill.instance;
+    final useLocalPayment = till.localMode &&
+        !(hasActiveSession && (isOfficeLanMode || !(await till.hasValidOfflineSession(till.localUnit ?? ''))));
+    if (useLocalPayment) {
       try {
-        final data = await BarOfflineTill.instance.localPayment(
-          BarOfflineTill.instance.localUnit ?? '', orderId, pin, amountTzs, paymentMethod);
+        final data = await till.localPayment(
+          till.localUnit ?? '', orderId, pin, amountTzs, paymentMethod);
         return {'success': true, 'data': data};
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }
@@ -2829,6 +2849,7 @@ class ApiService {
             }),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200) {
+        till.localMode = false;
         return {'success': true, 'data': jsonDecode(response.body)};
       }
       return {'success': false, 'error': _extractError(response, 'Payment confirmation failed')};
@@ -2894,9 +2915,12 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> issueBarStationTicket({required String pin, required String ticketId}) async {
-    if (BarOfflineTill.instance.localMode) {
+    final till = BarOfflineTill.instance;
+    final useLocalIssue = till.localMode &&
+        !(hasActiveSession && (isOfficeLanMode || !(await till.hasValidOfflineSession(till.localUnit ?? ''))));
+    if (useLocalIssue) {
       try {
-        await BarOfflineTill.instance.localIssue(BarOfflineTill.instance.localUnit ?? '', ticketId, pin);
+        await till.localIssue(till.localUnit ?? '', ticketId, pin);
         return {'success': true};
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }
@@ -2907,6 +2931,7 @@ class ApiService {
             body: jsonEncode({'pin': pin}),
           ).timeout(const Duration(seconds: 8)));
       if (response.statusCode == 200) {
+        till.localMode = false;
         return {'success': true, 'data': jsonDecode(response.body)};
       }
       return {'success': false, 'error': _extractError(response, 'Cannot issue ticket')};

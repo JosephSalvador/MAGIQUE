@@ -55,6 +55,10 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
       await ApiService.savePosServerAddress(widget.officeServer);
       _stage = 'Inasoma taarifa zilizohifadhiwa...';
       await LocalFirstStorageService.initialize();
+      BarOfflineTill.instance.localMode = false;
+      try {
+        await BarOfflineTill.instance.clearStaleStockAllocations();
+      } catch (_) {}
       _stage = 'Inaandaa taarifa za offline';
       await OfflineSyncQueue().initializeAutoSync();
       if (!mounted) return;
@@ -97,7 +101,7 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
                 child: _failure == null
                     ? Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('Magique POS Office 2.4.0', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                          const Text('Magique POS Office 2.4.1', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 24),
                           const CircularProgressIndicator(),
                           const SizedBox(height: 24),
@@ -165,7 +169,9 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
       if ((await BarOfflineTill.instance.entries()).any((e) => !e.acknowledged)) {
         await BarOfflineTill.instance.sync();
       }
-      await BarOfflineTill.instance.refreshPrepared();
+      if (!ApiService.isOfficeLanMode) {
+        await BarOfflineTill.instance.refreshPrepared();
+      }
       final till = BarOfflineTill.instance;
       if (_rosterRevision != till.rosterRevision) {
         for (final roster in till.preparedRosters.values) {

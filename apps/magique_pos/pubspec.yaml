@@ -1,7 +1,7 @@
 name: magique_pos
 description: "Magique Bar & POS Companion App — Fast floor ordering, front bar stock, shift handover, and receipts."
 publish_to: none
-version: 2.4.0+1
+version: 2.4.1+1
 
 resolution: workspace
 

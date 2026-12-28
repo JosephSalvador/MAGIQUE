@@ -275,7 +275,9 @@ class _PosShellState extends State<PosShell> {
   void _onRealtimeConnectionChanged(bool connected) {
     if (!mounted || !connected) return;
     unawaited(_loadWorkspace(silent: true));
-    unawaited(BarOfflineTill.instance.refreshPrepared());
+    if (!ApiService.isOfficeLanMode) {
+      unawaited(BarOfflineTill.instance.refreshPrepared());
+    }
     unawaited(_refreshServerSyncStatus());
   }
 
@@ -333,12 +335,16 @@ class _PosShellState extends State<PosShell> {
         widget.state.lockToTerminalGrid();
         return;
       }
-      unawaited(BarOfflineTill.instance.refreshPrepared());
+      if (!ApiService.isOfficeLanMode) {
+        unawaited(BarOfflineTill.instance.refreshPrepared());
+      }
       return;
     }
     if (item.type == 'SYNC_DATA_UPDATED') {
       unawaited(_loadWorkspace(silent: true));
-      unawaited(BarOfflineTill.instance.refreshPrepared());
+      if (!ApiService.isOfficeLanMode) {
+        unawaited(BarOfflineTill.instance.refreshPrepared());
+      }
       unawaited(_refreshServerSyncStatus());
       return;
     }
@@ -401,15 +407,18 @@ class _PosShellState extends State<PosShell> {
     }
     try {
       if (till.localMode) {
-        try {
-          await till.syncAutomatically();
-          if ((await till.entries()).any((e) => !e.acknowledged)) {
+        final hasPendingEntries = (await till.entries()).any((e) => !e.acknowledged);
+        if (hasPendingEntries) {
+          try {
+            await till.syncAutomatically();
+            if ((await till.entries()).any((e) => !e.acknowledged)) {
+              await useCache();
+              return;
+            }
+          } catch (_) {
             await useCache();
             return;
           }
-        } catch (_) {
-          await useCache();
-          return;
         }
       }
       if (!widget.state.posTerminalProvisioned && unit != null) {

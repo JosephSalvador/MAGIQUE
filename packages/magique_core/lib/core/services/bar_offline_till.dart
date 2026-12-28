@@ -138,6 +138,34 @@ class BarOfflineTill {
     return null;
   }
 
+  Future<bool> hasValidOfflineSession(String unit) async {
+    if (kIsWeb || unit.isEmpty) return false;
+    final user = currentUser;
+    if (user == null || user.isEmpty) return false;
+    try {
+      for (final context in (await contexts()).where((c) => c['unit'] == unit)) {
+        final station = context['station'] as String;
+        final raw = await storage.read(key: 'bar_staff_${unit}_${station}_$user');
+        if (raw == null || raw.isEmpty) continue;
+        final profile = jsonDecode(raw);
+        if (profile is! Map) continue;
+        final expires = DateTime.tryParse(profile['expiresUtc']?.toString() ?? '')?.toUtc();
+        if (expires != null && DateTime.now().toUtc().isBefore(expires)) return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  Future<void> clearStaleStockAllocations() async {
+    if (kIsWeb) return;
+    final all = await storage.readAll();
+    for (final key in all.keys.where((k) => k.startsWith('bar_stock_allocation_')).toList()) {
+      await storage.delete(key: key);
+    }
+  }
+
   Future<Map<String, dynamic>> _sessionProfile(String unit, {String? pin, String? stationId}) async {
     final user = currentUser;
     if (user == null) throw StateError('Sign in to this terminal first.');
@@ -369,8 +397,17 @@ class BarOfflineTill {
   }
 
   final Map<String, String> _catalogHashes = {};
-  Future<bool> hasStockAllocation(String unit) async => !kIsWeb &&
-      await storage.read(key: 'bar_stock_allocation_$unit') != null;
+  Future<bool> hasStockAllocation(String unit) async {
+    if (kIsWeb || unit.isEmpty) return false;
+    final raw = await storage.read(key: 'bar_stock_allocation_$unit');
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map && decoded['allocations'] is List && (decoded['allocations'] as List).isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<void> allocateStock(String unit, String pin, List<Map<String, dynamic>> items, {bool release = false}) async {
     final device = await deviceId();
@@ -395,7 +432,12 @@ class BarOfflineTill {
         }
         throw StateError(response['error']?.toString() ?? 'Allocation was not confirmed. Retry while online.');
       }
-      await storage.write(key: 'bar_stock_allocation_$unit', value: jsonEncode(response));
+      final allocations = response['allocations'] as List;
+      if (release || allocations.isEmpty) {
+        await storage.delete(key: 'bar_stock_allocation_$unit');
+      } else {
+        await storage.write(key: 'bar_stock_allocation_$unit', value: jsonEncode(response));
+      }
       await storage.delete(key: key);
     });
   }
@@ -510,6 +552,7 @@ class BarOfflineTill {
           }
         }
         await storage.delete(key: key);
+        await storage.delete(key: 'bar_stock_allocation_$unit');
         if (localMode) rejectedOnlineUser = currentUser;
         continue;
       }
