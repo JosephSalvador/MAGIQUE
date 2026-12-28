@@ -12,13 +12,20 @@ Map<String, dynamic> _decodeWorkspace(String body) => jsonDecode(body) as Map<St
 class ApiService {
   static final _workspaceCache = <String, Map<String, dynamic>>{};
   static final _workspaceRequests = <String, Future<Map<String, dynamic>?>>{};
+  static http.Client? _sharedClient;
+  static http.Client get _client => _sharedClient ??= http.Client();
+  static void resetHttpClient() {
+    _sharedClient?.close();
+    _sharedClient = null;
+  }
+
   static final _workspaceFailures = <String, String>{};
   static Future<bool>? _healthProbe;
   static Future<bool> apiReachable() {
     if (_healthProbe != null) return _healthProbe!;
     final probe = () async {
       try {
-        final response = await http.get(Uri.parse('$baseUrl/health')).timeout(const Duration(seconds: 3));
+        final response = await _client.get(Uri.parse('$baseUrl/health')).timeout(const Duration(seconds: 3));
         return response.statusCode >= 200 && response.statusCode < 500;
       } catch (_) { return false; }
     }();
@@ -193,7 +200,13 @@ class ApiService {
     } else {
       await prefs.setString('pos_lan_server_address', clean);
     }
-    baseUrl = clean.isEmpty ? defaultBaseUrl : clean;
+    final nextBaseUrl = clean.isEmpty ? defaultBaseUrl : clean;
+    if (nextBaseUrl != baseUrl) {
+      baseUrl = nextBaseUrl;
+      resetHttpClient();
+    } else {
+      baseUrl = nextBaseUrl;
+    }
   }
 
   // Google OAuth 2.0 Web Client ID
@@ -500,7 +513,7 @@ class ApiService {
       if (terminalDeviceToken != null && terminalDeviceToken.trim().isNotEmpty) {
         payload['terminalDeviceToken'] = terminalDeviceToken.trim();
       }
-      final response = await http.post(
+      final response = await _client.post(
           Uri.parse('$baseUrl/api/v1/auth/terminal-pin-login'),
           headers: _headers(requiresAuth: false),
           body: jsonEncode(payload),
@@ -533,6 +546,71 @@ class ApiService {
       };
     } catch (_) {
       return {'success': false, 'error': 'Terminal PIN login could not be completed.'};
+    }
+  }
+
+  /// 1-Step Quick PIN login (no need to tap name first when PIN is unique at the venue).
+  static Future<Map<String, dynamic>> terminalQuickPinLogin({
+    required String pin,
+    String? terminalCode,
+    String? selectedRole,
+    String? terminalBusinessUnitId,
+    String? terminalDeviceToken,
+    bool applySession = true,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'pin': pin.trim(),
+        'terminalCode': terminalCode ?? 'POS-BAR-SHARED',
+      };
+      if (selectedRole != null && selectedRole.trim().isNotEmpty) {
+        payload['selectedRole'] = selectedRole.trim();
+      }
+      if (terminalBusinessUnitId != null && terminalBusinessUnitId.trim().isNotEmpty) {
+        payload['terminalBusinessUnitId'] = terminalBusinessUnitId.trim();
+      }
+      if (terminalDeviceToken != null && terminalDeviceToken.trim().isNotEmpty) {
+        payload['terminalDeviceToken'] = terminalDeviceToken.trim();
+      }
+      final response = await _client.post(
+          Uri.parse('$baseUrl/api/v1/auth/terminal-quick-pin-login'),
+          headers: _headers(requiresAuth: false),
+          body: jsonEncode(payload),
+        ).timeout(const Duration(seconds: 15));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final token = (data['token'] ?? data['accessToken'])?.toString();
+        final refresh = data['refreshToken']?.toString();
+        final user = data['user'] as Map<String, dynamic>?;
+        final userId = user?['id']?.toString();
+        if (applySession && token != null && token.isNotEmpty) {
+          setSessionTokens(accessToken: token, refreshToken: refresh, userId: userId);
+        }
+        return {'success': true, 'data': data};
+      }
+      if (response.statusCode == 409) {
+        return {
+          'success': false,
+          'ambiguous': true,
+          'error': _extractError(response, 'PIN inafanana na ya mfanyakazi mwingine. Gusa jina lako kushoto kwanza.'),
+        };
+      }
+      return {'success': false, 'error': _extractError(response, 'PIN haijatambulika. Gusa jina lako kushoto au jaribu tena.')};
+    } on TimeoutException {
+      return {
+        'success': false,
+        'offlineEligible': true,
+        'error': 'Login server is taking longer to respond. Offline access may be available.',
+      };
+    } on http.ClientException {
+      return {
+        'success': false,
+        'offlineEligible': true,
+        'error': 'Server ya ofisi haifikiki kwa sasa. Angalia mtandao wa LAN.',
+      };
+    } catch (_) {
+      return {'success': false, 'error': 'Quick PIN login could not be completed.'};
     }
   }
 
@@ -2426,7 +2504,7 @@ class ApiService {
   static Future<Map<String, dynamic>?> _fetchBarWorkspace(String? businessUnitId, String key) async {
     try {
       final query = businessUnitId != null ? '?businessUnitId=$businessUnitId' : '';
-      final response = await _authenticatedRequest(() => http
+      final response = await _authenticatedRequest(() => _client
           .get(Uri.parse('$baseUrl/api/v1/bar/workspace$query'), headers: _headers()));
       if (response.statusCode == 200) {
         _workspaceFailures.remove(key);
@@ -2436,7 +2514,6 @@ class ApiService {
         final user = _currentUserId;
         if (user != null && key == _workspaceKey(businessUnitId)) {
           _workspaceCache[key] = data;
-          unawaited(LocalFirstStorageService.saveList(_workspaceDiskKey(user, businessUnitId), [data]));
         }
         return data;
       }
@@ -2757,7 +2834,7 @@ class ApiService {
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }
     try {
-      final response = await _authenticatedRequest(() => http.post(
+      final response = await _authenticatedRequest(() => _client.post(
             Uri.parse('$baseUrl/api/v1/bar/orders'),
             headers: _headers(),
             body: jsonEncode({
@@ -2837,7 +2914,7 @@ class ApiService {
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }
     try {
-      final response = await _authenticatedRequest(() => http.post(
+      final response = await _authenticatedRequest(() => _client.post(
             Uri.parse('$baseUrl/api/v1/bar/orders/$orderId/payments'),
             headers: _headers(),
             body: jsonEncode({
@@ -2925,7 +3002,7 @@ class ApiService {
       } catch (e) { return {'success': false, 'error': e.toString()}; }
     }
     try {
-      final response = await _authenticatedRequest(() => http.post(
+      final response = await _authenticatedRequest(() => _client.post(
             Uri.parse('$baseUrl/api/v1/bar/tickets/$ticketId/issue'),
             headers: _headers(),
             body: jsonEncode({'pin': pin}),

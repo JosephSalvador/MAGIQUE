@@ -156,6 +156,15 @@ public record TerminalPinLoginRequest(
     string? TerminalDeviceToken = null
 );
 
+public record TerminalQuickPinLoginRequest(
+    string Pin,
+    string? TerminalCode = null,
+    string? ClientIp = null,
+    string? SelectedRole = null,
+    Guid? TerminalBusinessUnitId = null,
+    string? TerminalDeviceToken = null
+);
+
 public record SetInitialPinRequest(
     string Pin
 );

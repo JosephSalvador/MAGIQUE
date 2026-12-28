@@ -273,14 +273,23 @@ public class TerminalPinLoginCommandHandler : IRequestHandler<TerminalPinLoginCo
             activeRole = requestedRole;
         }
 
-        // 5. Successful Verification
-        user.RecordSuccessfulPinVerification();
-        user.LastLoginAt = DateTime.UtcNow;
-        if (!string.IsNullOrEmpty(request.ClientIp))
+        // 5. Successful Verification (skip redundant user write within 60s when clean)
+        var nowUtc = DateTime.UtcNow;
+        var ipChanged = !string.IsNullOrEmpty(request.ClientIp) && user.LastKnownIp != request.ClientIp;
+        var needsUserSave = user.FailedPinAttempts > 0
+            || !user.LastLoginAt.HasValue
+            || (nowUtc - user.LastLoginAt.Value) >= TimeSpan.FromSeconds(60)
+            || ipChanged;
+        if (needsUserSave)
         {
-            user.LastKnownIp = request.ClientIp;
+            user.RecordSuccessfulPinVerification();
+            user.LastLoginAt = nowUtc;
+            if (!string.IsNullOrEmpty(request.ClientIp))
+            {
+                user.LastKnownIp = request.ClientIp;
+            }
+            await _dbContext.SaveChangesAsync(cancellationToken);
         }
-        await _dbContext.SaveChangesAsync(cancellationToken);
 
         // 6. Generate Session Token & fresh permission set scoped strictly to latest activeRole
         var authorizedModules = RolePermissionMatrix.GetAuthorizedModules(activeRole, user.AccountStatus);

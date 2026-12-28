@@ -139,6 +139,10 @@ class AppState extends ChangeNotifier {
   bool get requiresPasswordChange => _requiresPasswordChange;
 
   // --- Shared Bar POS Terminal Config (Never-Blank Idle Timeout & Provisioning) ---
+  bool isPosMode = false;
+  DateTime? _lastPosStaffSyncAt;
+  bool _isSyncingPosStaff = false;
+
   bool _posTerminalProvisioned = false;
   bool get posTerminalProvisioned => _posTerminalProvisioned;
 
@@ -938,8 +942,57 @@ class AppState extends ChangeNotifier {
 
     // Hydrate live PostgreSQL records + open Phase 2 SSE live notification stream
     if (mappedStatus == AccountStatus.active && ApiService.hasActiveSession) {
-      unawaited(syncAllLiveDataFromApi());
+      if (isPosMode) {
+        unawaited(_syncPosStaffIfStale());
+      } else {
+        unawaited(syncAllLiveDataFromApi());
+      }
       startRealtimeNotificationStream();
+    }
+  }
+
+  Future<void> _syncPosStaffIfStale() async {
+    if (!ApiService.hasActiveSession || _isSyncingPosStaff) return;
+    final stale = _lastPosStaffSyncAt == null ||
+        DateTime.now().difference(_lastPosStaffSyncAt!) >= const Duration(minutes: 10);
+    if (!stale && employees.isNotEmpty) return;
+    _isSyncingPosStaff = true;
+    try {
+      final liveUsers = await ApiService.fetchUsers();
+      if (liveUsers != null) {
+        _applyLiveUsers(liveUsers);
+        unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyEmployees, liveUsers));
+      }
+      if (_businessUnits.isEmpty) {
+        final liveBus = await ApiService.fetchBusinessUnits();
+        if (liveBus != null) {
+          _businessUnits
+            ..clear()
+            ..addAll(liveBus.map((b) => BusinessUnit(
+                  id: (b['id'] ?? '').toString(),
+                  code: (b['code'] ?? '').toString(),
+                  name: (b['name'] ?? '').toString(),
+                  category: (b['category'] ?? 'Corporate').toString(),
+                  businessType: (b['businessType'] ?? 'Enterprise').toString(),
+                  officeLocation: (b['officeLocation'] ?? '').toString(),
+                  tinNumber: (b['taxIdentificationNumber'] ?? b['tinNumber'])?.toString(),
+                  vrnNumber: b['vrnNumber']?.toString(),
+                  currency: (b['currency'] ?? 'TZS').toString(),
+                  isActive: b['isActive'] != false,
+                  totalAssetsCount: (b['totalAssetsCount'] as num?)?.toInt() ?? 0,
+                  totalAssetValueTzs: (b['totalAssetValueTzs'] as num?)?.toDouble() ?? 0.0,
+                  enabledModules: (b['enabledModules'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+                      const ['BarInventory'],
+                  departments: (b['departments'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+                      const [],
+                )));
+          unawaited(LocalFirstStorageService.saveList(LocalFirstStorageService.keyBusinessUnits, liveBus));
+        }
+      }
+      _lastPosStaffSyncAt = DateTime.now();
+      notifyListeners();
+    } finally {
+      _isSyncingPosStaff = false;
     }
   }
 

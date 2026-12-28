@@ -165,11 +165,26 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
             AppToast.error(context, sw ? 'Hakuna jukumu la POS lililoidhinishwa.' : 'No assigned POS role.');
             return;
           }
-          final authenticated = await ApiService.terminalPinLogin(employeeCodeOrEmail: code,
-            pin: pin, terminalCode: widget.state.posTerminalCode,
-            terminalBusinessUnitId: widget.state.posBusinessUnitId, selectedRole: selected);
-          if (!mounted || authenticated['success'] != true) return;
-          final sessionUser = (authenticated['data'] as Map)['user'] as Map<String, dynamic>;
+          final firstToken = (data['token'] ?? data['accessToken'])?.toString();
+          final firstRefresh = data['refreshToken']?.toString();
+          final defaultRole = (user['roleName'] ?? user['role'] ?? '').toString();
+          final normSelected = selected.replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase();
+          final normDefault = defaultRole.replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase();
+
+          Map<String, dynamic> sessionUser = user;
+          if (normSelected == normDefault && firstToken != null && firstToken.isNotEmpty) {
+            ApiService.setSessionTokens(
+              accessToken: firstToken,
+              refreshToken: firstRefresh,
+              userId: user['id']?.toString(),
+            );
+          } else {
+            final authenticated = await ApiService.terminalPinLogin(employeeCodeOrEmail: code,
+              pin: pin, terminalCode: widget.state.posTerminalCode,
+              terminalBusinessUnitId: widget.state.posBusinessUnitId, selectedRole: selected);
+            if (!mounted || authenticated['success'] != true) return;
+            sessionUser = (authenticated['data'] as Map)['user'] as Map<String, dynamic>;
+          }
           final targetBuId = (alreadyProvisioned && widget.state.posBusinessUnitId != null && widget.state.posBusinessUnitId!.isNotEmpty)
               ? widget.state.posBusinessUnitId
               : sessionUser['businessUnitId']?.toString();
@@ -236,19 +251,140 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
   }
 
   void _onPinDigit(String digit, {VoidCallback? onCloseSheet}) {
-    if (_isLoading || _selectedStaff == null || _pin.length >= 4) return;
+    if (_isLoading || _pin.length >= 4) return;
     HapticFeedback.selectionClick();
     setState(() {
       _pin += digit;
       _pinError = null;
     });
     if (_pin.length == 4) {
-      final roles = _posRoles(_selectedStaff!);
-      if (roles.length >= 2) {
-        setState(() => _awaitingRolePick = true);
+      if (_selectedStaff != null) {
+        final roles = _posRoles(_selectedStaff!);
+        if (roles.length >= 2) {
+          setState(() => _awaitingRolePick = true);
+        } else {
+          _submitStaffPin(selectedRole: roles.firstOrNull, onCloseSheet: onCloseSheet);
+        }
       } else {
-        _submitStaffPin(selectedRole: roles.firstOrNull, onCloseSheet: onCloseSheet);
+        _submitQuickPin(onCloseSheet: onCloseSheet);
       }
+    }
+  }
+
+  Future<void> _submitQuickPin({VoidCallback? onCloseSheet}) async {
+    if (_pin.length != 4) return;
+    final sw = widget.state.isSwahili;
+    setState(() {
+      _isLoading = true;
+      _pinError = null;
+      _awaitingRolePick = false;
+    });
+
+    try {
+      final res = await ApiService.terminalQuickPinLogin(
+        pin: _pin,
+        terminalCode: widget.state.posTerminalCode,
+        terminalBusinessUnitId: widget.state.posBusinessUnitId,
+        applySession: false,
+      );
+      if (!mounted) return;
+      if (res['success'] == true) {
+        final data = res['data'] as Map<String, dynamic>;
+        final user = data['user'] as Map<String, dynamic>?;
+        if (user == null) {
+          setState(() {
+            _pin = '';
+            _pinError = sw ? 'Imeshindwa kusoma akaunti.' : 'Could not load staff account.';
+          });
+          return;
+        }
+        final roles = <String>{
+          if ((user['roleName'] ?? user['roleTitle']) is String)
+            (user['roleName'] ?? user['roleTitle']) as String,
+          ...((user['secondaryRoles'] as List?) ?? const []).whereType<String>(),
+        }.where(_isPosRole).toList();
+        String? selected;
+        if (roles.length > 1) {
+          selected = await showDialog<String>(
+            context: context,
+            builder: (dialog) => SimpleDialog(
+              title: Text(sw ? 'Chagua jukumu la POS' : 'Choose POS role'),
+              children: [
+                for (final role in roles)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(dialog, role),
+                    child: Text(_friendlyRoleLabel(role, sw)),
+                  ),
+              ],
+            ),
+          );
+          if (selected == null || !mounted) {
+            setState(() => _pin = '');
+            return;
+          }
+        } else if (roles.length == 1) {
+          selected = roles.first;
+        }
+
+        final firstToken = (data['token'] ?? data['accessToken'])?.toString();
+        final firstRefresh = data['refreshToken']?.toString();
+        final defaultRole = (user['roleName'] ?? user['role'] ?? '').toString();
+        final normSelected = (selected ?? '').replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase();
+        final normDefault = defaultRole.replaceAll(RegExp(r'[^a-zA-Z]'), '').toLowerCase();
+
+        Map<String, dynamic> sessionUser = user;
+        if (selected == null || normSelected == normDefault) {
+          if (firstToken != null && firstToken.isNotEmpty) {
+            ApiService.setSessionTokens(
+              accessToken: firstToken,
+              refreshToken: firstRefresh,
+              userId: user['id']?.toString(),
+            );
+          }
+        } else {
+          final empCode = (user['employeeCode'] ?? user['email'] ?? '').toString();
+          final reauth = await ApiService.terminalPinLogin(
+            employeeCodeOrEmail: empCode,
+            pin: _pin,
+            terminalCode: widget.state.posTerminalCode,
+            terminalBusinessUnitId: widget.state.posBusinessUnitId,
+            selectedRole: selected,
+          );
+          if (!mounted || reauth['success'] != true) {
+            setState(() {
+              _pin = '';
+              _pinError = reauth['error']?.toString() ?? (sw ? 'Imeshindwa kubadili jukumu.' : 'Role switch failed.');
+            });
+            return;
+          }
+          sessionUser = (reauth['data'] as Map)['user'] as Map<String, dynamic>;
+        }
+
+        final userId = sessionUser['id']?.toString() ?? '';
+        if (userId.isNotEmpty) {
+          unawaited(widget.state.recordPosStaffUsage(userId));
+          unawaited(BarOfflineTill.instance.cacheLoginProfile(userId, sessionUser).catchError((Object _) {}));
+        }
+        onCloseSheet?.call();
+        if (!mounted) return;
+        widget.state.loginWithUserData(sessionUser);
+        return;
+      }
+
+      setState(() {
+        _pin = '';
+        _pinError = res['error']?.toString() ??
+            (sw ? 'PIN haijatambulika. Gusa jina lako kushoto au jaribu tena.' : 'PIN not recognized. Tap your name or try again.');
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _pin = '';
+          _pinError = sw ? 'Server ya ofisi haifikiki.' : 'Office server unreachable.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -290,13 +426,13 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           .replaceAll('-', '')
           .trim();
 
-      // A valid downloaded grant verifies the PIN locally; reconnect behind
-      // the login screen rather than waiting twenty seconds for a timeout.
-      if (!kIsWeb) {
+      // Skip pre-server Dart Argon2id + Credential Manager read in Office LAN mode
+      // so LAN logins hit the server immediately over the persistent keep-alive connection.
+      if (!kIsWeb && !ApiService.isOfficeLanMode) {
         try {
           final cached = await BarOfflineTill.instance.offlineLogin(staff.id, _pin, selectedRole: cleanSelectedRole);
           if (cached != null && mounted) {
-            await widget.state.recordPosStaffUsage(staff.id);
+            unawaited(widget.state.recordPosStaffUsage(staff.id));
             onCloseSheet?.call();
             widget.state.loginWithUserData(cached);
             return;
@@ -315,11 +451,10 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
       if (res['success'] == true) {
         final data = res['data'] as Map<String, dynamic>;
         final user = data['user'] as Map<String, dynamic>?;
-        await widget.state.recordPosStaffUsage(staff.id);
+        unawaited(widget.state.recordPosStaffUsage(staff.id));
         onCloseSheet?.call();
         if (user != null) {
-          try { await BarOfflineTill.instance.cacheLoginProfile(staff.id, user); } catch (_) {}
-          if (!mounted) return;
+          unawaited(BarOfflineTill.instance.cacheLoginProfile(staff.id, user).catchError((Object _) {}));
           // Immediately apply the latest DB role, secondary roles & permissions returned by terminalPinLogin
           widget.state.loginWithUserData(user);
         }
@@ -697,7 +832,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.4.1' : 'Magique POS',
+                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.4.2' : 'Magique POS',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -1038,8 +1173,8 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
           child: Row(
             children: [
               Icon(
-                staff != null ? Icons.person_rounded : Icons.touch_app_rounded,
-                color: staff != null ? accent : PosBrandTheme.muted(isDark),
+                staff != null ? Icons.person_rounded : Icons.dialpad_rounded,
+                color: accent,
                 size: 22,
               ),
               const SizedBox(width: 10),
@@ -1050,20 +1185,21 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
                     Text(
                       staff != null
                           ? staff.name
-                          : (sw ? 'Gusa jina lako kushoto' : 'Tap your name on the left'),
+                          : (sw ? 'Ingiza PIN moja kwa moja' : 'Enter 4-digit PIN directly'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: staff != null ? PosBrandTheme.ink(isDark) : PosBrandTheme.muted(isDark),
+                        color: PosBrandTheme.ink(isDark),
                       ),
                     ),
-                    if (staff != null)
-                      Text(
-                        sw ? 'Weka PIN ya tarakimu 4' : 'Enter 4-digit PIN (auto-login)',
-                        style: TextStyle(fontSize: 11, color: PosBrandTheme.muted(isDark)),
-                      ),
+                    Text(
+                      staff != null
+                          ? (sw ? 'Weka PIN ya tarakimu 4' : 'Enter 4-digit PIN (auto-login)')
+                          : (sw ? 'Au gusa jina lako kushoto' : 'Or tap your name on the left'),
+                      style: TextStyle(fontSize: 11, color: PosBrandTheme.muted(isDark)),
+                    ),
                   ],
                 ),
               ),
@@ -1122,26 +1258,26 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               _PosKeypadBtn(
                 label: d,
                 isDark: isDark,
-                enabled: staff != null && !_isLoading,
+                enabled: !_isLoading,
                 onTap: () => onDigit(d),
               ),
             _PosKeypadBtn(
               label: 'CLR',
               isDark: isDark,
               textColor: Colors.redAccent,
-              enabled: staff != null && !_isLoading,
+              enabled: !_isLoading,
               onTap: onClear,
             ),
             _PosKeypadBtn(
               label: '0',
               isDark: isDark,
-              enabled: staff != null && !_isLoading,
+              enabled: !_isLoading,
               onTap: () => onDigit('0'),
             ),
             _PosKeypadBtn(
               icon: Icons.backspace_outlined,
               isDark: isDark,
-              enabled: staff != null && !_isLoading,
+              enabled: !_isLoading,
               onTap: onBackspace,
             ),
           ],

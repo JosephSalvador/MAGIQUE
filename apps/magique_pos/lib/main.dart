@@ -65,7 +65,7 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
       setState(() => _stage = 'Inaunganisha kwenye server...');
       final results = await Future.wait<Object?>([
         checkPosStartupServer(ApiService.baseUrl),
-        Future<void>.delayed(const Duration(seconds: 3)),
+        Future<void>.delayed(const Duration(milliseconds: 500)),
       ]);
       final failure = results.first as String?;
       if (!mounted) return;
@@ -74,7 +74,7 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
         return;
       }
       setState(() => _stage = 'Imeunganishwa na server. Inafungua POS...');
-      await Future<void>.delayed(const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
       if (mounted) setState(() => _ready = true);
     } catch (error, stack) {
       debugPrint('POS STARTUP FAILED: $_stage: $error');
@@ -101,7 +101,7 @@ class _OfficePosStartupState extends State<_OfficePosStartup> {
                 child: _failure == null
                     ? Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Text('Magique POS Office 2.4.1', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+                          const Text('Magique POS Office 2.4.2', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 24),
                           const CircularProgressIndicator(),
                           const SizedBox(height: 24),
@@ -192,6 +192,7 @@ class _MagiquePosAppState extends State<MagiquePosApp> {
   @override
   void initState() {
     super.initState();
+    _appState.isPosMode = true;
     HardwareScannerService.instance.initialize();
     WorkstationHardwareStore.instance.load();
     _printerTestTimer = Timer.periodic(const Duration(seconds: 10), (_) {

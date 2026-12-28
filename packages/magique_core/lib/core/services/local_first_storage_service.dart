@@ -45,6 +45,20 @@ class LocalFirstStorageService {
   /// Initialize and preload shared preferences
   static Future<void> initialize() async {
     _prefs = await SharedPreferences.getInstance();
+    try {
+      await purgeLegacyWorkspaceBlobs();
+    } catch (_) {}
+  }
+
+  /// Removes legacy oversized bar_workspace_* blobs from shared_preferences.json
+  /// so routine writes stay fast (<0.2 MB instead of 35+ MB on Windows).
+  static Future<int> purgeLegacyWorkspaceBlobs() async {
+    final prefs = await _instance;
+    final keys = prefs.getKeys().where((k) => k.contains('bar_workspace_')).toList();
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+    return keys.length;
   }
 
   // --- Generic List Storage ---
