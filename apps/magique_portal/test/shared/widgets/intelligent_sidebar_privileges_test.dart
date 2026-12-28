@@ -64,22 +64,20 @@ void main() {
       expect(find.text('Book Value'), findsNothing);
     });
 
-    testWidgets('Front Bar Bartender sees Order and Bar Queue, not Cashier', (tester) async {
+    testWidgets('Front Bar Bartender has no portal Bar operation links (printer-only station role)', (tester) async {
       state.switchRole(UserRole.frontBarBartender);
       state.navigateToModule(AppModule.barInventory);
 
       await tester.pumpWidget(buildSidebarTest(state));
       await tester.pumpAndSettle();
 
-      // Bartender operates orders and the bar queue; cashier settles payments.
-      expect(find.text('Order'), findsOneWidget);
-      expect(find.text('Bar Queue'), findsOneWidget);
+      // Under v2.5.0+ RolePermissionMatrix policy, FrontBarBartender is printer-only (no Bar portal permissions).
+      expect(find.text('Order'), findsNothing);
+      expect(find.text('Bar Queue'), findsNothing);
       expect(find.text('Cashier'), findsNothing);
-
-      // Bartender cannot approve restocks, see shift cash variance, or conduct independent audits
-      expect(find.text('Bar Stock'), findsNothing);
-      expect(find.text('Close Shift'), findsNothing);
-      expect(find.text('Shift Cash'), findsNothing);
+      expect(find.text('Storekeeper'), findsNothing);
+      expect(find.text('Manager'), findsNothing);
+      expect(find.text('Owner'), findsNothing);
     });
 
     testWidgets('Inventory Auditor sees reports only, not cashier or floor operations', (tester) async {
@@ -90,14 +88,14 @@ void main() {
       await tester.pumpAndSettle();
 
       // Auditor reviews variance reports without operating the till or shift.
-      expect(find.text('Shift Cash'), findsOneWidget);
+      expect(find.text('Manager'), findsOneWidget);
       expect(find.text('Order'), findsNothing);
       expect(find.text('Cashier'), findsNothing);
       expect(find.text('Bar Queue'), findsNothing);
       expect(find.text('Close Shift'), findsNothing);
 
       // Auditor cannot approve stock replenishment transfers
-      expect(find.text('Bar Stock'), findsNothing);
+      expect(find.text('Storekeeper'), findsNothing);
     });
 
     testWidgets('Cashier sees only the cashier workspace in the Bar menu', (tester) async {
@@ -110,22 +108,23 @@ void main() {
       expect(find.text('Cashier'), findsOneWidget);
       expect(find.text('Order'), findsNothing);
       expect(find.text('Bar Queue'), findsNothing);
-      expect(find.text('Bar Stock'), findsNothing);
-      expect(find.text('Shift Cash'), findsNothing);
+      expect(find.text('Storekeeper'), findsNothing);
+      expect(find.text('Manager'), findsNothing);
+      expect(find.text('Owner'), findsNothing);
     });
 
-    testWidgets('Managing Director sees reporting, not POS operation screens', (tester) async {
+    testWidgets('Managing Director sees Owner workspace, not POS operation screens', (tester) async {
       state.switchRole(UserRole.managingDirector);
       state.navigateToModule(AppModule.barInventory);
 
       await tester.pumpWidget(buildSidebarTest(state));
       await tester.pumpAndSettle();
 
-      expect(find.text('Shift Cash'), findsOneWidget);
+      expect(find.text('Owner'), findsOneWidget);
       expect(find.text('Order'), findsNothing);
       expect(find.text('Cashier'), findsNothing);
       expect(find.text('Bar Queue'), findsNothing);
-      expect(find.text('Bar Stock'), findsNothing);
+      expect(find.text('Storekeeper'), findsNothing);
     });
 
     testWidgets('Bar Operations Manager sees the tools needed to run the venue', (tester) async {
@@ -138,9 +137,10 @@ void main() {
       expect(find.text('Order'), findsOneWidget);
       expect(find.text('Cashier'), findsOneWidget);
       expect(find.text('Bar Queue'), findsOneWidget);
-      expect(find.text('Bar Stock'), findsOneWidget);
-      expect(find.text('Receive Stock'), findsOneWidget);
-      expect(find.text('Shift Cash'), findsOneWidget);
+      expect(find.text('Storekeeper'), findsOneWidget);
+      expect(find.text('Receive Stock'), findsNothing);
+      expect(find.text('Close Shift'), findsNothing);
+      expect(find.text('Manager'), findsOneWidget);
       expect(find.text('Guests'), findsOneWidget);
       expect(find.text('Floor & Counters'), findsOneWidget);
     });

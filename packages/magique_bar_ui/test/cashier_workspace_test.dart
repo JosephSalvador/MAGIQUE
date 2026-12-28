@@ -397,4 +397,51 @@ void main() {
     expect(find.text('Next'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Default bar staff accounts (Owner to Waiter) show role labels and filter cleanly', (tester) async {
+    final server = _StaffAccountsCashierServer();
+    await mount(tester, server);
+
+    await tap(tester, 'Signed accounts');
+    expect(find.text('Boss Owner'), findsWidgets);
+    expect(find.text('Owner'), findsWidgets);
+    expect(find.text('Daniel Mgr'), findsWidgets);
+    expect(find.text('Manager'), findsWidgets);
+    expect(find.text('Asha Waiter'), findsWidgets);
+    expect(find.text('Waiter'), findsWidgets);
+    expect(find.text('ABC Company'), findsWidgets);
+
+    // Filter to Bar Staff only -> hides external company
+    await tap(tester, 'Bar Staff');
+    expect(find.text('Boss Owner'), findsWidgets);
+    expect(find.text('ABC Company'), findsNothing);
+
+    // Filter to With debt -> shows only ABC Company & Boss Owner (who has debt 25,000)
+    await tap(tester, 'With debt');
+    expect(find.text('Boss Owner'), findsWidgets);
+    expect(find.text('ABC Company'), findsWidgets);
+    expect(find.text('Asha Waiter'), findsNothing);
+
+    // Search by name/role
+    await tap(tester, 'All');
+    await tester.enterText(find.byType(TextField).last, 'Daniel');
+    await tester.pumpAndSettle();
+    expect(find.text('Daniel Mgr'), findsWidgets);
+    expect(find.text('Boss Owner'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _StaffAccountsCashierServer extends CashierServer {
+  @override
+  Map<String, dynamic> workspace() {
+    final base = super.workspace();
+    base['accounts'] = [
+      {'id': 'boss-1', 'name': 'Boss Owner', 'isStaff': true, 'role': 'ExecutiveOwner', 'roleLabel': 'Owner', 'total': 25000, 'bills': []},
+      {'id': 'mgr-1', 'name': 'Daniel Mgr', 'isStaff': true, 'role': 'BarOperationsManager', 'roleLabel': 'Manager', 'total': 0, 'bills': []},
+      {'id': 'waiter-1', 'name': 'Asha Waiter', 'isStaff': true, 'role': 'WaiterFloorStaff', 'roleLabel': 'Waiter', 'total': 0, 'bills': []},
+      {'id': 'account', 'name': 'ABC Company', 'isStaff': false, 'total': debt, 'bills': []},
+    ];
+    return base;
+  }
 }

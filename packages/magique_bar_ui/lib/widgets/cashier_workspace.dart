@@ -88,6 +88,8 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
   final _requestAmount = TextEditingController();
   final _waiterSearchCtrl = TextEditingController();
   final _billSearchCtrl = TextEditingController();
+  final _accountSearchCtrl = TextEditingController();
+  String _accountFilter = 'ALL'; // ALL | STAFF | DEBT
 
   String? _resourceId;
   bool _newAccount = false;
@@ -222,6 +224,7 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
       _requestAmount,
       _waiterSearchCtrl,
       _billSearchCtrl,
+      _accountSearchCtrl,
     ]) {
       c.dispose();
     }
@@ -2440,6 +2443,11 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
     );
   }
 
+  String _accountLabel(Map<String, dynamic> a) {
+    final role = '${a['roleLabel'] ?? ''}'.trim();
+    return role.isEmpty ? '${a['name']}' : '${a['name']} · $role';
+  }
+
   Widget _accountPicker() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2447,7 +2455,7 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
             t('Akaunti inayobeba deni', 'Account responsible for debt'),
             _newAccount ? 'new' : _accountId,
             [
-              ..._accounts.map((a) => ('${a['id']}', '${a['name']}')),
+              ..._accounts.map((a) => ('${a['id']}', _accountLabel(a))),
               ('new', t('＋ Akaunti mpya', '＋ New account')),
             ],
             (v) => setState(() {
@@ -2946,7 +2954,18 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
 
   // ---------- TAB 3: SIGNED ACCOUNTS ----------
 
-  Widget _accountsView() => _card(
+  Widget _accountsView() {
+    final q = _accountSearchCtrl.text.trim().toLowerCase();
+    final filteredAccounts = _accounts.where((a) {
+      if (_accountFilter == 'STAFF' && a['isStaff'] != true) return false;
+      if (_accountFilter == 'DEBT' && number(a['total']) <= 0) return false;
+      if (q.isNotEmpty) {
+        final hay = '${a['name']} ${a['roleLabel'] ?? ''} ${a['role'] ?? ''}'.toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+    return _card(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2955,7 +2974,7 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
               _select(
                 t('Akaunti iliyopo', 'Existing account'),
                 _accountId,
-                _accounts.map((a) => ('${a['id']}', '${a['name']}')).toList(),
+                _accounts.map((a) => ('${a['id']}', _accountLabel(a))).toList(),
                 (v) => setState(() => _accountId = v),
                 caption: t('Akaunti iliyopo', 'Existing account'),
               ),
@@ -3016,18 +3035,50 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
                 enabled: _account != null,
               ),
             ]),
-            const SizedBox(height: 20),
-            if (_accounts.isEmpty)
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: TextField(
+                    controller: _accountSearchCtrl,
+                    decoration: _inputDecoration(
+                      hintText: t('Tafuta akaunti / jina...', 'Search account / name...'),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                for (final (key, lbl) in [
+                  ('ALL', t('Zote', 'All')),
+                  ('STAFF', t('Wafanyakazi wa Bar', 'Bar Staff')),
+                  ('DEBT', t('Zenye deni', 'With debt')),
+                ])
+                  ChoiceChip(
+                    selected: _accountFilter == key,
+                    selectedColor: _plumSoft,
+                    label: Text(lbl, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    onSelected: (_) => setState(() => _accountFilter = key),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (filteredAccounts.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Text(
-                  t('Hakuna akaunti za madeni bado.',
-                      'No signed accounts yet.'),
+                  _accounts.isEmpty
+                      ? t('Hakuna akaunti za madeni bado.',
+                          'No signed accounts yet.')
+                      : t('Hakuna akaunti zinazolingana na kichujio hiki.',
+                          'No accounts match this filter.'),
                   style: const TextStyle(color: _muted),
                 ),
               )
             else
-              for (final a in _accounts) ...[
+              for (final a in filteredAccounts) ...[
                 InkWell(
                   onTap: () => setState(() {
                     _accountId = '${a['id']}';
@@ -3039,13 +3090,36 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            '${a['name']}',
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              color: _ink,
-                            ),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '${a['name']}',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _ink,
+                                ),
+                              ),
+                              if ('${a['roleLabel'] ?? ''}'.trim().isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: _plumSoft,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${a['roleLabel']}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: _plum,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         Text(
@@ -3066,6 +3140,7 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
           ],
         ),
       );
+  }
 
   // ---------- TAB 4: DEBT PAYMENTS ----------
 
@@ -3083,7 +3158,7 @@ class _CashierWorkspaceState extends State<CashierWorkspace> {
             _select(
               t('Akaunti', 'Account'),
               _accountId,
-              _accounts.map((a) => ('${a['id']}', '${a['name']}')).toList(),
+              _accounts.map((a) => ('${a['id']}', _accountLabel(a))).toList(),
               (v) => setState(() {
                 _accountId = v;
                 _debtAmount.clear();

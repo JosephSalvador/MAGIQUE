@@ -51,7 +51,8 @@ class StaffBills extends StatefulWidget {
                           items: staff
                               .map((s) => DropdownMenuItem(
                                   value: s['id'] as String,
-                                  child: Text(s['fullName'] ?? 'Staff')))
+                                  child: Text(
+                                      "${s['fullName'] ?? 'Staff'}${s['role'] != null ? ' · ${s['role']}' : ''}")))
                               .toList(),
                           onChanged:
                               busy ? null : (v) => update(() => person = v)),

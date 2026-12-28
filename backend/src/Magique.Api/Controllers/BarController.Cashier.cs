@@ -53,6 +53,58 @@ public partial class BarController
         bool Approve = false, string? Decision = null, string? Pin = null,
         decimal? ExpectedWaiterBalance = null, decimal? ExpectedAccountBalance = null);
 
+    private static int BarSignedBillRoleRank(UserRole role) => role switch
+    {
+        UserRole.ExecutiveOwner => 0,
+        UserRole.ManagingDirector => 1,
+        UserRole.DirectorOfOperations => 2,
+        UserRole.GroupBarManager => 3,
+        UserRole.BarOperationsManager => 4,
+        UserRole.BarSupervisor => 5,
+        UserRole.DepartmentHead => 6,
+        UserRole.MainStoreManager => 7,
+        UserRole.AssetStoreKeeper => 8,
+        UserRole.AccountantBilling => 9,
+        UserRole.InventoryAuditor => 10,
+        UserRole.SystemAdministrator => 11,
+        UserRole.BarCashier => 12,
+        UserRole.FrontBarBartender => 13,
+        UserRole.KitchenChef => 14,
+        UserRole.WaiterFloorStaff => 15,
+        _ => 20
+    };
+
+    private static string BarSignedBillRoleLabel(UserRole role) => role switch
+    {
+        UserRole.ExecutiveOwner => "Owner",
+        UserRole.ManagingDirector => "Managing Director",
+        UserRole.DirectorOfOperations => "Director",
+        UserRole.GroupBarManager => "Group Manager",
+        UserRole.BarOperationsManager => "Manager",
+        UserRole.BarSupervisor => "Supervisor",
+        UserRole.DepartmentHead => "Department Head",
+        UserRole.MainStoreManager => "Storekeeper",
+        UserRole.AssetStoreKeeper => "Asset Storekeeper",
+        UserRole.AccountantBilling => "Accountant",
+        UserRole.InventoryAuditor => "Auditor",
+        UserRole.SystemAdministrator => "Admin",
+        UserRole.BarCashier => "Cashier",
+        UserRole.FrontBarBartender => "Bartender",
+        UserRole.KitchenChef => "Kitchen",
+        UserRole.WaiterFloorStaff => "Waiter",
+        _ => "Staff"
+    };
+
+    private async Task<List<EmployeeUser>> LoadBarSignedBillStaffAsync(Guid unit, CancellationToken ct) =>
+        (await _db.Users.AsNoTracking()
+            .Where(u => u.AccountStatus == AccountStatus.Active && !u.IsLocked &&
+                (u.Scope == UserScope.Global || u.BusinessUnitId == unit || u.AdditionalBusinessUnitIdsCsv != null))
+            .ToListAsync(ct))
+        .Where(u => u.Scope == UserScope.Global || u.GetAllBusinessUnitIds().Contains(unit))
+        .OrderBy(u => BarSignedBillRoleRank(u.Role))
+        .ThenBy(u => u.FullName)
+        .ToList();
+
     [HttpPost("controls/{unit:guid}/cashier/workspace")]
     [HasPermission(Permissions.BarRead)]
     public async Task<IActionResult> CashierWorkspace(Guid unit, CancellationToken ct)
@@ -66,9 +118,8 @@ public partial class BarController
     {
         var (_, state) = await CashierState(unit, ct);
         var credits = await Credits(unit, ct);
-        var staff = (await _db.Users.AsNoTracking().Where(u => u.AccountStatus == AccountStatus.Active && !u.IsLocked).ToListAsync(ct))
-            .Where(u => (u.Scope == UserScope.Global || u.GetAllBusinessUnitIds().Contains(unit)) &&
-                u.GetAllAssignedRoles().Contains(UserRole.WaiterFloorStaff)).ToList();
+        var venueStaff = await LoadBarSignedBillStaffAsync(unit, ct);
+        var staff = venueStaff.Where(u => u.GetAllAssignedRoles().Contains(UserRole.WaiterFloorStaff)).ToList();
         var today = DateTime.UtcNow.AddHours(3).Date.AddHours(-3);
         // Every unsettled bill is included even when created before today.
         var orders = await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit && o.Status != BarOrderStatus.Voided &&
@@ -76,10 +127,24 @@ public partial class BarController
         var creditOrderIds = credits.Values.Select(c => c.OrderId).Distinct().ToList();
         var creditNumbers = await _db.BarOrders.AsNoTracking().Where(o => o.BusinessUnitId == unit && creditOrderIds.Contains(o.Id))
             .ToDictionaryAsync(o => o.Id, o => o.ReceiptNumber ?? o.OrderNumber, ct);
-        var names = state.Accounts.ToList();
+        var names = new List<(Guid Id, string Name, bool IsStaff, string? Role, string? RoleLabel)>();
+        // Project every active bar-related staff member (bosses through waiters) as a default signed-bill account.
+        foreach (var member in venueStaff)
+        {
+            var existingAcc = state.Accounts.FirstOrDefault(a =>
+                a.Id == member.Id || a.Name.Equals(member.FullName, StringComparison.OrdinalIgnoreCase));
+            var legacyCredit = credits.FirstOrDefault(c =>
+                c.Value.AccountId == member.Id || c.Value.Name.Equals(member.FullName, StringComparison.OrdinalIgnoreCase));
+            var resolvedId = existingAcc?.Id ?? legacyCredit.Value?.AccountId ?? (legacyCredit.Value != null ? legacyCredit.Key : member.Id);
+            if (!names.Any(n => n.Id == resolvedId || n.Name.Equals(member.FullName, StringComparison.OrdinalIgnoreCase)))
+                names.Add((resolvedId, member.FullName, true, member.Role.ToString(), BarSignedBillRoleLabel(member.Role)));
+        }
+        foreach (var acc in state.Accounts)
+            if (!names.Any(a => a.Id == acc.Id || a.Name.Equals(acc.Name, StringComparison.OrdinalIgnoreCase)))
+                names.Add((acc.Id, acc.Name, false, null, null));
         foreach (var credit in credits.Values)
             if (!names.Any(a => credit.AccountId == a.Id || a.Name.Equals(credit.Name, StringComparison.OrdinalIgnoreCase)))
-                names.Add(new(credit.AccountId ?? credits.First(c => c.Value == credit).Key, credit.Name));
+                names.Add((credit.AccountId ?? credits.First(c => c.Value == credit).Key, credit.Name, false, null, null));
         var requests = CashierManager(actor) ? state.Requests : state.Requests.Where(r => r.RequestedBy == actor.Id).ToList();
         var receipts = CashierManager(actor) ? state.Receipts : state.Receipts.Where(r => r.CashierId == actor.Id).ToList();
         var payments = await (from p in _db.BarOrderPayments.AsNoTracking()
@@ -105,7 +170,7 @@ public partial class BarController
                 total = o.TotalAmountTzs - o.DiscountTzs, remaining = CashierDue(o, credits),
                 items = items.Where(i => i.BarOrderId == o.Id),
                 pendingSigned = state.Requests.Any(r => r.Type == "SignedBill" && r.Status == "Pending" && r.OrderIds.Contains(o.Id)) }),
-            accounts = names.Select(a => new { a.Id, a.Name,
+            accounts = names.Select(a => new { a.Id, a.Name, a.IsStaff, a.Role, a.RoleLabel,
                 total = credits.Values.Where(c => c.AccountId == a.Id || (c.AccountId == null && c.Name.Equals(a.Name, StringComparison.OrdinalIgnoreCase))).Sum(c => c.Remaining),
                 bills = credits.Where(c => c.Value.AccountId == a.Id || (c.Value.AccountId == null && c.Value.Name.Equals(a.Name, StringComparison.OrdinalIgnoreCase)))
                     .Select(c => new { id = c.Key, c.Value.OrderId, number = creditNumbers.GetValueOrDefault(c.Value.OrderId, c.Value.OrderId.ToString()),
@@ -191,7 +256,9 @@ public partial class BarController
         var orders = await orderQuery.Include(o => o.Items).Include(o => o.Tickets).Include(o => o.Payments)
             .OrderBy(o => o.CreatedAt).ThenBy(o => o.Id).ToListAsync(ct);
         object result;
-        CashierAccount Account()
+        List<EmployeeUser>? venueStaffCache = null;
+        async Task<List<EmployeeUser>> VenueStaffAsync() => venueStaffCache ??= await LoadBarSignedBillStaffAsync(unit, ct);
+        async Task<CashierAccount> AccountAsync()
         {
             if (input.AccountId.HasValue)
             {
@@ -204,11 +271,25 @@ public partial class BarController
                     var imported = new CashierAccount(input.AccountId.Value, legacy.Value.Name);
                     state.Accounts.Add(imported); return imported;
                 }
+                var member = (await VenueStaffAsync()).FirstOrDefault(u => u.Id == target);
+                if (member != null)
+                {
+                    var byName = state.Accounts.FirstOrDefault(a => a.Name.Equals(member.FullName, StringComparison.OrdinalIgnoreCase));
+                    if (byName != null) { state.AccountAliases[member.Id] = byName.Id; return byName; }
+                    var staffAcc = new CashierAccount(member.Id, member.FullName);
+                    state.Accounts.Add(staffAcc); return staffAcc;
+                }
                 throw new InvalidOperationException("Account not found. Refresh and select an account.");
             }
             var name = CashierRules.AccountName(input.AccountName);
             var account = state.Accounts.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (account != null) { state.AccountAliases[input.RequestId] = account.Id; return account; }
+            var staffMatch = (await VenueStaffAsync()).FirstOrDefault(u => u.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (staffMatch != null)
+            {
+                account = new(staffMatch.Id, staffMatch.FullName); state.Accounts.Add(account);
+                state.AccountAliases[input.RequestId] = account.Id; return account;
+            }
             account = new(input.RequestId, name); state.Accounts.Add(account);
             state.AccountAliases[input.RequestId] = account.Id; return account;
         }
@@ -245,7 +326,7 @@ public partial class BarController
         }
         switch (input.Operation)
         {
-            case "CreateAccount": result = new { success = true, account = Account() }; break;
+            case "CreateAccount": result = new { success = true, account = await AccountAsync() }; break;
             case "AddPayment":
             {
                 if (!CashierRules.IsAmount(input.Amount)) return BadRequest(new { error = "Enter a positive amount with at most two decimals." });
@@ -281,7 +362,7 @@ public partial class BarController
                 var bills = orders.Where(o => ids.Contains(o.Id) && o.WaiterUserId == submission.WaiterId && CashierDue(o, credits) > 0).ToList();
                 if (bills.Count != ids.Count || state.Requests.Any(r => r.Type == "SignedBill" && r.Status == "Pending" && r.OrderIds.Intersect(ids).Any()))
                     return Conflict(new { error = "A selected bill is unavailable or already awaiting approval." });
-                var account = Account();
+                var account = await AccountAsync();
                 result = new { success = true, request = Request("SignedBill", bills.Sum(o => CashierDue(o, credits)),
                     "Signed bills → " + account.Name, submission, account.Id, ids) }; break;
             }
@@ -289,7 +370,7 @@ public partial class BarController
             {
                 if (!CashierRules.IsAmount(input.Amount)) return BadRequest(new { error = "Enter a positive payment amount." });
                 var method = CashierRules.PaymentMethod(input.Method);
-                var account = Account();
+                var account = await AccountAsync();
                 var debts = credits.Where(c => c.Value.AccountId == account.Id || (c.Value.AccountId == null && c.Value.Name.Equals(account.Name, StringComparison.OrdinalIgnoreCase)))
                     .Where(c => c.Value.Remaining > 0).OrderBy(c => c.Value.CreatedAt).ThenBy(c => c.Key).ToList();
                 if (input.ExpectedAccountBalance.HasValue && input.ExpectedAccountBalance != debts.Sum(c => c.Value.Remaining))
@@ -348,8 +429,14 @@ public partial class BarController
                 if (input.Type == "DebtWriteOff" && !state.Accounts.Any(a => a.Id == input.ResourceId))
                 {
                     var legacy = credits.FirstOrDefault(c => c.Key == input.ResourceId || c.Value.AccountId == input.ResourceId);
-                    if (legacy.Value == null) return NotFound();
-                    state.Accounts.Add(new(input.ResourceId!.Value, legacy.Value.Name));
+                    if (legacy.Value != null)
+                        state.Accounts.Add(new(input.ResourceId!.Value, legacy.Value.Name));
+                    else
+                    {
+                        var member = (await VenueStaffAsync()).FirstOrDefault(u => u.Id == input.ResourceId);
+                        if (member == null) return NotFound();
+                        state.Accounts.Add(new(member.Id, member.FullName));
+                    }
                 }
                 result = new { success = true, request = Request(input.Type!, input.Amount, input.Reason.Trim()) }; break;
             }

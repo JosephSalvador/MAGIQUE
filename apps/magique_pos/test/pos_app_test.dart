@@ -77,7 +77,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('BarOperationsManager sees Dashboard, Reports and Approvals without Shift or cashier clutter', (tester) async {
+    testWidgets('BarOperationsManager lands directly on unified ManagerWorkspace without legacy clutter', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -89,9 +89,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PosShell), findsOneWidget);
-      expect(find.text('Dashboard'), findsAtLeastNWidgets(1));
-      expect(find.text('Reports'), findsAtLeastNWidgets(1));
-      expect(find.text('Approvals'), findsAtLeastNWidgets(1));
+      expect(find.byType(ManagerWorkspace), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.text('Dashboard'), findsNothing);
       expect(find.text('Shift'), findsNothing);
       expect(find.text('Counter Shift'), findsNothing);
       expect(find.text('Cashier'), findsNothing);
@@ -99,9 +99,10 @@ void main() {
 
       state.setLanguage(AppLanguage.swahili);
       await tester.pumpAndSettle();
-      expect(find.text('Biashara'), findsAtLeastNWidgets(1));
-      expect(find.text('Ripoti'), findsAtLeastNWidgets(1));
-      expect(find.text('Idhini & Stoo'), findsAtLeastNWidgets(1));
+      expect(find.byType(ManagerWorkspace), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.text('Biashara'), findsNothing);
+      expect(find.text('Idhini & Stoo'), findsNothing);
       expect(find.text('Zamu'), findsNothing);
       expect(find.text('Keshia'), findsNothing);
       expect(find.text('Jikoni'), findsNothing);

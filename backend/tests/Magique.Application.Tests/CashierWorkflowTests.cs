@@ -218,9 +218,66 @@ public sealed class CashierWorkflowTests
         await f.Execute(new(Guid.NewGuid(), "AddPayment", f.Waiter.Id, 10000, "Cash"));
         f.Db.ChangeTracker.Clear();
         var response = Json(await f.Controller().CashierWorkspace(f.Unit.Id, default));
-        Assert.Single(response.GetProperty("accounts").EnumerateArray());
+        var accounts = response.GetProperty("accounts").EnumerateArray().ToList();
+        Assert.Equal(4, accounts.Count); // 3 default bar staff (Manager, Cashier, Waiter) + John
+        Assert.Contains(accounts, a => a.GetProperty("name").GetString() == "John" && !a.GetProperty("isStaff").GetBoolean());
+        Assert.Contains(accounts, a => a.GetProperty("name").GetString() == f.Manager.FullName && a.GetProperty("isStaff").GetBoolean());
+        Assert.Contains(accounts, a => a.GetProperty("name").GetString() == f.Cashier.FullName && a.GetProperty("isStaff").GetBoolean());
+        Assert.Contains(accounts, a => a.GetProperty("name").GetString() == f.Waiter.FullName && a.GetProperty("isStaff").GetBoolean());
         Assert.Single(response.GetProperty("receipts").EnumerateArray());
         Assert.Equal(90000, response.GetProperty("waiters")[0].GetProperty("remaining").GetDecimal());
+    }
+
+    [Fact]
+    public async Task BarStaffFromOwnerToWaiterHaveDefaultSignedBillAccounts_AndCanSignAndPayWithoutManualCreate()
+    {
+        await using var f = new Fixture(); await f.Initialize();
+        EmployeeUser Add(UserRole role, string name, UserScope scope = UserScope.BusinessUnit)
+        {
+            var u = new EmployeeUser
+            {
+                EmployeeCode = role.ToString() + Guid.NewGuid().ToString("N")[..4],
+                FullName = name,
+                Email = Guid.NewGuid().ToString("N")[..8] + "@bar.test",
+                Role = role,
+                BusinessUnitId = scope == UserScope.Global ? null : f.Unit.Id,
+                Scope = scope,
+                AccountStatus = AccountStatus.Active
+            };
+            f.Db.Users.Add(u);
+            return u;
+        }
+        var owner = Add(UserRole.ExecutiveOwner, "Boss Owner", UserScope.Global);
+        var md = Add(UserRole.ManagingDirector, "MD Boss", UserScope.Global);
+        var sup = Add(UserRole.BarSupervisor, "Bar Sup");
+        var store = Add(UserRole.MainStoreManager, "Store Boss");
+        var bartender = Add(UserRole.FrontBarBartender, "Main Bartender");
+        var chef = Add(UserRole.KitchenChef, "Head Chef");
+        await f.Db.SaveChangesAsync();
+
+        var response = Json(await f.Controller().CashierWorkspace(f.Unit.Id, default));
+        var accounts = response.GetProperty("accounts").EnumerateArray().ToList();
+        Assert.Equal(9, accounts.Count);
+        Assert.Equal(owner.FullName, accounts[0].GetProperty("name").GetString());
+        Assert.Equal("Owner", accounts[0].GetProperty("roleLabel").GetString());
+        Assert.Equal(md.FullName, accounts[1].GetProperty("name").GetString());
+        Assert.Equal(f.Waiter.FullName, accounts[^1].GetProperty("name").GetString());
+        Assert.All(accounts, a =>
+        {
+            Assert.True(a.GetProperty("isStaff").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(a.GetProperty("roleLabel").GetString()));
+        });
+        foreach (var expected in new[] { sup, store, bartender, chef })
+            Assert.Contains(accounts, a => a.GetProperty("id").GetGuid() == expected.Id);
+
+        // Sign a bill directly to the ExecutiveOwner default account without calling CreateAccount first.
+        await f.Execute(new(Guid.NewGuid(), "SignBills", f.Waiter.Id, AccountId: owner.Id, OrderIds: [f.Orders[0].Id]));
+        var req = f.State.Requests.Single();
+        await f.Execute(new(Guid.NewGuid(), "Decide", ResourceId: req.Id, Approve: true, Decision: "Boss signed", Pin: "1234"), f.Manager);
+        Assert.Equal(60000, (await BarDebtorCredits.LoadAsync(f.Db, f.Unit.Id, default)).Values.Sum(c => c.Remaining));
+
+        await f.Execute(new(Guid.NewGuid(), "PayDebt", Amount: 60000, Method: "Cash", AccountId: owner.Id));
+        Assert.Equal(0, (await BarDebtorCredits.LoadAsync(f.Db, f.Unit.Id, default)).Values.Sum(c => c.Remaining));
     }
 
     [CashierPostgresFact]

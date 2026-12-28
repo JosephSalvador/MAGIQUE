@@ -56,7 +56,7 @@ public partial class BarController
         var actor = await Staff(unit);
         var roles = actor.GetAllAssignedRoles();
         var manage = roles.Any(r => r is UserRole.BarOperationsManager or UserRole.BarSupervisor or UserRole.GroupBarManager or UserRole.ManagingDirector
-            or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations or UserRole.GroupBarManager);
+            or UserRole.ExecutiveOwner or UserRole.DirectorOfOperations or UserRole.SystemAdministrator);
         var cashier = roles.Contains(UserRole.BarCashier);
         var collect = false;
         var now = DateTime.UtcNow;
@@ -76,11 +76,17 @@ public partial class BarController
                 UserRole.DirectorOfOperations => 2,
                 UserRole.GroupBarManager => 3,
                 UserRole.BarOperationsManager => 4,
-                UserRole.MainStoreManager => 5,
-                UserRole.BarSupervisor => 6,
-                UserRole.AccountantBilling => 7,
-                UserRole.InventoryAuditor => 8,
-                UserRole.BarCashier => 9,
+                UserRole.BarSupervisor => 5,
+                UserRole.DepartmentHead => 6,
+                UserRole.MainStoreManager => 7,
+                UserRole.AssetStoreKeeper => 8,
+                UserRole.AccountantBilling => 9,
+                UserRole.InventoryAuditor => 10,
+                UserRole.SystemAdministrator => 11,
+                UserRole.BarCashier => 12,
+                UserRole.FrontBarBartender => 13,
+                UserRole.KitchenChef => 14,
+                UserRole.WaiterFloorStaff => 15,
                 _ => 20
             })
             .ThenBy(x => x.FullName)

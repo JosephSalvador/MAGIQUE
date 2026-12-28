@@ -70,21 +70,26 @@ class AppSidebar extends StatelessWidget {
         canDispatch;
 
     // Bar Inventory privileges
-    final isBarVenueManager = persona.role == UserRole.barOperationsManager ||
+    final isBarOwnerRole = persona.role == UserRole.executiveOwner ||
+        persona.role == UserRole.managingDirector ||
         persona.role == UserRole.systemAdministrator;
+    final isBarVenueManager = persona.role == UserRole.barOperationsManager ||
+        persona.role == UserRole.groupBarManager ||
+        persona.role == UserRole.directorOfOperations ||
+        isBarOwnerRole;
     final isBarManagerOrStore = persona.role == UserRole.mainStoreManager ||
-        isBarVenueManager;
+        (isBarVenueManager && !isBarOwnerRole) ||
+        persona.role == UserRole.systemAdministrator;
     final canSuperviseBar = isBarVenueManager || persona.role == UserRole.barSupervisor;
     final canViewBarVariance = canSuperviseBar ||
         persona.role == UserRole.inventoryAuditor ||
         persona.role == UserRole.managingDirector;
-    final canConductBarAudit = canSuperviseBar;
-    final canViewBarOrders = isBarVenueManager ||
+    final canViewBarOrders = (isBarVenueManager && !isBarOwnerRole) ||
         persona.role == UserRole.barSupervisor ||
         persona.role == UserRole.waiterFloorStaff ||
         persona.role == UserRole.frontBarBartender;
-    final canViewBarCashier = canSuperviseBar || persona.role == UserRole.barCashier;
-    final canViewBarQueue = canSuperviseBar ||
+    final canViewBarCashier = (canSuperviseBar && !isBarOwnerRole) || persona.role == UserRole.barCashier;
+    final canViewBarQueue = (canSuperviseBar && !isBarOwnerRole) ||
         persona.role == UserRole.frontBarBartender ||
         persona.role == UserRole.kitchenChef;
 
@@ -307,23 +312,15 @@ class AppSidebar extends StatelessWidget {
                       ),
                       _SidebarSubItem(
                         index: 3,
-                        label: state.isSwahili ? 'Stoo ya Baa' : 'Bar Stock',
+                        label: state.isSwahili ? 'Stoo' : 'Storekeeper',
                         isVisible: isBarManagerOrStore,
-                      ),
-                      _SidebarSubItem(
-                        index: 4,
-                        label: state.isSwahili ? 'Pokea Mzigo' : 'Receive Stock',
-                        isVisible: isBarManagerOrStore,
-                      ),
-                      _SidebarSubItem(
-                        index: 5,
-                        label: s.barCloseShift,
-                        isVisible: canConductBarAudit,
                       ),
                       _SidebarSubItem(
                         index: 6,
-                        label: s.barShiftCash,
-                        isVisible: canViewBarVariance,
+                        label: isBarOwnerRole
+                            ? (state.isSwahili ? 'Mmiliki' : 'Owner')
+                            : (state.isSwahili ? 'Meneja' : 'Manager'),
+                        isVisible: canViewBarVariance || isBarVenueManager,
                       ),
                       _SidebarSubItem(
                         index: 7,

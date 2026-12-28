@@ -1,7 +1,6 @@
 export 'bar_ui_kit.dart';
 export 'tabs/bar_floor_and_cockpit_screen.dart';
 export 'tabs/pos_counters_tab.dart';
-export 'tabs/shift_handover_tab.dart';
 export 'widgets/add_bar_product_dialog.dart';
 export 'widgets/bar_grn_dialog.dart';
 export 'widgets/bar_setup_station_table_dialog.dart';
@@ -24,17 +23,11 @@ export 'widgets/owner_reports.dart';
 export 'widgets/pos_product_tile.dart';
 export 'widgets/pos_quick_sale_dialog.dart';
 export 'widgets/pos_spirit_modal.dart';
-export 'widgets/pos_stock_restock_view.dart';
-export 'widgets/mypos_stock_sheet_view.dart';
-export 'widgets/magique_cashier_desk.dart';
-export 'widgets/magique_reports_center.dart';
 export 'widgets/pos_table_picker.dart';
 export 'widgets/shift_opening_banner.dart';
 export 'widgets/shift_unmasked_card.dart';
 
-export 'tabs/bar_enterprise_oversight_tab.dart';
 export 'widgets/bar_duty_panel.dart';
-export 'widgets/management_sales_dashboard.dart';
 export 'widgets/pos_settings_hub_dialog.dart';
 export 'widgets/pos_billing_dialog.dart';
 export 'widgets/customer_prepaids_dialog.dart';
@@ -42,14 +35,5 @@ export 'widgets/pos_expenses_dialog.dart';
 export 'widgets/cashier_handover_dialog.dart';
 export 'widgets/emergency_extension_dialog.dart';
 export 'widgets/cashier_closeout_dialog.dart';
-export 'screens/pos_cashier_main_screen.dart';
-export 'screens/pos_live_dashboard_screen.dart';
-export 'screens/storekeeper/storekeeper_shell_view.dart';
-export 'screens/storekeeper/store_receive_grn_screen.dart';
-export 'screens/storekeeper/store_transfer_screen.dart';
-export 'screens/storekeeper/store_stock_sheet_screen.dart';
-export 'screens/storekeeper/pos_reports_center_screen.dart';
 
 export 'package:magique_hardware/services/bar_bill.dart';
-
-export 'screens/cashier_settlement_screen.dart';
