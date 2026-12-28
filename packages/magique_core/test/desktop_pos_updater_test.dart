@@ -98,6 +98,59 @@ void main() {
       throwsA(isA<FormatException>().having((e) => e.message, 'message', 'SHA256_MISMATCH')),
     );
     expect(await File('${tmpDir.path}${Platform.pathSeparator}Magique-POS-Office-Setup-2.4.2.exe').exists(), isFalse);
-    expect(await File('${tmpDir.path}${Platform.pathSeparator}Magique-POS-Office-Setup-2.4.2.exe.part').exists(), isFalse);
+    final remainingParts = tmpDir.listSync().where((e) => e.path.endsWith('.part')).toList();
+    expect(remainingParts, isEmpty);
+  });
+
+  test('downloadAndVerifyOfficePosInstaller deduplicates concurrent downloads and reuses verified installer', () async {
+    final tmpDir = await Directory.systemTemp.createTemp('magique_upd_race_');
+    addTearDown(() => tmpDir.delete(recursive: true));
+
+    final bytes = utf8.encode('MZ-concurrent-installer-payload');
+    final goodHash = sha256.convert(bytes).toString();
+    var requestCount = 0;
+
+    final client = MockClient((_) async {
+      requestCount++;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      return http.Response.bytes(bytes, 200);
+    });
+
+    final update = OfficePosUpdateInfo(
+      version: '2.5.1',
+      fileName: 'Magique-POS-VM-Setup-2.5.1.exe',
+      sizeBytes: bytes.length,
+      sha256: goodHash,
+      downloadUrl: '/api/v1/downloads/office-pos/installer',
+    );
+
+    final results = await Future.wait([
+      downloadAndVerifyOfficePosInstaller(
+        serverBaseUrl: 'https://DESKTOP-821UP4L:5443',
+        update: update,
+        targetDir: tmpDir,
+        client: client,
+      ),
+      downloadAndVerifyOfficePosInstaller(
+        serverBaseUrl: 'https://DESKTOP-821UP4L:5443',
+        update: update,
+        targetDir: tmpDir,
+        client: client,
+      ),
+    ]);
+
+    expect(results[0].path, results[1].path);
+    expect(await results[0].exists(), isTrue);
+    expect(await results[0].readAsBytes(), equals(bytes));
+    expect(requestCount, 1);
+
+    final reused = await downloadAndVerifyOfficePosInstaller(
+      serverBaseUrl: 'https://DESKTOP-821UP4L:5443',
+      update: update,
+      targetDir: tmpDir,
+      client: client,
+    );
+    expect(reused.path, results[0].path);
+    expect(requestCount, 1);
   });
 }

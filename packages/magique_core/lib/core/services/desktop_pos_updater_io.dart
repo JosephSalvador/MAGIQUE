@@ -94,8 +94,11 @@ Future<OfficePosUpdateInfo?> checkOfficePosUpdate({
   }
 }
 
-/// Downloads the Office POS installer from the LAN Office Server to a `.part` file,
+final Map<String, Future<File>> _inFlightOfficePosDownloads = <String, Future<File>>{};
+
+/// Downloads the Office POS installer from the LAN Office Server to a unique `.part` file,
 /// verifies its SHA-256 checksum byte-for-byte, and atomically moves it to the final `.exe`.
+/// Deduplicates concurrent downloads for the same target file and reuses an already-verified file.
 /// Throws `FormatException('SHA256_MISMATCH')` if the downloaded file fails integrity verification.
 Future<File> downloadAndVerifyOfficePosInstaller({
   required String serverBaseUrl,
@@ -114,14 +117,50 @@ Future<File> downloadAndVerifyOfficePosInstaller({
 
   final safeName = update.fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
   final finalFile = File('${dir.path}${Platform.pathSeparator}$safeName');
-  final partFile = File('${finalFile.path}.part');
-  if (await partFile.exists()) {
-    await partFile.delete();
+
+  final inFlight = _inFlightOfficePosDownloads[finalFile.path];
+  if (inFlight != null) {
+    return inFlight;
   }
 
+  final future = _downloadAndVerifyOfficePosInstallerInternal(
+    serverBaseUrl: serverBaseUrl,
+    update: update,
+    finalFile: finalFile,
+    client: client,
+    onProgress: onProgress,
+  );
+  _inFlightOfficePosDownloads[finalFile.path] = future;
+  return future.whenComplete(() {
+    if (identical(_inFlightOfficePosDownloads[finalFile.path], future)) {
+      _inFlightOfficePosDownloads.remove(finalFile.path);
+    }
+  });
+}
+
+Future<File> _downloadAndVerifyOfficePosInstallerInternal({
+  required String serverBaseUrl,
+  required OfficePosUpdateInfo update,
+  required File finalFile,
+  http.Client? client,
+  void Function(double progress)? onProgress,
+}) async {
+  final expectedHash = update.sha256.toLowerCase();
+  if (await finalFile.exists()) {
+    try {
+      final existingHash = (await sha256.bind(finalFile.openRead()).first).toString().toLowerCase();
+      if (existingHash == expectedHash) {
+        onProgress?.call(1.0);
+        return finalFile;
+      }
+    } catch (_) {}
+  }
+
+  final partFile = File('${finalFile.path}.$pid.${DateTime.now().microsecondsSinceEpoch}.part');
   final ownClient = client == null;
   final httpClient = client ?? http.Client();
   final sink = partFile.openWrite();
+  var sinkClosed = false;
   try {
     final uri = _resolveUpdateUri(serverBaseUrl, update.downloadUrl);
     final request = http.Request('GET', uri);
@@ -141,24 +180,48 @@ Future<File> downloadAndVerifyOfficePosInstaller({
     }
     await sink.flush();
     await sink.close();
+    sinkClosed = true;
 
     final actualHash = (await sha256.bind(partFile.openRead()).first).toString().toLowerCase();
-    if (actualHash != update.sha256.toLowerCase()) {
-      if (await partFile.exists()) await partFile.delete();
+    if (actualHash != expectedHash) {
+      try {
+        if (await partFile.exists()) await partFile.delete();
+      } catch (_) {}
       throw const FormatException('SHA256_MISMATCH');
     }
 
-    if (await finalFile.exists()) await finalFile.delete();
-    return await partFile.rename(finalFile.path);
-  } catch (_) {
-    try {
-      await sink.close();
-    } catch (_) {}
-    if (await partFile.exists()) {
+    FileSystemException? lastMoveError;
+    for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        await partFile.delete();
+        if (await finalFile.exists()) {
+          await finalFile.delete();
+        }
+        return await partFile.rename(finalFile.path);
+      } on FileSystemException catch (e) {
+        lastMoveError = e;
+        if (attempt < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+      }
+    }
+    try {
+      final copied = await partFile.copy(finalFile.path);
+      try {
+        if (await partFile.exists()) await partFile.delete();
+      } catch (_) {}
+      return copied;
+    } catch (_) {
+      throw lastMoveError!;
+    }
+  } catch (_) {
+    if (!sinkClosed) {
+      try {
+        await sink.close();
       } catch (_) {}
     }
+    try {
+      if (await partFile.exists()) await partFile.delete();
+    } catch (_) {}
     rethrow;
   } finally {
     if (ownClient) httpClient.close();
