@@ -61,12 +61,36 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
 
   Future<void> _forceUpdateWithoutLogin() async {
     final sw = widget.state.isSwahili;
-    final status = await platformForceUpdateDesktopPos();
+    final status = await platformForceUpdateDesktopPos(
+      serverBaseUrl: ApiService.baseUrl,
+      currentVersion: AppVersion.version,
+    );
     if (!mounted) return;
     if (status == 'LAUNCHED') {
       AppToast.success(
         context,
-        sw ? 'Inaanzisha sasisho la POS... Programu itafunguka upya.' : 'Updating POS... App will restart automatically.',
+        sw ? 'Sasisho limethibitishwa (SHA-256)... Programu inajisasisha.' : 'Update verified (SHA-256)... App will restart automatically.',
+      );
+      return;
+    }
+    if (status == 'UP_TO_DATE') {
+      AppToast.info(
+        context,
+        sw ? 'POS tayari ina toleo jipya zaidi (v${AppVersion.version}).' : 'POS is already up to date (v${AppVersion.version}).',
+      );
+      return;
+    }
+    if (status == 'NO_UPDATE_ON_SERVER') {
+      AppToast.info(
+        context,
+        sw ? 'Hakuna sasisho jipya kwenye server ya ofisini kwa sasa.' : 'No newer POS update is staged on the office server yet.',
+      );
+      return;
+    }
+    if (status != null && status.startsWith('ERROR:')) {
+      AppToast.error(
+        context,
+        sw ? 'Sasisho limeshindikana: ${status.substring(6)}' : 'Update failed: ${status.substring(6)}',
       );
       return;
     }
@@ -673,7 +697,7 @@ class _PosLoginScreenState extends State<PosLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.3.3' : 'Magique POS',
+                  String.fromEnvironment('OFFICE_SERVER_URL') != '' ? 'Magique POS Office 2.4.0' : 'Magique POS',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,

@@ -122,4 +122,117 @@ public class DownloadsController : ControllerBase
 
         return File(binary.Content, binary.ContentType, binary.FileName);
     }
+
+    private sealed record OfficePosManifest(
+        string Version,
+        string FileName,
+        string Sha256,
+        string? ReleaseNotes,
+        DateTime? UpdatedAtUtc);
+
+    private (FileInfo File, OfficePosManifest Manifest)? LoadVerifiedOfficePosRelease()
+    {
+        var dir = Path.Combine(_environment.ContentRootPath, "wwwroot", "uploads", "office-pos");
+        var manifestPath = Path.Combine(dir, "latest.json");
+        if (!System.IO.File.Exists(manifestPath)) return null;
+
+        OfficePosManifest? manifest;
+        try
+        {
+            var json = System.IO.File.ReadAllText(manifestPath);
+            manifest = System.Text.Json.JsonSerializer.Deserialize<OfficePosManifest>(
+                json,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (manifest is null ||
+            string.IsNullOrWhiteSpace(manifest.Version) ||
+            string.IsNullOrWhiteSpace(manifest.FileName) ||
+            string.IsNullOrWhiteSpace(manifest.Sha256))
+        {
+            return null;
+        }
+
+        // Strict path-traversal protection: single basename ending in .exe only.
+        var fileName = manifest.FileName.Trim();
+        if (fileName.Contains('/') || fileName.Contains('\\') || fileName.Contains("..") ||
+            !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (!System.Text.RegularExpressions.Regex.IsMatch(manifest.Sha256.Trim(), "^[a-fA-F0-9]{64}$"))
+        {
+            return null;
+        }
+
+        var fullDir = Path.GetFullPath(dir);
+        var fullPath = Path.GetFullPath(Path.Combine(fullDir, fileName));
+        if (!fullPath.StartsWith(fullDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var file = new FileInfo(fullPath);
+        if (!file.Exists || file.Length <= 0) return null;
+
+        return (file, manifest with { FileName = fileName, Sha256 = manifest.Sha256.Trim().ToLowerInvariant() });
+    }
+
+    /// <summary>
+    /// Returns the latest Windows Office POS installer staged on this server for zero-internet LAN auto-updates.
+    /// </summary>
+    [HttpGet("office-pos/latest")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult GetOfficePosLatest()
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (LoadVerifiedOfficePosRelease() is not { } release)
+        {
+            return Ok(new
+            {
+                available = false,
+                appId = "magique-pos-office"
+            });
+        }
+
+        return Ok(new
+        {
+            available = true,
+            appId = "magique-pos-office",
+            version = release.Manifest.Version.Trim(),
+            fileName = release.Manifest.FileName,
+            sizeBytes = release.File.Length,
+            sha256 = release.Manifest.Sha256,
+            downloadUrl = "/api/v1/downloads/office-pos/installer",
+            releaseNotes = release.Manifest.ReleaseNotes,
+            updatedAtUtc = release.Manifest.UpdatedAtUtc ?? release.File.LastWriteTimeUtc
+        });
+    }
+
+    /// <summary>
+    /// Streams the staged Windows Office POS setup executable over the local LAN with range support.
+    /// </summary>
+    [HttpGet("office-pos/installer")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult DownloadOfficePosInstaller()
+    {
+        if (LoadVerifiedOfficePosRelease() is not { } release)
+        {
+            return NotFound(new { error = "No Windows Office POS installer is staged on this server yet." });
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return PhysicalFile(
+            release.File.FullName,
+            "application/octet-stream",
+            release.Manifest.FileName,
+            enableRangeProcessing: true);
+    }
 }

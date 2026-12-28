@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:magique_core/magique_core.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Non-intrusive banner shown inside companion Android apps (POS / Field Ops / Client)
-/// when `/api/v1/downloads/apps` publishes a newer APK build, with direct in-app Android installer.
+/// Non-intrusive update banner shown inside:
+/// - Companion Android apps (via `/api/v1/downloads/apps`), AND
+/// - Windows Office POS (via the local LAN Office Server `/api/v1/downloads/office-pos/latest`),
+///   with full SHA-256 verification and zero internet requirement on POS workstations.
 class AppUpdateBanner extends StatefulWidget {
   final String appId;
   final bool isSwahili;
@@ -24,8 +26,10 @@ class AppUpdateBanner extends StatefulWidget {
 
 class _AppUpdateBannerState extends State<AppUpdateBanner> {
   AppReleaseItem? _availableUpdate;
+  OfficePosUpdateInfo? _officeUpdate;
   bool _dismissed = false;
   bool _downloading = false;
+  double _progress = 0;
 
   @override
   void initState() {
@@ -34,8 +38,17 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
   }
 
   Future<void> _checkForUpdate() async {
-    // This banner is strictly for Android APK releases; Windows Desktop uses its native MagiqueBar.exe updater.
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb) return;
+    if (defaultTargetPlatform == TargetPlatform.windows && widget.appId == 'magique-pos') {
+      final update = await checkOfficePosUpdate(
+        serverBaseUrl: ApiService.baseUrl,
+        currentVersion: AppVersion.version,
+      );
+      if (!mounted || update == null) return;
+      setState(() => _officeUpdate = update);
+      return;
+    }
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     final catalog = await ApiService.fetchMobileAppReleases();
     if (!mounted) return;
     final match = catalog.findApp(widget.appId);
@@ -47,6 +60,41 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
   void _showMsg(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _installOfficeUpdate(OfficePosUpdateInfo update) async {
+    if (_downloading) return;
+    final sw = widget.isSwahili;
+    setState(() {
+      _downloading = true;
+      _progress = 0;
+    });
+    try {
+      final file = await downloadAndVerifyOfficePosInstaller(
+        serverBaseUrl: ApiService.baseUrl,
+        update: update,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+      if (!mounted) return;
+      _showMsg(sw
+          ? 'Sasisho v${update.version} limethibitishwa (SHA-256). Programu inajisasisha...'
+          : 'Update v${update.version} verified (SHA-256). Restarting to install...');
+      await launchVerifiedOfficePosInstaller(file);
+    } on FormatException {
+      if (!mounted) return;
+      setState(() => _downloading = false);
+      _showMsg(sw
+          ? 'Faili ya sasisho haijathibitika (SHA-256). Jaribu tena au mjulishe IT.'
+          : 'Update failed SHA-256 integrity check. Please retry or notify IT.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _downloading = false);
+      _showMsg(sw
+          ? 'Imeshindwa kupakua sasisho kutoka server ya ofisini: $e'
+          : 'Could not download update from office server: $e');
+    }
   }
 
   Future<void> _downloadAndInstall(AppReleaseItem item) async {
@@ -93,12 +141,28 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
 
   @override
   Widget build(BuildContext context) {
+    final office = _officeUpdate;
     final item = _availableUpdate;
-    if (_dismissed || item == null) return const SizedBox.shrink();
+    if (_dismissed || (office == null && item == null)) return const SizedBox.shrink();
 
     final sw = widget.isSwahili;
     final bg = widget.darkMode ? const Color(0xFF1E3A8A) : AppColors.primaryBlue.withValues(alpha: 0.1);
     final fg = widget.darkMode ? Colors.white : AppColors.primaryBlue;
+
+    final pct = (_progress * 100).round();
+    final label = office != null
+        ? (_downloading
+            ? (sw
+                ? 'Inapakua v${office.version}... ${pct > 0 ? '$pct%' : ''}'
+                : 'Downloading v${office.version}... ${pct > 0 ? '$pct%' : ''}')
+            : (sw
+                ? 'Toleo jipya la POS lipo (v${office.version} · ${office.formattedSize})'
+                : 'POS update ready on server (v${office.version} · ${office.formattedSize})'))
+        : (_downloading
+            ? (sw ? 'Inapakua toleo v${item!.version}...' : 'Downloading update v${item!.version}...')
+            : (sw
+                ? 'Toleo jipya lipo (${item!.name} v${item.version} · ${item.formattedSize})'
+                : 'Update ready (${item!.name} v${item.version} · ${item.formattedSize})'));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -120,18 +184,16 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              _downloading
-                  ? (sw ? 'Inapakua toleo v${item.version}...' : 'Downloading update v${item.version}...')
-                  : (sw
-                      ? 'Toleo jipya lipo (${item.name} v${item.version} · ${item.formattedSize})'
-                      : 'Update ready (${item.name} v${item.version} · ${item.formattedSize})'),
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg),
             ),
           ),
           TextButton(
-            onPressed: _downloading ? null : () => _downloadAndInstall(item),
+            onPressed: _downloading
+                ? null
+                : () => office != null ? _installOfficeUpdate(office) : _downloadAndInstall(item!),
             child: Text(
               _downloading ? '...' : (sw ? 'Sasisha Sasa' : 'Update Now'),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: fg),

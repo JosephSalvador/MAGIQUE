@@ -226,16 +226,40 @@ class _PosTerminalSettingsDialogState extends State<PosTerminalSettingsDialog> {
     final sw = widget.state.isSwahili;
     setState(() => _updatingApp = true);
     try {
-      // 1-Click Windows Desktop In-Place Force Update (clears daily lock & relaunches MagiqueBar.exe)
+      // 1-Click Windows Desktop In-Place LAN Update (SHA-256 verified from Office Server)
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
-        final status = await platformForceUpdateDesktopPos();
+        final status = await platformForceUpdateDesktopPos(
+          serverBaseUrl: ApiService.baseUrl,
+          currentVersion: AppVersion.version,
+        );
         if (!mounted) return;
         if (status == 'LAUNCHED') {
           AppToast.success(
             context,
             sw
-                ? 'Inaanzisha sasisho la POS... Programu itafunguka upya yenyewe.'
-                : 'Starting POS update... App will restart automatically.',
+                ? 'Sasisho limethibitishwa (SHA-256)... Programu itafunguka upya yenyewe.'
+                : 'Update verified (SHA-256)... App will restart automatically.',
+          );
+          return;
+        }
+        if (status == 'UP_TO_DATE') {
+          AppToast.info(
+            context,
+            sw ? 'POS tayari ina toleo jipya zaidi (v${AppVersion.version}).' : 'POS is already up to date (v${AppVersion.version}).',
+          );
+          return;
+        }
+        if (status == 'NO_UPDATE_ON_SERVER') {
+          AppToast.info(
+            context,
+            sw ? 'Hakuna sasisho jipya kwenye server ya ofisini kwa sasa.' : 'No newer POS update is staged on the office server yet.',
+          );
+          return;
+        }
+        if (status != null && status.startsWith('ERROR:')) {
+          AppToast.error(
+            context,
+            sw ? 'Sasisho limeshindikana: ${status.substring(6)}' : 'Update failed: ${status.substring(6)}',
           );
           return;
         }

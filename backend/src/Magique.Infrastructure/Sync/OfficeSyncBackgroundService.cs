@@ -28,6 +28,7 @@ public sealed class OfficeSyncBackgroundService : BackgroundService, ISyncCoordi
     private readonly SemaphoreSlim _cycleLock = new(1, 1);
     private readonly SemaphoreSlim _wakeSignal = new(0, 1);
     private readonly HttpClient _httpClient;
+    private DateTime _lastUpdateCheckUtc = DateTime.MinValue;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -173,6 +174,12 @@ public sealed class OfficeSyncBackgroundService : BackgroundService, ISyncCoordi
             {
                 errors.Add($"Attachments: {ex.Message}");
                 _logger.LogWarning("Sync attachment phase failed: {Message}", ex.Message);
+            }
+
+            if (DateTime.UtcNow - _lastUpdateCheckUtc >= TimeSpan.FromMinutes(30))
+            {
+                _lastUpdateCheckUtc = DateTime.UtcNow;
+                await TryPullOfficePosUpdateFromHubAsync(cancellationToken);
             }
 
             var now = DateTime.UtcNow;
@@ -518,6 +525,90 @@ public sealed class OfficeSyncBackgroundService : BackgroundService, ISyncCoordi
         }
 
         return completed;
+    }
+
+    private async Task TryPullOfficePosUpdateFromHubAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var baseUrl = _options.RemoteBaseUrl.TrimEnd('/');
+            using var resp = await _httpClient.GetAsync($"{baseUrl}/api/v1/downloads/office-pos/latest", cancellationToken);
+            if (!resp.IsSuccessStatusCode) return;
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cancellationToken));
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("available", out var availProp) || !availProp.GetBoolean()) return;
+
+            var version = root.TryGetProperty("version", out var vProp) ? vProp.GetString()?.Trim() : null;
+            var fileName = root.TryGetProperty("fileName", out var fProp) ? fProp.GetString()?.Trim() : null;
+            var sha256 = root.TryGetProperty("sha256", out var sProp) ? sProp.GetString()?.Trim().ToLowerInvariant() : null;
+            if (string.IsNullOrWhiteSpace(version) || string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(sha256))
+                return;
+            if (fileName.Contains('/') || fileName.Contains('\\') || fileName.Contains("..") || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                return;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(sha256, "^[a-f0-9]{64}$"))
+                return;
+
+            var dir = Path.Combine(AppContext.BaseDirectory, "wwwroot", "uploads", "office-pos");
+            Directory.CreateDirectory(dir);
+            var manifestPath = Path.Combine(dir, "latest.json");
+            if (File.Exists(manifestPath))
+            {
+                try
+                {
+                    using var curDoc = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath, cancellationToken));
+                    var curHash = curDoc.RootElement.TryGetProperty("sha256", out var ch) ? ch.GetString()?.Trim().ToLowerInvariant() : null;
+                    if (string.Equals(curHash, sha256, StringComparison.Ordinal)) return;
+                }
+                catch { }
+            }
+
+            var targetPath = Path.Combine(dir, Path.GetFileName(fileName));
+            var partPath = targetPath + ".part";
+            var dlUrl = root.TryGetProperty("downloadUrl", out var dProp) ? dProp.GetString() : "/api/v1/downloads/office-pos/installer";
+            var fullDlUrl = dlUrl != null && dlUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? dlUrl
+                : baseUrl + (dlUrl?.StartsWith('/') == true ? dlUrl : "/" + dlUrl);
+
+            using (var dlResp = await _httpClient.GetAsync(fullDlUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            {
+                if (!dlResp.IsSuccessStatusCode) return;
+                await using var netStream = await dlResp.Content.ReadAsStreamAsync(cancellationToken);
+                await using var fs = File.Create(partPath);
+                await netStream.CopyToAsync(fs, cancellationToken);
+            }
+
+            string actualHash;
+            await using (var hashStream = File.OpenRead(partPath))
+            {
+                var hashBytes = await System.Security.Cryptography.SHA256.HashDataAsync(hashStream, cancellationToken);
+                actualHash = Convert.ToHexString(hashBytes).ToLowerInvariant();
+            }
+
+            if (!string.Equals(actualHash, sha256, StringComparison.Ordinal))
+            {
+                File.Delete(partPath);
+                _logger.LogWarning("Rejected Office POS update '{Version}' due to SHA-256 mismatch.", version);
+                return;
+            }
+
+            File.Move(partPath, targetPath, overwrite: true);
+            var releaseNotes = root.TryGetProperty("releaseNotes", out var rn) ? rn.GetString() : null;
+            var manifestJson = JsonSerializer.Serialize(new
+            {
+                version,
+                fileName = Path.GetFileName(fileName),
+                sha256,
+                releaseNotes,
+                updatedAtUtc = DateTime.UtcNow
+            }, JsonOptions);
+            await File.WriteAllTextAsync(manifestPath, manifestJson, cancellationToken);
+            _logger.LogInformation("Staged Office POS LAN update v{Version} ({FileName}) successfully.", version, fileName);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Optional Office POS update relay skipped: {Message}", ex.Message);
+        }
     }
 
     private HttpRequestMessage CreateSignedRequest(HttpMethod method, string pathAndQuery, byte[] bodyBytes, string contentType = "application/json")

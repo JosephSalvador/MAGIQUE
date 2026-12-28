@@ -384,4 +384,87 @@ public class Phase3DesksTests
         Assert.Contains(Magique.Domain.Constants.Permissions.BarShiftOperate, perms);
         Assert.Contains(Magique.Domain.Constants.Permissions.BarOrderCreate, perms);
     }
+
+    private sealed class StubHostEnv(string contentRoot) : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Production";
+        public string ApplicationName { get; set; } = "Magique.Api";
+        public string ContentRootPath { get; set; } = contentRoot;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } =
+            new Microsoft.Extensions.FileProviders.PhysicalFileProvider(contentRoot);
+    }
+
+    [Fact]
+    public void OfficePosLatest_ReturnsUnavailable_WhenNotStaged()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "magique-dl-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            var ctrl = new DownloadsController(null!, new StubHostEnv(tmp), new ConfigurationBuilder().Build())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            };
+            var res = Assert.IsType<OkObjectResult>(ctrl.GetOfficePosLatest());
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(res.Value));
+            Assert.False(doc.RootElement.GetProperty("available").GetBoolean());
+            Assert.IsType<NotFoundObjectResult>(ctrl.DownloadOfficePosInstaller());
+        }
+        finally
+        {
+            Directory.Delete(tmp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OfficePosLatest_AndInstaller_ServeValidatedManifestAndRejectPathTraversal()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "magique-dl-test-" + Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(tmp, "wwwroot", "uploads", "office-pos");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var exePath = Path.Combine(dir, "Magique-POS-Office-Setup-2.4.0.exe");
+            var payload = System.Text.Encoding.UTF8.GetBytes("MZ-fake-setup-bytes");
+            File.WriteAllBytes(exePath, payload);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+            File.WriteAllText(Path.Combine(dir, "latest.json"), JsonSerializer.Serialize(new
+            {
+                version = "2.4.0",
+                fileName = "Magique-POS-Office-Setup-2.4.0.exe",
+                sha256 = hash,
+                releaseNotes = "LAN auto-update"
+            }));
+
+            var ctrl = new DownloadsController(null!, new StubHostEnv(tmp), new ConfigurationBuilder().Build())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            };
+            var latest = Assert.IsType<OkObjectResult>(ctrl.GetOfficePosLatest());
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(latest.Value));
+            Assert.True(doc.RootElement.GetProperty("available").GetBoolean());
+            Assert.Equal("2.4.0", doc.RootElement.GetProperty("version").GetString());
+            Assert.Equal(hash, doc.RootElement.GetProperty("sha256").GetString());
+            Assert.Equal(payload.Length, doc.RootElement.GetProperty("sizeBytes").GetInt64());
+
+            var fileRes = Assert.IsType<PhysicalFileResult>(ctrl.DownloadOfficePosInstaller());
+            Assert.Equal("Magique-POS-Office-Setup-2.4.0.exe", fileRes.FileDownloadName);
+            Assert.True(fileRes.EnableRangeProcessing);
+
+            // Reject path traversal
+            File.WriteAllText(Path.Combine(dir, "latest.json"), JsonSerializer.Serialize(new
+            {
+                version = "9.9.9",
+                fileName = "../evil.exe",
+                sha256 = hash
+            }));
+            var blocked = Assert.IsType<OkObjectResult>(ctrl.GetOfficePosLatest());
+            using var bDoc = JsonDocument.Parse(JsonSerializer.Serialize(blocked.Value));
+            Assert.False(bDoc.RootElement.GetProperty("available").GetBoolean());
+        }
+        finally
+        {
+            Directory.Delete(tmp, recursive: true);
+        }
+    }
 }
